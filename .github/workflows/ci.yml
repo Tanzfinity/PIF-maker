@@ -19,7 +19,7 @@ jobs:
     env:
       SUPABASE_TELEMETRY_DISABLED: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Local malware scanner for CI only (D4); started early because it loads its signatures.
       - name: Start ClamAV (CI only)
         run: docker run -d --name pif-clamav -p 127.0.0.1:3310:3310 clamav/clamav:stable
