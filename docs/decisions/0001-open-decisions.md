@@ -1,10 +1,11 @@
 # 0001 — Product, technical and tax decisions
 
 Status: **partly resolved** (updated 2026-12-15). Resolved items are recorded in
-[ADR 0002](0002-approved-architecture-decisions.md). The rest remain open, each with a
-recommendation and the milestone that needs it.
+[ADR 0002](0002-approved-architecture-decisions.md) and
+[ADR 0003](0003-generation-charging-privacy-and-preservation.md). The rest remain open, each with
+a recommendation and the milestone that needs it.
 
-## Resolved (see ADR 0002)
+## Resolved (see ADR 0002 and ADR 0003)
 
 | # | Question | Decision |
 |---|---|---|
@@ -12,14 +13,18 @@ recommendation and the milestone that needs it.
 | 2 | Multi-user organisations | **Full role model in the database now**; simple UI; invitations UI later |
 | 3 | Hosting region | **Supabase Frankfurt `eu-central-1`**; Vercel functions `fra1` |
 | 4 | VAT | **Configurable Stripe Tax, collection off** until professionally confirmed; tax-inclusive list prices |
-| — | Background jobs | Postgres queue with leases, retries, dead-letter and admin visibility; not cron-dependent |
+| — | Background jobs | Postgres queue on Vercel Functions only (no permanent process, no paid queue), leases, retries, dead-letter, admin retry (ADR 0002/0003) |
+| D1 | Incomplete PIF generation | Free, unlimited (rate-limited) **draft previews**, not stored. A stored final PIF costs 1 credit for a new major version even if incomplete (with confirmation and watermark). Completing it later by adding documents is a **free minor revision**. (ADR 0003) |
+| D2 | Free corrections | Deterministic **materiality rules v1**: minor revisions free, material product or formulation changes cost 1 credit, technical re-renders free (ADR 0003) |
+| D14 | Backstop frequency | **5 minutes**, configurable (ADR 0003) |
+| — | AI privacy | Platform gate off by default, per-scope consent, per-document exclusion, stateless calls (ADR 0003) |
+| — | CPSR preservation | Immutable originals, hash, source, signature metadata; package export; no page merge (ADR 0003) |
+| — | Regulatory language | Context-aware claim-assertion controls, not a word ban (ADR 0003) |
 
 ## Open — product and technical
 
 | # | Question | Recommendation | Needed by |
 |---|---|---|---|
-| D1 | Can an **incomplete** PIF be generated as a stored version, and does it cost a credit? | Free on-screen/PDF **preview** (watermarked, not stored). Generating a stored incomplete version is allowed after explicit confirmation and costs a credit like any other version. | M5 |
-| D2 | Are small corrections (typos, address fixes) free re-generations? | No exceptions in v1: any content change makes a new chargeable version. Revisit with customer feedback. | M5 |
 | D3 | Fair-use limits: AI document runs per month and storage quota | Free: 5 runs, 250 MB. Subscriber: 100 runs, 2 GB. Config-driven. | M2/M3 |
 | D4 | Malware-scanning provider | Managed API with an EU region, or ClamAV in an EU worker container if M5 chooses one | M2 |
 | D5 | Purchased-credit dormancy and expiry wording | No expiry while the account exists; define dormancy; lawyer to confirm | M4 |
@@ -28,10 +33,12 @@ recommendation and the milestone that needs it.
 | D8 | Do disputes freeze credit use? | Freeze purchased-credit use while a dispute on a pack is open | M4 |
 | D9 | PDF worker location | Decided by the M5 spike | M5 |
 | D10 | Long-term free storage for dormant free accounts | Keep files while the account exists; warn before any policy change; storage quota applies | M7 |
-| D11 | OpenAI EU data residency / zero-retention eligibility | Apply before M3 goes beyond test data | M3 |
-| D12 | CAPTCHA provider | Cloudflare Turnstile | M1/M7 |
+| D11 | OpenAI DPA, zero-data-retention and EU data residency: apply and confirm, then complete the `ai-data-processing.md` §2 checklist | Apply during M1–M2 so the answer is known before M3 | M3 (real data) |
+| D12 | CAPTCHA provider | Cloudflare Turnstile. This is Supabase Auth configuration with no schema impact, so it doesn't block M1. | M7 |
 | D13 | Qualified regulatory reviewer: who, and when | Engage before M6; profiles stay `draft` until then | M6 |
-| D14 | Default backstop tick frequency | 5 minutes (configurable); confirm against Vercel plan limits | M1 |
+| D15 | Professionally prepared, digitally signed **sample CPSR** for a fictional product, licensed as a test fixture | Commission from a qualified safety assessor | M5 |
+| D16 | Approval to create cloud accounts and projects (Supabase staging in Frankfurt, Vercel Pro project, Stripe test account, Sentry EU) | M1 is built and tested locally; staging is created only on approval | End of M1 |
+| D17 | Materiality rules v1 field list (`credit-engine.md` §5.2) | Adopt as written; adjust after launch with customer feedback via a new rules version | Approved with ADR 0003 unless the owner objects |
 
 ## Open — tax and accounting (for an accountant or tax adviser)
 

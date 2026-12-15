@@ -7,8 +7,9 @@
 **Development approach:** Secure, modular, scalable SaaS
 
 > Architecture decisions derived from this brief live in `docs/`. Approved decisions:
-> `docs/decisions/0002-approved-architecture-decisions.md` (these refine the brief where
-> they differ). Then read `docs/architecture/overview.md`, `docs/billing/credit-engine.md`,
+> `docs/decisions/0002-approved-architecture-decisions.md` and
+> `docs/decisions/0003-generation-charging-privacy-and-preservation.md` (these refine the brief
+> where they differ). AI data handling: `docs/security/ai-data-processing.md`. Then read `docs/architecture/overview.md`, `docs/billing/credit-engine.md`,
 > `docs/database/schema.md`, `docs/security/security-model.md`,
 > `docs/compliance/regulatory-risks.md`, `docs/architecture/implementation-plan.md`
 > and `docs/decisions/0001-open-decisions.md` (still-open questions). If code and docs
@@ -55,7 +56,7 @@ Two completely separate balances.
 
 Free customers have no allowance and use purchased credits only.
 
-**C. Consumption priority.** 1) check entitlement; 2) subscription credit first; 3) else purchased credit; 4) else offer credit purchase; 5) never deduct before generation is successfully committed; 6) prevent concurrent double consumption. On failure: restore reserved credit, record the failure, allow retry without charging again. Use transactions and idempotency. Never trust frontend balances. Previously generated PDFs are always downloadable without credits. A PIF version is identified by a content hash: regenerating an identical version consumes nothing, and any change to PIF content creates a new version that needs one credit.
+**C. Consumption priority.** 1) check entitlement; 2) subscription credit first; 3) else purchased credit; 4) else offer credit purchase; 5) never deduct before generation is successfully committed; 6) prevent concurrent double consumption. On failure: restore reserved credit, record the failure, allow retry without charging again. Use transactions and idempotency. Never trust frontend balances. **Charging (ADR 0003):** the only chargeable event is generating the final PIF PDF for a **new major version** (1 credit). Free: drafts, saving incomplete records, editing, uploads (including CPSRs), completeness checks, draft previews, downloads, technical-error corrections and re-renders, and **minor revisions**. AI help is included within fair-use limits. Material vs minor is decided by the deterministic, versioned materiality rules (`docs/billing/credit-engine.md` §5.2). Material means product identity, ingredients and concentrations, manufacturer or site, RP legal identity, or claim categories. Document changes are always minor. Never charge for ordinary document management.
 
 **D. Immutable ledger** recording organisation, user, type, source, quantity, balance before/after, Stripe reference, related PIF generation, timestamp, idempotency key. Types: subscription allocation, purchased allocation, PIF generation, reservation, release, refund, administrative adjustment. Users can never edit balances.
 
@@ -82,7 +83,9 @@ Markets: Great Britain, Northern Ireland, European Union — separate, version-c
 
 PIF supports: product description; CPSR; manufacturing method and GMP statement; proof of claimed effects; animal testing information; supporting evidence.
 
-CPSR has Part A (safety information) and Part B (safety assessment). The assessment must be completed and signed by a suitably qualified safety assessor. The platform must never: fabricate a CPSR; generate an AI safety approval; claim an unassessed product is safe; represent AI output as a professional assessment; alter a signed CPSR without explicit customer action and professional involvement. Customers upload their professional CPSR. Clearly identify missing mandatory documents. Always distinguish **Draft**, **Incomplete PIF**, **All required documentation supplied** (presence only, not a determination) and **Professional CPSR missing**. Never describe any output as safety-approved or legally compliant. Never issue a compliance certificate. The application prepares and organises documentation; it does not replace a Responsible Person, safety assessor or authority. Support the customer's obligation to keep the PIF accessible at the Responsible Person address; include the 10-year retention requirement in guidance. All regulatory templates and rules need qualified professional review before commercial launch.
+CPSR has Part A (safety information) and Part B (safety assessment). The assessment must be completed and signed by a suitably qualified safety assessor. The platform must never: fabricate a CPSR; generate an AI safety approval; claim an unassessed product is safe; represent AI output as a professional assessment; alter a signed CPSR without explicit customer action and professional involvement. Customers upload their professional CPSR. Clearly identify missing mandatory documents. Always distinguish **Draft**, **Incomplete PIF**, **All required documentation supplied** (presence only, not a determination) and **Professional CPSR missing**. Never describe any output as safety-approved or legally compliant. This is enforced by **context-aware** controls, not a word ban. Explanations of legal requirements and attributed quotes from customer documents are allowed; unsupported assertions that a product or PIF is safe, compliant, approved or certified are blocked (`docs/compliance/regulatory-risks.md` §4).
+
+**Original documents (ADR 0003):** uploaded CPSRs and all originals are immutable: exact bytes, SHA-256, server upload date, source, and digital-signature metadata. Never modify, re-save or page-merge a CPSR or any signed PDF. Exports provide originals byte-identical (PIF package plus embedded attachments). Never issue a compliance certificate. The application prepares and organises documentation; it does not replace a Responsible Person, safety assessor or authority. Support the customer's obligation to keep the PIF accessible at the Responsible Person address; include the 10-year retention requirement in guidance. All regulatory templates and rules need qualified professional review before commercial launch.
 
 ## 7. AI architecture
 
@@ -92,13 +95,15 @@ AI must extract structured information, return schema-validated responses, prese
 
 Cost controls: cheap models for ordinary extraction, stronger models only when justified, cache approved results, avoid reprocessing, upload size limits, free-account AI limits, monitor and record token use and cost per completed PIF. Internal target £0.05–£0.08 per completed PIF. Never allow unlimited AI processing (separate fair-use budgets for free and subscription customers). Uploaded files are untrusted; defend against prompt injection.
 
+**AI privacy (ADR 0003):** never send customer documents or confidential formulation data to an AI service unless the platform gate `AI_EXTERNAL_PROCESSING_ENABLED` is open (default **off**), the organisation has consented to that data scope, and the document is not AI-excluded. Calls are stateless (`store: false`, no Files API). No document content in logs. See `docs/security/ai-data-processing.md`.
+
 ## 8. Technical stack
 
-Next.js 16 (App Router, TypeScript strict, React, Tailwind CSS, shadcn/ui); Supabase (PostgreSQL, Auth, Storage, RLS); OpenAI API; Stripe Checkout, Billing and webhooks; Playwright/Chromium PDF generation; Resend; Vitest and Playwright E2E; Vercel hosting (Pro, functions in `fra1`); Sentry or equivalent. Supabase primary region: Frankfurt `eu-central-1`. Regional hosting is not by itself GDPR compliance; service locations and transfers are documented in `docs/security/security-model.md` §6. Background work uses the Postgres `jobs` queue (immediate dispatch, leases, retries, dead-letter); correctness must never depend on cron frequency. Use current stable compatible dependencies and keep the lockfile.
+Next.js 16 (App Router, TypeScript strict, React, Tailwind CSS, shadcn/ui); Supabase (PostgreSQL, Auth, Storage, RLS); OpenAI API; Stripe Checkout, Billing and webhooks; Playwright/Chromium PDF generation; Resend; Vitest and Playwright E2E; Vercel hosting (Pro, functions in `fra1`); Sentry or equivalent. Supabase primary region: Frankfurt `eu-central-1`. Regional hosting is not by itself GDPR compliance; service locations and transfers are documented in `docs/security/security-model.md` §6. Background work uses the Postgres `jobs` queue (immediate dispatch, leases, retries, dead-letter); correctness must never depend on cron frequency. No permanent server process; workers run inside Vercel Function limits; five-minute configurable backstop; dead jobs restore reserved credits; no paid queue service. Use current stable compatible dependencies and keep the lockfile.
 
 ## 9. Database
 
-Version-controlled Supabase migrations. Initial tables: profiles, organisations, organisation_members, products, product_formulations, ingredients, pif_records, pif_sections, pif_documents, document_extractions, regulatory_profiles, regulatory_rules, validation_results, pif_versions, subscriptions, subscription_allowances, credit_balances, credit_transactions, credit_reservations, payments, credit_products, generation_jobs, audit_logs. Additional tables when justified (approved additions, 30 tables in total: see `docs/database/schema.md`). The full owner/admin/editor/viewer role model exists from Milestone 1; the invitation UI comes later. Every customer-owned record has organisation ownership; UUID PKs, FKs, timestamps, constraints, indexes.
+Version-controlled Supabase migrations. Initial tables: profiles, organisations, organisation_members, products, product_formulations, ingredients, pif_records, pif_sections, pif_documents, document_extractions, regulatory_profiles, regulatory_rules, validation_results, pif_versions, subscriptions, subscription_allowances, credit_balances, credit_transactions, credit_reservations, payments, credit_products, generation_jobs, audit_logs. Additional tables when justified (approved additions, 31 tables in total: see `docs/database/schema.md`). The full owner/admin/editor/viewer role model exists from Milestone 1; the invitation UI comes later. Every customer-owned record has organisation ownership; UUID PKs, FKs, timestamps, constraints, indexes.
 
 Transactional functions for: subscription allocation, annual monthly allocation, credit purchase, reservation, consumption, restoration, refund, cancellation. Enforce idempotency, prevent duplicate webhook processing and concurrent consumption.
 
@@ -166,4 +171,5 @@ Work incrementally; inspect before modifying; don't rewrite working systems; kee
 
 - 2026-12-15: initial architecture proposed (`d72bd35`).
 - 2026-12-15: architecture direction approved, final decisions recorded in ADR 0002.
-- **Application development has not started.** Do not scaffold or write application code until the owner gives the go-ahead for Milestone 1. Do not start Milestone 2 before the Milestone 1 foundation is reviewed. Do not deploy.
+- 2026-12-15: final pre-Milestone-1 adjustments recorded in ADR 0003.
+- **Application development has not started.** Do not scaffold or write application code until the owner gives explicit approval to start Milestone 1. Do not start Milestone 2 before the Milestone 1 foundation is reviewed. Do not deploy.

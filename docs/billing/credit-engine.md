@@ -1,6 +1,6 @@
 # Subscription, credit, tax and Stripe architecture
 
-Status: **approved direction** (ADR 0002, 2026-12-15). No code yet.
+Status: **approved direction** (ADR 0002, ADR 0003, 2026-12-15). No code yet.
 
 ## 1. Principles
 
@@ -97,31 +97,92 @@ with `credit_balances` and `subscription_allowances`. Any drift writes an `audit
 (`credit.reconciliation_drift`), shows in the admin console and raises a Sentry alert. **It never
 repairs anything automatically.** Corrections go through `admin_adjust_credits` with a reason.
 
-## 5. PIF versions and when a credit is charged
+## 5. What is free, what costs a credit, and how versions work (ADR 0003)
 
-A credit pays for **one new, distinct PIF version**.
+### 5.1 Charging rules
 
-- When the user clicks Generate, the server builds a canonical snapshot of the PIF content:
-  product, business and Responsible Person data, formulation and ingredients, section data,
-  regulatory profile version, and the hashes of the attached documents. It excludes timestamps,
-  autosave metadata and the PDF template version. `content_hash = sha256(canonical JSON)`.
-- `pif_versions` has `UNIQUE (pif_record_id, content_hash)`.
-
-| Situation | Result |
+| Action | Cost |
 |---|---|
-| A version with this `content_hash` already has a generated PDF | Return it. **No credit.** |
-| A version with this hash exists but its generation failed or was cancelled | Reuse the version and reserve a credit for the new attempt (the failed one was released) |
-| No version with this hash exists (something changed) | Create version n+1, reserve a credit |
-| Downloading any existing version | Signed URL. **No credit, no subscription needed.** |
+| Create or edit product drafts and product information | Free |
+| Save incomplete PIF records (wizard, autosave) | Free |
+| Upload supporting documents and CPSRs | Free |
+| Run completeness checks | Free |
+| AI-assisted preparation | Included, within fair-use limits per tier (`ai-data-processing.md` §8) |
+| **Draft preview** of a PIF (watermarked "DRAFT PREVIEW", not stored, not a version) | Free (rate-limited) |
+| **Generate a final PIF PDF** for a new major version | **1 credit** |
+| Download any existing PIF or document | Free, no subscription needed |
+| Correct a technical generation error (failed job, defective rendering) | Free |
+| **Minor revision**: changes that don't touch material fields (§5.2) | Free |
+| **Material change**: a new major version (§5.2) | **1 credit** |
 
-Which changes count as "material"? In v1, **any change to the PIF content** produces a new
-version, because a deterministic rule can't judge materiality. Whether some corrections should be
-free (typos, an address fix) is listed as an open decision.
+No ordinary document-management action is ever charged. The **only** chargeable event is
+generating a new major PIF version.
+
+### 5.2 Materiality: a deterministic, versioned rule set
+
+When the user clicks Generate, the server (not the client) builds a canonical snapshot from the
+database and computes two hashes:
+
+- `content_hash`: the whole PIF content (all section data, attached document hashes, profile
+  version). It excludes timestamps, autosave metadata and the PDF template version.
+- `material_hash`: **only the material fields** below, after normalisation (Unicode NFC, case
+  folding, collapsed whitespace and punctuation in names and INCI, numbers parsed to canonical
+  decimal and unit).
+
+**Materiality rules v1** (`lib/regulatory/materiality/v1.ts`; the version is stored on every PIF
+version):
+
+| Material (a change needs a new major version and 1 credit) | Minor (free revision) |
+|---|---|
+| Product name (normalised), product type, category, intended purpose/use | Product description and other narrative text, spelling and formatting fixes |
+| Ingredient set by normalised INCI name (added, removed or replaced) | Ingredient trade names, functions, supplier names, CAS numbers, ordering |
+| Any ingredient concentration value or unit (after normalisation) | INCI spelling differences that disappear under normalisation |
+| Manufacturer legal identity or manufacturing site | Manufacturing method narrative, GMP evidence wording |
+| Responsible Person legal identity (name + country) | RP address, email and phone corrections for the same legal entity |
+| Set of claim **categories** (a claim type added or removed) | Claim wording within the same categories |
+| Market (inherent: one PIF record per market) | **Any document added, replaced or removed, including CPSRs, test reports and evidence.** Completing an incomplete PIF is therefore free. Animal-testing declaration text. |
+
+The rule set is configuration with unit tests. Changing it means a new rules version and an ADR.
+Existing versions keep the rules version they were classified under.
+
+### 5.3 Decision when the user generates
+
+```
+1. Same content_hash as an existing version with a stored PDF  → return that version         (free)
+2. material_hash equals the material_hash of ANY previously     → new MINOR version vN.(m+1)  (free)
+   charged, successfully generated version of this PIF record
+3. Otherwise (first final PIF, or a material change)            → new MAJOR version v(N+1).0  (1 credit)
+```
+
+Before the user confirms, the UI shows the classification and the list of material changes found
+(for example "Ingredient added: TOCOPHEROL; concentration changed: GLYCERIN 3% → 5%"), and states
+whether it is free or costs one credit. No hidden charges.
+
+- A data-entry error in a material field (for example a mistyped concentration) is still a
+  material change under the deterministic rules. Support can issue a goodwill credit with
+  `admin_adjust_credits` and a reason.
+- Free minor revisions and re-renders are **rate-limited** (config, e.g. 10 per PIF record per
+  day) to bound PDF compute cost. The limit never blocks a charged generation.
+
+### 5.4 Technical error corrections (free)
+
+- **Failed generation:** the reservation is released automatically when the job dies (§6). A retry
+  of the same version reserves again and is charged only once, on success.
+- **Defective PDF** (rendering bug, or a template fixed later): "Regenerate this version" re-renders
+  the **same** version from its immutable snapshot as a new **rendition**. There is no new version
+  and no credit. Previous renditions are kept (`pif_documents.supersedes_id`). Users are limited by
+  the rate limit; admins can trigger it in bulk after a template fix.
+
+### 5.5 Versions are never overwritten
+
+Every generated major and minor version and every rendition is kept. Downloads of any of them are
+free. `pif_versions` has `UNIQUE (pif_record_id, content_hash)` and
+`UNIQUE (pif_record_id, major_no, minor_no)`.
 
 ## 6. Generation lifecycle: reserve, then commit or release
 
 ```
-                 reserve_generation_credit()
+        request_generation()  (charged versions only)
   available ───────────────────────────────────► held
       ▲                                           │
       │ release_reservation()                     │ commit_generation()
@@ -130,12 +191,14 @@ free (typos, an address fix) is listed as an open decision.
       └───────────────────────────────────────────┘
 ```
 
-### `reserve_generation_credit(org_id, actor_id, pif_record_id, snapshot, content_hash, idempotency_key)`
+### `request_generation(org_id, actor_id, pif_record_id, snapshot, content_hash, material_hash, material_changes, idempotency_key)`
 
 1. Check the actor is a member with role `editor` or higher.
 2. Lock `credit_balances`, then call `ensure_current_allowance`.
-3. Apply the §5 table. A version that already has a generated PDF is returned with
-   `charged = false`.
+3. Apply the §5.3 decision.
+   - Case 1 returns the existing version with `charged = false`.
+   - Case 2 creates the minor version and a `generation_jobs` + `jobs` row with **no reservation**.
+   - Case 3 continues below.
 4. If a `held` reservation already exists for this version, return it. A partial unique index
    enforces one, so double-clicks and parallel tabs can't double-charge.
 5. Pick the source: **the active allowance first**, if it has an available credit; otherwise
@@ -147,9 +210,11 @@ free (typos, an address fix) is listed as an open decision.
 
 ### `commit_generation(generation_job_id, lease_token, storage_path, sha256)`
 
-The worker calls this **only after the PDF is uploaded**. In one transaction it:
+The worker calls this **only after the PDF is uploaded**. For free minor versions and re-renders,
+there is no reservation and only the document row is written. In one transaction it:
 
-- verifies the job lease (`overview.md` §4) and that the reservation is still `held`;
+- verifies the job lease (`overview.md` §4) and, for charged versions, that the reservation is
+  still `held`;
 - inserts the `pif_documents` row (`kind = generated_pif`);
 - links it to the `pif_version`;
 - marks the reservation `consumed` (allowance `held−1, consumed+1`, or `purchased_held−1`);
@@ -303,7 +368,12 @@ The outstanding accounting questions are listed in `docs/decisions/0001-open-dec
 | Restoration after failed generation | Job reaches `dead`: credit released. Retry succeeds: net consumption 1. |
 | Atomic reservations | 20 concurrent reserves with 1 credit: exactly 1 succeeds |
 | Identical regeneration is free | Generate, then generate again with no change: same version, no new ledger rows |
-| New version charges | Change one ingredient concentration, then generate: version n+1, one credit |
+| Minor revision is free | Fix description text, add a missing CPSR, change RP phone: version 1.1, no credit ledger rows |
+| Material change charges | Change one ingredient concentration, then generate: version 2.0, exactly one credit |
+| Revert to a previously paid material state is free | v1.0 (A), v2.0 (B), edit back to A: minor version, no credit |
+| Normalisation | INCI case and whitespace change only: minor |
+| Re-render is free | "Regenerate this version": new rendition, same version, no credit; previous rendition kept |
+| Ordinary document management is free | Upload, delete, edit, autosave, completeness check, preview: zero credit ledger rows |
 | Idempotent webhooks | Every handled event type replayed twice and out of order: same final state |
 | Ledger reconciliation | Corrupt a cached balance in a test: the reconciler reports drift and changes nothing |
 | Ledger immutability | UPDATE and DELETE on `credit_transactions` fail for every role |

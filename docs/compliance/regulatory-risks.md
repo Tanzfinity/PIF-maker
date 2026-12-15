@@ -1,6 +1,6 @@
 # Regulatory model and risk register
 
-Status: **approved direction, awaiting qualified regulatory review** (ADR 0002, 2026-12-15).
+Status: **approved direction, awaiting qualified regulatory review** (ADR 0002, ADR 0003, 2026-12-15).
 This is engineering guidance, not legal advice. Every regulatory profile, template and rule must be
 reviewed by a qualified cosmetics regulatory professional before commercial launch.
 
@@ -44,25 +44,94 @@ Rules:
 - `documentation_supplied` is impossible while `cpsr_status ≠ uploaded_declared_signed`. A
   missing CPSR always means an incomplete PIF.
 - The CPSR declaration is the **customer's** statement, recorded with who made it, when, and the
-  assessor's name. The app does not verify signatures and never claims it has.
+  assessor's name.
+- The app records a **technical** digital-signature integrity check (§4a). It never claims to
+  have verified the assessor's qualification or the assessment's content.
 - `pif_versions` freezes both states at generation time. The PDF cover shows the frozen state and
   the profile version.
 
-## 4. Hard rules (enforced in code and tests)
+## 4. Regulatory language controls (context-aware, ADR 0003)
 
-1. **Forbidden wording.** No template, UI string, email or AI output may describe a product or
-   document as "compliant", "approved", "certified", "safe", "safety-approved", "legally
-   compliant" or similar. A CI test scans templates, i18n strings and AI prompts, and an output
-   filter blocks drafted text containing these terms.
-2. **No CPSR content is generated.** The Drafting Assistant is barred from CPSR Part A and Part B,
-   safety conclusions and claims-substantiation outcomes.
-3. **Uploaded CPSRs are embedded byte-for-byte**, and their SHA-256 is listed in the document index.
-4. **Cover disclaimer on every PDF:** prepared from customer-supplied information; not reviewed by
+There is **no blanket ban** on words such as *safe*, *compliant*, *approved* or *certified*.
+PIF Studio must be able to explain the law ("Article 3 requires a cosmetic product made available
+on the market to be safe for human health"; "the CPSR must be signed by a qualified safety
+assessor"). What is prevented is an **unsupported assertion that a specific product or PIF is
+safe, compliant, approved or certified**.
+
+| Statement type | Example | Allowed? |
+|---|---|---|
+| Explanation of a legal requirement | "The Regulation requires a safety assessment before a product is placed on the market." | ✓ |
+| Guidance on what is missing | "A PIF must include proof of claimed effects. No evidence has been uploaded for the claim 'hydrating'." | ✓ |
+| Attributed quotation from the customer's own document | "The uploaded CPSR (assessor: J. Smith, 12 Mar 2026) states: '…the product is safe for human health…'" (quoted, attributed, linked) | ✓ |
+| Deterministic status wording from §3 | "All required documentation supplied — not a compliance or safety determination" | ✓ |
+| Platform or AI assertion about this product | "Your product is safe." / "This PIF is compliant with EU law." / "Approved for sale in GB." / "Certified PIF." | ✗ |
+| Implied verdict | "Everything checks out — you're ready to sell." | ✗ |
+
+### Controls
+
+1. **Structural (primary).** AI output schemas have **no field** for a product safety or
+   compliance verdict. Status is set only by the deterministic state machine (§3) using fixed
+   wording. The model cannot return a verdict that the app would display as one.
+2. **Attribution model.** Text taken from customer documents (for example a CPSR conclusion) is
+   stored and shown as a **quotation** with source document, page and date. It is never re-voiced
+   as PIF Studio's statement.
+3. **Claim-assertion check on AI free text** (Drafting Assistant, explanations). This is a
+   two-stage check:
+   - (a) A deterministic detector flags sentences where the **subject is the customer's product,
+     PIF, formula or documentation**, the predicate asserts **status** (is/are safe, compliant,
+     approved, certified, meets all requirements, ready for market), and the sentence is not
+     negated, conditional, a quotation or about legal requirements in general.
+   - (b) Flagged or borderline text goes to a cheap classification call with a fixed rubric. A
+     positive result **blocks** the text, and the assistant regenerates with a corrective
+     instruction or shows "suggestion withheld". If AI is unavailable, stage (b) fails closed:
+     flagged text is withheld.
+   Every block is logged, without content, to `ai_usage_events` (outcome `blocked_assertion`).
+4. **Human-written content** (templates, UI strings, emails, marketing) is governed by **editorial
+   review**, not by automated bans. It goes through a regulatory copy checklist in pull requests,
+   plus legal review before launch. The detector runs over template strings in CI as a
+   **warning**, so reviewers see candidate issues without legitimate explanations being blocked.
+5. **Evaluation set.** A labelled corpus (≥ 200 sentences, allowed and disallowed, including
+   negations, quotations, conditionals and legal explanations) runs in CI. Targets: ≥ 99 % of
+   disallowed assertions blocked and ≤ 5 % of allowed sentences wrongly blocked. The thresholds
+   are reviewed with the regulatory reviewer.
+
+### Other hard rules (enforced in code and tests)
+
+1. **No CPSR content is generated.** The Drafting Assistant is barred from producing CPSR Part A or
+   Part B text, safety conclusions and claims-substantiation outcomes.
+2. **Cover disclaimer on every PDF:** prepared from customer-supplied information; not reviewed by
    PIF Studio; not a certificate or a safety or compliance determination; the Responsible Person
    remains responsible.
-5. **No certificate or badge output** exists anywhere.
-6. **AI-derived values** are labelled in the UI and audit trail (supports EU AI Act transparency
+3. **No certificate or badge output** exists anywhere.
+4. **AI-derived values** are labelled in the UI and audit trail (supports EU AI Act transparency
    expectations).
+
+## 4a. CPSR and original-document preservation (ADR 0003)
+
+Uploaded professional CPSRs, and in fact all uploaded originals, are **immutable original files**.
+
+| Preserved | How |
+|---|---|
+| Original file | The exact bytes are stored once in the private `documents` bucket. The storage policy forbids update and overwrite, and no code path writes to an existing object. Quarantine promotion re-hashes the promoted object and rejects any mismatch. |
+| File hash | SHA-256 computed at the scan step, stored on `pif_documents.sha256`, and re-verified on every export and on a periodic integrity sweep (mismatch → alert, file marked `integrity_failed`). |
+| Upload date | `uploaded_at` set by the server (database time), never by the client |
+| Source information | `original_filename`, `uploaded_by`, `source_type` (`safety_assessor`, `manufacturer`, `supplier`, `laboratory`, `customer`, `other`), `source_name` (for example the assessor or lab), `source_reference` (report number), CPSR declaration fields |
+| Original digital signature | At upload, a **read-only** parser detects PDF signature fields and records `signature_present`, `signature_info` (signer certificate subject, signing time, covered byte range, whether the signature covers the whole file) and `signature_integrity` (`not_signed`, `intact`, `broken`, `unknown`). This is a technical integrity check, not legal validation of the signer. The file is never re-saved, so the original signature stays exactly as received. |
+
+**Processing never modifies a CPSR.** Malware scanning, text extraction for AI, thumbnails and
+previews read the original or work on a derived temporary copy. Derived copies are never stored as
+the original or exported in its place.
+
+**Export without compromising integrity:**
+
+- The **PIF package** (zip) contains the original CPSR byte-for-byte in `/originals/`, with
+  `manifest.json` / `SHA256SUMS`. Anyone can verify the hash, and a signed PDF still validates in a
+  PDF reader.
+- The **PIF PDF** embeds the original CPSR as an unchanged file attachment. Its CPSR section shows
+  the filename, SHA-256, upload date, source, declaration and signature status, and tells the
+  reader that the original is attached and included in the package. CPSR pages are **never**
+  merged into the PIF PDF.
+- The original is also downloadable on its own from the PIF Library.
 
 ## 5. Risk register
 

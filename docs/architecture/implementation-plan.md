@@ -1,91 +1,137 @@
 # Implementation plan
 
-Status: **approved direction** (ADR 0002, 2026-12-15). Application development has **not** started.
-Each milestone ends with the CLAUDE.md §18 quality gate and a written risk report. Nothing is
-deployed to production without explicit approval.
+Status: **approved direction** (ADR 0002, ADR 0003, 2026-12-15). Application development has
+**not** started and waits for the owner's explicit approval. Each milestone ends with the CLAUDE.md
+§18 quality gate and a written risk report. Nothing is deployed to production without explicit
+approval.
 
-## Milestone 0 — Architecture (complete, pending owner sign-off of this revision)
+## Milestone 0 — Architecture (complete)
 
-ADR 0001 (open decisions) and ADR 0002 (approved decisions). Documentation is stable. **Next step
-needs the owner's go-ahead to start Milestone 1.**
+ADR 0001 (open questions), ADR 0002 and ADR 0003 (approved decisions). **Waiting for the owner's
+go-ahead to start Milestone 1.**
 
 ## Milestone 1 — Foundation (database-heavy, minimal UI)
 
 1. Scaffold Next.js 16 (App Router, TS strict, Tailwind, shadcn/ui), ESLint, Prettier, Vitest,
-   Playwright, `lib/config.ts`, `.env.example` and a CI workflow (lint, typecheck, tests, build).
-   Vercel project settings: Pro plan, functions pinned to `fra1`.
-2. Supabase project in **Frankfurt `eu-central-1`** for staging; local stack through the CLI.
-3. Migrations for **all 30 tables** (`docs/database/schema.md`), with enums, constraints, indexes,
-   RLS, storage buckets and storage policies. This includes the full role model,
-   `organisation_invitations` (no UI), and the tax fields on `organisations` and `payments`.
-4. Auth: email and password plus magic link, email confirmation, signup →
-   `create_organisation_with_owner`, plus `requireUser`, `requireOrgRole` and
+   Playwright, `lib/config.ts` (including validation that job timeouts fit route `maxDuration`),
+   `.env.example` and a CI workflow (lint, typecheck, tests, build).
+2. Local Supabase stack for development and tests. A staging Supabase project in **Frankfurt** and
+   the Vercel project (Pro, `fra1`) are created **only with the owner's approval**, as they are
+   accounts and costs.
+3. Migrations for **all 31 tables**, with enums, constraints, immutability triggers (ledger,
+   `pif_versions`, document bytes and hash), RLS, private buckets, and no-overwrite storage
+   policies.
+4. Auth: signup → `create_organisation_with_owner`, plus `requireUser`, `requireOrgRole` and
    `requirePlatformAdmin` (MFA).
-5. **Credit SQL core:** `ensure_current_allowance`, `reserve_generation_credit` (with content-hash
-   versioning), `commit_generation`, `release_reservation`, `sweep_expired_reservations`,
-   `grant_purchased_credits`, `refund_purchase`, `admin_adjust_credits`, `reconcile_balances`,
-   ledger immutability, and a test clock.
-6. **Job queue core:** `enqueue_job`, `claim_jobs`, `complete_job`, `fail_job`, `requeue_job`,
-   `cancel_job`, dead-letter hooks, `/api/jobs/run` and `/api/cron/tick` with signed requests,
-   `after()` dispatch, and the chained-drain loop. One no-op job kind is used to test the
-   mechanics.
-7. Tests: pgTAP organisation-isolation test for every table; the full credit test matrix
-   (`credit-engine.md` §10a) except the Stripe-driven rows, which arrive in M4 via direct calls to
-   the SQL functions; job tests (concurrent claim, lease expiry, stale-lease completion rejected,
-   retry backoff, dead-letter → reservation released).
-8. Minimal authenticated shell (navigation only) and Sentry (EU region).
+5. **Credit and generation SQL core:** `ensure_current_allowance`, `request_generation`
+   (materiality classification inputs, major/minor versions, reservation only when charged),
+   `request_rerender`, `commit_generation`, `release_reservation`,
+   `sweep_expired_reservations`, `grant_purchased_credits`, `refund_purchase`,
+   `admin_adjust_credits`, `reconcile_balances`, and a test clock.
+6. **Materiality rules v1** as a pure TypeScript module (canonical snapshot, normalisation,
+   `content_hash`, `material_hash`, change list) with exhaustive unit tests.
+7. **Job queue core:** `enqueue_job`, `claim_jobs`, `complete_job`, `fail_job`, `requeue_job`,
+   `cancel_job`, `on_dead` hooks (reservation release), `/api/jobs/run` (202 + `after()` loop),
+   `/api/cron/tick` (`*/5` default), signed dispatch and chained draining. A no-op job kind is used
+   to test the mechanics.
+8. AI privacy scaffolding with **no AI calls**: `organisation_ai_consents`, `ai_processing_allowed()`,
+   the `AI_EXTERNAL_PROCESSING_ENABLED=false` gate, and the request-builder guard tests.
+9. Tests:
+   - pgTAP organisation isolation for every table;
+   - the full credit and charging matrix (`credit-engine.md` §10a; Stripe-driven rows through
+     direct function calls);
+   - job tests (concurrent claim, lease expiry, stale lease rejected, backoff, dead → credit
+     restored, admin requeue);
+   - immutability tests (ledger, versions, document bytes and hash, storage overwrite denied).
+10. Minimal authenticated shell (navigation only) and Sentry (EU region).
 
-**Exit:** owner review of the schema, RLS, credit functions and job queue before Milestone 2.
+**Exit:** owner review of the schema, RLS, credit and generation functions, and the job queue.
 
 ## Milestone 2 — Product management
 
-Dashboard overview (balances read from the DB; free vs subscription shown). My Business:
-organisation profile including billing country, customer type and VAT number, plus responsible
-persons. Products and formulation versions. GB/NI/EU selection (GB + NI creates two records).
-Seven-step wizard with zod per step, debounced autosave, resume and progress. Uploads: quarantine,
-then a `document_scan` job, then promotion (malware vendor decided). Draft regulatory profiles v1
-and the deterministic checker, with live document-status badges (§3 of the regulatory doc).
+- Dashboard overview (free vs subscription, balances).
+- My Business: organisation, billing country and type, VAT number, responsible persons.
+- Products and formulations; GB/NI/EU records.
+- Seven-step wizard with autosave.
+- Uploads: quarantine → `document_scan` → hash → signature detection → promotion. Source
+  information is captured on upload.
+- Confidentiality class and AI-exclusion switch on every document.
+- Draft regulatory profiles v1, the deterministic checker, and live status badges.
+- Free watermarked draft preview (HTML).
+
+All free; no credit paths are touched.
 
 ## Milestone 3 — AI Core
 
-`callStructured` with tiered budgets (free vs subscriber), caching and cost metering. Local text
-extraction. Engines F, A and B with a confirm UI showing source quotes; C, D (restricted) and E
-(explanations only). Evaluation corpus, prompt-injection fixtures, forbidden-wording filter and a
-cost-per-PIF report.
+- AI consent disclosure and withdrawal UI.
+- `callStructured` with the privacy gates, `store: false`, budgets, cache and metering.
+- Engines A–F, the confirm UI and attributed quotations.
+- The claim-assertion check (detector + classifier) and its labelled evaluation corpus.
+- Prompt-injection fixtures and a cost-per-PIF report.
+
+Real customer documents are processed only after the `ai-data-processing.md` §2 checklist is
+complete and the owner approves opening the gate. Until then, only synthetic test documents are
+used.
 
 ## Milestone 4 — Subscriptions, credits, payments and tax plumbing
 
-Stripe Prices (tax-inclusive behaviour) and the `credit_products` sync. Checkout for plans and for
-packs (packs available to **free customers**). Customer Portal (cancel at period end; plan switch
-at renewal). Webhook route, `stripe_events`, fetch-on-event, all handlers, refunds and disputes,
-and reconciliation jobs. Tax module with `TAX_MODE=off` by default; customer country, type and VAT
-number synced to Stripe; tax details recorded on `payments`; a Stripe test-mode run with
-`TAX_MODE=stripe_tax` to verify the plumbing only. Credits and Subscription page (included vs
-purchased, next billing date, ledger, payments). Dunning email. Webhook replay suite.
+- Stripe Prices (tax-inclusive) and the `credit_products` sync.
+- Checkout for plans and for packs (packs available to free customers). Portal.
+- Webhooks, fetch-on-event, all handlers, refunds, disputes, reconciliation.
+- Tax module (`TAX_MODE=off`) and tax recording.
+- Credits page: included vs purchased, next billing date, ledger, payments. The pre-generation
+  charge preview ("free revision" vs "1 credit", with the list of material changes).
+- Dunning email and the webhook replay suite.
 
-## Milestone 5 — PDF engine
+## Milestone 5 — PDF engine and complete example PIF test
 
-Worker-location spike (Vercel Chromium vs EU container), recorded as an ADR. Templates with status
-watermarks and the cover disclaimer. `pdf-lib` merge of originals. Snapshot → content hash →
-version → `pif_generation` job → `commit_generation`. PIF Library with version history and free
-signed-URL downloads for every customer type. Full export zip. Admin view of failed and dead
-generation jobs with requeue.
+1. Worker-location spike: Chromium within Vercel limits. A fallback needs a new ADR and approval.
+2. Templates: cover, sections, status watermarks, disclaimer, document index with hashes, sources
+   and signature status.
+3. Originals embedded as unchanged file attachments. Reference pages are appended only for
+   unsigned, non-CPSR documents. Nothing is ever merged from a CPSR.
+4. **PIF package** export (zip + `manifest.json` + `SHA256SUMS`).
+5. Major/minor versions, re-renders and renditions. PIF Library with version history and free
+   downloads.
+6. Admin view of failed and dead generation jobs with retry.
+7. **Complete example PIF test ("golden PIF")**, run in CI on any change to `lib/pdf`,
+   `templates/`, `lib/regulatory` or the generation functions.
+   - **Fixture:** a fictional but representative product (for example a leave-on hand cream with
+     about 12 ingredients). It has product information, a Responsible Person, a manufacturer,
+     claims, and supporting documents: GMP statement, stability summary, microbiological test,
+     packaging compatibility, claims evidence and animal-testing declaration. It includes a
+     **professionally prepared sample CPSR** for that fictional product, digitally signed and
+     licensed for use as a test fixture (owner to obtain; see open decision D15). A synthetic
+     PDF signed with a test certificate is generated in tests, so signature checks don't depend
+     on the external fixture.
+   - **What is verified:**
+
+| Check | Method |
+|---|---|
+| Correct document structure | Bookmarks and outline in the profile's section order. Required sections present; text extraction confirms the headings. |
+| Accurate product information | Extracted PDF text compared field by field with the fixture (names, INCI list, concentrations with original units, RP, manufacturer, claims) |
+| Complete document indexing | Every referenced document appears in the index and as an embedded attachment, and the index hashes equal the stored SHA-256 values |
+| Regulatory market identification | GB, NI and EU variants each print the correct market, profile name and version, and RP rule outcome. Cross-market contamination test. |
+| Original CPSR preservation | CPSR bytes in the package and in the embedded attachment have the **identical SHA-256** to the upload. The digital signature still validates. No CPSR page text appears merged into the PIF body. |
+| Version history | v1.0 (charged), a document-only change → v1.1 (free), a concentration change → v2.0 (1 credit), a re-render → new rendition. All earlier files are still downloadable with unchanged hashes. Ledger rows exactly as expected. |
+| PDF rendering | Pages rendered to PNG and compared against approved snapshots with tolerance. Fonts embedded. No blank pages. Watermark present only for the incomplete variant. Optional PDF/A validation. |
+| Download and export | Playwright E2E: library download via signed URL (and expiry), package download, zip contents, and manifest checksums verified |
 
 ## Milestone 6 — Quality assurance
 
-Regulatory rule tests against reviewed fixtures (after the qualified review), OWASP ASVS L2 review,
-two-organisation RLS fuzzing, Stripe test-mode E2E (subscription, packs as a free customer,
-renewal failure, cancellation, refund), credit concurrency soak, job chaos tests (killed workers,
-duplicated dispatch), AI eval thresholds, PDF validation, full E2E journeys, backup restore drill.
+Regulatory rule tests after the qualified review, OWASP ASVS L2 review, RLS fuzzing, Stripe
+test-mode E2E, credit and charging soak tests, job chaos tests (killed invocations, duplicate
+dispatch, tick overlap), AI evaluations, the claim-assertion evaluation, the golden PIF across all
+markets, and a backup restore drill.
 
 ## Milestone 7 — Commercial launch
 
-Marketing pages, a config-driven pricing page (two routes: free + credits, subscription), onboarding,
-transactional emails, legal documents drafted for review, SEO, consent-gated analytics, admin
-console completion, the data-transfer register finalised, production runbook. Tax collection is
-switched on **only** after professional confirmation. **Production deploy only with explicit
+Marketing and pricing pages (two customer routes; a clear "what's free" list), onboarding, emails,
+legal documents for review, SEO, consent-gated analytics, admin console, final data-transfer and AI
+processing register, and a production runbook. Tax collection and the production AI gate open
+**only** with professional confirmation and owner approval. **Production deploy only with explicit
 approval.**
 
-## Later release (not scheduled)
+## Later release
 
-Organisation invitations and team management UI; multi-organisation switcher UI.
+Invitation and team management UI; multi-organisation switcher.

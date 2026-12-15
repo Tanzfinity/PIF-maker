@@ -75,7 +75,7 @@ safety-approved or legally compliant; a CI test and an output filter enforce thi
 
 `organisation_invitations`, `platform_admins`, `responsible_persons`, `stripe_events`, `jobs`,
 `ai_usage_events` and `rate_limit_buckets`, plus the ledger type `subscription_expiry`, are
-accepted as justified (30 tables in total).
+accepted as justified (30 tables in total; ADR 0003 adds `organisation_ai_consents`, making 31).
 
 ## Consequences
 

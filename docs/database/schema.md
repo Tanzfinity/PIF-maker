@@ -1,6 +1,6 @@
 # Database schema (design)
 
-Status: **approved direction** (ADR 0002, 2026-12-15). Migrations are written in Milestone 1 from
+Status: **approved direction** (ADR 0002, ADR 0003, 2026-12-15). Migrations are written in Milestone 1 from
 this document; any later change to it needs a migration and an update here.
 
 Conventions:
@@ -11,18 +11,18 @@ Conventions:
   with an index. Child tables repeat `organisation_id`, so every RLS policy is the same simple
   check. A trigger verifies the child's `organisation_id` matches its parent's.
 
-## 1. Final table list (30 tables)
+## 1. Final table list (31 tables)
 
 | Area | Tables |
 |---|---|
-| Identity and tenancy (5) | `profiles`, `organisations`, `organisation_members`, `organisation_invitations`, `platform_admins` |
+| Identity and tenancy (6) | `profiles`, `organisations`, `organisation_members`, `organisation_invitations`, `organisation_ai_consents`, `platform_admins` |
 | Business and product (4) | `responsible_persons`, `products`, `product_formulations`, `ingredients` |
 | PIF (7) | `pif_records`, `pif_sections`, `pif_documents`, `document_extractions`, `pif_versions`, `validation_results`, `generation_jobs` |
 | Regulatory (2) | `regulatory_profiles`, `regulatory_rules` |
 | Billing and credits (8) | `credit_products`, `subscriptions`, `subscription_allowances`, `credit_balances`, `credit_reservations`, `credit_transactions`, `payments`, `stripe_events` |
 | Operations (4) | `jobs`, `audit_logs`, `ai_usage_events`, `rate_limit_buckets` |
 
-All 23 tables from the brief are present, plus 7 additions (justified in ADR 0002):
+All 23 tables from the brief are present, plus 8 additions (7 justified in ADR 0002; `organisation_ai_consents` in ADR 0003):
 `organisation_invitations`, `platform_admins`, `responsible_persons`, `stripe_events`, `jobs`,
 `ai_usage_events` and `rate_limit_buckets`. `extraction_jobs` from the first draft is **removed**
 and replaced by the generic `jobs` table.
@@ -33,6 +33,7 @@ and replaced by the generic `jobs` table.
 auth.users 1─1 profiles
 profiles *─* organisations                  via organisation_members(role)
 organisations 1─* organisation_invitations   (schema now, UI later)
+organisations 1─* organisation_ai_consents   (per scope; current = not withdrawn)
 organisations 1─1 credit_balances
 organisations 1─* responsible_persons, products, pif_records, pif_documents, subscriptions,
                   credit_transactions, credit_reservations, payments, audit_logs, ai_usage_events
@@ -44,7 +45,10 @@ pif_records 1─* pif_sections (≤ 7, one per wizard step)
 pif_records 1─* pif_documents 1─* document_extractions
 pif_records 1─* pif_versions 1─* validation_results
 pif_versions 1─* generation_jobs 1─1 credit_reservations
-generation_jobs 1─1 jobs         pif_versions 1─0..1 pif_documents (generated_pif)
+generation_jobs 1─1 jobs         generation_jobs 0..1─1 credit_reservations (none for free revisions/re-renders)
+pif_versions 1─* pif_documents (generated_pif renditions; latest = current, earlier kept)
+pif_versions *─0..1 pif_versions (base_version: the charged major version a minor revision builds on)
+pif_versions *─* pif_documents (referenced originals, via snapshot document index)
 subscriptions *─1 credit_products     subscriptions 1─* subscription_allowances
 credit_reservations *─0..1 subscription_allowances
 credit_transactions *─0..1 subscription_allowances | credit_reservations | payments | pif_versions
@@ -60,6 +64,7 @@ stripe_events, platform_admins, rate_limit_buckets: global, service-only
 | `organisations` | `name`, `legal_name`, `company_number`, address fields, **`billing_country char(2)`**, **`customer_type` (`consumer`,`business`)**, **`vat_number`**, **`vat_number_status` (`none`,`unverified`,`valid`,`invalid`)**, `stripe_customer_id unique`, `storage_quota_bytes`, `storage_used_bytes`, `deleted_at` | Created together with its `owner` membership in `create_organisation_with_owner` |
 | `organisation_members` | `organisation_id`, `user_id`, `role member_role` (`owner`,`admin`,`editor`,`viewer`) | `unique(organisation_id, user_id)`. A trigger keeps at least one owner. Only owners can grant or revoke `owner`. |
 | `organisation_invitations` | `email`, `role`, `token_hash`, `invited_by`, `expires_at`, `accepted_at`, `revoked_at` | Created in M1, so team features need **no redesign** later. No UI in the first release. |
+| `organisation_ai_consents` | `scope` (`general_documents`,`formulation_data`), `disclosure_version`, `accepted_by`, `accepted_at`, `withdrawn_by`, `withdrawn_at` | One current row per scope (partial unique where `withdrawn_at is null`). Admin+ can write; members can read. Checked before every AI call (`docs/security/ai-data-processing.md`). |
 | `platform_admins` | `user_id pk`, `granted_by`, `granted_at` | Staff access. RLS on with no policies (service-only). |
 
 ## 4. Business, product and PIF
@@ -72,9 +77,9 @@ stripe_events, platform_admins, rate_limit_buckets: global, service-only
 | `ingredients` | `formulation_id`, `position`, `trade_name`, `inci_name`, `cas_no`, `concentration_value numeric`, `concentration_unit`, `concentration_original text`, `function`, `supplier_name`, `source_extraction_id` | Original text kept beside the parsed value |
 | `pif_records` | `product_id`, `market` (`GB`,`NI`,`EU`), `regulatory_profile_id`, `formulation_id`, `responsible_person_id`, **`lifecycle_status` (`draft`,`generated`,`archived`)**, **`documentation_status` (`incomplete`,`documentation_supplied`)** (live, from the checker), **`cpsr_status` (`missing`,`uploaded_pending_declaration`,`uploaded_declared_signed`)**, `current_step`, `last_autosaved_at` | Partial `unique(product_id, market) where lifecycle_status <> 'archived'` |
 | `pif_sections` | `pif_record_id`, `step 1..7`, `data jsonb`, `schema_version`, `completed`, `updated_by` | `unique(pif_record_id, step)`. Autosave is an upsert. |
-| `pif_documents` | `pif_record_id` (null for organisation-level evidence), `kind` (`cpsr`,`stability`,`micro`,`packaging`,`gmp`,`claims_evidence`,`animal_testing`,`supplier_spec`,`sds`,`coa`,`other`,`generated_pif`), bucket/path, `original_filename`, `mime_type`, `size_bytes`, `sha256`, `status` (`quarantined`,`available`,`rejected`), `scan_result`, `uploaded_by`, `supersedes_id`, `pif_version_id` (generated only), **`cpsr_signed_declaration` bool, `cpsr_assessor_name`, `cpsr_declared_by`, `cpsr_declared_at`** | Immutable except status. Replacements are new rows. |
+| `pif_documents` | `pif_record_id` (null for organisation-level evidence), `kind` (`cpsr`,`stability`,`micro`,`packaging`,`gmp`,`claims_evidence`,`animal_testing`,`supplier_spec`,`sds`,`coa`,`other`,`generated_pif`), bucket/path, `original_filename`, `mime_type`, `size_bytes`, `sha256`, `status` (`quarantined`,`available`,`rejected`,`integrity_failed`), `scan_result`, `uploaded_by`, **`uploaded_at`** (server time), **`source_type`, `source_name`, `source_reference`**, **`signature_present`, `signature_info jsonb`, `signature_integrity`** (`not_signed`,`intact`,`broken`,`unknown`), **`confidentiality`** (`standard`,`confidential_formulation`), **`ai_excluded`** (default true for confidential), `supersedes_id`, `pif_version_id` + `rendition_no` (generated only), `cpsr_signed_declaration`, `cpsr_assessor_name`, `cpsr_declared_by`, `cpsr_declared_at` | **File bytes and hash are immutable.** A trigger allows updates only to status, AI and confidentiality flags, and declaration fields. Replacements are new rows. Rows referenced by a generated version cannot be deleted individually (`ai-data-processing.md` §7). |
 | `document_extractions` | `document_id`, `engine`, `model`, `prompt_version`, `input_sha256`, `output jsonb`, `field_confidences jsonb`, `status` (`proposed`,`confirmed`,`rejected`,`superseded`), `confirmed_by`, `confirmed_at` | Cache key `(input_sha256, engine, prompt_version, model)` |
-| `pif_versions` | `pif_record_id`, `version_no`, `snapshot jsonb`, **`content_hash`**, `regulatory_profile_id`, **`documentation_status`**, **`cpsr_status`** (frozen copies), `generated_document_id`, `created_by` | `unique(pif_record_id, version_no)`, **`unique(pif_record_id, content_hash)`**. Immutable except the one-time link to `generated_document_id`. |
+| `pif_versions` | `pif_record_id`, **`major_no`, `minor_no`**, `snapshot jsonb`, **`content_hash`, `material_hash`, `materiality_rules_version`, `material_changes jsonb`**, **`charge_type`** (`credit`,`free_minor_revision`), `base_version_id`, `reservation_id`, `regulatory_profile_id`, `documentation_status`, `cpsr_status` (frozen copies), `created_by` | `unique(pif_record_id, major_no, minor_no)`, `unique(pif_record_id, content_hash)`. **Fully immutable** (trigger). Renditions are `pif_documents` rows. |
 | `validation_results` | `pif_version_id` or `pif_record_id`, `rule_id`, `rule_code`, `severity` (`blocking`,`warning`,`info`), `outcome` (`pass`,`fail`,`not_applicable`), `message`, `evidence_refs` | Written only by the deterministic checker |
 | `generation_jobs` | `pif_version_id`, `reservation_id`, `job_id → jobs`, `status` (mirrors the job: `queued`,`running`,`succeeded`,`failed`,`dead`,`cancelled`), `attempt_count`, `error_code`, `output_document_id` | Customer-visible generation history. The queue mechanics live in `jobs`. |
 
@@ -136,17 +141,20 @@ create policy x_update on x for update to authenticated using (…'editor') with
   `credit_products`.
 
 Storage policies require the first path segment to be an organisation the user belongs to (viewer
-to read, editor to upload intent). All buckets are private.
+to read, editor to upload intent). All buckets are private. In the `documents` and `generated`
+buckets, **UPDATE (overwrite) is denied to every role**, including uploads with `upsert`. New
+content always goes to a new path.
 
 ## 9. SQL functions
 
 - Tenancy: `create_organisation_with_owner`.
-- Credits: `ensure_current_allowance`, `reserve_generation_credit`, `commit_generation`,
+- Credits and generation: `ensure_current_allowance`, `request_generation` (classify, version, reserve if charged), `request_rerender`, `commit_generation`,
   `release_reservation`, `sweep_expired_reservations`, `grant_purchased_credits`,
   `refund_purchase`, `void_allowance_for_refund`, `admin_adjust_credits`, `reconcile_balances`.
 - Billing sync: `record_invoice_paid`, `record_payment_failed`, `sync_subscription`.
 - Jobs: `enqueue_job`, `claim_jobs`, `complete_job`, `fail_job`, `requeue_job`, `cancel_job`.
-- Operations: `consume_rate_limit`.
+- Operations: `consume_rate_limit`, `verify_document_integrity` (periodic hash sweep).
+- AI: `record_ai_consent`, `withdraw_ai_consent`, `ai_processing_allowed(org, document, scope)`.
 
 All are `SECURITY DEFINER`, use `set search_path = ''` and schema-qualified names, take an
 idempotency key where they mutate state, and return typed results.

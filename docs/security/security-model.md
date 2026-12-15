@@ -1,6 +1,7 @@
 # Security model
 
-Status: **approved direction** (ADR 0002, 2026-12-15).
+Status: **approved direction** (ADR 0002, ADR 0003, 2026-12-15). AI-specific data handling is in
+[`ai-data-processing.md`](ai-data-processing.md).
 
 ## 1. Organisations and roles
 
@@ -51,6 +52,9 @@ is never a credential.
 | Service-role key leak | `server-only` module, lint ban, never `NEXT_PUBLIC_*`, env scoped per environment, rotation runbook |
 | Malicious uploads | Quarantine bucket, 25 MB cap, magic-byte MIME check, allow-list (PDF, PNG, JPEG, DOCX, XLSX, CSV), malware scan before promotion, page cap, downloads as `attachment` only |
 | Prompt injection | No tools, data-delimited input, schema-constrained output, human confirmation, output escaped, red-team fixtures |
+| Confidential formulations leaving the platform | Platform AI gate (default off), per-organisation consent per scope, per-document AI exclusion (default on for confidential documents), stateless calls, no content in logs (`ai-data-processing.md`) |
+| Tampering with original documents or evidence | Bytes and hash immutable (trigger), storage overwrite denied, re-hash on promotion and export, periodic integrity sweep, PDF signatures recorded and never re-saved |
+| Unsupported safety or compliance claims in output | Structural schema controls plus a context-aware claim-assertion check (`regulatory-risks.md` §4) |
 | XSS | React escaping, strict CSP with nonces, no raw HTML from users. PDF templates escape everything; Chromium renders with JS disabled and network blocked. |
 | SSRF via PDF rendering | Renderer loads only inline HTML and local assets; all network requests are blocked |
 | CSRF | Server Action Origin check; other routes POST-only with Origin or signature checks; SameSite=Lax cookies |
@@ -70,7 +74,8 @@ later behind the same `lib/security/rateLimit.ts` interface.
 
 - PIF Studio is the **controller** for account, billing and usage data, and a **processor** for
   the contents of customer documents. A DPA forms part of the Terms.
-- Formulations are trade secrets. AI processing is disclosed and opted into before first use.
+- Formulations are trade secrets. AI processing is off by default, disclosed, and opted into per
+  scope before first use (`ai-data-processing.md` §5).
 - Data subject rights: self-serve export (zip plus JSON), deletion-request flow
   (`schema.md` §10), and correction through the UI.
 - Cookies: only strictly necessary cookies by default; analytics after consent.
@@ -89,7 +94,7 @@ before launch.
 | Supabase | All application data, files, auth | **Frankfurt, `eu-central-1`** (on AWS) | Supabase's support staff and sub-processors may be outside the UK/EEA. DPA plus SCCs / UK IDTA or Addendum. |
 | Vercel | Requests, rendered pages, function execution, logs | Functions **`fra1` (Frankfurt)**; CDN edge global | US company. Build infrastructure, logs and the dashboard may be outside the EU. DPA, SCCs / UK Addendum, DPF where certified. Keep document content out of logs. |
 | Stripe | Payment, billing identity, tax IDs, addresses | Stripe UK/EU entity (to confirm for the account) | Processes in the US as well. Partly an independent controller for payment data. |
-| OpenAI | Document text and images sent for extraction | US by default | Trade-secret content. API data is not used for training by default; check retention for abuse monitoring, zero-data-retention and **EU data residency eligibility**. SCCs / UK Addendum. Explicit customer opt-in. |
+| OpenAI | Document text and images sent for extraction, **only** when the platform gate is open, the organisation has consented to the scope, and the document is not AI-excluded | US unless EU data residency is granted | Trade-secret content. DPA, no training, stateless calls (`store: false`), apply for zero-data-retention and EU residency, SCCs / UK Addendum or DPF, transfer risk assessment. Full design in `ai-data-processing.md`. |
 | Resend | Recipient email, email content | Choose an EU sending region if offered | US company. DPA, SCCs. Keep email content minimal (no document data). |
 | Sentry | Error events | Choose the **EU data region** | PII scrubbing; no document contents |
 | Malware scanning provider | Uploaded files | EU region required as a selection criterion | To be chosen (open decision) |

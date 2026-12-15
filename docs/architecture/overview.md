@@ -1,6 +1,6 @@
 # PIF Studio: technical architecture
 
-Status: **approved direction** (ADR 0002, 2026-12-15). No application code yet.
+Status: **approved direction** (ADR 0002, ADR 0003, 2026-12-15). No application code yet.
 
 ## 1. Shape of the system
 
@@ -38,7 +38,7 @@ Browser ──► Next.js on Vercel (functions pinned to fra1)
 | `lib/jobs` | Queue client (`enqueue`, `dispatch`), worker loop, handler registry, retry policy |
 | `lib/regulatory` | Versioned GB/NI/EU profiles, deterministic rule evaluator, document-status derivation |
 | `lib/ai` | Engines A–F; shared `callStructured()` with zod schemas, budgets, cache and cost metering |
-| `lib/pdf` | HTML templates → Chromium PDF; `pdf-lib` merge of attachments; hashing; status watermarks |
+| `lib/pdf` | HTML templates → Chromium PDF; original documents embedded as byte-identical **file attachments** (never page-merged when signed, never for CPSRs); PIF package (zip + manifest); hashing; status watermarks |
 | `lib/storage` | Path builders (`{org_id}/…`), upload intents, quarantine promotion, signed URLs |
 | `lib/validation` | zod schemas shared by forms, actions and AI outputs |
 | `lib/security` | Rate limiting, audit writer, safe error mapping |
@@ -106,33 +106,84 @@ which is set below the route's Vercel `maxDuration`. A function killed by the pl
 never completes. Its lease expires, and the next claim retries it, or marks it dead once
 `max_attempts` is reached.
 
+### Vercel worker implementation (ADR 0003)
+
+**No permanent server process exists or is assumed.** Every piece of background work runs inside
+an ordinary, short-lived Vercel Function invocation, triggered in one of four ways. The only
+infrastructure is Postgres (the `jobs` table) and Vercel Functions and Cron, both already part of
+the stack. No paid queue service is added.
+
+**Execution limits.** Each worker route declares its own `maxDuration` and memory in route
+config:
+
+- `/api/jobs/run`: light jobs (scan, extraction, email, reconciliation).
+- `/api/jobs/run-pdf`: Chromium. It gets more memory, a longer `maxDuration` and processes
+  **one** job per invocation.
+
+`lib/config.ts` validates at boot that every job kind's `timeout_seconds` plus a safety margin is
+**less than** the `maxDuration` of the route that runs it, so a mis-configured job fails the build
+rather than being killed in production. Long work is split into steps (for example
+render → upload → commit) that each fit the limit and are individually idempotent.
+
+**Worker invocation pattern:**
+
+```
+POST /api/jobs/run  (HMAC-signed)
+  → verify signature → respond 202 immediately
+  → after(): loop {
+        remaining = deadline − now − margin
+        job = claim_jobs(kinds whose timeout ≤ remaining, limit 1)   -- FOR UPDATE SKIP LOCKED + lease
+        if none: break
+        run handler under AbortController(timeout_seconds)
+        complete_job / fail_job (lease_token checked)
+     }
+  → if due jobs remain: dispatch one more signed POST (chained draining), then exit
+```
+
+The route acknowledges at once and does its work in `after()`, within the same invocation's
+lifetime. The dispatcher therefore never holds a connection open waiting for the work.
+
 ### Triggers: correctness never depends on cron frequency
 
-1. **Immediate execution.** After a request commits an enqueue, Next.js `after()` sends a signed
-   POST to `/api/jobs/run?job={id}`. Each job runs in its own function invocation with its own
-   `maxDuration`. If this dispatch is lost, nothing breaks: the job is still `queued`.
-2. **Chained draining.** When the worker finishes, it claims more due jobs while time budget
-   remains. If due jobs are still left, it dispatches another invocation of itself.
-3. **Backstop tick.** `/api/cron/tick` runs on Vercel Cron. It claims due jobs (scheduled retries,
-   expired leases, lost dispatches) and enqueues periodic work (reconciliation, allowance backstop,
-   storage sweep, reservation sweep). The schedule is **configuration** (`JOBS_TICK_SCHEDULE`,
-   default every 5 minutes; set in `vercel.json` at deploy). Supabase `pg_cron` + `pg_net` calling
-   the same endpoint is a documented alternative if the frequency needs to change without a
-   redeploy.
-4. **On-view nudge.** When a user views a job that is overdue (`run_after` passed but still
-   queued), the page triggers a dispatch.
+1. **Immediate execution.** In the same request that enqueues a job (inside the committed
+   transaction), `after()` sends the signed dispatch POST. The job usually starts within seconds.
+   If the dispatch is lost, the job is still `queued` and will be picked up later.
+2. **Chained draining.** Each worker drains due jobs while time remains, then hands over to a new
+   invocation.
+3. **Five-minute backstop.** Vercel Cron calls `/api/cron/tick` on `JOBS_TICK_SCHEDULE` (default
+   `*/5 * * * *`, configurable in `vercel.json` per deployment). The tick:
+   - dispatches workers for due work: scheduled retries, expired leases, lost dispatches;
+   - enqueues periodic jobs: reconciliation, allowance backstop, storage sweep, reservation sweep.
+
+   The tick is idempotent, so overlapping or late ticks are harmless. Supabase `pg_cron` +
+   `pg_net` calling the same endpoint is the documented alternative if the frequency must change
+   without a redeploy.
+4. **On-view nudge.** When a user views an overdue job, the page triggers a dispatch.
+
+**Locking:** `claim_jobs` uses `FOR UPDATE SKIP LOCKED` and sets a lease. `complete_job` and
+`fail_job` act only if the lease token matches, so two invocations can never both own or finish a
+job.
+
+**Automatic retries:** retryable failures go to `retry_scheduled` with exponential backoff and
+jitter. The next immediate dispatch, chained drain or backstop tick picks them up.
+
+**Permanent failure:** after `max_attempts`, or on a non-retryable error, the job becomes
+`dead`. Its `on_dead` hook runs in the same transaction. For `pif_generation` that calls
+`release_reservation`, so **the reserved credit is restored** atomically with the dead-letter
+transition. The reservation sweeper (run from the tick) is a second safety net.
+
+**Admin inspection and retry:** the admin console lists jobs by status, kind and organisation, with
+attempts, timestamps, last error, and links to the generation record and reservation. Admins can
+**retry** (`requeue_job`, which resets attempts and for PIF generation re-reserves under the normal
+rules) or **cancel**. Both require a reason and are audited. Dead jobs raise Sentry alerts.
 
 So a slower tick only delays **retries** of failed work, never first execution or credit
-correctness. Credit allocation is lazy (`credit-engine.md` §3) and needs no cron at all.
+correctness. Credit allocation is lazy (`credit-engine.md` §3) and needs no cron.
 
-**Administrative visibility:** the admin console lists jobs by status and kind, with error,
-attempts and organisation. It highlights `dead` jobs and lets an admin requeue or cancel with a
-reason (audited). Dead jobs and drift alerts also go to Sentry.
-
-**PDF worker risk:** Chromium in a Vercel function (`playwright-core` with a serverless Chromium
-build, about 2 GB memory, `maxDuration` within plan limits) is spiked at the start of Milestone 5.
-If it is unreliable, one small container worker in an EU region runs the **same** `claim_jobs`
-loop for `pif_generation` only. The queue design doesn't change.
+**PDF worker risk:** if Chromium proves unreliable inside Vercel's limits during the Milestone 5
+spike, the fallback is a single small container worker in an EU region running the **same**
+`claim_jobs` loop for `pif_generation` only. That would be the one exception to "no permanent
+process", and it needs a new ADR and the owner's approval.
 
 ## 5. Document flow
 
@@ -144,11 +195,39 @@ upload intent → signed upload URL → bucket `quarantine/{org}/{doc}`
   → user confirms/edits → 'confirmed' → values written to pif_sections / ingredients with provenance
 ```
 
-Originals are never modified. Generated PDFs go to
-`generated/{org}/{pif_record}/{version_no}.pdf` with a SHA-256 hash and are never overwritten.
+**Originals are never modified.**
+
+- Every upload's SHA-256 is computed in the scan job. After promotion out of quarantine, the
+  promoted object is re-hashed and must match, or it is rejected.
+- Storage policies forbid overwrite. A replacement is a new object and a new row.
+- PDF digital signatures are detected and recorded at upload (`regulatory-risks.md` §4a).
+- Processing (text extraction, AI, previews) only ever **reads** the original or a derived copy.
+
+Generated PDFs go to `generated/{org}/{pif_record}/{major}.{minor}/{rendition}.pdf` with a SHA-256
+hash and are never overwritten.
+
+**Final PIF export = PIF package.** A zip containing:
+
+- the generated PIF PDF;
+- `/originals/`: every referenced original document, **byte-identical**, CPSR first;
+- `manifest.json` and `SHA256SUMS`, listing every file's hash, size, upload date and source.
+
+The PIF PDF itself also:
+
+- includes the original documents as **embedded file attachments** (unchanged bytes);
+- prints a document index with each file's hash, upload date, source and signature status;
+- appends rendered reference pages only for **unsigned, non-CPSR** documents, labelled "reference
+  copy — original attached".
+
+Signed documents and all CPSRs are never page-merged, because merging would rewrite the file and
+break the signature. The original CPSR is also downloadable on its own from the library via a
+signed URL.
 
 ## 6. AI Core
 
+- **Privacy gates first:** no call happens unless the platform gate is open, the organisation's
+  consent covers the data scope, and the document is not AI-excluded
+  (`docs/security/ai-data-processing.md`). All calls are stateless (`store: false`, no Files API).
 - `callStructured({ engine, schema, input, orgId })`: (1) checks the organisation's budget
   (free-tier and subscriber fair-use limits are config), (2) checks the cache on
   `sha256(input) + engine + prompt_version + model`, (3) calls OpenAI Structured Outputs,
@@ -162,15 +241,21 @@ Originals are never modified. Generated PDFs go to
   `confidence`, `original_value` and `original_unit`.
 - The Completeness Checker (E) is **deterministic code**; AI may only explain results. The
   Drafting Assistant (D) may draft descriptive text from confirmed facts, labelled "AI draft —
-  review required". It must never produce CPSR content, safety conclusions or compliance
-  statements (enforced by tests).
+  review required". It never produces CPSR content.
+- **Regulatory language control** is context-aware, not a word ban (`regulatory-risks.md` §4).
+  AI output schemas have no field that can hold a product status verdict. Drafted free text passes
+  a claim-assertion check that blocks unsupported statements that *this product* is safe,
+  compliant, approved or certified, while allowing explanations of regulatory requirements and
+  attributed quotes from the customer's own documents.
 
 ## 7. Configuration
 
 `lib/config.ts` validates all env at boot with zod. The build fails on any missing value. Groups:
 pricing (amounts and Stripe price IDs), tax (`TAX_*`, default off), plan allowance
-(`CREDITS_PER_PERIOD = 5`), AI (models, budgets, limits), storage quotas, jobs (timeouts, max
-attempts, backoff base, tick schedule) and regions. `credit_products` rows are synced from the
+(`CREDITS_PER_PERIOD = 5`), AI (`AI_EXTERNAL_PROCESSING_ENABLED` default false, models, budgets,
+limits), materiality rules version, free-revision rate limit, storage quotas, jobs (timeouts per
+kind, max attempts, backoff base, `JOBS_TICK_SCHEDULE` default `*/5 * * * *`; validated against
+route `maxDuration`) and regions. `credit_products` rows are synced from the
 pricing config by a seed script, giving a historical catalogue.
 
 ## 8. Project layout
