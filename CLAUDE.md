@@ -173,4 +173,5 @@ Work incrementally; inspect before modifying; don't rewrite working systems; kee
 - 2026-12-15: initial architecture proposed (`d72bd35`).
 - 2026-12-15: architecture direction approved, final decisions recorded in ADR 0002.
 - 2026-12-15: final pre-Milestone-1 adjustments recorded in ADR 0003.
-- **Application development has not started.** Do not scaffold or write application code until the owner gives explicit approval to start Milestone 1. Do not start Milestone 2 before the Milestone 1 foundation is reviewed. Do not deploy.
+- 2026-12-15: ADR 0004 (corrections versus material changes) accepted; Milestone 1 approved.
+- 2026-12-15: **Milestone 1 implemented** (migrations 0100–0700, credit engine, job queue, auth, dashboard shell, tests; see `docs/architecture/testing.md`). **Awaiting owner review. Do not start Milestone 2 until the owner approves it. Do not deploy, activate live payments or add paid services without explicit approval.**

@@ -78,7 +78,10 @@ unique key `(subscription_id, period_index)` makes races between those callers h
 
 - Annual: 12 periods × 5 = 60 credits per year, 5 at a time. Nothing is granted up front: the
   insert only ever creates the period containing `now()`.
-- Unused allowance credits expire at period end and never roll over.
+- Unused allowance credits expire at period end and never roll over. Expiry is **lazy and
+  idempotent**: every credit operation first runs `ensure_current_allowance`, which expires ended
+  periods (ledger `subscription_expiry`) before allocating the current one, so the result never
+  depends on a timer. A credit held across the period boundary and then released expires at once.
 - `past_due`: credits already granted for the current period stay usable until that period ends.
   No new period is granted until payment succeeds.
 
@@ -192,7 +195,9 @@ item has a stable key (`sha256(path | old | new)`), the old and new values, and 
    - a plain-language reason for any charge, for example: *"1 credit required: GLYCERIN
      concentration changed 3 % → 5 % (formulation change). If this corrects an entry error in
      v1.0, mark it as a correction below."*;
-   - a `classification_token = sha256(base_version, items, declarations, rules_version)`.
+   - a `classification_token`, computed by the database as `sha256(record | latest generated
+     version | content_hash | material_hash | outcome | change items incl. declarations)`. The
+     rules version is part of both hashes, so a rules change also changes the token.
 2. **Declare.** The customer may mark items as corrections and give reasons. The preview is
    recomputed on the server.
 3. **Confirm or cancel.** Cancel writes nothing. Confirm calls `request_generation` with the
@@ -417,7 +422,11 @@ Pricing and tax are separate modules.
 
 The outstanding accounting questions are listed in `docs/decisions/0001-open-decisions.md` §Tax.
 
-## 10a. Required tests (pgTAP and Vitest integration; written in Milestone 1 and extended in Milestone 4)
+## 10a. Required tests (Vitest integration against the local Postgres; written in Milestone 1 and extended in Milestone 4)
+
+The tests live in `tests/integration/db/` and impersonate roles exactly as PostgREST does
+(`set local role authenticated` plus `request.jwt.claims`). pgTAP was not needed: one TypeScript
+test runner covers SQL, TypeScript-to-SQL contracts and concurrency (see `docs/architecture/testing.md`).
 
 | Requirement | Test |
 |---|---|

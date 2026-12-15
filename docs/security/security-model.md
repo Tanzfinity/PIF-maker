@@ -43,7 +43,7 @@ is never a credential.
 
 | Threat | Control |
 |---|---|
-| Cross-tenant access (IDOR) | RLS, function checks, storage path policy; pgTAP isolation test for **every** table |
+| Cross-tenant access (IDOR) | RLS, function checks, composite tenant foreign keys, server-only storage; isolation test over **every** organisation-scoped table (`tests/integration/db/rls.test.ts`) |
 | Credit double-spend and replay | Per-organisation row lock, idempotency keys, partial unique indexes, concurrency tests |
 | Forged payments or credits | Credits only from verified webhooks plus fetch-on-event. Credits derived from the price ID. Amount and currency checked. The success page grants nothing. |
 | Webhook spoofing or replay | Signature on the raw body, timestamp tolerance, `stripe_events` dedupe |
@@ -53,7 +53,7 @@ is never a credential.
 | Malicious uploads | Quarantine bucket, 25 MB cap, magic-byte MIME check, allow-list (PDF, PNG, JPEG, DOCX, XLSX, CSV), malware scan before promotion, page cap, downloads as `attachment` only |
 | Prompt injection | No tools, data-delimited input, schema-constrained output, human confirmation, output escaped, red-team fixtures |
 | Confidential formulations leaving the platform | Platform AI gate (default off), per-organisation consent per scope, per-document AI exclusion (default on for confidential documents), stateless calls, no content in logs (`ai-data-processing.md`) |
-| Tampering with original documents or evidence | Bytes and hash immutable (trigger), storage overwrite denied, re-hash on promotion and export, periodic integrity sweep, PDF signatures recorded and never re-saved |
+| Tampering with original documents or evidence | Bytes and hash immutable (trigger), no customer storage access at all (no `storage.objects` policies) and the server never upserts (replacement = new object and row), re-hash on promotion and export, periodic integrity sweep, PDF signatures recorded and never re-saved |
 | Unsupported safety or compliance claims in output | Structural schema controls plus a context-aware claim-assertion check (`regulatory-risks.md` §4) |
 | XSS | React escaping, strict CSP with nonces, no raw HTML from users. PDF templates escape everything; Chromium renders with JS disabled and network blocked. |
 | SSRF via PDF rendering | Renderer loads only inline HTML and local assets; all network requests are blocked |

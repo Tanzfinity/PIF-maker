@@ -199,7 +199,9 @@ upload intent → signed upload URL → bucket `quarantine/{org}/{doc}`
 
 - Every upload's SHA-256 is computed in the scan job. After promotion out of quarantine, the
   promoted object is re-hashed and must match, or it is rejected.
-- Storage policies forbid overwrite. A replacement is a new object and a new row.
+- Customers have no direct storage access (no `storage.objects` policies), and server code never
+  uploads with `upsert`. A replacement is a new object and a new row. (The service role can
+  technically overwrite, so this rule is enforced in `lib/storage` and its tests from Milestone 2.)
 - PDF digital signatures are detected and recorded at upload (`regulatory-risks.md` §4a).
 - Processing (text extraction, AI, previews) only ever **reads** the original or a derived copy.
 
@@ -260,6 +262,6 @@ pricing config by a seed script, giving a historical catalogue.
 
 ## 8. Project layout
 
-As in CLAUDE.md §15, plus `lib/jobs/`, `lib/config.ts`, `supabase/tests/` (pgTAP) and
-`tests/integration/` (Vitest against local Supabase, including Stripe webhook replay fixtures and
+As in CLAUDE.md §15, plus `lib/jobs/`, `lib/config.ts`, `proxy.ts`, `scripts/` and
+`tests/integration/db/` (Vitest against local Supabase, including Stripe webhook replay fixtures and
 the concurrency harness).

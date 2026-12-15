@@ -12,6 +12,9 @@ go-ahead to start Milestone 1.**
 
 ## Milestone 1 — Foundation (database-heavy, minimal UI)
 
+**Status (2026-12-15):** implemented, all acceptance tests passing locally; awaiting owner review.
+Milestone 2 has not started.
+
 1. Scaffold Next.js 16 (App Router, TS strict, Tailwind, shadcn/ui), ESLint, Prettier, Vitest,
    Playwright, `lib/config.ts` (including validation that job timeouts fit route `maxDuration`),
    `.env.example` and a CI workflow (lint, typecheck, tests, build).
@@ -37,13 +40,14 @@ go-ahead to start Milestone 1.**
 8. AI privacy scaffolding with **no AI calls**: `organisation_ai_consents`, `ai_processing_allowed()`,
    the `AI_EXTERNAL_PROCESSING_ENABLED=false` gate, and the request-builder guard tests.
 9. Tests:
-   - pgTAP organisation isolation for every table;
+   - organisation isolation for every organisation-scoped table (Vitest, role impersonation);
    - the full credit and charging matrix (`credit-engine.md` §10a; Stripe-driven rows through
      direct function calls);
    - job tests (concurrent claim, lease expiry, stale lease rejected, backoff, dead → credit
      restored, admin requeue);
-   - immutability tests (ledger, versions, document bytes and hash, storage overwrite denied).
-10. Minimal authenticated shell (navigation only) and Sentry (EU region).
+   - immutability tests (ledger, versions, document bytes and hash, no customer storage access).
+10. Minimal authenticated shell (navigation only). Sentry is deferred until an EU-region account
+    and DSN are approved (no paid service without approval).
 
 **Exit:** owner review of the schema, RLS, credit and generation functions, and the job queue.
 
