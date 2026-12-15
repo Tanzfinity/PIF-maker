@@ -111,6 +111,19 @@ beforeAll(async () => {
   );
   await pool.query(`update public.products set name = 'Renamed cream' where id = $1`, [productId]);
   await svc('request_data_export', [A.orgId, A.userId]);
+  // Milestone 4: a recorded Checkout session and a processed Stripe event for organisation A.
+  await svc('record_checkout_session', [
+    A.orgId,
+    A.userId,
+    `cs_test_${randomUUID().replaceAll('-', '')}`,
+    'payment',
+    'credits_5',
+    false,
+    new Date(Date.now() + 1_800_000).toISOString(),
+  ]);
+  const evt = `evt_${randomUUID().replaceAll('-', '')}`;
+  await svc('begin_stripe_event', [evt, 'checkout.session.completed', false, '2026-11-18.endive', 'cs_fixture']);
+  await svc('finish_stripe_event', [evt, 'processed', A.orgId, null]);
   fx = { recordId, productId, docId: doc.id, formulationId: f.id, versionId: r.version_id as string };
 });
 
@@ -126,12 +139,12 @@ describe('organisation isolation', () => {
   it('every public table has RLS enabled', async () => {
     const rows = await sql(`select tablename from pg_tables where schemaname = 'public' and not rowsecurity`);
     expect(rows).toEqual([]);
-    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(35);
+    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(36);
   });
 
   it('an outsider sees none of another organisation’s rows in any table', async () => {
     const tables = await orgScopedTables();
-    expect(tables.length).toBe(26);
+    expect(tables.length).toBe(28);
     for (const t of tables) {
       const out = await asUser(B.userId, async (c) => {
         try {
@@ -162,7 +175,7 @@ describe('organisation isolation', () => {
           return 'denied';
         }
       });
-      if (['jobs'].includes(t)) expect(visible, t).toBe('denied');
+      if (['jobs', 'stripe_events'].includes(t)) expect(visible, t).toBe('denied');
       else expect(visible, t).toBe(n);
     }
   });

@@ -126,6 +126,52 @@ secret and `CRON_SECRET`. GitHub secret scanning, push protection and branch pro
 
 Evidence: `docs/reviews/milestone-3-report.md`.
 
+## 8a. Milestone 4: billing (Stripe test mode only)
+
+Implemented and tested (`docs/billing/stripe.md`, `docs/reviews/milestone-4-report.md` §4):
+
+- **Credits come only from Stripe.**
+  - Purchased credits are granted only by a signed webhook or by the daily reconciliation. Both
+    re-read the object from Stripe (fetch-on-event).
+  - The credit quantity comes from the line-item **price ID** matched to `credit_products`, never
+    from metadata.
+  - The amount and currency are checked against the approved price. A mismatch grants nothing
+    and goes to review.
+  - The success page grants nothing.
+- **Attribution.**
+  - The Stripe customer → organisation link is stored once, server-side (`link_stripe_customer`,
+    first link wins).
+  - A session is applied only if that link, `client_reference_id` and the metadata all agree.
+    Otherwise it goes to review.
+- **Webhooks.**
+  - Signature on the raw body with a 300-second tolerance. Live-mode events are refused while
+    live payments are not approved.
+  - Deduplication by event ID; idempotent SQL keyed on Stripe object IDs; cumulative refund
+    amounts.
+  - A paid invoice cannot undo a refund or dispute.
+  - Only identifiers are stored from events, never customer data.
+- **Keys.**
+  - Non-test keys are refused by config unless `ALLOW_LIVE_PAYMENTS=true`. The setup script and
+    the catalogue code also refuse live accounts.
+  - The Stripe key is read only in server-only modules.
+  - In the development container, the key is injected by the network proxy and never appears in
+    the repository, env files or logs.
+- **Authorisation.**
+  - Only owners and admins can start a checkout or open the portal (checked in the action and in
+    SQL).
+  - Every billing function is granted to `service_role` only.
+  - Customers can read only their own organisation's payments and checkout sessions (admins);
+    `stripe_events` has no customer access at all.
+- **Abuse.** 20 checkout attempts per organisation per hour, checked before any Stripe call; one
+  open subscription checkout per organisation; idempotency keys on customer and session
+  creation.
+- **Manual review.**
+  - Anything ambiguous is recorded as `billing.review_required` in `audit_logs` and is never
+    auto-corrected. This covers unattributable sessions, a second live subscription, amount
+    mismatches, partial invoice refunds, disputes and unknown payments.
+  - The admin console view of these rows comes with the admin area (§16 of the brief); in
+    Milestone 4 they are queryable in the database.
+
 ## 9. Milestone 2: what is implemented (and what is not yet)
 
 The table in §3 is the target design. This section records what exists after Milestone 2.

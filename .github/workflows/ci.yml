@@ -23,6 +23,9 @@ jobs:
       # Local malware scanner for CI only (D4); started early because it loads its signatures.
       - name: Start ClamAV (CI only)
         run: docker run -d --name pif-clamav -p 127.0.0.1:3310:3310 clamav/clamav:stable
+      # Stripe's official API mock for the Stripe contract test (no account, key or network).
+      - name: Start stripe-mock (CI only)
+        run: docker run -d --name pif-stripe-mock -p 127.0.0.1:12111:12111 stripe/stripe-mock:latest
       - uses: actions/setup-node@v4
         with:
           node-version: 22

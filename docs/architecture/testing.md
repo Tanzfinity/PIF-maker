@@ -17,6 +17,8 @@ non-local connection string.
 | Completeness and wording (`completeness.test.ts`, `status-wording.test.ts`, M2) | `tests/unit/` | Presence-only checker; "supplied" impossible without a declared CPSR; unknown rules never pass. The assertion detector on labelled examples, all fixed status, CPSR, error and rule-guidance texts, and the text of every page and component |
 | AI unit tests (M3) | `tests/unit/ai-*.test.ts` | Strict output schemas (no extra keys, every key required, no verdict fields, CPSR never eligible); quote verification, unit parsing and flags; prompt delimiters and injection detection; the stateless OpenAI request (`store: false`, no tools or files, errors without body) with a fake `fetch`; content-free logs; cost arithmetic; deterministic consistency checks; the regulatory corpus (over 200 sentences, ≥ 99 % blocked, ≤ 5 % false positives); AI configuration rules |
 | AI integration (`tests/integration/storage/ai.test.ts`, M3) | local Storage API, scanner and SQL | Platform gate, consent, withdrawal (including mid-run), outdated notice, admin-only consent; exclusion, confidential scope, CPSR never sent, quarantine, integrity, unreadable files; organisation isolation (non-member, cross-organisation document, viewer, cache); injection and manipulated-model fixtures; source traceability and human confirmation (replace, stale, reject, edit, supersede, ingredients); budgets, cost ceiling, hourly rate, concurrency, input size, no content in logs. Uses synthetic PDFs (`tests/fixtures/ai`) and scripted mock answers |
+| Billing (`billing.test.ts`, M4) | `tests/integration/db/` | The real webhook handlers, checkout and reconciliation code against the local database with an in-memory Stripe that signs events with real signatures: verification, packs, subscriptions, renewal, failure, annual, cancellation, refunds, disputes, out-of-order events, reconciliation, checkout creation and roles, price checks, privileges (`docs/billing/stripe.md` §8) |
+| Stripe contract (`tests/integration/stripe/`, M4) | stripe-mock | Every Stripe API call the application makes is accepted by Stripe's official mock, which validates requests against the OpenAPI specification |
 | End-to-end (`npm run test:e2e`) | `tests/e2e/` | M1: register → organisation created → dashboard → sign out → sign in; unauthenticated redirect; signed job routes; security headers. **M2 (`pif.spec.ts`):** business and Responsible Person, product, formulation with ingredients (original text kept), GB PIF wizard through seven steps with autosave and resume, CPSR upload → scan → declaration, byte-identical download, review with all statuses and no generate button, watermarked preview, CPSR replacement keeping the original and requiring a new declaration, no credit movement, audit entries; stale autosave refused; viewer read-only; another organisation sees only the not-found page. **M3 (`ai.spec.ts`, mock provider):** refusal without consent, consent in Settings, source-backed suggestions, no overwrite without confirmation, accepted value written to the record, document exclusion, withdrawal |
 
 Database tests impersonate roles the way PostgREST does: `set local role authenticated` with
@@ -30,6 +32,12 @@ Storage and E2E tests need the local malware scanner (development and CI only, D
 
 ```bash
 docker run -d --name pif-clamav -p 127.0.0.1:3310:3310 clamav/clamav:stable
+```
+
+The Stripe contract test needs stripe-mock (no account, key or network):
+
+```bash
+docker run -d --name pif-stripe-mock -p 127.0.0.1:12111:12111 stripe/stripe-mock:latest
 ```
 
 Local setup:
@@ -57,3 +65,14 @@ AI_EVAL=1 AI_EVAL_OUT=/tmp/eval.json npx vitest run --project eval   # in-proces
 A live comparison is refused unless `AI_EVAL_LIVE_APPROVED=true`, `OPENAI_API_KEY` and at least
 three models with prices (`AI_EVAL_MODELS`) are set, and it needs the owner's approval first
 (`docs/reviews/pre-milestone-4-decisions.md` §3).
+
+## Stripe test mode (M4, not part of CI)
+
+`tests/stripe-test-mode/run.test.ts` runs against a real Stripe **test-mode** account with test
+clocks and test cards, and feeds the resulting events through the webhook handler
+(`docs/billing/stripe.md` §9). The `stripe` project exists only when `STRIPE_TEST_MODE_RUN` is
+set, and live keys are refused:
+
+```bash
+STRIPE_TEST_MODE_RUN=1 NODE_USE_ENV_PROXY=1 STRIPE_SECRET_KEY=sk_test_... npx vitest run --project stripe
+```

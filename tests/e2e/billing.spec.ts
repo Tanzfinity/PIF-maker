@@ -1,0 +1,69 @@
+/**
+ * Milestone 4: the Credits and Subscription page. CI has no Stripe configuration, so buying is
+ * unavailable; a pack payment and its refund are applied through the same SQL functions the
+ * verified webhook uses, and the page must show them from the server (never from the browser).
+ */
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Page } from '@playwright/test';
+import { Pool } from 'pg';
+
+const db = new Pool({ connectionString: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres', max: 2 });
+test.afterAll(() => db.end());
+
+async function register(page: Page, business: string) {
+  const email = `e2e-${randomUUID()}@example.test`;
+  await page.goto('/register');
+  await page.getByRole('textbox', { name: 'Business name' }).fill(business);
+  await page.getByRole('textbox', { name: 'Email' }).fill(email);
+  await page
+    .getByLabel(/Password/)
+    .and(page.locator(':visible'))
+    .fill('correct horse battery staple');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const { rows } = await db.query(
+    `select m.organisation_id from auth.users u join organisation_members m on m.user_id = u.id where u.email = $1`,
+    [email],
+  );
+  return rows[0].organisation_id as string;
+}
+
+test('credits page: no buying without Stripe, purchases and refunds shown from the server', async ({ page }) => {
+  const orgId = await register(page, 'E2E Billing Ltd');
+  await page.goto('/dashboard/credits');
+  await expect(page.getByTestId('billing-unavailable')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Buy' })).toHaveCount(0);
+  await expect(page.getByText('No payments yet.')).toBeVisible();
+  await expect(page.getByTestId('purchased')).toHaveText('0');
+
+  // A success URL grants nothing by itself.
+  await page.goto('/dashboard/credits?checkout=success');
+  await expect(page.getByTestId('purchased')).toHaveText('0');
+
+  // The verified-webhook path: a paid 5-credit pack.
+  const pi = `pi_${randomUUID().replaceAll('-', '')}`;
+  await db.query(`select public.grant_purchased_credits($1, 'credits_5', $2, $3)`, [
+    orgId,
+    `cs_test_${randomUUID().replaceAll('-', '')}`,
+    JSON.stringify({ amount_total_minor: 645, amount_subtotal_minor: 645, currency: 'GBP', payment_intent: pi }),
+  ]);
+  await page.goto('/dashboard/credits');
+  await expect(page.getByTestId('purchased')).toHaveText('5');
+  const payments = page.getByTestId('payments');
+  await expect(payments.getByRole('row').nth(1)).toContainText('5 PIF credits');
+  await expect(payments.getByRole('row').nth(1)).toContainText('£6.45');
+  await expect(payments.getByRole('row').nth(1)).toContainText('Paid');
+  await expect(page.getByTestId('ledger')).toContainText('Credits purchased');
+
+  // A full refund removes the unused credits.
+  await db.query(`select public.record_charge_refund($1, null, 645, 'E2E refund')`, [pi]);
+  await page.reload();
+  await expect(page.getByTestId('purchased')).toHaveText('0');
+  await expect(payments.getByRole('row').nth(1)).toContainText('Refunded');
+  await expect(page.getByTestId('ledger')).toContainText('Credits removed after a refund');
+});
+
+test('the Stripe webhook route refuses requests when payments are not configured', async ({ request }) => {
+  const res = await request.post('/api/stripe/webhook', { data: '{}', headers: { 'stripe-signature': 't=1,v1=x' } });
+  expect(res.status()).toBe(503);
+});

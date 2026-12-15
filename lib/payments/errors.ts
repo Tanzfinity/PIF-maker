@@ -5,6 +5,7 @@ export const BILLING_ERROR_CODES = [
   'PRICING_MISMATCH',
   'SUBSCRIPTION_EXISTS',
   'CHECKOUT_OPEN',
+  'RATE_LIMITED',
   'NO_CUSTOMER',
   'FORBIDDEN',
   'ORGANISATION_SELECTION_REQUIRED',
@@ -32,6 +33,8 @@ export const BILLING_ERROR_MESSAGES: Record<BillingErrorCode, string> = {
     'Your organisation already has a subscription. Use “Manage subscription” to change or cancel it.',
   CHECKOUT_OPEN:
     'A subscription checkout is already open for your organisation. Finish it, or try again after it expires (30 minutes).',
+  RATE_LIMITED:
+    'Too many checkout attempts for your organisation. Please try again in an hour. Nothing has been charged.',
   NO_CUSTOMER: 'There is no billing account for your organisation yet. It is created with your first purchase.',
   FORBIDDEN: 'Only owners and administrators can manage billing.',
   ORGANISATION_SELECTION_REQUIRED: 'Choose the organisation you are working for in Settings first.',

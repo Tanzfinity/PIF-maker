@@ -138,10 +138,21 @@ export type CheckoutRequest = {
   ipCountry: string | null;
 };
 
+/** Checkout attempts per organisation per hour (a reused open session also counts). */
+export const CHECKOUT_ATTEMPTS_PER_HOUR = 20;
+
 export async function createCheckout(r: CheckoutRequest, deps: CheckoutDeps = defaultDeps()): Promise<string> {
   const { env, db } = deps;
   const entry = deps.prices.find((p) => p.key === r.productKey);
   if (!entry) throw new BillingError('PRODUCT_UNAVAILABLE');
+  // Before any Stripe call: limits abuse of the Stripe API through one organisation.
+  const { data: allowed, error: limitError } = await db.rpc('consume_rate_limit', {
+    p_key: `checkout:${r.organisationId}`,
+    p_window_seconds: 3600,
+    p_max: CHECKOUT_ATTEMPTS_PER_HOUR,
+  });
+  if (limitError) throw new BillingError('UNEXPECTED');
+  if (allowed !== true) throw new BillingError('RATE_LIMITED');
   await confirmStripePrice(entry, deps);
 
   if (entry.kind === 'subscription') {

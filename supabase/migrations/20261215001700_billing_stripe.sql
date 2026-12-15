@@ -346,7 +346,7 @@ $$;
 --         refund removes all of them); credits already used are recorded as a shortfall.
 --   Subscription invoice, full refund: the refunded period's unused allowance is voided.
 --   Subscription invoice, partial refund: amount recorded, no credit change, flagged for review.
--- Provisional rules pending the owner's refund policy (docs/billing/stripe.md §6, decision B4).
+-- Provisional rules pending the owner's refund policy (docs/billing/stripe.md §6, open decision D6).
 create or replace function public.record_charge_refund(
   p_payment_intent text, p_charge text, p_amount_refunded_total integer, p_reason text
 ) returns jsonb
@@ -398,7 +398,7 @@ end;
 $$;
 
 -- charge.dispute.created / updated / closed. A dispute is flagged for review and never blocks the
--- customer by itself (whether it should freeze credits is open decision B5). A lost dispute means
+-- customer by itself (whether it should freeze credits is open decision D8). A lost dispute means
 -- the funds were withdrawn: it is handled like a full refund.
 create or replace function public.record_dispute(
   p_payment_intent text, p_charge text, p_dispute text, p_stripe_status text

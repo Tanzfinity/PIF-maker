@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { createCheckout, createPortal, type CheckoutDeps } from '@/lib/payments/checkout';
+import { CHECKOUT_ATTEMPTS_PER_HOUR, createCheckout, createPortal, type CheckoutDeps } from '@/lib/payments/checkout';
 import { BillingError } from '@/lib/payments/errors';
 import { loadPricing } from '@/lib/payments/pricing';
 import { handleStripeWebhook, reconcileRecentPayments, type WebhookDeps } from '@/lib/payments/webhook';
@@ -653,7 +653,7 @@ describe('refunds and disputes', () => {
     await send('charge.dispute.created', dA);
     expect((await payments(a.org.orgId))[0].status).toBe('disputed');
     expect((await reviews(a.org.orgId)).length).toBe(1);
-    expect((await balance(a.org.orgId)).purchased_available).toBe(5); // not frozen (decision B5)
+    expect((await balance(a.org.orgId)).purchased_available).toBe(5); // not frozen (open decision D8)
     (stripe.disputes.get(dA.id) as Record<string, unknown>).status = 'won';
     await send('charge.dispute.closed', dA);
     expect((await payments(a.org.orgId))[0].status).toBe('paid');
@@ -842,6 +842,37 @@ describe('checkout creation', () => {
         ]),
       ),
     ).toMatch(/FORBIDDEN/);
+  });
+
+  it('limits checkout attempts per organisation before any Stripe call', async () => {
+    const u = await createUser();
+    for (let i = 0; i < CHECKOUT_ATTEMPTS_PER_HOUR; i++) {
+      await createCheckout(
+        { organisationId: u.orgId, actorId: u.userId, productKey: 'credits_1', nonce: nonce(), ipCountry: null },
+        cdeps(),
+      );
+    }
+    const before = stripe.createdSessions.length;
+    const err = await createCheckout(
+      { organisationId: u.orgId, actorId: u.userId, productKey: 'credits_1', nonce: nonce(), ipCountry: null },
+      cdeps(),
+    ).catch((e) => e);
+    expect((err as BillingError).code).toBe('RATE_LIMITED');
+    expect(stripe.createdSessions.length).toBe(before);
+    // Another organisation is unaffected.
+    const other = await createUser();
+    await expect(
+      createCheckout(
+        {
+          organisationId: other.orgId,
+          actorId: other.userId,
+          productKey: 'credits_1',
+          nonce: nonce(),
+          ipCountry: null,
+        },
+        cdeps(),
+      ),
+    ).resolves.toMatch(/^https:/);
   });
 
   it('the portal needs an existing billing account', async () => {

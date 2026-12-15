@@ -11,7 +11,7 @@ Conventions:
   with an index. Child tables repeat `organisation_id`, so every RLS policy is the same simple
   check. A trigger verifies the child's `organisation_id` matches its parent's.
 
-## 1. Final table list (35 tables)
+## 1. Final table list (36 tables)
 
 | Area | Tables |
 |---|---|
@@ -19,7 +19,7 @@ Conventions:
 | Business and product (4) | `responsible_persons`, `products`, `product_formulations`, `ingredients` |
 | PIF (8) | `pif_records`, `pif_sections`, `pif_documents`, `document_extractions`, `ai_suggestions`, `pif_versions`, `validation_results`, `generation_jobs` |
 | Regulatory (2) | `regulatory_profiles`, `regulatory_rules` |
-| Billing and credits (8) | `credit_products`, `subscriptions`, `subscription_allowances`, `credit_balances`, `credit_reservations`, `credit_transactions`, `payments`, `stripe_events` |
+| Billing and credits (9) | `credit_products`, `subscriptions`, `subscription_allowances`, `credit_balances`, `credit_reservations`, `credit_transactions`, `payments`, `stripe_events`, `checkout_sessions` |
 | Operations (7) | `jobs`, `audit_logs`, `change_history`, `ai_usage_events`, `rate_limit_buckets`, `data_requests`, `retention_policies` |
 
 All 23 tables from the brief are present, plus 9 additions (7 justified in ADR 0002; `organisation_ai_consents` in ADR 0003; `change_history` in ADR 0004):
@@ -31,6 +31,9 @@ Milestone 3 added `ai_suggestions` (AI proposals awaiting human review; `docs/ar
 Migration `20261215001600_ai_safeguards.sql` adds no tables: it adds the D24 guards (triggers on `jobs`,
 `ai_usage_events`, `document_extractions`, `ai_suggestions`; a document's `kind` is immutable), cost
 reservation in `begin_ai_run`, and evidence-state tracking (`docs/architecture/ai-core.md` §7).
+Milestone 4 (`20261215001700_billing_stripe.sql`) added `checkout_sessions` (Checkout sessions the
+server created, so a double click or a second tab cannot open two subscription checkouts), and
+seeds the approved `credit_products` as reference data (`docs/billing/stripe.md`).
 
 ## 2. Relationships
 
@@ -102,14 +105,15 @@ migrations (`20261215001000`). The checker that evaluates them is `lib/regulator
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `credit_products` | `key unique`, `kind` (`subscription`,`credit_pack`), `credits`, `amount_minor` (list price, tax-inclusive), `currency`, `interval`, `stripe_price_id unique`, `tax_behavior`, `active` | Synced from config; never deleted |
+| `credit_products` | `key unique`, `kind` (`subscription`,`credit_pack`), `credits`, `amount_minor` (list price, tax-inclusive), `currency`, `interval`, `stripe_price_id unique`, `stripe_livemode`, `tax_behavior`, `active` | Approved products seeded by migration 1700; Stripe price linked only through `sync_stripe_prices`, which refuses any mismatch; never deleted |
 | `subscriptions` | `stripe_subscription_id unique`, `credit_product_id`, `status`, `interval`, `billing_cycle_anchor`, `current_period_start/end`, `cancel_at_period_end`, `canceled_at`, `entitlement_start`, **`paid_through`**, `credits_per_period` | Partial unique: one non-terminal subscription per organisation |
 | `subscription_allowances` | `subscription_id`, `period_index`, `period_start/end`, `granted`, `consumed`, `held`, `expired`, `status` | `unique(subscription_id, period_index)`, consistency CHECKs |
 | `credit_balances` | `organisation_id pk`, `purchased_available`, `purchased_held`, `allowance_available` (cache) | `>= 0` CHECKs. The lock row. |
 | `credit_reservations` | `source`, `allowance_id`, `pif_version_id`, `status` (`held`,`consumed`,`released`), `expires_at`, `idempotency_key unique`, `created_by` | Partial unique `(pif_version_id) where status = 'held'` |
 | `credit_transactions` | see `credit-engine.md` §7 | Append-only, `idempotency_key unique` |
-| `payments` | `credit_product_id`, `kind` (`subscription_invoice`,`credit_pack`), `stripe_checkout_session_id unique`, `stripe_invoice_id unique`, `stripe_payment_intent_id`, `status` (`pending`,`paid`,`failed`,`refunded`,`partially_refunded`,`disputed`), **`amount_subtotal_minor`, `amount_tax_minor`, `amount_total_minor`, `currency`, `tax_mode`, `tax_behavior`, `customer_country`, `customer_type`, `customer_vat_number`, `tax_breakdown jsonb`, `location_evidence jsonb`**, `credits_granted`, `credits_clawed_back`, `refund_shortfall` | Tax values are copied from Stripe at payment time and never recomputed |
-| `stripe_events` | `id text pk`, `type`, `livemode`, `api_version`, `payload`, `status` (`received`,`processed`,`failed`), `attempts`, `error` | Service-only. Payload kept for 90 days. |
+| `payments` | `credit_product_id`, `kind` (`subscription_invoice`,`credit_pack`), `stripe_checkout_session_id unique`, `stripe_invoice_id unique`, `stripe_payment_intent_id`, `status` (`pending`,`paid`,`failed`,`refunded`,`partially_refunded`,`disputed`), **`amount_subtotal_minor`, `amount_tax_minor`, `amount_total_minor`, `currency`, `tax_mode`, `tax_behavior`, `customer_country`, `customer_type`, `customer_vat_number`, `tax_breakdown jsonb`, `location_evidence jsonb`**, `credits_granted`, `credits_clawed_back`, `refund_shortfall`, `stripe_charge_id`, `stripe_dispute_id`, `dispute_status` (`open`,`won`,`lost`), `status_before_dispute` | Tax values are copied from Stripe at payment time and never recomputed. A paid invoice never resets a refunded or disputed payment. |
+| `stripe_events` | `id text pk`, `type`, `livemode`, `api_version`, `object_id`, `organisation_id`, `payload` (`{object_id}` only), `status` (`received`,`processed`,`failed`,`needs_review`), `attempts`, `error` | Service-only. Deduplication of webhook deliveries; no customer data is stored. |
+| `checkout_sessions` | `stripe_checkout_session_id` (`cs_…`), `organisation_id`, `product_key`, `mode`, `status` (`open`,`complete`,`expired`), `created_by`, `expires_at` | Admins of the organisation can read; written by the server only. Partial unique: one open subscription checkout per organisation. |
 
 ## 7. Operations
 
@@ -162,6 +166,12 @@ use 60-second signed URLs issued after a SHA-256 re-check.
   `release_reservation`, `sweep_expired_reservations`, `grant_purchased_credits`,
   `refund_purchase`, `void_allowance_for_refund`, `admin_adjust_credits`, `reconcile_balances`.
 - Billing sync: `record_invoice_paid`, `record_payment_failed`, `sync_subscription`.
+- Milestone 4 (service role only): `sync_stripe_prices`, `product_for_stripe_price`, `link_stripe_customer`,
+  `org_for_stripe_customer`, `subscription_checkout_allowed`, `record_checkout_session`, `close_checkout_session`,
+  `begin_stripe_event`, `finish_stripe_event`, `record_pack_payment_pending`, `record_pack_payment_failed`,
+  `link_payment_charge`, `record_charge_refund`, `record_dispute`, `live_subscription_conflict`,
+  `known_stripe_payments`, `subscribed_organisations`, `record_billing_review`; `get_credit_summary` gains
+  `subscription_period_end`.
 - Jobs: `enqueue_job`, `claim_jobs`, `complete_job`, `fail_job`, `requeue_job`, `cancel_job`.
 - Operations: `consume_rate_limit`, `verify_document_integrity` (periodic hash sweep).
 - AI: `record_ai_consent` (M3: renews consent given under an older notice), `withdraw_ai_consent`, `ai_processing_allowed(org, document, scope)`.
@@ -223,5 +233,5 @@ Ingredients are written only through `save_formulation_ingredients`.
 | `app.storage_used_bytes(org)` | Sum of stored uploads excluding generated PIFs (quota check). |
 | `app.*_impl` functions | Internal implementations behind the gated public functions; executable by no role. |
 
-These are not counted in the 35 public tables.
+These are not counted in the 36 public tables.
 
