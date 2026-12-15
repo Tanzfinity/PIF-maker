@@ -107,7 +107,26 @@ before launch.
 runbook for the Stripe keys and webhook secret, the OpenAI key, Supabase keys, the job-runner HMAC
 secret and `CRON_SECRET`. GitHub secret scanning, push protection and branch protection must be enabled and confirmed by the repository owner (open decision D19). What could and could not be verified is recorded in `repository-protection.md`.
 
-## 8. Milestone 2: what is implemented (and what is not yet)
+## 8. Milestone 3: AI (development and CI only)
+
+- AI processing stays off by default; the live provider needs owner approval (D11). Only the
+  in-process mock provider has run, on synthetic documents.
+- AI actions use the **explicitly selected organisation** (single membership, or a validated
+  selection cookie) and refuse a mismatching organisation id in the form (D23, P1).
+- Every run is re-authorised in SQL (`ai_authorise`): role, organisation, document state,
+  exclusion, CPSR ban, consent scope and notice version. Consent is re-checked under a row lock
+  before results are stored.
+- Uploaded text is untrusted: random delimiters, injection detection (flags and confidence caps),
+  strict output schemas, quote verification against the original text, a field whitelist and
+  human confirmation. A model cannot write to any record.
+- Customers cannot write `ai_suggestions`, `document_extractions` or `ai_usage_events`.
+- Logs and audit entries carry codes and numbers only. Provider errors keep only the HTTP status.
+- Budgets (monthly runs, monthly cost ceiling, hourly rate) are enforced in SQL before any
+  provider call; the cache is organisation-scoped.
+
+Evidence: `docs/reviews/milestone-3-report.md`.
+
+## 9. Milestone 2: what is implemented (and what is not yet)
 
 The table in §3 is the target design. This section records what exists after Milestone 2.
 

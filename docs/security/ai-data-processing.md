@@ -11,10 +11,11 @@ which must be open:
 
 | Gate | Where | Default |
 |---|---|---|
-| **Platform gate:** `AI_EXTERNAL_PROCESSING_ENABLED` | Env config, per environment | **`false`** in every environment. In development and staging only **synthetic test documents** may be processed, with a separate test-only OpenAI project. |
+| **Platform gate:** `AI_EXTERNAL_PROCESSING_ENABLED` | Env config, per environment | **`false`** in every environment. In development and CI only **synthetic test documents** are processed, by the in-process **mock** provider (Milestone 3). A live provider additionally needs `AI_PROVIDER=openai`, `AI_LIVE_PROVIDER_APPROVED=true` (owner approval, D11), a key and a model; configuration validation refuses anything less. |
 | **Customer gate:** a current, unwithdrawn row in `organisation_ai_consents` covering the data scope | Database, per organisation | No consent |
 
-With either gate closed, the AI engines return `AI_UNAVAILABLE`, and the whole product still works
+With either gate closed, the AI engines refuse (`AI_DISABLED`, `NO_CONSENT`, `CONSENT_OUTDATED`,
+`DOCUMENT_EXCLUDED`, `SCOPE_MISMATCH`) before any document is read, and the whole product still works
 manually: wizard, uploads, completeness checks, generation and downloads. AI is an optional aid and
 never a dependency.
 
@@ -73,13 +74,17 @@ The transfer assessment covers both.
   whom, where, retention, no training, how to exclude documents, and that AI output needs human
   review. They choose scopes:
   - `general_documents`: supplier specifications, certificates, test reports, claims evidence;
-  - `formulation_data`: formula sheets, ingredient lists with concentrations, CPSRs. This is a
+  - `formulation_data`: formula sheets, ingredient lists with concentrations. This is a
     separate, explicit opt-in labelled "confidential formulation data".
+  - **CPSRs are never sent to an AI service in Milestone 3** (P7), under any consent. Whether that
+    ever changes is open decision D24.
 - The consent is stored in `organisation_ai_consents`: scope, `disclosure_version`, `accepted_by`,
   `accepted_at`, `withdrawn_at`, `withdrawn_by`. A new disclosure version requires fresh consent
   before further processing.
-- **Withdrawal** (Settings → AI processing) takes effect immediately for new requests. Queued AI
-  jobs for that organisation are cancelled.
+- **Withdrawal** (Settings → AI processing) takes effect immediately for new requests. Milestone 3
+  runs are synchronous (P4), so there is no queue to cancel: a run already in progress re-checks
+  consent under a row lock before storing, and its result is discarded if consent was withdrawn
+  (`discarded_consent_withdrawn`).
 - **Per-document control:** every upload has an "Exclude from AI processing" switch
   (`pif_documents.ai_excluded`). Documents classified as `confidential_formulation` (CPSR, formula
   sheets, ingredient lists) default to **excluded**, even with `formulation_data` consent. The
@@ -102,9 +107,11 @@ The transfer assessment covers both.
   60-second signed URLs. Formulation data is never placed in URLs, analytics events, emails or logs.
 - **Staff access:** platform admins cannot view formulations or documents without an audited
   support-access action. The audit log records the reason.
-- **Tests:** a request-builder test fails if a request is built for an excluded document, without
-  consent, or with the platform gate closed. A log-scrubbing test checks that Sentry events never
-  contain document text.
+- **Tests:** integration tests refuse processing for an excluded document, without consent, with
+  an outdated consent, for a CPSR, or with the platform gate closed, and prove that the provider is
+  never called in those cases. A unit test asserts the OpenAI request is always `store: false` with
+  no tools or files. Log tests check that AI log lines never contain document text (Sentry is not
+  installed yet).
 
 ## 7. Deletion of uploaded documents and extracted data
 
@@ -129,3 +136,19 @@ monitoring needs.
   £0.05–£0.08), cache hit rate, error and escalation rates, and alerts on spend anomalies.
 - Weekly sampled quality review, run only on synthetic or explicitly consented test data, feeds
   the evaluation corpus.
+
+## 9. Milestone 3 implementation status (2026-12-15)
+
+Built and tested with synthetic documents and the in-process mock provider only. Architecture and
+data flow: `docs/architecture/ai-core.md`. Report: `docs/reviews/milestone-3-report.md`.
+
+| Item | Status |
+|---|---|
+| Platform gate, provider approval switch | Built; off by default; live provider refused without approval (D11) |
+| Consent per scope, notice version, withdrawal, renewal | Built (Settings); notice `ai-disclosure-v1-draft` awaits legal review (P9) |
+| Per-document exclusion, confidential documents excluded by default | Built (M2 columns, M3 UI and enforcement) |
+| CPSRs never sent | Enforced in code and SQL (P7, D24) |
+| Stateless request builder (`store: false`, no Files API) | Built and unit-tested; never called |
+| Usage and cost recording, budgets | Built; limits and prices are placeholders (D25, D26) |
+| Launch checklist §2 (DPA, retention, ZDR, residency, transfers, privacy notice) | **Not started: owner and legal action (D11)** |
+| Deletion of extraction data on document deletion (§7) | Not changed in M3: permanent deletion stays off pending D18 |

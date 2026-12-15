@@ -97,6 +97,13 @@ safe, compliant, approved or certified**.
    **reported as warnings** (control 4). Stage (b) and the 200-sentence corpus belong to
    Milestone 3, when AI free text first appears; Milestone 2 has a small labelled set in
    `tests/unit/status-wording.test.ts`.
+   **Milestone 3 implementation:** `findAiAssertions` in `lib/ai/language.ts` extends stage (a) for
+   AI-written text (claims of professional verification, produced assessments, "safe for use",
+   "meets all requirements", "ready for market", implied completion). Stage (b) is **not built**:
+   flagged text is always withheld (fail-closed). The labelled corpus
+   (`tests/fixtures/regulatory/assertion-corpus.ts`, over 200 sentences) runs in CI against the
+   targets in control 5. Verbatim status wording in a customer document is kept as an attributed,
+   flagged quotation (control 2).
 5. **Evaluation set.** A labelled corpus (≥ 200 sentences, allowed and disallowed, including
    negations, quotations, conditionals and legal explanations) runs in CI. Targets: ≥ 99 % of
    disallowed assertions blocked and ≤ 5 % of allowed sentences wrongly blocked. The thresholds

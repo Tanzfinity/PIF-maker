@@ -34,7 +34,7 @@ a recommendation and the milestone that needs it.
 | D8 | Do disputes freeze credit use? | Freeze purchased-credit use while a dispute on a pack is open | M4 |
 | D9 | PDF worker location | Decided by the M5 spike | M5 |
 | D10 | Long-term free storage for dormant free accounts | Keep files while the account exists; warn before any policy change; storage quota applies | M7 |
-| D11 | OpenAI DPA, zero-data-retention and EU data residency: apply and confirm, then complete the `ai-data-processing.md` §2 checklist | Apply during M1–M2 so the answer is known before M3 | M3 (real data) |
+| D11 | OpenAI DPA, zero-data-retention and EU data residency: apply and confirm, then complete the `ai-data-processing.md` §2 checklist | **M3:** built behind a separate approval switch (`AI_LIVE_PROVIDER_APPROVED`); only the in-process mock has run. **Still open:** every checklist item, and the owner's activation approval. | Before any real data |
 | D12 | CAPTCHA provider | Cloudflare Turnstile. This is Supabase Auth configuration with no schema impact, so it doesn't block M1. | M7 |
 | D13 | Qualified regulatory reviewer: who, and when | **M2 (owner):** GB, NI and EU profiles v1 seeded as `draft` with 18 presence-only rules each; UI says "draft, awaiting professional review". **Still open:** the reviewer, and approval of profiles, rules and wording. | M6 |
 | D15 | Professionally prepared, digitally signed **sample CPSR** for a fictional product, licensed as a test fixture | Commission from a qualified safety assessor | M5 |
@@ -44,7 +44,10 @@ a recommendation and the milestone that needs it.
 | D20 | Database trigger on Supabase-managed `storage.objects` blocking overwrite and delete for all roles | **M2: adopted** after a compatibility assessment (`docs/reviews/d20-storage-trigger-assessment.md`). Scoped to API roles, owner-only kill switch, permanent CI tests. **Still open:** repeat the assessment on hosted Supabase (needs D16). | Before production |
 | D21 | Generation jobs have a 120 s timeout, but a worker run has a 50 s budget (Vercel function 60 s). Since migration 13, shorter jobs are claimed first; a generation job is still claimed when nothing else is due, but cannot finish inside the run | Decide in the M5 spike: lower the generation timeout to fit, or give the PDF worker its own function and budget (links to D9) | M5 |
 | D22 | Wizard fields per market: notification wording (SCPN for GB; CPNP for NI and the EU, as in `regulatory-risks.md` §1) and any market-specific steps | Confirm with the regulatory reviewer (D13) | M6 |
-| D23 | A user who belongs to several organisations works in their first membership; there is no organisation switcher yet | Add a switcher with the invitations UI | With invitations |
+| D23 | A user who belongs to several organisations works in their first membership; there is no organisation switcher yet | **M3 (P1):** AI actions require an explicitly selected organisation (selection cookie, validated against memberships, and cross-checked with the organisation id in each form); Settings and the assistant show a selector. **Still open:** non-AI pages still use the first membership; extend explicit selection to them with the invitations UI. | With invitations |
+| D24 | May a CPSR ever be sent to an AI service (for example to summarise or index it)? | **M3 (P7):** never. Recommendation: keep never, unless a professional and legal review approves a specific, read-only use | Before any CPSR AI use |
+| D25 | AI fair-use limits and cost ceiling per tier | **M3 (P2):** placeholders: free 20 runs/month, subscriber 100, 30/hour, £0.50 monthly cost ceiling per organisation, 60 000 characters per document | Before live AI |
+| D26 | Model choice and price table (and when a stronger model is justified) | **M3 (P3):** none chosen; mock with simulated tokens and placeholder prices | Before live AI |
 
 Full analysis of D3–D20 for Milestone 2: `docs/reviews/milestone-1-technical-review.md` §3. Milestone 2
 outcome: `docs/reviews/milestone-2-report.md`.

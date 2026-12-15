@@ -11,13 +11,13 @@ Conventions:
   with an index. Child tables repeat `organisation_id`, so every RLS policy is the same simple
   check. A trigger verifies the child's `organisation_id` matches its parent's.
 
-## 1. Final table list (34 tables)
+## 1. Final table list (35 tables)
 
 | Area | Tables |
 |---|---|
 | Identity and tenancy (6) | `profiles`, `organisations`, `organisation_members`, `organisation_invitations`, `organisation_ai_consents`, `platform_admins` |
 | Business and product (4) | `responsible_persons`, `products`, `product_formulations`, `ingredients` |
-| PIF (7) | `pif_records`, `pif_sections`, `pif_documents`, `document_extractions`, `pif_versions`, `validation_results`, `generation_jobs` |
+| PIF (8) | `pif_records`, `pif_sections`, `pif_documents`, `document_extractions`, `ai_suggestions`, `pif_versions`, `validation_results`, `generation_jobs` |
 | Regulatory (2) | `regulatory_profiles`, `regulatory_rules` |
 | Billing and credits (8) | `credit_products`, `subscriptions`, `subscription_allowances`, `credit_balances`, `credit_reservations`, `credit_transactions`, `payments`, `stripe_events` |
 | Operations (7) | `jobs`, `audit_logs`, `change_history`, `ai_usage_events`, `rate_limit_buckets`, `data_requests`, `retention_policies` |
@@ -27,6 +27,7 @@ All 23 tables from the brief are present, plus 9 additions (7 justified in ADR 0
 `ai_usage_events` and `rate_limit_buckets`. `extraction_jobs` from the first draft is **removed**
 and replaced by the generic `jobs` table. Milestone 2 added `data_requests` (data exports and
 account-closure requests) and `retention_policies` (proposed retention, pending legal review; D18).
+Milestone 3 added `ai_suggestions` (AI proposals awaiting human review; `docs/architecture/ai-core.md` §5).
 
 ## 2. Relationships
 
@@ -114,7 +115,8 @@ migrations (`20261215001000`). The checker that evaluates them is `lib/regulator
 | `jobs` | Generic queue. See `overview.md` §4 for columns, leases, retries and dead-letter handling. Index `(status, run_after)`; `idempotency_key unique`. |
 | `audit_logs` | `organisation_id?`, `actor_user_id`, `actor_type` (`user`,`admin`,`system`,`stripe`), `action`, `target_table`, `target_id`, `metadata`, `ip_hash`. Append-only. |
 | `change_history` | `organisation_id`, `table_name`, `row_id`, `operation` (`insert`,`update`,`delete`), `changed_fields text[]`, `old_values jsonb`, `new_values jsonb` (changed fields only), `actor_user_id`, `created_at`. Written by triggers on products, product_formulations, ingredients, pif_records, pif_sections and responsible_persons. Append-only; members can read. |
-| `ai_usage_events` | `organisation_id`, `engine`, `model`, tokens, `cost_micro_gbp`, `document_id`, `pif_record_id`, `cache_hit` |
+| `ai_usage_events` | `organisation_id`, `engine`, `model`, `prompt_version`, tokens, `cost_micro_gbp`, `latency_ms`, `document_id`, `pif_record_id`, `cache_hit`, `outcome`; M3 adds `scope`, `provider`, `provider_called`, `injection_suspected`, `actor_user_id`, `finished_at`. Metadata only, never content. |
+| `ai_suggestions` (PIF area, M3) | `organisation_id`, `pif_record_id`, `formulation_id`, `extraction_id`, `source_document_id`, `engine`, `target` (`section_field`, `ingredient`, `note`), `target_step`, `target_field` (whitelisted by `app.ai_section_field_allowed`), `label`, `proposed`, `base_value`, `evidence` (document, page, quote), `confidence`, `flags`, `status` (`proposed`, `accepted`, `rejected`, `superseded`), `decided_by`, `decided_at`, `decision_replaced_existing`. Viewer read; writes only through service functions. |
 | `rate_limit_buckets` | `key`, `window_start`, `count`. Used by `consume_rate_limit()`. |
 
 ## 8. RLS model
@@ -159,7 +161,8 @@ use 60-second signed URLs issued after a SHA-256 re-check.
 - Billing sync: `record_invoice_paid`, `record_payment_failed`, `sync_subscription`.
 - Jobs: `enqueue_job`, `claim_jobs`, `complete_job`, `fail_job`, `requeue_job`, `cancel_job`.
 - Operations: `consume_rate_limit`, `verify_document_integrity` (periodic hash sweep).
-- AI: `record_ai_consent`, `withdraw_ai_consent`, `ai_processing_allowed(org, document, scope)`.
+- AI: `record_ai_consent` (M3: renews consent given under an older notice), `withdraw_ai_consent`, `ai_processing_allowed(org, document, scope)`.
+- Milestone 3 (service role only): `ai_authorise`, `begin_ai_run` (budgets under a per-organisation lock), `finish_ai_run`, `record_ai_event`, `store_ai_result` (re-checks consent under a row lock), `decide_ai_suggestion` (stale and replace checks), `ai_usage_summary`.
 - Milestone 2 (service role only; each checks the actor's role inside):
   - formulations: `create_formulation`, `save_formulation_ingredients` (atomic, revision-checked);
   - completeness: `record_completeness`. "Supplied" is impossible without a declared CPSR;
@@ -217,5 +220,5 @@ Ingredients are written only through `save_formulation_ingredients`.
 | `app.storage_used_bytes(org)` | Sum of stored uploads excluding generated PIFs (quota check). |
 | `app.*_impl` functions | Internal implementations behind the gated public functions; executable by no role. |
 
-These are not counted in the 34 public tables.
+These are not counted in the 35 public tables.
 

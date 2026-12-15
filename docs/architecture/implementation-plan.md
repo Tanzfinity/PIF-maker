@@ -84,6 +84,12 @@ Real customer documents are processed only after the `ai-data-processing.md` §2
 complete and the owner approves opening the gate. Until then, only synthetic test documents are
 used.
 
+**Status (2026-12-15): implemented in development and CI, awaiting owner review.** Built with the
+in-process mock provider; no live AI call. Differences from the plan above: the classifier stage of
+the assertion check is not built (fail-closed instead); CPSRs are never read (P7); runs are
+synchronous (P4); the cost-per-PIF report is deferred until a model and real prices exist (D26).
+See `docs/architecture/ai-core.md` and `docs/reviews/milestone-3-report.md`.
+
 ## Milestone 4 — Subscriptions, credits, payments and tax plumbing
 
 - Stripe Prices (tax-inclusive) and the `credit_products` sync.
