@@ -31,6 +31,15 @@ export default defineConfig({
           hookTimeout: 30_000,
         },
       },
+      // Model evaluation (D26): only when asked for explicitly, never in `npm test` or CI.
+      ...(process.env.AI_EVAL
+        ? [
+            {
+              resolve: { alias },
+              test: { name: 'eval', include: ['tests/eval/**/*.test.ts'], environment: 'node' as const },
+            },
+          ]
+        : []),
     ],
   },
 });
