@@ -30,7 +30,7 @@ export default async function LibraryPage() {
   }[];
   return (
     <div className="flex max-w-5xl flex-col gap-6">
-      <PageTitle description="Every PIF you have started, by product and market. Generated PIF versions will appear here from the PDF release.">
+      <PageTitle description="Every PIF you have started, by product and market, with its generated versions and downloads.">
         My PIF Library
       </PageTitle>
       <Card>
@@ -49,7 +49,14 @@ export default async function LibraryPage() {
                   · resume at step {r.current_step || 1}
                 </p>
               </div>
-              <StatusBadges {...r} />
+              <div className="flex flex-wrap items-center gap-3">
+                <StatusBadges {...r} />
+                {r.lifecycle_status === 'generated' && (
+                  <Link className="text-sm underline" href={`/dashboard/pifs/${r.id}/versions`}>
+                    Versions and downloads
+                  </Link>
+                )}
+              </div>
             </li>
           ))}
           {rows.length === 0 && (

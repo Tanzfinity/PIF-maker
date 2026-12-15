@@ -1,8 +1,12 @@
 'use client';
 
-import { useActionState, type ReactNode } from 'react';
+import { useActionState, useEffect, type ReactNode } from 'react';
 
-export type ActionState = { error?: string; message?: string } | undefined;
+/**
+ * `download` is a short-lived signed link to open once: returned instead of a redirect, so the form
+ * is not left pending (a redirect to a file download never completes the client navigation).
+ */
+export type ActionState = { error?: string; message?: string; download?: string } | undefined;
 
 /** A form bound to a server action that returns { error } or { message }. */
 export function ActionForm({
@@ -17,6 +21,9 @@ export function ActionForm({
   testId?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
+  useEffect(() => {
+    if (state?.download) window.location.assign(state.download);
+  }, [state]);
   return (
     <form action={formAction} className={className} data-testid={testId} aria-busy={pending}>
       <fieldset disabled={pending} className="contents">

@@ -4,6 +4,8 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: false,
+  // One worker: some tests switch database-wide feature flags (generation.spec.ts) on the local stack.
+  workers: 1,
   retries: 0,
   reporter: [['list']],
   use: {

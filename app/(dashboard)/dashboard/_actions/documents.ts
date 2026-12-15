@@ -1,6 +1,5 @@
 'use server';
 
-import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
 import { z } from 'zod';
 import type { ActionState } from '@/components/forms/action-form';
@@ -107,8 +106,7 @@ export async function downloadDocument(_: ActionState, form: FormData): Promise<
     if (!id.success) throw new DocumentError('INVALID_INPUT');
     url = await verifiedDownloadUrl(serviceClient(), organisationId, user.id, id.data);
   });
-  if (url) redirect(url);
-  return res;
+  return url ? { download: url } : res;
 }
 
 export async function declareCpsr(_: ActionState, form: FormData): Promise<ActionState> {

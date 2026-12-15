@@ -56,6 +56,12 @@ jobs:
         run: npm run test:db
         env:
           PDF_SAMPLE_DIR: ${{ runner.temp }}/pif-samples
+      - name: Production build
+        run: npm run build
+      - name: End-to-end tests
+        run: npm run test:e2e
+        env:
+          PDF_SAMPLE_DIR: ${{ runner.temp }}/pif-samples
       # Synthetic sample PIF PDFs and export package from the tests, kept as review evidence.
       - name: Upload sample PIF outputs
         if: always()
@@ -65,7 +71,3 @@ jobs:
           path: ${{ runner.temp }}/pif-samples
           if-no-files-found: warn
           retention-days: 30
-      - name: Production build
-        run: npm run build
-      - name: End-to-end tests
-        run: npm run test:e2e

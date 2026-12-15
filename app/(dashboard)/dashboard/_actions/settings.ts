@@ -1,6 +1,5 @@
 'use server';
 
-import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import type { ActionState } from '@/components/forms/action-form';
 import { serviceClient } from '@/lib/database/service';
@@ -33,8 +32,7 @@ export async function downloadExport(_: ActionState, form: FormData): Promise<Ac
     };
     url = await signedDownloadUrl('exports', r.path, 'pif-studio-export.zip', db);
   });
-  if (url) redirect(url);
-  return res;
+  return url ? { download: url } : res;
 }
 
 export async function requestAccountClosure(_: ActionState, form: FormData): Promise<ActionState> {

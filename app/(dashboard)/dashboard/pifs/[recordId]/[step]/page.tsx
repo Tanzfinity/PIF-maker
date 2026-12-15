@@ -6,6 +6,7 @@ import { ActionForm } from '@/components/forms/action-form';
 import { Badge, Button, Card, ReadOnlyNotice } from '@/components/ui/form';
 import { CreditSummaryCard } from '@/components/dashboard/credit-summary';
 import { DocumentPanel } from '@/components/pif/document-panel';
+import { GenerateCard } from '@/components/pif/generate-card';
 import { StatusBadges } from '@/components/pif/status-badges';
 import { StepForm, type FieldDef } from '@/components/pif/step-form';
 import { WizardNav } from '@/components/pif/wizard-nav';
@@ -13,8 +14,9 @@ import { userClient } from '@/lib/database/server';
 import { currentOrg } from '@/lib/pif/context';
 import { currentCpsrId } from '@/lib/pif/documents';
 import { evaluateBundle, loadRecordBundle } from '@/lib/pif/records';
+import { CLAIM_CATEGORIES } from '@/lib/pif/claims';
 import { STEP_DOCUMENTS, STEPS, STEP_SCHEMAS, isEditableStep } from '@/lib/pif/steps';
-import { CPSR_DETAIL, PLATFORM_DISCLAIMER, SUPPLIED_EXPLANATION } from '@/lib/regulatory/status';
+import { CPSR_DETAIL, SUPPLIED_EXPLANATION } from '@/lib/regulatory/status';
 import { rememberStep, recheckCompleteness } from '../../../_actions/pif';
 
 export const metadata: Metadata = { title: 'PIF wizard' };
@@ -183,6 +185,14 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
       ];
     if (step === 6)
       fields = [
+        {
+          name: 'claim_categories',
+          label: 'Claim categories',
+          kind: 'checkboxes',
+          maxLength: 500,
+          hint: 'Select every kind of claim the product makes. Adding or removing a category is a material change (a new major version).',
+          options: CLAIM_CATEGORIES.map((c) => ({ value: c.key, label: c.label })),
+        },
         { name: 'claims', label: 'Product claims (one per line)', kind: 'textarea', maxLength: m('claims') },
         {
           name: 'animal_testing_statement',
@@ -361,11 +371,13 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
             <Suspense fallback={null}>
               <CreditSummaryCard />
             </Suspense>
-            <p className="mt-4 text-sm font-medium" data-testid="generation-unavailable">
-              Final PDF generation is not available yet.
-            </p>
-            <p className="mt-1 text-sm text-ink/70">
-              No credits are used while you prepare a PIF. {PLATFORM_DISCLAIMER}
+            <Suspense fallback={<p className="mt-4 text-sm text-ink/60">Checking what this generation involves…</p>}>
+              <GenerateCard orgId={org.organisationId} recordId={recordId} canEdit={editable} />
+            </Suspense>
+            <p className="mt-4 text-sm">
+              <Link className="underline" href={`/dashboard/pifs/${recordId}/versions`}>
+                Versions and downloads
+              </Link>
             </p>
           </Card>
         </>

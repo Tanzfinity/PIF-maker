@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { saveSection } from '@/app/(dashboard)/dashboard/_actions/pif';
+import { parseClaimCategories } from '@/lib/pif/claims';
 
 export type FieldDef = {
   name: string;
   label: string;
-  kind: 'text' | 'textarea' | 'select';
+  kind: 'text' | 'textarea' | 'select' | 'checkboxes';
   maxLength: number;
   hint?: string;
   options?: { value: string; label: string }[];
@@ -112,52 +113,81 @@ export function StepForm({
 
   return (
     <div className="flex flex-col gap-4" data-testid={`step-form-${step}`}>
-      {fields.map((f) => (
-        <label key={f.name} className="flex flex-col gap-1 text-sm font-medium">
-          {f.label}
-          {f.kind === 'textarea' ? (
-            <textarea
-              name={f.name}
-              rows={f.maxLength > 2000 ? 6 : 3}
-              className={control}
-              value={data[f.name] ?? ''}
-              maxLength={f.maxLength}
-              disabled={!editable}
-              onChange={(e) => onChange(f.name, e.target.value)}
-              onBlur={() => void flush()}
-            />
-          ) : f.kind === 'select' ? (
-            <select
-              name={f.name}
-              className={control}
-              value={data[f.name] ?? ''}
-              disabled={!editable}
-              onChange={(e) => {
-                onChange(f.name, e.target.value);
-                void flush();
-              }}
-            >
-              <option value="">Not selected</option>
-              {f.options?.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              name={f.name}
-              className={control}
-              value={data[f.name] ?? ''}
-              maxLength={f.maxLength}
-              disabled={!editable}
-              onChange={(e) => onChange(f.name, e.target.value)}
-              onBlur={() => void flush()}
-            />
-          )}
-          {f.hint && <span className="text-xs font-normal text-ink/60">{f.hint}</span>}
-        </label>
-      ))}
+      {fields.map((f) =>
+        f.kind === 'checkboxes' ? (
+          <fieldset key={f.name} className="flex flex-col gap-1 text-sm font-medium" data-testid={`field-${f.name}`}>
+            <legend className="mb-1">{f.label}</legend>
+            <div className="grid gap-1 sm:grid-cols-2">
+              {f.options?.map((o) => {
+                const selected = parseClaimCategories(data[f.name] ?? '') as string[];
+                return (
+                  <label key={o.value} className="flex items-center gap-2 font-normal">
+                    <input
+                      type="checkbox"
+                      name={`${f.name}:${o.value}`}
+                      checked={selected.includes(o.value)}
+                      disabled={!editable}
+                      onChange={(e) => {
+                        const next = e.target.checked ? [...selected, o.value] : selected.filter((v) => v !== o.value);
+                        const ordered = (f.options ?? []).map((x) => x.value).filter((v) => next.includes(v));
+                        onChange(f.name, ordered.join(','));
+                        void flush();
+                      }}
+                    />
+                    {o.label}
+                  </label>
+                );
+              })}
+            </div>
+            {f.hint && <span className="text-xs font-normal text-ink/60">{f.hint}</span>}
+          </fieldset>
+        ) : (
+          <label key={f.name} className="flex flex-col gap-1 text-sm font-medium">
+            {f.label}
+            {f.kind === 'textarea' ? (
+              <textarea
+                name={f.name}
+                rows={f.maxLength > 2000 ? 6 : 3}
+                className={control}
+                value={data[f.name] ?? ''}
+                maxLength={f.maxLength}
+                disabled={!editable}
+                onChange={(e) => onChange(f.name, e.target.value)}
+                onBlur={() => void flush()}
+              />
+            ) : f.kind === 'select' ? (
+              <select
+                name={f.name}
+                className={control}
+                value={data[f.name] ?? ''}
+                disabled={!editable}
+                onChange={(e) => {
+                  onChange(f.name, e.target.value);
+                  void flush();
+                }}
+              >
+                <option value="">Not selected</option>
+                {f.options?.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                name={f.name}
+                className={control}
+                value={data[f.name] ?? ''}
+                maxLength={f.maxLength}
+                disabled={!editable}
+                onChange={(e) => onChange(f.name, e.target.value)}
+                onBlur={() => void flush()}
+              />
+            )}
+            {f.hint && <span className="text-xs font-normal text-ink/60">{f.hint}</span>}
+          </label>
+        ),
+      )}
       {editable && (
         <div aria-live="polite" className="min-h-5 text-xs" data-testid="autosave-status">
           {state.kind === 'dirty' && <span className="text-ink/60">Unsaved changes…</span>}
