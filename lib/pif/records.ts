@@ -83,7 +83,7 @@ export async function loadRecordBundle(db: SupabaseClient, organisationId: strin
   if (error) throw toDocumentError(error.message);
   if (!record) throw new DocumentError('NOT_FOUND');
 
-  const [sections, product, profile, rp, ingredients, documents, rules] = await Promise.all([
+  const [sections, product, profile, rp, ingredients, documents, rules, formulation] = await Promise.all([
     db
       .from('pif_sections')
       .select('id, step, data, completed, revision')
@@ -131,8 +131,16 @@ export async function loadRecordBundle(db: SupabaseClient, organisationId: strin
       .select('code, section, severity, rule_type, params, guidance_md')
       .eq('profile_id', record.regulatory_profile_id)
       .order('code'),
+    record.formulation_id
+      ? db
+          .from('product_formulations')
+          .select('id, version_no, version_label, status')
+          .eq('id', record.formulation_id)
+          .eq('organisation_id', organisationId)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
-  for (const r of [sections, product, profile, rp, ingredients, documents, rules]) {
+  for (const r of [sections, product, profile, rp, ingredients, documents, rules, formulation]) {
     if (r.error) throw toDocumentError(r.error.message);
   }
   return {
@@ -159,6 +167,12 @@ export async function loadRecordBundle(db: SupabaseClient, organisationId: strin
     ingredients: (ingredients.data ?? null) as IngredientRow[] | null,
     documents: (documents.data ?? []) as DocumentRow[],
     rules: (rules.data ?? []) as Rule[],
+    formulation: formulation.data as {
+      id: string;
+      version_no: number;
+      version_label: string | null;
+      status: string;
+    } | null,
   };
 }
 

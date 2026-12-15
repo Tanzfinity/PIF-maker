@@ -1,0 +1,200 @@
+/**
+ * Final PIF generation, server side (Milestone 5). The browser never supplies the snapshot, the
+ * hashes or the charge: it only asks for a plan, then confirms it.
+ *
+ *   planGeneration    recomputes completeness, builds the snapshot from the database, works out the
+ *                     change items against the latest generated version and asks the database
+ *                     for the charging decision (preview_generation: read-only, never charges).
+ *   confirmGeneration rebuilds everything, then calls request_generation with the preview token.
+ *                     If anything changed since the plan, the database refuses (CLASSIFICATION_CHANGED)
+ *                     and nothing is created or charged. A credit is only reserved when the
+ *                     customer confirmed the charge, and only consumed when the PDF is committed.
+ */
+import 'server-only';
+import { randomUUID } from 'node:crypto';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { requireOrgRole } from '@/lib/auth/session';
+import { serverEnv } from '@/lib/config';
+import { serviceClient } from '@/lib/database/service';
+import { requestGeneration } from '@/lib/credits';
+import { CreditError, toCreditError } from '@/lib/credits/errors';
+import { dispatchWorker } from '@/lib/jobs/dispatch';
+import { hashObject, signedDownloadUrl } from '@/lib/storage';
+import {
+  applyDeclarations,
+  diffMaterial,
+  hashes,
+  materialState,
+  MATERIALITY_RULES_VERSION,
+  toDbItems,
+  type ChangeItem,
+  type Declaration,
+  type PifSnapshot,
+} from '@/lib/regulatory/materiality/v1';
+import { recomputeCompleteness } from './records';
+import { buildSnapshot, snapshotCpsr, type FinalSnapshot } from './snapshot';
+
+export type GenerationOutcome = 'identical' | 'free_minor_revision' | 'free_correction' | 'credit';
+
+export type GenerationPlan = {
+  /** Server-side eligibility (mirrors request_generation, which decides). */
+  eligible: boolean;
+  problems: string[];
+  generationAvailable: boolean;
+  outcome: GenerationOutcome;
+  creditRequired: boolean;
+  /** An identical version that was already generated: downloading it is free; nothing new is made. */
+  existingGenerated: boolean;
+  latestLabel: string | null;
+  items: ChangeItem[];
+  token: string;
+  documentCount: number;
+  cpsrFilename: string | null;
+};
+
+async function organisationName(db: SupabaseClient, orgId: string) {
+  const { data } = await db.from('organisations').select('name').eq('id', orgId).single();
+  return (data?.name as string) ?? '';
+}
+
+/**
+ * Everything a plan and a confirmation are computed from, rebuilt from the database each time.
+ * `db` is the service client; callers have checked the user's role (the database checks again).
+ */
+export async function buildGenerationInput(
+  db: SupabaseClient,
+  orgId: string,
+  recordId: string,
+  declarations: Declaration[] = [],
+) {
+  const completeness = await recomputeCompleteness(db, orgId, recordId);
+  const snapshot = buildSnapshot(completeness.bundle, await organisationName(db, orgId));
+  const { data: latest } = await db
+    .from('pif_versions')
+    .select('snapshot')
+    .eq('pif_record_id', recordId)
+    .eq('organisation_id', orgId)
+    .not('generated_at', 'is', null)
+    .order('major_no', { ascending: false })
+    .order('minor_no', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const base = latest?.snapshot as PifSnapshot | undefined;
+  const current = snapshot as unknown as PifSnapshot;
+  let items = base?.product ? diffMaterial(materialState(base), materialState(current)) : [];
+  items = applyDeclarations(items, declarations);
+  const problems = [
+    ...completeness.blockingMissing.map((m) => m.message),
+    ...(completeness.bundle.record.cpsr_status !== 'uploaded_declared_signed' &&
+    !completeness.blockingMissing.some((m) => m.code === 'SAFETY.CPSR')
+      ? ['Confirm the CPSR declaration on the Safety documentation step.']
+      : []),
+  ];
+  return { snapshot, items, hashes: hashes(current), problems, documentationStatus: completeness.documentationStatus };
+}
+
+export async function planGeneration(orgId: string, recordId: string, declarations: Declaration[] = []) {
+  const { user } = await requireOrgRole(orgId, 'editor');
+  const b = await buildGenerationInput(serviceClient(), orgId, recordId, declarations);
+  const { data, error } = await serviceClient().rpc('preview_generation', {
+    p_org: orgId,
+    p_actor: user.id,
+    p_record: recordId,
+    p_content_hash: b.hashes.contentHash,
+    p_material_hash: b.hashes.materialHash,
+    p_changes: toDbItems(b.items),
+  });
+  if (error) throw toCreditError(error.message);
+  const p = data as {
+    outcome: GenerationOutcome;
+    credit_required: boolean;
+    token: string;
+    generation_available: boolean;
+    latest_label: string | null;
+    existing_generated?: boolean;
+  };
+  const plan: GenerationPlan = {
+    eligible: b.problems.length === 0 && b.documentationStatus === 'documentation_supplied',
+    problems: b.problems,
+    generationAvailable: p.generation_available,
+    outcome: p.outcome,
+    creditRequired: p.credit_required,
+    existingGenerated: p.existing_generated === true,
+    latestLabel: p.latest_label,
+    items: b.items,
+    token: p.token,
+    documentCount: b.snapshot.documents.length,
+    cpsrFilename: snapshotCpsr(b.snapshot)?.filename ?? null,
+  };
+  return plan;
+}
+
+export async function confirmGeneration(
+  orgId: string,
+  recordId: string,
+  input: { token: string; declarations: Declaration[]; confirmCharge: boolean; idempotencyKey: string },
+) {
+  const b = await buildGenerationInput(serviceClient(), orgId, recordId, input.declarations);
+  const snapshot: FinalSnapshot = b.snapshot;
+  const result = await requestGeneration({
+    organisationId: orgId,
+    recordId,
+    snapshot,
+    contentHash: b.hashes.contentHash,
+    materialHash: b.hashes.materialHash,
+    rulesVersion: MATERIALITY_RULES_VERSION,
+    changes: toDbItems(b.items),
+    documentIds: snapshot.documents.map((d) => d.id),
+    classificationToken: input.token,
+    confirmCharge: input.confirmCharge,
+    idempotencyKey: input.idempotencyKey,
+  });
+  if (result.generation_job_id) await dispatchWorker();
+  return result;
+}
+
+/** Re-renders an already generated version (free; technical re-render, ADR 0003). */
+export async function rerenderVersion(orgId: string, versionId: string) {
+  const { user } = await requireOrgRole(orgId, 'editor');
+  const { data, error } = await serviceClient().rpc('request_rerender', {
+    p_org: orgId,
+    p_actor: user.id,
+    p_version: versionId,
+    p_key: `rerender_${randomUUID()}`,
+    p_free_daily_limit: serverEnv().FREE_GENERATIONS_PER_RECORD_PER_DAY,
+  });
+  if (error) throw toCreditError(error.message);
+  await dispatchWorker();
+  return data as { generation_job_id: string };
+}
+
+/** Requests the export package for a generated PIF rendition (free; built in the background). */
+export async function requestPifExport(orgId: string, documentId: string) {
+  const { user } = await requireOrgRole(orgId, 'viewer');
+  const { data, error } = await serviceClient().rpc('request_pif_export', {
+    p_org: orgId,
+    p_actor: user.id,
+    p_document: documentId,
+    p_max_per_hour: serverEnv().PIF_EXPORTS_PER_HOUR,
+  });
+  if (error) throw toCreditError(error.message);
+  const r = data as { export_id: string; status: string; existing: boolean };
+  if (!r.existing) await dispatchWorker();
+  return r;
+}
+
+/** A 60-second download link for a ready package, issued only after its bytes were re-hashed. */
+export async function pifExportDownloadUrl(orgId: string, exportId: string) {
+  const { user } = await requireOrgRole(orgId, 'viewer');
+  const db = serviceClient();
+  const { data, error } = await db.rpc('authorise_pif_package_download', {
+    p_org: orgId,
+    p_actor: user.id,
+    p_export: exportId,
+  });
+  if (error) throw toCreditError(error.message);
+  const d = data as { path: string; sha256: string; filename: string };
+  const stored = await hashObject('generated', d.path, db);
+  if (stored.sha256 !== d.sha256) throw new CreditError('INTEGRITY_FAILED');
+  return signedDownloadUrl('generated', d.path, d.filename, db);
+}

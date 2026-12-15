@@ -26,6 +26,9 @@ import {
   runGeneration,
   svc,
   setGenerationEnabled,
+  currentCpsrId,
+  markSupplied,
+  snapshotFor,
 } from './helpers';
 
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
@@ -42,13 +45,22 @@ afterAll(async () => {
 });
 
 describe('job runner (TypeScript) against the database', () => {
-  it('runs registered jobs and kills jobs without a handler, releasing their credit', async () => {
+  it('runs registered jobs; a generation that can never succeed dies and releases its credit', async () => {
     const u = await createUser();
     await buyPack(u.orgId, 'credits_1', 129);
-    const { recordId } = await createPifRecord(u.orgId);
+    const { recordId, cpsrId } = await createPifRecord(u.orgId, 'GB', { eligible: true });
     const noop = await svc<string>('enqueue_job', ['noop', null, '{}', 'noop_' + randomUUID(), '1990-01-01', 3, 30]);
+    const unknown = await svc<string>('enqueue_job', [
+      'no_such_kind',
+      null,
+      '{}',
+      'nk_' + randomUUID(),
+      '1990-01-01',
+      3,
+      30,
+    ]);
 
-    // A real generation request: the PDF renderer arrives in Milestone 5, so it has no handler yet.
+    // A real generation request whose snapshot the renderer cannot use: it fails permanently.
     const p = await svc<{ token: string }>('preview_generation', [
       u.orgId,
       u.userId,
@@ -61,12 +73,12 @@ describe('job runner (TypeScript) against the database', () => {
       u.orgId,
       u.userId,
       recordId,
-      '{}',
+      JSON.stringify(await snapshotFor(recordId, {}, [cpsrId!])),
       'a'.repeat(64),
       'b'.repeat(64),
       MATERIALITY_RULES_VERSION,
       '[]',
-      [],
+      [cpsrId],
       p.token,
       true,
       'k_' + randomUUID(),
@@ -81,14 +93,18 @@ describe('job runner (TypeScript) against the database', () => {
     for (let i = 0; i < 50; i++) {
       const st = await pool.query(
         `select status from public.jobs where id = any($1) and status in ('queued','retry_scheduled','running')`,
-        [[noop, g.job_id]],
+        [[noop, unknown, g.job_id]],
       );
       if (st.rowCount === 0) break;
       await drainJobs(db, { worker: 'vitest', budgetSeconds: 5 });
     }
     expect((await one(`select status from public.jobs where id = $1`, [noop])).status).toBe('succeeded');
     const dead = await one(`select status, last_error_code from public.jobs where id = $1`, [g.job_id]);
-    expect(dead).toEqual({ status: 'dead', last_error_code: 'NO_HANDLER' });
+    expect(dead).toEqual({ status: 'dead', last_error_code: 'SNAPSHOT_UNSUPPORTED' });
+    expect(await one(`select status, last_error_code from public.jobs where id = $1`, [unknown])).toEqual({
+      status: 'dead',
+      last_error_code: 'NO_HANDLER',
+    });
     expect(await balance(u.orgId)).toMatchObject({ purchased_available: 1, purchased_held: 0 });
     const m = await maintenance(db);
     expect(typeof m.reaped).toBe('number');
@@ -117,6 +133,20 @@ describe('materiality module output drives the database decision', () => {
     base: PifSnapshot | null,
     decl: { path: string; reason: string; confirmed?: boolean }[] = [],
   ) {
+    const cpsr = (await currentCpsrId(recordId))!;
+    const profile = await one<{ id: string }>(
+      `select regulatory_profile_id as id from public.pif_records where id = $1`,
+      [recordId],
+    );
+    s = { ...s, regulatoryProfileId: profile.id, documents: [{ id: cpsr, kind: 'cpsr', sha256: 'c'.repeat(64) }] };
+    // A declared formulation correction resets the CPSR declaration (ADR 0004): confirm it again.
+    const st = await one<{ cpsr_status: string }>(`select cpsr_status from public.pif_records where id = $1`, [
+      recordId,
+    ]);
+    if (st.cpsr_status !== 'uploaded_declared_signed') {
+      await svc('declare_cpsr', [u.orgId, u.userId, cpsr, 'Dr A. Assessor (fictional)', true]);
+    }
+    await markSupplied(u.orgId, recordId);
     const h = hashes(s);
     let items = base ? diffMaterial(materialState(base), materialState(s)) : [];
     items = applyDeclarations(
@@ -141,7 +171,7 @@ describe('materiality module output drives the database decision', () => {
       h.materialHash,
       MATERIALITY_RULES_VERSION,
       changes,
-      [],
+      [cpsr],
       p.token,
       true,
       'k_' + randomUUID(),
@@ -153,7 +183,7 @@ describe('materiality module output drives the database decision', () => {
   it('spelling fix free, declared formulation correction free, reformulation charged', async () => {
     const u = await createUser();
     await buyPack(u.orgId, 'credits_5', 645);
-    const { recordId } = await createPifRecord(u.orgId);
+    const { recordId } = await createPifRecord(u.orgId, 'GB', { eligible: true });
     const v1 = snap();
     expect(await generate(u, recordId, v1, null)).toBe('credit');
 

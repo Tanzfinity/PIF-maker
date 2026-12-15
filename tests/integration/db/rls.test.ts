@@ -74,10 +74,11 @@ beforeAll(async () => {
     recordId,
   ]);
   const doc = await one<{ id: string }>(
-    `insert into public.pif_documents (organisation_id, pif_record_id, kind, storage_bucket, storage_path, original_filename, mime_type, size_bytes, sha256, status)
-     values ($1, $2, 'cpsr', 'documents', $3, 'cpsr.pdf', 'application/pdf', 100, $4, 'available') returning id`,
+    `insert into public.pif_documents (organisation_id, pif_record_id, kind, storage_bucket, storage_path, original_filename, mime_type, size_bytes, sha256, status, cpsr_signed_declaration, cpsr_assessor_name)
+     values ($1, $2, 'cpsr', 'documents', $3, 'cpsr.pdf', 'application/pdf', 100, $4, 'available', true, 'Dr A. Assessor (fictional)') returning id`,
     [A.orgId, recordId, `${A.orgId}/${randomUUID()}.pdf`, hash('cpsr-bytes')],
   );
+  await pool.query(`update public.pif_records set cpsr_status = 'uploaded_declared_signed' where id = $1`, [recordId]);
   // AI output may never be stored against a CPSR (D24), so the extraction uses a supplier specification.
   const spec = await one<{ id: string }>(
     `insert into public.pif_documents (organisation_id, pif_record_id, kind, storage_bucket, storage_path, original_filename, mime_type, size_bytes, sha256, status)
@@ -90,7 +91,8 @@ beforeAll(async () => {
     [A.orgId, spec.id, hash('in')],
   );
   const r = await requestGen(A, recordId, 'c1', 'm1', { docs: [doc.id] });
-  await runGeneration(r.generation_job_id as string);
+  const pdfId = await runGeneration(r.generation_job_id as string);
+  await svc('request_pif_export', [A.orgId, A.userId, pdfId]);
   await pool.query(
     `insert into public.validation_results (organisation_id, pif_version_id, rule_code, severity, outcome) values ($1, $2, 'GB-CPSR', 'blocking', 'pass')`,
     [A.orgId, r.version_id],
@@ -139,12 +141,12 @@ describe('organisation isolation', () => {
   it('every public table has RLS enabled', async () => {
     const rows = await sql(`select tablename from pg_tables where schemaname = 'public' and not rowsecurity`);
     expect(rows).toEqual([]);
-    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(36);
+    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(37);
   });
 
   it('an outsider sees none of another organisation’s rows in any table', async () => {
     const tables = await orgScopedTables();
-    expect(tables.length).toBe(28);
+    expect(tables.length).toBe(29);
     for (const t of tables) {
       const out = await asUser(B.userId, async (c) => {
         try {

@@ -49,11 +49,23 @@ jobs:
             sleep 5
           done
           echo "ClamAV did not start"; docker logs pif-clamav | tail -50; exit 1
-      - name: Database and storage tests (RLS, isolation, credits, jobs, uploads)
-        run: npm run test:db
-      - name: Production build
-        run: npm run build
+      # Before the database tests: the PDF renderer and pipeline tests render with Chromium.
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
+      - name: Database, storage and PDF tests (RLS, isolation, credits, jobs, uploads, generation, export)
+        run: npm run test:db
+        env:
+          PDF_SAMPLE_DIR: ${{ runner.temp }}/pif-samples
+      # Synthetic sample PIF PDFs and export package from the tests, kept as review evidence.
+      - name: Upload sample PIF outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pif-samples
+          path: ${{ runner.temp }}/pif-samples
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Production build
+        run: npm run build
       - name: End-to-end tests
         run: npm run test:e2e

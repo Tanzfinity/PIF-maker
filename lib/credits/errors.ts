@@ -12,6 +12,10 @@ export const CREDIT_ERROR_CODES = [
   'UNKNOWN_PRODUCT',
   'STALE_LEASE',
   'REASON_REQUIRED',
+  'NOT_ELIGIBLE',
+  'NOT_AVAILABLE',
+  'INTEGRITY_FAILED',
+  'EXPORT_TOO_LARGE',
 ] as const;
 
 /**
@@ -49,5 +53,11 @@ export const CREDIT_ERROR_MESSAGES: Record<CreditErrorCode, string> = {
   UNKNOWN_PRODUCT: 'Unknown product.',
   STALE_LEASE: 'The job was taken over by another worker.',
   REASON_REQUIRED: 'A reason is required.',
+  NOT_ELIGIBLE:
+    'This PIF cannot be generated as a final PIF yet: required information or documents are missing, the CPSR declaration is not confirmed, or the record changed. Nothing was charged.',
+  NOT_AVAILABLE: 'This file is not available yet. Please try again in a moment.',
+  INTEGRITY_FAILED:
+    'A stored file no longer matches its recorded fingerprint, so it was not provided. Our team has been alerted.',
+  EXPORT_TOO_LARGE: 'This package is larger than the current package size limit. Please contact support.',
   UNEXPECTED: 'Something went wrong. Please try again.',
 };

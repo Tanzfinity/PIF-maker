@@ -3,6 +3,7 @@
  * pif_sections.data. Shared by the browser (form layout) and the server (validation).
  */
 import { z } from 'zod';
+import { isValidClaimCategories } from './claims';
 
 const t = (max: number) => z.string().max(max).optional();
 const id = z.union([z.uuid(), z.literal('')]).optional();
@@ -32,6 +33,8 @@ export const STEP_SCHEMAS = {
   }),
   5: z.object({ safety_notes: t(5000) }),
   6: z.object({
+    // Comma-separated keys from lib/pif/claims.ts (provisional list, D33). Material.
+    claim_categories: z.string().max(500).refine(isValidClaimCategories, 'Unknown claim category').optional(),
     claims: t(5000),
     animal_testing_statement: t(2000),
     declarations_notes: t(5000),

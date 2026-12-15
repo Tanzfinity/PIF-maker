@@ -62,6 +62,14 @@ export const serverEnvSchema = z
     EXPORT_MAX_BYTES: int(47_185_920, 1, 52_428_800),
     EXPORT_LINK_DAYS: int(7, 1, 30),
 
+    // Final PIF generation (Milestone 5). The renderer runs inside the 50 s worker run (D21).
+    // PDF_CHROMIUM_PATH: the Chromium binary; unset uses Playwright's bundled browser.
+    PDF_CHROMIUM_PATH: z.string().max(500).optional(),
+    PDF_RENDER_TIMEOUT_SECONDS: int(30, 5, 40),
+    // PIF export package limit (D34, provisional): the Supabase per-object limit is 50 MiB.
+    PIF_PACKAGE_MAX_BYTES: int(52_428_800, 1, 52_428_800),
+    PIF_EXPORTS_PER_HOUR: int(30, 1, 1000),
+
     // Malware scanning (D4). `none` keeps every upload quarantined (never marked clean).
     // `clamav` is the local scanner for development and CI only.
     MALWARE_SCANNER: z.enum(['none', 'clamav']).default('none'),

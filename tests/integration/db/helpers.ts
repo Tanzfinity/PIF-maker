@@ -187,7 +187,16 @@ export async function payInvoice(
 // ---------------------------------------------------------------------------
 // PIF fixtures
 // ---------------------------------------------------------------------------
-export async function createPifRecord(orgId: string, market: 'GB' | 'NI' | 'EU' = 'GB') {
+/**
+ * Creates a product and PIF record (a bare draft). Pass `{ eligible: true }` to attach a declared,
+ * signed CPSR and record all required documentation as supplied (migration 1900); requestGen does
+ * the same for a record without a CPSR.
+ */
+export async function createPifRecord(
+  orgId: string,
+  market: 'GB' | 'NI' | 'EU' = 'GB',
+  opts: { eligible?: boolean } = {},
+) {
   const product = await one<{ id: string }>(
     `insert into public.products (organisation_id, name) values ($1, $2) returning id`,
     [orgId, `Product ${randomUUID().slice(0, 8)}`],
@@ -201,7 +210,53 @@ export async function createPifRecord(orgId: string, market: 'GB' | 'NI' | 'EU' 
      values ($1, $2, $3, $4) returning id`,
     [orgId, product.id, market, profile.id],
   );
-  return { recordId: rec.id, productId: product.id };
+  let cpsrId: string | null = null;
+  if (opts.eligible) {
+    cpsrId = await attachDeclaredCpsr(orgId, rec.id);
+    await markSupplied(orgId, rec.id);
+  }
+  return { recordId: rec.id, productId: product.id, cpsrId };
+}
+
+/** Inserts an available, declared signed CPSR for the record (synthetic bytes, never stored). */
+export async function attachDeclaredCpsr(orgId: string, recordId: string) {
+  const doc = await one<{ id: string }>(
+    `insert into public.pif_documents (organisation_id, pif_record_id, kind, storage_bucket, storage_path,
+       original_filename, mime_type, size_bytes, sha256, status, cpsr_signed_declaration, cpsr_assessor_name,
+       cpsr_declared_at)
+     values ($1, $2, 'cpsr', 'documents', $3, 'CPSR.pdf', 'application/pdf', 1000, $4, 'available', true,
+       'Dr A. Assessor (fictional)', now()) returning id`,
+    [orgId, recordId, `${orgId}/${randomUUID()}.pdf`, hash(randomUUID())],
+  );
+  await pool.query(`update public.pif_records set cpsr_status = 'uploaded_declared_signed' where id = $1`, [recordId]);
+  return doc.id;
+}
+
+/** Records a completeness check (as the application does before every generation request). */
+export async function markSupplied(orgId: string, recordId: string, supplied = true) {
+  return svc<string>('record_completeness', [orgId, recordId, 'completeness-v1', supplied, '[]']);
+}
+
+/** The snapshot fields the database checks: market, regulatory profile and referenced documents. */
+export async function snapshotFor(recordId: string, extra: Record<string, unknown>, docIds: string[]) {
+  const r = await one<{ market: string; profile_id: string; version: number }>(
+    `select r.market, r.regulatory_profile_id as profile_id, p.version
+       from public.pif_records r join public.regulatory_profiles p on p.id = r.regulatory_profile_id
+      where r.id = $1`,
+    [recordId],
+  );
+  return {
+    ...extra,
+    market: r.market,
+    regulatoryProfileId: r.profile_id,
+    regulatoryProfileVersion: r.version,
+    documents: docIds.map((id) => ({ id })),
+  };
+}
+
+export async function currentCpsrId(recordId: string): Promise<string | null> {
+  const r = await one<{ id: string | null }>(`select (app.current_cpsr($1)).id`, [recordId]);
+  return r.id;
 }
 
 export const hash = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -232,20 +287,42 @@ export async function requestGen(
   recordId: string,
   content: string,
   material: string,
-  opts: { changes?: ChangeItem[]; confirm?: boolean; token?: string; key?: string; docs?: string[] } = {},
+  opts: {
+    changes?: ChangeItem[];
+    confirm?: boolean;
+    token?: string;
+    key?: string;
+    docs?: string[];
+    /** Leave out the current CPSR (it is added to `docs` by default). */
+    withoutCpsr?: boolean;
+    /** Skip the completeness check the application runs before each request. */
+    skipCompleteness?: boolean;
+    snapshot?: Record<string, unknown>;
+  } = {},
 ) {
   const changes = opts.changes ?? [];
   const token = opts.token ?? (await preview(u, recordId, content, material, changes)).token;
+  let cpsr = opts.withoutCpsr ? null : await currentCpsrId(recordId);
+  if (!opts.withoutCpsr && !cpsr) cpsr = await attachDeclaredCpsr(u.orgId, recordId);
+  const docs = [...new Set([...(opts.docs ?? []), ...(cpsr ? [cpsr] : [])])];
+  if (!opts.skipCompleteness) {
+    const r = await one<{ documentation_status: string; cpsr_status: string }>(
+      `select documentation_status, cpsr_status from public.pif_records where id = $1`,
+      [recordId],
+    );
+    await markSupplied(u.orgId, recordId, r.cpsr_status === 'uploaded_declared_signed');
+  }
+  const snapshot = opts.snapshot ?? (await snapshotFor(recordId, { content, material }, docs));
   return svc<Record<string, string | boolean | null>>('request_generation', [
     u.orgId,
     u.userId,
     recordId,
-    JSON.stringify({ content, material }),
+    JSON.stringify(snapshot),
     hash(content),
     hash(material),
     'materiality-v1',
     JSON.stringify(changes),
-    opts.docs ?? [],
+    docs,
     token,
     opts.confirm ?? true,
     opts.key ?? `gen_${randomUUID()}`,
@@ -282,6 +359,7 @@ export async function runGeneration(generationJobId: string, outcome: 'success' 
       `org/${randomUUID()}.pdf`,
       hash(randomUUID()),
       1234,
+      JSON.stringify({ template: 'test', pages: 1 }),
     ]);
   }
   return svc<string>('fail_job', [job.id, job.lease_token, 'RENDER_FAILED', 'renderer crashed', outcome === 'fail']);

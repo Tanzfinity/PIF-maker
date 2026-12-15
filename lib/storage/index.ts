@@ -85,6 +85,21 @@ export async function writeExport(path: string, bytes: Uint8Array, client?: Supa
   if (error) throw mapError(error);
 }
 
+/**
+ * Writes a generated PIF PDF or PIF export package into `generated`; never overwrites (the storage
+ * guard also refuses to replace or delete objects there). ALREADY_EXISTS means an earlier attempt
+ * of the same job already stored it: the caller re-reads and re-hashes that object.
+ */
+export async function writeGenerated(
+  path: string,
+  bytes: Uint8Array,
+  contentType: 'application/pdf' | 'application/zip',
+  client?: SupabaseClient,
+) {
+  const { error } = await db(client).storage.from('generated').upload(path, bytes, { contentType, upsert: false });
+  if (error) throw mapError(error);
+}
+
 /** Short-lived download URL served as an attachment (never rendered inline). */
 export async function signedDownloadUrl(bucket: Bucket, path: string, filename: string, client?: SupabaseClient) {
   const { data, error } = await db(client)

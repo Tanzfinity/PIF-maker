@@ -1,12 +1,12 @@
 /**
  * Job handler registry. A handler throws JobError(retryable=false) for permanent failures.
- * The PDF renderer for pif_generation is built in Milestone 5. Until then a pif_generation job
- * fails permanently (NO_HANDLER), which marks it dead and releases its reserved credit: customers
- * are never charged for it (and final generation is switched off in the database anyway).
+ * A job that dies (permanent failure or attempts exhausted) is handled by app.on_job_dead: a
+ * pif_generation job releases its reserved credit, a pif_export job marks its package failed.
  */
 import { JobError, type ClaimedJob } from './errors';
 import { documentScanHandler, dataExportHandler } from '@/lib/documents/jobs';
 import { billingDailyHandler, billingEmailHandler } from '@/lib/payments/jobs';
+import { exportJobHandler, generationJobHandler } from '@/lib/pdf/jobs';
 
 export { JobError, type ClaimedJob };
 
@@ -18,6 +18,8 @@ export const handlers: Record<string, JobHandler> = {
   data_export: dataExportHandler,
   billing_daily: billingDailyHandler,
   billing_email: billingEmailHandler,
+  pif_generation: generationJobHandler,
+  pif_export: exportJobHandler,
 };
 
 export function handlerFor(kind: string): JobHandler {

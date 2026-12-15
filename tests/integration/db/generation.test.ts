@@ -5,6 +5,8 @@
 import { randomUUID } from 'node:crypto';
 import { beforeAll, afterAll, afterEach, describe, expect, it } from 'vitest';
 import {
+  attachDeclaredCpsr,
+  markSupplied,
   balance,
   buyPack,
   claimJob,
@@ -425,10 +427,15 @@ describe('concurrency', () => {
     const u = await createUser();
     await buyPack(u.orgId, 'credits_5', 645);
     const { recordId } = await createPifRecord(u.orgId);
+    // Prepare the record once (CPSR and completeness), so the ten requests are truly identical.
+    await attachDeclaredCpsr(u.orgId, recordId);
+    await markSupplied(u.orgId, recordId);
     const p = await preview(u, recordId, 'c', 'm');
     const key = 'gen_same_' + randomUUID();
     const results = await Promise.allSettled(
-      Array.from({ length: 10 }, () => requestGen(u, recordId, 'c', 'm', { token: p.token, key })),
+      Array.from({ length: 10 }, () =>
+        requestGen(u, recordId, 'c', 'm', { token: p.token, key, skipCompleteness: true }),
+      ),
     );
     // All succeed or report the duplicate; at most one reservation exists.
     const res = await sql(`select count(*)::int as n from public.credit_reservations where organisation_id = $1`, [

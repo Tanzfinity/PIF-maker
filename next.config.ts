@@ -18,6 +18,12 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  // The PDF template embeds these fonts (lib/pdf/template.ts reads them at render time); the job
+  // routes run the generation and export handlers.
+  outputFileTracingIncludes: {
+    '/api/jobs/run': ['./templates/pif/fonts/**'],
+    '/api/cron/tick': ['./templates/pif/fonts/**'],
+  },
   turbopack: {
     rules: {
       '*.css': {

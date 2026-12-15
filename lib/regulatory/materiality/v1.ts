@@ -25,6 +25,8 @@ export type SnapshotIngredient = {
 
 export type PifSnapshot = {
   market: Market;
+  /** The record's regulatory profile; the database checks both against the record (migration 1900). */
+  regulatoryProfileId?: string;
   regulatoryProfileVersion: number;
   product: {
     name: string;
@@ -46,7 +48,7 @@ export type PifSnapshot = {
   claims: { category: string; text?: string | null }[];
   animalTesting?: string | null;
   /** Attached documents by kind and content hash. Documents are never material. */
-  documents: { kind: string; sha256: string }[];
+  documents: { id?: string; kind: string; sha256: string }[];
   /** Other wizard section data (narrative). Never material. */
   sections?: Record<string, unknown>;
 };
