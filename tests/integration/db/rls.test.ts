@@ -69,10 +69,10 @@ beforeAll(async () => {
     f.id,
     rp.id,
   ]);
-  await pool.query(
-    `insert into public.pif_sections (organisation_id, pif_record_id, step, data) values ($1, $2, 1, '{"name":"Cream"}')`,
-    [A.orgId, recordId],
-  );
+  // The seven wizard sections are created by the database with the record.
+  await pool.query(`update public.pif_sections set data = '{"name":"Cream"}' where pif_record_id = $1 and step = 1`, [
+    recordId,
+  ]);
   const doc = await one<{ id: string }>(
     `insert into public.pif_documents (organisation_id, pif_record_id, kind, storage_bucket, storage_path, original_filename, mime_type, size_bytes, sha256, status)
      values ($1, $2, 'cpsr', 'documents', $3, 'cpsr.pdf', 'application/pdf', 100, $4, 'available') returning id`,
@@ -99,6 +99,7 @@ beforeAll(async () => {
     [A.orgId],
   );
   await pool.query(`update public.products set name = 'Renamed cream' where id = $1`, [productId]);
+  await svc('request_data_export', [A.orgId, A.userId]);
   fx = { recordId, productId, docId: doc.id, formulationId: f.id, versionId: r.version_id as string };
 });
 
@@ -114,12 +115,12 @@ describe('organisation isolation', () => {
   it('every public table has RLS enabled', async () => {
     const rows = await sql(`select tablename from pg_tables where schemaname = 'public' and not rowsecurity`);
     expect(rows).toEqual([]);
-    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(32);
+    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(34);
   });
 
   it('an outsider sees none of another organisation’s rows in any table', async () => {
     const tables = await orgScopedTables();
-    expect(tables.length).toBe(24);
+    expect(tables.length).toBe(25);
     for (const t of tables) {
       const out = await asUser(B.userId, async (c) => {
         try {
@@ -178,10 +179,12 @@ describe('organisation isolation', () => {
       c.query(`update public.products set name = 'hacked' where id = $1`, [fx.productId]),
     );
     expect(upd.rowCount).toBe(0);
-    const del = await asUser(B.userId, (c) => c.query(`delete from public.pif_documents where id = $1`, [fx.docId]));
-    expect(del.rowCount).toBe(0);
+    // Document rows are never deleted by customers (D18): deletion is an audited request.
+    expect(
+      await errorOf(asUser(B.userId, (c) => c.query(`delete from public.pif_documents where id = $1`, [fx.docId]))),
+    ).toMatch(/permission denied/);
     // Cross-tenant references are impossible: B cannot attach A's product to B's record.
-    const profile = await one<{ id: string }>(`select id from public.regulatory_profiles where market = 'GB' limit 1`);
+    const profile = await one<{ id: string }>(`select id from public.regulatory_profiles where market = 'EU' limit 1`);
     expect(
       await errorOf(
         asUser(B.userId, (c) =>
@@ -267,7 +270,11 @@ describe('roles inside an organisation', () => {
   it('editors change product data but not billing, members or organisation settings', async () => {
     await asUser(editor.userId, async (c) => {
       expect(
-        (await c.query(`update public.products set description = 'edited' where id = $1`, [fx.productId])).rowCount,
+        (
+          await c.query(`update public.products set description = 'edited', revision = revision + 1 where id = $1`, [
+            fx.productId,
+          ])
+        ).rowCount,
       ).toBe(1);
       expect((await c.query(`select 1 from public.payments where organisation_id = $1`, [A.orgId])).rowCount).toBe(0);
       expect((await c.query(`select 1 from public.audit_logs where organisation_id = $1`, [A.orgId])).rowCount).toBe(0);
@@ -341,7 +348,10 @@ describe('immutability and history', () => {
     ).toMatch(/IMMUTABLE/);
     expect(
       await errorOf(asUser(A.userId, (c) => c.query(`delete from public.pif_documents where id = $1`, [fx.docId]))),
-    ).toMatch(/DOCUMENT_REFERENCED/);
+    ).toMatch(/permission denied/);
+    expect(await errorOf(pool.query(`delete from public.pif_documents where id = $1`, [fx.docId]))).toMatch(
+      /DOCUMENT_REFERENCED/,
+    );
     const gen = await one<{ id: string }>(`select id from public.pif_documents where pif_version_id = $1 limit 1`, [
       fx.versionId,
     ]);
@@ -366,7 +376,9 @@ describe('immutability and history', () => {
       await errorOf(pool.query(`update public.change_history set new_values = '{}' where row_id = $1`, [fx.productId])),
     ).toMatch(/IMMUTABLE/);
     // The actor is recorded from the session.
-    await asUser(editor.userId, (c) => c.query(`update public.products set brand = 'B' where id = $1`, [fx.productId]));
+    await asUser(editor.userId, (c) =>
+      c.query(`update public.products set brand = 'B', revision = revision + 1 where id = $1`, [fx.productId]),
+    );
     const last = await one(
       `select actor_user_id from public.change_history where row_id = $1 order by id desc limit 1`,
       [fx.productId],
@@ -386,6 +398,7 @@ describe('storage', () => {
     const buckets = await sql(`select id, public from storage.buckets order by id`);
     expect(buckets).toEqual([
       { id: 'documents', public: false },
+      { id: 'exports', public: false },
       { id: 'generated', public: false },
       { id: 'quarantine', public: false },
     ]);
