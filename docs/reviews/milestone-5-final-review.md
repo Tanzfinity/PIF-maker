@@ -12,7 +12,7 @@ corrections are in `milestone-5-corrections.md`. Details of the rules are in
 
 Milestone 6 has not been started.
 
-Commit and CI: see §9.
+Commit: `100ac32`. CI: run 49651655218, success (see §9).
 
 ## 1. Notification references (item A)
 
@@ -140,4 +140,4 @@ These are additive, with no table changes:
 
 ## 9. Commit and CI
 
-Recorded in the follow-up commit.
+Implementation commit `100ac323cb7bd001829586c325085a4c947ba5ed`. GitHub Actions run **49651655218**: completed, **success**.
