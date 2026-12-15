@@ -1,6 +1,6 @@
 # Milestone 6, Stage 1: critical security and authentication
 
-Status: **in progress**.
+Status: **implemented, awaiting owner review**. Stage 2 not started.
 
 ## Baseline
 
@@ -41,3 +41,105 @@ Status: **in progress**.
 6. Tests for every item; the full regression suite; documentation corrected.
 
 **Not touched:** pricing, credits, eligibility, charging, the PDF pipeline, regulatory rules and profiles, D37, AI and live payments.
+
+## Result
+
+Implementation commit `987e272`. Migration created: `20261215002100_membership_invitations_security.sql`
+(forward-only, no existing rows changed, applied locally with `supabase migration up`). 67 files changed.
+
+### SEC-H1 can no longer be reproduced
+
+| Evidence | Before (assessment, `fd28c92`) | After (Stage 1) |
+|---|---|---|
+| Authenticated owner inserts another user into their organisation with `created_at '2000-01-01'` | Succeeded; the victim's "first membership" became the attacker's organisation | `permission denied for table organisation_members` (DB test `membership.test.ts`, "reproduction") |
+| `INSERT` privilege and policy for `authenticated` | Present (`members_insert`) | `has_table_privilege(...,'INSERT') = false`, no INSERT policy (checked in the local database) |
+| Backdating by any path, even the database owner | Possible | Trigger replaces `id`, `created_at`, `updated_at`; later changes refused with `IMMUTABLE` (DB test) |
+| Selection by "first membership" | `actingAs()` used the first membership | Removed: explicit selection only (`lib/auth/selection.ts`; unit, e2e) |
+
+### Additional finding fixed (found during Stage 1)
+
+**SEC-H1b. `getMemberships()` returned colleagues' membership rows.** RLS lets a member see the
+other members of their organisation; the query did not filter by the signed-in user. A member of a
+shared organisation therefore received the other members' rows too, and `requireOrgRole` (which
+takes the first matching row) could act on another member's role in the application layer. The
+database functions re-check the actor's own role, which limited the impact. Before Stage 1 it was
+only reachable with a second membership, which needed SEC-H1. Fixed with `.eq('user_id', user.id)`;
+the e2e test checks that an invited editor sees exactly their own two memberships with their own
+roles.
+
+### Vulnerabilities addressed
+
+| Finding | Status |
+|---|---|
+| SEC-H1 membership injection and backdating | Fixed and tested |
+| SEC-H1b colleagues' rows in `getMemberships` | Fixed and tested |
+| SEC-L9 two selection mechanisms | Fixed: one explicit mechanism for dashboard, products, formulations, documents, settings, billing and AI |
+| SEC-M3 admin MFA not enforced | Fixed: `aal2` required (tested with real TOTP enrolment); no admin console exists yet |
+| SEC-M4 no password reset or confirmation handler | Fixed and tested through Mailpit |
+| SEC-L1 readable auth cookies | Fixed: HttpOnly, Secure, SameSite=Lax (tested) |
+| SEC-L2 declared upload size | Fixed at completion and in the scan job (tested) |
+| SEC-L6 download filenames | Fixed (tested) |
+| SEC-L7 expensive actions without limits | Fixed for downloads, completeness refresh, PIF packages and data exports (limiter tested; maxima are placeholders, D52) |
+| SEC-L8 enumeration at registration | Fixed in the application (tested); still possible directly against the Supabase Auth API (residual) |
+| SEC-M2 login and registration abuse | Application throttles added (sign-in tested end to end); CAPTCHA prepared, not active (D12) |
+| SEC-M1 no script CSP | Partly: nonce CSP in **report-only** mode with reporting (tested). Not enforced; enforcement needs D49 |
+| SEC-M5 supply chain | Partly: `npm audit --audit-level=high` in CI and Dependabot version updates. Branch protection and Dependabot alerts remain D19 |
+| SEC-M6 documentation | Corrected (`security-model.md` §1, §3, §4, §7; `schema.md`; `testing.md`) |
+| SEC-L10 local Auth config | Local config now has confirmations, templates, TOTP. Hosted settings are D51 |
+
+### CSP measurement (report-only)
+
+Next.js adds the nonce only to scripts rendered for the request. Measured in the e2e test (scripts
+carrying the nonce / all scripts; violations reported):
+
+| Page | Nonce | Reported |
+|---|---|---|
+| `/` (static) | 0/16 | 16 |
+| `/register` (static) | 0/19 | 19 |
+| `/sign-in` (partial prerender) | 6/16 | 10 |
+| `/dashboard` | 12/21 | 9 |
+| `/dashboard/products` | 11/21 | 10 |
+| `/dashboard/settings` | 15/25 | 10 |
+
+No script carries a wrong nonce, and nothing is blocked. Enforcing this policy now would break
+every page. Decision D49.
+
+### Tests added and results (local)
+
+| Suite | Added | Result |
+|---|---|---|
+| Unit | `selection.test.ts`, `security-stage1.test.ts` | 287/287 passed (23 files) |
+| Database, storage, PDF | `membership.test.ts` (11), `rate-limit.test.ts` (3), `auth-security.test.ts` (5), storage size and filename tests (4) | 275/275 passed (21 files) |
+| End to end | `auth-security.spec.ts` (8); every registration now confirms through Mailpit; `pif.spec.ts` viewer test uses the selection page instead of backdating | 20/20 passed |
+| Lint, format, typecheck, production build, `npm audit --audit-level=high` | | Passed; 0 vulnerabilities |
+
+Mandatory test mapping: direct insertion refused, backdating refused, invitation only for the
+intended user, expired and reused tokens refused (DB); several memberships and switching, no
+cross-organisation access, forged selection cookie (e2e); password reset and e-mail confirmation
+through Mailpit, session revocation, login throttling, cookie flags, CSP headers and violations
+(e2e); upload size mismatch (storage); platform admin without `aal2` refused (DB, against Auth).
+Registration throttling uses the same tested limiter but has no separate end-to-end test.
+
+### Remaining security findings
+
+- SEC-M1: CSP not enforced (D49).
+- SEC-M2 / D12: no CAPTCHA; Auth API enumeration residual.
+- SEC-M5 / D19: branch protection and Dependabot alerts.
+- SEC-L3 truncation of append-only tables, SEC-L4 concurrent owner demotion, SEC-L5 default
+  EXECUTE on `app` functions, SEC-I1–I6: not in Stage 1 scope.
+- E-mail links verified on GET (D50).
+- Hosted Auth settings not applied (D51; no hosted project used).
+
+### Unresolved decisions
+
+D12, D19, D49 (CSP enforcement), D50 (confirm button), D51 (hosted Auth settings, SMTP), D52
+(limit values), plus the earlier register.
+
+### Confirmations
+
+- D37 final generation stays off (`app.feature_flags.pdf_generation` unchanged; tests switch it
+  on only inside their own run and off again).
+- Real AI stays disabled (mock provider only, synthetic data). Stripe test mode only; no live
+  payments.
+- No deployment of any kind, no paid service, no CAPTCHA provider, no data deletion. Pricing,
+  credits, eligibility, charging, the PDF pipeline, regulatory rules and profiles unchanged.
