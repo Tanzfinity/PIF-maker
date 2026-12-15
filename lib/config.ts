@@ -35,6 +35,22 @@ export const serverEnvSchema = z
     AI_EXTERNAL_PROCESSING_ENABLED: bool,
     OPENAI_API_KEY: z.string().optional(),
 
+    // Storage (D3). PLACEHOLDER values until the owner decides the commercial limits: do not
+    // treat these defaults as approved quotas. The per-file limit must not exceed the bucket limit
+    // set in migration 5 (25 MiB).
+    STORAGE_QUOTA_DEFAULT_BYTES: int(262_144_000, 1, 1_099_511_627_776),
+    UPLOAD_MAX_FILE_BYTES: int(26_214_400, 1, 26_214_400),
+    UPLOADS_PER_HOUR: int(60, 1, 10_000),
+    PREVIEWS_PER_HOUR: int(120, 1, 10_000),
+    EXPORT_MAX_BYTES: int(47_185_920, 1, 52_428_800),
+    EXPORT_LINK_DAYS: int(7, 1, 30),
+
+    // Malware scanning (D4). `none` keeps every upload quarantined (never marked clean).
+    // `clamav` is the local scanner for development and CI only.
+    MALWARE_SCANNER: z.enum(['none', 'clamav']).default('none'),
+    CLAMAV_HOST: z.string().default('127.0.0.1'),
+    CLAMAV_PORT: int(3310, 1, 65535),
+
     // Payments (Milestone 4). Tax collection is off until professionally confirmed (ADR 0002).
     TAX_MODE: z.enum(['off', 'stripe_tax']).default('off'),
     STRIPE_SECRET_KEY: z.string().optional(),
@@ -57,6 +73,15 @@ export const serverEnvSchema = z
     }
     if (env.AI_EXTERNAL_PROCESSING_ENABLED && !env.OPENAI_API_KEY) {
       ctx.addIssue({ code: 'custom', path: ['OPENAI_API_KEY'], message: 'required when AI processing is enabled' });
+    }
+    // D4: hosted uploads stay quarantined until a hosted scanner is selected, configured and
+    // tested with the owner's approval. The local scanner is refused on Vercel.
+    if (env.MALWARE_SCANNER !== 'none' && process.env.VERCEL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MALWARE_SCANNER'],
+        message: 'the local scanner is for development and CI only; hosted scanning needs owner approval (D4)',
+      });
     }
     if (env.STRIPE_SECRET_KEY?.startsWith('sk_live_') && process.env.ALLOW_LIVE_PAYMENTS !== 'true') {
       ctx.addIssue({

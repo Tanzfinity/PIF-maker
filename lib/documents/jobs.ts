@@ -1,0 +1,78 @@
+/** Job handlers for documents and exports, wired to configuration. */
+import 'server-only';
+import { serverEnv } from '@/lib/config';
+import { serviceClient } from '@/lib/database/service';
+import { JobError, type ClaimedJob } from '@/lib/jobs/errors';
+import { clamavScanner, noScanner, type MalwareScanner } from '@/lib/storage/scanner';
+import { scanDocument } from './scan';
+import { buildExport } from './export';
+
+export function configuredScanner(): MalwareScanner {
+  const env = serverEnv();
+  return env.MALWARE_SCANNER === 'clamav' ? clamavScanner(env.CLAMAV_HOST, env.CLAMAV_PORT) : noScanner;
+}
+
+export async function documentScanHandler(job: ClaimedJob) {
+  const id = job.payload.document_id;
+  if (typeof id !== 'string') throw new JobError('BAD_PAYLOAD', 'document_id missing', false);
+  return scanDocument(id, {
+    db: serviceClient(),
+    scanner: configuredScanner(),
+    maxBytes: serverEnv().UPLOAD_MAX_FILE_BYTES,
+  });
+}
+
+export async function dataExportHandler(job: ClaimedJob) {
+  const id = job.payload.request_id;
+  if (typeof id !== 'string') throw new JobError('BAD_PAYLOAD', 'request_id missing', false);
+  const env = serverEnv();
+  const db = serviceClient();
+  try {
+    const r = await buildExport(db, id, { maxBytes: env.EXPORT_MAX_BYTES, linkDays: env.EXPORT_LINK_DAYS });
+    return { size: r.size };
+  } catch (e) {
+    // A permanent failure is recorded on the request so the customer sees it.
+    if (e instanceof JobError && !e.retryable) {
+      await db.rpc('record_export_result', {
+        p_request: id,
+        p_ok: false,
+        p_path: null,
+        p_sha256: null,
+        p_size: null,
+        p_error: e.code,
+        p_expires_at: null,
+      });
+    }
+    throw e;
+  }
+}
+
+/**
+ * When a scanner is configured, documents that were left quarantined for lack of one are queued
+ * for scanning again (cron backstop). With no scanner this does nothing.
+ */
+export async function requeueAwaitingScan(): Promise<number> {
+  if (serverEnv().MALWARE_SCANNER === 'none') return 0;
+  const db = serviceClient();
+  const { data, error } = await db
+    .from('pif_documents')
+    .select('id, organisation_id')
+    .eq('status', 'quarantined')
+    .eq('storage_bucket', 'quarantine')
+    .eq('scan_result->>verdict', 'unavailable')
+    .limit(100);
+  if (error) return 0;
+  const day = new Date().toISOString().slice(0, 10);
+  for (const d of data ?? []) {
+    await db.rpc('enqueue_job', {
+      p_kind: 'document_scan',
+      p_org: d.organisation_id,
+      p_payload: { document_id: d.id },
+      p_key: `document_scan:${d.id}:rescan:${day}`,
+      p_run_after: null,
+      p_max_attempts: 5,
+      p_timeout_seconds: 45,
+    });
+  }
+  return data?.length ?? 0;
+}

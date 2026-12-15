@@ -1,0 +1,53 @@
+/**
+ * Customer-facing messages for document and record errors. Database errors are mapped by their
+ * code prefix; nothing from the database message itself is shown to the customer.
+ */
+export const DOCUMENT_MESSAGES = {
+  FORBIDDEN: 'You do not have permission to do this.',
+  NOT_FOUND: 'We could not find that item.',
+  TYPE_NOT_ALLOWED: 'This file type is not accepted. Upload a PDF, PNG, JPEG, CSV, DOCX or XLSX file.',
+  FILE_TOO_LARGE: 'This file is larger than the upload limit.',
+  QUOTA_EXCEEDED: 'Your storage allowance is full. Nothing was uploaded.',
+  USE_REPLACE: 'This PIF already has a CPSR. Use “Replace” so the original is kept.',
+  INVALID_REPLACEMENT: 'This document cannot be replaced (it may already have a replacement in progress).',
+  UPLOAD_MISSING: 'The upload did not finish. Please try again.',
+  NOT_AVAILABLE: 'This document is not available for download yet.',
+  INTEGRITY_FAILED:
+    'This file failed an integrity check and has been withheld. Our team has been alerted. Nothing has been changed.',
+  RETAINED: 'This document is part of a generated PIF version and must be kept.',
+  CONFIRMATION_REQUIRED: 'Please confirm the declaration.',
+  CONFLICT:
+    'This was changed in another window or by a colleague since you opened it. Your changes were not saved. Reload to see the latest version.',
+  INVALID_REFERENCE: 'That selection is not valid for this PIF.',
+  INVALID_INPUT: 'Please check the information you entered.',
+  INVALID_STATE: 'This action is not possible in the document’s current state.',
+  ALREADY_REQUESTED: 'A request of this type is already open.',
+  RATE_LIMITED: 'Too many requests. Please wait a little and try again.',
+  UNKNOWN: 'Something went wrong. Nothing was changed. Please try again.',
+} as const;
+
+export type DocumentErrorCode = keyof typeof DOCUMENT_MESSAGES;
+
+export class DocumentError extends Error {
+  constructor(public readonly code: DocumentErrorCode) {
+    super(code);
+  }
+  get userMessage() {
+    return DOCUMENT_MESSAGES[this.code];
+  }
+}
+
+export function toDocumentError(dbMessage: string): DocumentError {
+  const prefix = /^([A-Z_]+):/.exec(dbMessage)?.[1] ?? (/CONFLICT/.test(dbMessage) ? 'CONFLICT' : '');
+  if (prefix === 'IMMUTABLE') return new DocumentError('INVALID_STATE');
+  if (prefix === 'INVALID_PROFILE') return new DocumentError('INVALID_INPUT');
+  if (prefix in DOCUMENT_MESSAGES) return new DocumentError(prefix as DocumentErrorCode);
+  if (/check constraint|invalid input syntax|violates/.test(dbMessage)) return new DocumentError('INVALID_INPUT');
+  return new DocumentError('UNKNOWN');
+}
+
+export function userMessage(e: unknown): string {
+  if (e instanceof DocumentError) return e.userMessage;
+  if (e instanceof Error && e.message === 'FORBIDDEN') return DOCUMENT_MESSAGES.FORBIDDEN;
+  return DOCUMENT_MESSAGES.UNKNOWN;
+}

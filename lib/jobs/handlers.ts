@@ -1,33 +1,20 @@
 /**
  * Job handler registry. A handler throws JobError(retryable=false) for permanent failures.
- * Milestone 1 registers only infrastructure handlers; the PDF renderer for pif_generation is
- * built in Milestone 5. Until then a pif_generation job fails permanently (NO_HANDLER), which
- * marks it dead and releases its reserved credit: customers are never charged for it.
+ * The PDF renderer for pif_generation is built in Milestone 5. Until then a pif_generation job
+ * fails permanently (NO_HANDLER), which marks it dead and releases its reserved credit: customers
+ * are never charged for it (and final generation is switched off in the database anyway).
  */
-export class JobError extends Error {
-  constructor(
-    public readonly code: string,
-    message: string,
-    public readonly retryable = true,
-  ) {
-    super(message);
-  }
-}
+import { JobError, type ClaimedJob } from './errors';
+import { documentScanHandler, dataExportHandler } from '@/lib/documents/jobs';
 
-export type ClaimedJob = {
-  id: string;
-  kind: string;
-  organisation_id: string | null;
-  payload: Record<string, unknown>;
-  attempts: number;
-  lease_token: string;
-  timeout_seconds: number;
-};
+export { JobError, type ClaimedJob };
 
 export type JobHandler = (job: ClaimedJob) => Promise<Record<string, unknown> | void>;
 
 export const handlers: Record<string, JobHandler> = {
   noop: async () => ({ ok: true }),
+  document_scan: documentScanHandler,
+  data_export: dataExportHandler,
 };
 
 export function handlerFor(kind: string): JobHandler {

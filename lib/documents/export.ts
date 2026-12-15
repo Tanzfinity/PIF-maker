@@ -1,0 +1,152 @@
+/**
+ * Organisation data export (D18: export is available; deletion is not). Produces a ZIP with:
+ *   data/*.json       every customer-owned table for the organisation
+ *   documents/...     each uploaded original, byte-identical (re-hashed against its record)
+ *   manifest.json     every file with SHA-256, size and, for originals, upload date and source
+ * Any original whose bytes no longer match its recorded SHA-256 aborts the export
+ * (INTEGRITY_FAILED), is marked integrity_failed and raises an audit alert.
+ */
+import 'server-only';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { zipSync, type Zippable } from 'fflate';
+import { JobError } from '@/lib/jobs/errors';
+import { safeFilename, sha256Hex, storageKeys } from '@/lib/storage/inspect';
+import { readObject, writeExport } from '@/lib/storage';
+
+const TABLES = [
+  'organisations',
+  'organisation_members',
+  'responsible_persons',
+  'products',
+  'product_formulations',
+  'ingredients',
+  'pif_records',
+  'pif_sections',
+  'pif_documents',
+  'pif_versions',
+  'validation_results',
+  'subscriptions',
+  'subscription_allowances',
+  'credit_balances',
+  'credit_transactions',
+  'payments',
+  'organisation_ai_consents',
+  'change_history',
+  'audit_logs',
+  'data_requests',
+] as const;
+
+type ManifestEntry = {
+  path: string;
+  sha256: string;
+  size: number;
+  type: 'data' | 'original';
+  document_id?: string;
+  kind?: string;
+  uploaded_at?: string;
+  source_type?: string;
+  source_name?: string | null;
+  signature_present?: boolean | null;
+};
+
+type DocRow = {
+  id: string;
+  kind: string;
+  status: string;
+  storage_bucket: string;
+  storage_path: string;
+  original_filename: string;
+  sha256: string | null;
+  size_bytes: number;
+  uploaded_at: string;
+  source_type: string;
+  source_name: string | null;
+  signature_present: boolean | null;
+};
+
+export async function buildExport(
+  db: SupabaseClient,
+  requestId: string,
+  opts: { maxBytes: number; linkDays: number },
+): Promise<{ path: string; sha256: string; size: number }> {
+  const { data: claim, error: claimError } = await db.rpc('mark_export_processing', { p_request: requestId });
+  if (claimError) throw new JobError('LOAD_FAILED', 'could not start export');
+  if (!claim) throw new JobError('NOT_FOUND', 'export request not open', false);
+  const org = (claim as { organisation_id: string }).organisation_id;
+
+  const files: Zippable = {};
+  const manifest: ManifestEntry[] = [];
+  let total = 0;
+  const add = (path: string, bytes: Uint8Array, entry: Omit<ManifestEntry, 'path' | 'sha256' | 'size'>) => {
+    total += bytes.length;
+    if (total > opts.maxBytes) throw new JobError('EXPORT_TOO_LARGE', 'export exceeds the configured size', false);
+    // level 0: stored as-is (the bytes inside the archive are the original bytes).
+    files[path] = [bytes, { level: 0 }];
+    manifest.push({ path, sha256: sha256Hex(bytes), size: bytes.length, ...entry });
+  };
+
+  for (const table of TABLES) {
+    const column = table === 'organisations' ? 'id' : 'organisation_id';
+    const { data, error } = await db.from(table).select('*').eq(column, org).limit(50_000);
+    if (error) throw new JobError('LOAD_FAILED', `could not read ${table}`);
+    add(`data/${table}.json`, new TextEncoder().encode(JSON.stringify(data ?? [], null, 2)), { type: 'data' });
+  }
+
+  const { data: docs, error: docsError } = await db
+    .from('pif_documents')
+    .select(
+      'id, kind, status, storage_bucket, storage_path, original_filename, sha256, size_bytes, uploaded_at, source_type, source_name, signature_present',
+    )
+    .eq('organisation_id', org)
+    .in('status', ['available'])
+    .order('uploaded_at');
+  if (docsError) throw new JobError('LOAD_FAILED', 'could not list documents');
+  for (const d of (docs ?? []) as DocRow[]) {
+    const bytes = await readObject(d.storage_bucket as 'documents', d.storage_path, db);
+    if (sha256Hex(bytes) !== d.sha256) {
+      await db.rpc('record_integrity_check', { p_document: d.id, p_ok: false, p_context: 'export' });
+      throw new JobError('INTEGRITY_FAILED', 'a stored original does not match its recorded hash', false);
+    }
+    await db.rpc('record_integrity_check', { p_document: d.id, p_ok: true, p_context: 'export' });
+    add(`documents/${d.id}/${safeFilename(d.original_filename)}`, bytes, {
+      type: 'original',
+      document_id: d.id,
+      kind: d.kind,
+      uploaded_at: d.uploaded_at,
+      source_type: d.source_type,
+      source_name: d.source_name,
+      signature_present: d.signature_present,
+    });
+  }
+
+  const readme =
+    'PIF Studio data export.\n\n' +
+    'manifest.json lists every file with its SHA-256. Files under documents/ are the original uploads, ' +
+    'byte-identical to what was uploaded. This export is a copy of your data; it is not a Product ' +
+    'Information File and does not state that any product is safe or compliant.\n';
+  files['README.txt'] = new TextEncoder().encode(readme);
+  files['manifest.json'] = new TextEncoder().encode(
+    JSON.stringify(
+      { organisation_id: org, request_id: requestId, generated_at: new Date().toISOString(), files: manifest },
+      null,
+      2,
+    ),
+  );
+
+  const zip = zipSync(files);
+  const path = storageKeys.export(org, requestId);
+  await writeExport(path, zip, db);
+  const sha256 = sha256Hex(zip);
+  const expires = new Date(Date.now() + opts.linkDays * 86_400_000).toISOString();
+  const { error: doneError } = await db.rpc('record_export_result', {
+    p_request: requestId,
+    p_ok: true,
+    p_path: path,
+    p_sha256: sha256,
+    p_size: zip.length,
+    p_error: null,
+    p_expires_at: expires,
+  });
+  if (doneError) throw new JobError('RECORD_FAILED', 'could not record export');
+  return { path, sha256, size: zip.length };
+}

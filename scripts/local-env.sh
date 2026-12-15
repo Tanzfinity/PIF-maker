@@ -13,5 +13,7 @@ JOBS_SIGNING_SECRET=$(openssl rand -hex 32)
 CRON_SECRET=$(openssl rand -hex 32)
 AI_EXTERNAL_PROCESSING_ENABLED=false
 TAX_MODE=off
+# Local scanner for development and CI only (D4). Hosted environments keep MALWARE_SCANNER=none.
+MALWARE_SCANNER=clamav
 ENV
 echo "wrote .env.local"

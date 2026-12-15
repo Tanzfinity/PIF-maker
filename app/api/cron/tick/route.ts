@@ -2,6 +2,7 @@ import { serverEnv } from '@/lib/config';
 import { serviceClient } from '@/lib/database/service';
 import { verifyBearer } from '@/lib/jobs/signing';
 import { drainJobs, maintenance } from '@/lib/jobs/runner';
+import { requeueAwaitingScan } from '@/lib/documents/jobs';
 
 export const maxDuration = 60;
 
@@ -16,6 +17,7 @@ export async function GET(request: Request) {
   }
   const db = serviceClient();
   const m = await maintenance(db);
+  const rescans = await requeueAwaitingScan();
   const d = await drainJobs(db, { worker: `cron-${crypto.randomUUID()}`, budgetSeconds: env.JOB_DRAIN_BUDGET_SECONDS });
-  return Response.json({ ...m, ...d });
+  return Response.json({ ...m, ...d, rescans });
 }

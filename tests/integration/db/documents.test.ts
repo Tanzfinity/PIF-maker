@@ -48,7 +48,7 @@ const intent = (
   ]);
 
 /** Simulates the scan job's clean outcome (the real job is tested against Storage). */
-async function promote(docId: string, content = randomUUID()) {
+async function promote(docId: string, content: string = randomUUID()) {
   const d = await one<{ organisation_id: string }>(`select organisation_id from public.pif_documents where id = $1`, [
     docId,
   ]);

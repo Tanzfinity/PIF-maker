@@ -5,7 +5,8 @@
  * leases expire, the reaper reschedules, dead jobs release credits.
  */
 import 'server-only';
-import { handlerFor, JobError, type ClaimedJob } from './handlers';
+import { handlerFor } from './handlers';
+import { JobError, type ClaimedJob } from './errors';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export type DrainResult = { processed: number; succeeded: number; failed: number };
