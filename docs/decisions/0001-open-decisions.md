@@ -1,6 +1,6 @@
 # 0001 — Product, technical and tax decisions
 
-Status: **partly resolved** (updated 2026-12-15, Milestone 4 review: D6, D8, D27, D28, D29 approved). Resolved items are recorded in
+Status: **partly resolved** (updated 2026-12-15, Milestone 4 review: D6, D8, D27, D28, D29 approved; Milestone 6 assessment status review and new D42–D48 at the end). Resolved items are recorded in
 [ADR 0002](0002-approved-architecture-decisions.md) and
 [ADR 0003](0003-generation-charging-privacy-and-preservation.md). The rest remain open, each with
 a recommendation and the milestone that needs it.
@@ -41,3 +41,63 @@ a recommendation and the milestone that needs it.
 | D39 | Concentrations entered as text ("<0.03 %", "1–2 %", "trace") | **Approved and implemented:** recognised quantified expressions (exact values, `<`/`≤` limits, ranges; decimal point or comma; %, % w/w, % v/v, ppm, mg/kg) count as supplied; empty values and unquantified text do not; ambiguous and impossible values are reported separately. Strict grammar in `lib/regulatory/concentration.ts` and `docs/compliance/market-specific-data.md` §2. Values are kept exactly as typed; no number is derived; the rule stays a non-blocking warning; presence only, not a safety assessment | — | — |
 | D40 | Notification references (SCPN for GB; CPNP for NI and EU) | **Implemented, draft:** market-specific labels, explicit confirmation, server-side refusal of the other system, existing references flagged and never relabelled (`docs/compliance/market-specific-data.md` §1). Not done: format validation (no authoritative format), and the check stays non-blocking (info) | Qualified review of the mapping and wording; decide whether an unconfirmed or conflicting reference should block final generation (it does not now) | Profile approval (D13) |
 | D41 | Responsible Person market arrangements | **Finding, nothing changed:** a Responsible Person in any country can be used for any market; `market_scope` is a label only, all three markets are ticked by default for a new Responsible Person, completeness checks presence only, and the NI and EU samples show a GB address (`docs/compliance/market-specific-data.md` §3) | Qualified regulatory review, then choose: a non-blocking notice, no markets ticked by default, profile parameters for where a Responsible Person must be established, fields for other arrangements. No automatic change to customer records | Profile approval (D13) |
+
+## Milestone 6 assessment: status of outstanding decisions (2026-12-15)
+
+This is a status review only (`docs/reviews/milestone-6-assessment.md`). **No decision has been closed or changed.**
+
+**Category key**
+- **Tech:** technical.
+- **Com:** commercial.
+- **Reg:** regulatory (qualified cosmetics regulatory professional).
+- **Priv:** privacy (privacy specialist).
+- **Legal:** lawyer.
+- **Tax:** accountant.
+- **Owner:** needs the owner's explicit approval.
+
+| # | Topic | Category | Status at 2026-12-15 | Blocks |
+|---|---|---|---|---|
+| D5 | Purchased-credit dormancy and expiry wording | Legal, Com, Owner | Open. No expiry in code; wording not written | Live payments |
+| D7 | Plan switching (monthly ↔ annual) | Com, Owner | Open. Switching is disabled in the portal (cancel and re-subscribe); recommendation "keep for v1" not yet confirmed | Live payments |
+| D11 | OpenAI DPA, retention, EU residency, transfer assessment | Priv, Legal, Owner | Open. AI gate off; mock only | AI activation |
+| D13 | Qualified review of regulatory profiles, rules and templates | Reg, Owner | Open. GB, NI and EU v1 are **draft** (checked in the database) | Profile approval, launch, D37 |
+| D25 | AI cost ceiling vs subscriber allowance | Com, Owner | Open. Placeholders in place | AI activation |
+| D26 | Model and price table | Tech, Com, Owner | Open. Evaluation harness exists; no model chosen | AI activation |
+| D29 | Checkout expiry | Com | **Approved (unchanged).** The checkout rate limit (20 per organisation per hour) is still a placeholder | — |
+| D30 | Legal review for live payments (UK and EU consumer rules) | Legal, Owner | Open. Live payments disabled | Live payments |
+| D31 | Live e-mail provider and final wording | Com, Priv, Owner | Open. Templates and test delivery only | Live payments, auth e-mails in hosted environments |
+| D33 | Claim categories (provisional list of 10) | Reg, Owner | Open | Launch |
+| D34 | Export package size limit (50 MiB provisional) | Tech, Com, Owner | Open. Export memory at the cap is not yet measured (recovery assessment PERF-L5) | Launch |
+| D36 | Vercel Chromium preview spike | Tech, Owner | Open. No serverless Chromium configured (REL-H1); test plan in `milestone-6-recovery-assessment.md` §6 | Hosted generation, D37 |
+| D37 | Switching final generation on | Owner | **Off** in every migration and in the local database | Launch |
+| D38 | Export package retention | Com, Priv, Owner | Open | Launch (storage cost) |
+| D39 | Accepted concentration syntax | — | **Approved and implemented (unchanged)** | — |
+| D40 | SCPN/CPNP review and whether to block generation | Reg, Owner | Open. Implemented as a non-blocking draft rule | Profile approval (D13) |
+| D41 | Responsible Person market arrangements | Reg, Owner | Open. Findings only; nothing changed | Profile approval (D13) |
+| T1–T10 | VAT, OSS, B2B, invoices, currency, revenue recognition (`docs/billing/tax-questions.md`) | Tax, Owner | Open. `TAX_MODE=off` | Live payments |
+
+**Other open decisions that Milestone 6 depends on**
+
+| # | Topic | Category | Status | Blocks |
+|---|---|---|---|---|
+| D4 | Hosted malware-scanning provider | Tech, Com, Priv, Owner | Open. ClamAV in dev and CI only; hosted uploads stay quarantined | Launch |
+| D9 | PDF worker location | Tech, Owner | Open; decided by D36 | D37 |
+| D10 | Storage for dormant free accounts | Com, Priv, Legal, Owner | Open | Launch |
+| D12 | CAPTCHA provider | Tech, Priv, Owner | Open. Needed for SEC-M2 | Public sign-up |
+| D15 | Professionally prepared, signed sample CPSR fixture | Reg, Com, Owner | Open. Synthetic fixture used | Golden PIF realism |
+| D16 | Staging Supabase project, Vercel Pro, Sentry EU (paid) | Tech, Com, Owner | Open. Nothing created | Hosted testing, the staging drill, D36 data |
+| D18 | Deletion and retention process | Priv, Legal, Owner | Open. Requests recorded; nothing deleted | Launch |
+| D19 | Repository protection | Tech, Com, Owner | Open. **Verified 2026-12-15:** branch protection needs a paid GitHub plan for this private repository; Dependabot alerts disabled; default branch is the development branch | Production deploy |
+| D24 | Whether a CPSR may ever be sent to AI | Priv, Owner | Open. Currently never; recommendation: stay never | AI activation |
+
+**New decisions raised by the Milestone 6 assessment**
+
+| # | Question | Category | Recommendation | Blocks |
+|---|---|---|---|---|
+| D42 | Backup and recovery targets and services | Tech, Com, Owner | Database: RPO ≤ 5 min and RTO ≤ 4 h (PITR add-on), plus a daily encrypted logical dump. Storage originals: RPO ≤ 24 h by daily replication to a separate EU bucket. All paid; to confirm with the providers | Launch |
+| D43 | PDF/A and PDF/UA target | Tech, Reg, Owner | Aim for PDF/A-2b plus PDF/UA-1 through post-processing **before** the hash is recorded, validated by veraPDF in CI. Make no claim until validation passes | Stage 3.7 |
+| D44 | Supported writing systems in PIF content | Tech, Com, Owner | Latin, Greek and Cyrillic in v1, with a clear input message for other scripts, or bundle Noto subsets (larger function bundle) | Stage 3.6 |
+| D45 | Platform-admin identity and access to confidential customer documents | Tech, Priv, Owner | Dedicated admin accounts with no organisation membership, `aal2` mandatory, roles in SQL. Document access only through a time-limited, reasoned grant approved by a second owner or with customer consent; every view logged | Admin Console |
+| D46 | Independent penetration test before launch | Tech, Com, Owner | Recommended, against staging, after Stage 8 and the Admin Console | Launch |
+| D47 | Error monitoring (Sentry EU or similar) | Tech, Priv, Com, Owner | Choose with D16; PII scrubbing; no document content | Launch |
+| D48 | Personal data rights for each member (not only the organisation) | Priv, Legal, Owner | Every member can request their own data and account deletion, reconciled with PIF retention (D18) | Launch |

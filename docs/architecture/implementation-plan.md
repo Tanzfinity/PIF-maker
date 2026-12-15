@@ -156,6 +156,9 @@ Differences from the plan above, each recorded as a decision:
 
 ## Milestone 6 — Quality assurance
 
+**Assessment and staged plan (2026-12-15, awaiting approval):** `docs/reviews/milestone-6-assessment.md` and
+`docs/reviews/milestone-6-implementation-plan.md`.
+
 Regulatory rule tests after the qualified review, OWASP ASVS L2 review, RLS fuzzing, Stripe
 test-mode E2E, credit and charging soak tests, job chaos tests (killed invocations, duplicate
 dispatch, tick overlap), AI evaluations, the claim-assertion evaluation, the golden PIF across all
