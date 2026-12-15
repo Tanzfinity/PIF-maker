@@ -55,6 +55,14 @@ export async function register(_: AuthState, form: FormData): Promise<AuthState>
   });
   // Supabase Auth reports an existing address; the form answers exactly as for a new one.
   if (error?.code === 'user_already_exists') return { message: CHECK_EMAIL };
+  // Supabase Auth refuses to resend a confirmation e-mail to an unconfirmed (or just created)
+  // address within its resend interval, while a confirmed address gets user_already_exists.
+  // Answering "too many attempts" here would tell the two apart (Stage 1 closure review), so
+  // the answer is the same. Attempts stay capped by the limiter above; the code is logged.
+  if (error?.code === 'over_email_send_rate_limit') {
+    console.warn('[auth] sign-up e-mail not resent', error.code);
+    return { message: CHECK_EMAIL };
+  }
   if (error) {
     if (error.code === 'weak_password') return { error: 'Choose a stronger password.' };
     if (error.status === 429) return { error: TOO_MANY };

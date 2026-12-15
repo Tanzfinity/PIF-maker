@@ -155,7 +155,9 @@ create policy x_update on x for update to authenticated using (…'editor') with
 - **Customer-writable (editor+):** products, formulations, ingredients, pif_records, pif_sections,
   responsible_persons, plus `pif_documents` / `document_extractions` confirmation fields.
 - **Admin+ only:** organisation billing and profile fields, `organisation_members` updates and
-  deletes, `organisation_invitations` writes. Membership **inserts** are not possible for any
+  deletes, and creating or revoking invitations (through the service-role functions
+  `create_invitation` / `revoke_invitation`, which check the admin role; customers have no direct
+  write grant on `organisation_invitations`). Membership **inserts** are not possible for any
   customer role (migration 2100); they come only from the sign-up trigger and `accept_invitation`.
 - **Select-only for members:** `subscriptions`, `subscription_allowances`, `credit_balances`,
   `credit_transactions`, `credit_reservations`, `payments`, `generation_jobs`, `pif_versions`,

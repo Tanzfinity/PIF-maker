@@ -287,7 +287,7 @@ The table in §3 is the target design. This section records what exists after Mi
   page with HTTP status 200 (the response has already started). No data from the record is sent;
   the E2E test checks the content.
 
-## 7. Authentication, sessions and browser controls (Milestone 6 Stage 1)
+## 10. Authentication, sessions and browser controls (Milestone 6 Stage 1)
 
 Each item below is implemented **and** covered by the named test. Anything not listed is not
 claimed.
@@ -295,12 +295,12 @@ claimed.
 | Control | Implementation | Test |
 |---|---|---|
 | E-mail confirmation | `enable_confirmations = true`; token-hash links to `/auth/confirm` (`verifyOtp`), single use, one-hour expiry; only fixed relative `next` destinations | e2e `auth-security.spec.ts` (Mailpit), unit `security-stage1.test.ts` |
-| Password reset | `/forgot-password` → mail → `/auth/confirm?type=recovery` → `/reset-password`; recovery links only lead to the password form | e2e (Mailpit) |
-| Session revocation | After a password change: `signOut({ scope: 'others' })`; the other sessions' access and refresh tokens stop working | DB `auth-security.test.ts`, e2e |
-| No account enumeration | Same answer for new and existing addresses at registration (including Supabase's `user_already_exists`) and for unknown and known addresses at reset; sign-in says "Incorrect email or password." | e2e |
-| Throttling | Sign-in 10 per account per 15 min; registration and reset 5 per account per hour; per address `RATE_LIMIT_AUTH_PER_IP` per 15 min; password change 5 per user per hour | e2e (sign-in), DB `rate-limit.test.ts` |
+| Password reset | `/forgot-password` → mail → `/auth/confirm?type=recovery` → `/reset-password`; recovery links only lead to the password form. The form itself accepts any signed-in session (no recovery-session or current-password check; see limitations) | e2e (Mailpit) |
+| Session revocation | After a password change: `signOut({ scope: 'others' })`; the other sessions' refresh tokens stop working and `getUser()` refuses them at once; an access JWT already issued stays valid at the Data API until it expires (`jwt_expiry` 3600 s) | DB `auth-security.test.ts`, e2e |
+| No account enumeration | Same answer for new and existing addresses at registration (including Supabase's `user_already_exists` and, since the closure review, its `over_email_send_rate_limit` resend refusal for unconfirmed addresses) and for unknown and known addresses at reset; sign-in says "Incorrect email or password." | e2e |
+| Throttling | Sign-in 10 per account per 15 min; registration and reset 5 per account per hour; per address `RATE_LIMIT_AUTH_PER_IP` per 15 min; password change 5 per user per hour | e2e (sign-in; registration since the closure review), DB `rate-limit.test.ts` |
 | Cookies | Supabase session cookies and `pif_org`: HttpOnly, Secure (outside `next dev`), SameSite=Lax, path `/`. No browser code reads the session (uploads use a session-less client with the one-time token) | e2e |
-| Platform admin MFA | `aal2` required (§1) | DB `auth-security.test.ts` |
+| Platform admin MFA | `requirePlatformAdmin` refuses anything below `aal2` (§1). **Not yet reachable:** no admin route, action or MFA enrolment UI exists, and the database admin functions (`admin_adjust_credits`, job admin functions) check `is_platform_admin` only, not `aal`. Every future admin entry point must call `requirePlatformAdmin` (Admin Console milestone) | DB `auth-security.test.ts` (decision function only) |
 | CAPTCHA | Hook only (`lib/security/captcha.ts`, `CAPTCHA_PROVIDER=off`); nothing is sent anywhere | unit |
 | CSP | Per-request nonce, `script-src 'self' 'nonce-…' 'strict-dynamic'`, sent as `Content-Security-Policy-Report-Only` with `report-uri`/`report-to` → `/api/csp-report` (size-limited, rate-limited, logs only directive and origin+path) | e2e, unit |
 | Upload size | Stored size (Storage metadata) must equal the declared size at completion; the scan job checks again; mismatches are rejected, audited and the real size recorded | storage `storage.test.ts` |
@@ -320,4 +320,17 @@ claimed.
   confirms the address for the user (harmless), or uses up a reset link (the user asks for a new
   one). A confirm-by-button page would avoid this. Recorded for Stage 2 review, not changed here.
 - The hosted Supabase project needs the same Auth settings (confirmations, templates, TOTP,
-  limits, site URL). Not done: no hosted project is used in this stage.
+  limits, site URL). Not done: no hosted project is used in this stage. Checklist: D51.
+- *Login CSRF through `/auth/confirm` (closure review, Medium).* Because links verify on GET, an
+  attacker can send a victim a confirmation or recovery link for the attacker's own account; the
+  victim is signed in to the attacker's organisation without noticing. Addressed by D50.
+- *Password change from any session (closure review, Low/Medium).* `/reset-password` and
+  `updatePassword` accept any session, so a stolen session can change the password and sign the
+  owner out. Proposed fix: require a recovery session (AMR `recovery`/`otp`) or the current password.
+- *Per-IP keys trust forwarding headers.* `clientIp` reads `x-vercel-forwarded-for`, then
+  `x-forwarded-for`. Correct on Vercel, which sets them; anywhere else they can be forged.
+- *Per-account sign-in bucket.* Counted before the password is checked, so anyone can keep a known
+  address locked out of password sign-in (10 attempts per 15 min). Password reset still works.
+- *Other Stage 1 closure findings* (abandoned quarantine uploads, shared `export` bucket,
+  bidi characters in filenames, duplicate open invitations, unpurged rate-limit rows): see
+  `docs/reviews/milestone-6-stage-1-closure.md`.

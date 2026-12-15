@@ -149,6 +149,93 @@ test('sign-in is throttled per account, even with the right password', async ({ 
   await expect(page).toHaveURL(/\/sign-in$/);
 });
 
+test.describe('registration throttling (Stage 1 closure)', () => {
+  const TOO_MANY = 'Too many attempts. Please wait a few minutes and try again.';
+
+  /** Submits the registration form once and returns the answer shown (fresh page each time). */
+  async function attemptRegistration(page: Page, email: string) {
+    await fillRegistration(page, email, 'E2E Register Throttle');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    const answer = page.locator('p[role="status"], p[role="alert"]');
+    await expect(answer).toBeVisible();
+    return { role: await answer.getAttribute('role'), text: (await answer.textContent())?.trim() ?? '' };
+  }
+
+  async function bucketCount(email: string) {
+    const key = `auth:register:email:${createHash('sha256').update(email.trim().toLowerCase()).digest('hex')}`;
+    const { rows } = await db.query(
+      `select count from rate_limit_buckets where key = $1 order by window_start desc limit 1`,
+      [key],
+    );
+    return rows[0]?.count as number | undefined;
+  }
+
+  async function mailCount(email: string) {
+    const res = await fetch(
+      `${process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324'}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`,
+    );
+    return ((await res.json()) as { messages: unknown[] }).messages.length;
+  }
+
+  test('repeated attempts reach the limit with the same answers for existing and unknown addresses', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    // An existing, confirmed account (its registration is attempt 1 for that address).
+    const existing = newEmail('reg-existing');
+    await registerAccount(page, { email: existing, password: PASSWORD, business: 'E2E Register Throttle' });
+    await page.context().clearCookies();
+    // An address with no account at all.
+    const unknown = newEmail('reg-unknown');
+
+    // Five attempts per address per hour (AUTH_LIMITS.registerPerEmail), submitted back to back so
+    // that Supabase Auth's own resend interval is also hit. Upper-case variants count against the
+    // same bucket, so changing the case is no way round the limit.
+    const existingAnswers = [];
+    for (let attempt = 2; attempt <= 6; attempt++) {
+      existingAnswers.push(await attemptRegistration(page, attempt % 2 ? existing.toUpperCase() : existing));
+    }
+    const unknownAnswers = [];
+    for (let attempt = 1; attempt <= 6; attempt++) {
+      unknownAnswers.push(await attemptRegistration(page, attempt % 2 ? unknown : unknown.toUpperCase()));
+    }
+
+    const checkEmail = unknownAnswers[0]!;
+    expect(checkEmail.role).toBe('status');
+    expect(checkEmail.text).toContain('Check your email');
+    // Within the limit: the neutral answer every time, for both addresses.
+    for (const a of [...existingAnswers.slice(0, 4), ...unknownAnswers.slice(0, 5)]) expect(a).toEqual(checkEmail);
+    // Over the limit: the same refusal for both, which names neither account nor address.
+    const refusal = { role: 'alert', text: TOO_MANY };
+    expect(existingAnswers[4]).toEqual(refusal);
+    expect(unknownAnswers[5]).toEqual(refusal);
+
+    // The shared limiter recorded every attempt in the same per-address bucket (hashed key).
+    expect(await bucketCount(existing)).toBe(6);
+    expect(await bucketCount(unknown)).toBe(6);
+    // A refused attempt never reaches Supabase Auth: no further e-mail after the refusal.
+    const mailsBefore = await mailCount(unknown);
+    expect(await attemptRegistration(page, unknown)).toEqual(refusal);
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(await mailCount(unknown)).toBe(mailsBefore);
+    // The unknown address only ever got confirmation messages (never an account disclosure).
+    expect(mailsBefore).toBeGreaterThanOrEqual(1);
+  });
+
+  test('a legitimate registration within the limit works while another address is throttled', async ({ page }) => {
+    test.setTimeout(90_000);
+    const flooded = newEmail('reg-flooded');
+    for (let i = 0; i < 5; i++) await attemptRegistration(page, flooded);
+    expect(await attemptRegistration(page, flooded)).toEqual({ role: 'alert', text: TOO_MANY });
+
+    // Same browser, same address (IP): a different person registering normally is not affected.
+    const legitimate = newEmail('reg-legitimate');
+    await registerAccount(page, { email: legitimate, password: PASSWORD, business: 'E2E Legitimate' });
+    await expect(page.getByTestId('organisation-name')).toHaveText('E2E Legitimate');
+    expect(await bucketCount(legitimate)).toBe(1);
+  });
+});
+
 test('session and selection cookies are HttpOnly, Secure and SameSite=Lax', async ({ page }) => {
   const email = newEmail('cookies');
   await registerAccount(page, { email, password: PASSWORD, business: 'E2E Cookies' });

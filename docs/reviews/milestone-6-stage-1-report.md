@@ -74,7 +74,7 @@ roles.
 | SEC-H1 membership injection and backdating | Fixed and tested |
 | SEC-H1b colleagues' rows in `getMemberships` | Fixed and tested |
 | SEC-L9 two selection mechanisms | Fixed: one explicit mechanism for dashboard, products, formulations, documents, settings, billing and AI |
-| SEC-M3 admin MFA not enforced | Fixed: `aal2` required (tested with real TOTP enrolment); no admin console exists yet |
+| SEC-M3 admin MFA not enforced | Partly: the `aal2` decision is implemented and tested (real TOTP enrolment), but no admin entry point calls it yet and the database admin functions do not check `aal` (closure review, `milestone-6-stage-1-closure.md` §2, N10) |
 | SEC-M4 no password reset or confirmation handler | Fixed and tested through Mailpit |
 | SEC-L1 readable auth cookies | Fixed: HttpOnly, Secure, SameSite=Lax (tested) |
 | SEC-L2 declared upload size | Fixed at completion and in the scan job (tested) |

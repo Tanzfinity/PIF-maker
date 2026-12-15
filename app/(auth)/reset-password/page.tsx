@@ -7,7 +7,10 @@ import { updatePassword } from '../actions';
 
 export const metadata: Metadata = { title: 'Choose a new password', referrer: 'no-referrer' };
 
-/** Reached through /auth/confirm (type=recovery), which signs the user in for this one purpose. */
+/**
+ * Normally reached through /auth/confirm (type=recovery). It accepts any signed-in session: the
+ * recovery-session / current-password check is an open closure-review finding (security-model §10).
+ */
 async function ResetForm() {
   const user = await getUser();
   if (!user) {
