@@ -123,8 +123,9 @@ Local, on a freshly reset database with the local ClamAV container:
 | Production build | succeeded |
 | End-to-end (`npm run test:e2e`) | **7 passed** (4 from M1, 3 new) |
 
-CI: the run for the commit with ClamAV added passed the lint, unit, database, storage and build
-steps (see §8 for the final run).
+CI (GitHub Actions, local Supabase stack and a ClamAV container): run 49575900062 on `19720fd`
+and run 49577208729 on `2b8bbb2` both passed every step, end-to-end tests included. The earlier
+run on `cbe0b15` failed because CI had no scanner yet ("SCANNER_UNREACHABLE"); `19720fd` added it.
 
 ## 7. Acceptance-test evidence
 
