@@ -28,6 +28,9 @@ All 23 tables from the brief are present, plus 9 additions (7 justified in ADR 0
 and replaced by the generic `jobs` table. Milestone 2 added `data_requests` (data exports and
 account-closure requests) and `retention_policies` (proposed retention, pending legal review; D18).
 Milestone 3 added `ai_suggestions` (AI proposals awaiting human review; `docs/architecture/ai-core.md` §5).
+Migration `20261215001600_ai_safeguards.sql` adds no tables: it adds the D24 guards (triggers on `jobs`,
+`ai_usage_events`, `document_extractions`, `ai_suggestions`; a document's `kind` is immutable), cost
+reservation in `begin_ai_run`, and evidence-state tracking (`docs/architecture/ai-core.md` §7).
 
 ## 2. Relationships
 
@@ -115,8 +118,8 @@ migrations (`20261215001000`). The checker that evaluates them is `lib/regulator
 | `jobs` | Generic queue. See `overview.md` §4 for columns, leases, retries and dead-letter handling. Index `(status, run_after)`; `idempotency_key unique`. |
 | `audit_logs` | `organisation_id?`, `actor_user_id`, `actor_type` (`user`,`admin`,`system`,`stripe`), `action`, `target_table`, `target_id`, `metadata`, `ip_hash`. Append-only. |
 | `change_history` | `organisation_id`, `table_name`, `row_id`, `operation` (`insert`,`update`,`delete`), `changed_fields text[]`, `old_values jsonb`, `new_values jsonb` (changed fields only), `actor_user_id`, `created_at`. Written by triggers on products, product_formulations, ingredients, pif_records, pif_sections and responsible_persons. Append-only; members can read. |
-| `ai_usage_events` | `organisation_id`, `engine`, `model`, `prompt_version`, tokens, `cost_micro_gbp`, `latency_ms`, `document_id`, `pif_record_id`, `cache_hit`, `outcome`; M3 adds `scope`, `provider`, `provider_called`, `injection_suspected`, `actor_user_id`, `finished_at`. Metadata only, never content. |
-| `ai_suggestions` (PIF area, M3) | `organisation_id`, `pif_record_id`, `formulation_id`, `extraction_id`, `source_document_id`, `engine`, `target` (`section_field`, `ingredient`, `note`), `target_step`, `target_field` (whitelisted by `app.ai_section_field_allowed`), `label`, `proposed`, `base_value`, `evidence` (document, page, quote), `confidence`, `flags`, `status` (`proposed`, `accepted`, `rejected`, `superseded`), `decided_by`, `decided_at`, `decision_replaced_existing`. Viewer read; writes only through service functions. |
+| `ai_usage_events` | `organisation_id`, `engine`, `model`, `prompt_version`, tokens, `cost_micro_gbp`, `latency_ms`, `document_id`, `pif_record_id`, `cache_hit`, `outcome`; M3 adds `scope`, `provider`, `provider_called`, `injection_suspected`, `actor_user_id`, `finished_at`; migration 1600 adds `reserved_cost_micro_gbp` (worst-case cost held while a run is open). Metadata only, never content. Cannot name a CPSR or generated PIF for a run or cache hit (D24 trigger). |
+| `ai_suggestions` (PIF area, M3) | `organisation_id`, `pif_record_id`, `formulation_id`, `extraction_id`, `source_document_id`, `engine`, `target` (`section_field`, `ingredient`, `note`), `target_step`, `target_field` (whitelisted by `app.ai_section_field_allowed`), `label`, `proposed`, `base_value`, `evidence` (document, page, quote), `confidence`, `flags`, `status` (`proposed`, `accepted`, `rejected`, `superseded`), `decided_by`, `decided_at`, `decision_replaced_existing`; migration 1600 adds `evidence_state` (`current`, `source_replaced`, `source_removal_requested`, `source_unavailable`) and `evidence_state_changed_at`, kept in step with the source documents by trigger; a proposal without current evidence cannot be accepted. Viewer read; writes only through service functions. |
 | `rate_limit_buckets` | `key`, `window_start`, `count`. Used by `consume_rate_limit()`. |
 
 ## 8. RLS model

@@ -43,3 +43,17 @@ npm run lint && npm run format && npm run typecheck && npm test && npm run build
 
 In containers with a preinstalled Chromium that differs from the project's Playwright version, set
 `PW_CHROMIUM_PATH` to its executable. CI installs its own browser.
+
+## Model evaluation (D26, not part of CI)
+
+`tests/eval/model-eval.test.ts` scores providers on the synthetic documents in
+`tests/fixtures/ai/eval` (regenerate with `node tests/fixtures/ai/eval/generate.mjs`) using the
+production prompts, schemas and verification. The `eval` project exists only when `AI_EVAL` is set:
+
+```bash
+AI_EVAL=1 AI_EVAL_OUT=/tmp/eval.json npx vitest run --project eval   # in-process mock, no network
+```
+
+A live comparison is refused unless `AI_EVAL_LIVE_APPROVED=true`, `OPENAI_API_KEY` and at least
+three models with prices (`AI_EVAL_MODELS`) are set, and it needs the owner's approval first
+(`docs/reviews/pre-milestone-4-decisions.md` §3).

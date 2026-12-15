@@ -78,10 +78,16 @@ beforeAll(async () => {
      values ($1, $2, 'cpsr', 'documents', $3, 'cpsr.pdf', 'application/pdf', 100, $4, 'available') returning id`,
     [A.orgId, recordId, `${A.orgId}/${randomUUID()}.pdf`, hash('cpsr-bytes')],
   );
+  // AI output may never be stored against a CPSR (D24), so the extraction uses a supplier specification.
+  const spec = await one<{ id: string }>(
+    `insert into public.pif_documents (organisation_id, pif_record_id, kind, storage_bucket, storage_path, original_filename, mime_type, size_bytes, sha256, status)
+     values ($1, $2, 'supplier_spec', 'documents', $3, 'spec.pdf', 'application/pdf', 100, $4, 'available') returning id`,
+    [A.orgId, recordId, `${A.orgId}/${randomUUID()}.pdf`, hash('spec-bytes')],
+  );
   await pool.query(
     `insert into public.document_extractions (organisation_id, document_id, engine, model, prompt_version, input_sha256, output)
      values ($1, $2, 'document_extraction', 'test-model', 'v1', $3, '{}')`,
-    [A.orgId, doc.id, hash('in')],
+    [A.orgId, spec.id, hash('in')],
   );
   const r = await requestGen(A, recordId, 'c1', 'm1', { docs: [doc.id] });
   await runGeneration(r.generation_job_id as string);
@@ -467,7 +473,7 @@ describe('AI data (Milestone 3)', () => {
     for (const call of [
       `select public.ai_authorise($1, $2, 'general_documents', null, 'v')`,
       `select public.decide_ai_suggestion($1, $2, gen_random_uuid(), true, false, null)`,
-      `select public.begin_ai_run($1, $2, 'x', 'general_documents', null, 'mock', 'm', 'v', null, null, '{}')`,
+      `select public.begin_ai_run($1, $2, 'x', 'general_documents', null, 'mock', 'm', 'v', null, null, '{}', 100)`,
       `select public.store_ai_result($1, $2, 'general_documents', 'v', null, null, null, null, '[]')`,
       `select public.ai_usage_summary($1, $2)`,
       `select public.record_ai_event($1, $2, 'x', null, 'ok')`,

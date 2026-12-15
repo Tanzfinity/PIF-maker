@@ -104,6 +104,13 @@ safe, compliant, approved or certified**.
    (`tests/fixtures/regulatory/assertion-corpus.ts`, over 200 sentences) runs in CI against the
    targets in control 5. Verbatim status wording in a customer document is kept as an attributed,
    flagged quotation (control 2).
+   **Before Milestone 4:** exemptions are clause-scoped. A negation, condition or attribution
+   removes only the words it governs ("not approved", "must be safe", "by your safety assessor");
+   the rest of the sentence is still checked, which closes bypasses such as "The product is
+   approved, no doubt." The corpus has **429 sentences**: 204 of 204 disallowed blocked, 1 of 225
+   allowed wrongly withheld ("Nothing here means the product is approved."), pinned in the test as
+   the only known false positive and kept withheld on purpose
+   (`docs/reviews/pre-milestone-4-decisions.md` §6).
 5. **Evaluation set.** A labelled corpus (≥ 200 sentences, allowed and disallowed, including
    negations, quotations, conditionals and legal explanations) runs in CI. Targets: ≥ 99 % of
    disallowed assertions blocked and ≤ 5 % of allowed sentences wrongly blocked. The thresholds

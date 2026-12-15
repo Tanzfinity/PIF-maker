@@ -125,3 +125,39 @@ OpenAI adapter is covered by unit tests with a fake `fetch` only; it has never b
 5. CPSRs are never read; no engine can produce CPSR content.
 6. Stage (b) of the assertion check (a second, classifying AI call) is **not built**: flagged text
    is always withheld (fail-closed), which is stricter.
+7. Exemptions are clause-scoped (since migration 1600's companion change): negations, conditions
+   and attributions remove only the words they govern before the patterns run. Corpus: 429
+   sentences, all 204 disallowed blocked, one known false positive kept withheld on purpose
+   (`docs/reviews/pre-milestone-4-decisions.md` §6).
+
+## 7. Safeguards added before Milestone 4 (migration `20261215001600_ai_safeguards.sql`)
+
+**CPSR exclusion (D24, decided).** Besides the pipeline check, database triggers refuse any job
+other than `document_scan`, `pif_generation` and `data_export` that names a CPSR or generated PIF,
+any run or cache hit, extraction or suggestion that uses one, and any change to a document's kind.
+They apply to every role, including the service role.
+
+**Cost reservation (D25).** `begin_ai_run(…, p_estimated_cost_micro_gbp)` reserves the worst-case
+cost of a run (prompt characters ÷ 2 as input tokens plus the full output cap, `lib/ai/cost.ts`)
+under a per-organisation lock and refuses when spent + open reservations + this estimate would pass
+the ceiling. `finish_ai_run` replaces the reservation with the actual cost. Missing limits or
+estimates fail closed. `ai_usage_summary` reports runs, distinct documents processed and runs by task.
+
+**Evidence when a source is removed or replaced.** Each suggestion has an `evidence_state`
+derived from its source and evidence documents (worst state wins):
+
+| State | When |
+|---|---|
+| `current` | every source is available and not superseded |
+| `source_replaced` | a newer upload of a source is available |
+| `source_removal_requested` | a removal request is open on a source |
+| `source_unavailable` | a source failed integrity, was rejected or is missing |
+
+Triggers on `pif_documents` (status, removal request) recompute it and audit the change, without
+content. Effects: a proposal without current evidence cannot be accepted (`SOURCE_UNAVAILABLE`) and
+is shown apart; an accepted value is never changed or deleted automatically, but keeps its
+provenance and is shown with a warning; consistency checks ignore it. Nothing is deleted, and the
+state returns to `current` if the source becomes available again. When D18 allows permanent
+deletion, the procedure must remove stored quotes with the document while keeping the accepted
+value and its AI-assisted marker (the `ai_suggestions` foreign key currently cascades and must be
+revisited then).
