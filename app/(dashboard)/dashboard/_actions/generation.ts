@@ -21,6 +21,7 @@ import {
   rerenderVersion,
 } from '@/lib/pif/generation';
 import type { Declaration } from '@/lib/regulatory/materiality/v1';
+import { withinLimit } from '@/lib/security/action-limits';
 
 const UNKNOWN = 'Something went wrong. Nothing was charged. Please try again.';
 
@@ -38,6 +39,7 @@ async function run(fn: () => Promise<string | void>): Promise<ActionState> {
   }
 }
 
+const TOO_MANY_MESSAGE = 'Too many requests. Please wait a little and try again.';
 const itemsKey = (keys: string[]) => [...keys].sort().join('\n');
 
 /** Declarations from the form: decl_<n>_key, decl_<n>_on, decl_<n>_reason, decl_<n>_confirmed. */
@@ -101,24 +103,36 @@ export async function rerenderPif(_: ActionState, form: FormData): Promise<Actio
 }
 
 export async function requestPackage(_: ActionState, form: FormData): Promise<ActionState> {
-  return run(async () => {
+  let limited = false;
+  const res = await run(async () => {
     const { organisationId } = await actingAs('viewer');
     const id = z.uuid().safeParse(form.get('document_id'));
     if (!id.success) throw new CreditError('NOT_FOUND');
+    if (!(await withinLimit('export', organisationId))) {
+      limited = true;
+      return;
+    }
     const r = await requestPifExport(organisationId, id.data);
     return r.status === 'ready'
       ? 'The export package is ready.'
       : 'The export package is being prepared. Refresh in a moment to download it.';
   });
+  return limited ? { error: TOO_MANY_MESSAGE } : res;
 }
 
 export async function downloadPackage(_: ActionState, form: FormData): Promise<ActionState> {
   let url = '';
+  let limited = false;
   const res = await run(async () => {
-    const { organisationId } = await actingAs('viewer');
+    const { organisationId, user } = await actingAs('viewer');
     const id = z.uuid().safeParse(form.get('export_id'));
     if (!id.success) throw new CreditError('NOT_FOUND');
+    if (!(await withinLimit('download', user.id))) {
+      limited = true;
+      return;
+    }
     url = await pifExportDownloadUrl(organisationId, id.data);
   });
+  if (limited) return { error: TOO_MANY_MESSAGE };
   return url ? { download: url } : res;
 }

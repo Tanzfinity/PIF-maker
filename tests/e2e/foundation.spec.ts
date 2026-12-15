@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import { submitRegistrationAndConfirm } from './support/auth';
 
 test('register, see an empty free account, sign out and sign back in', async ({ page }) => {
   const email = `e2e-${randomUUID()}@example.test`;
@@ -13,9 +14,8 @@ test('register, see an empty free account, sign out and sign back in', async ({ 
     .getByLabel(/Password/)
     .and(page.locator(':visible'))
     .fill(password);
-  await page.getByRole('button', { name: 'Create account' }).click();
+  await submitRegistrationAndConfirm(page, email);
 
-  await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByTestId('organisation-name')).toHaveText('E2E Botanicals');
   await expect(page.getByTestId('plan')).toHaveText('Free account');
   await expect(page.getByTestId('allowance')).toHaveText('0');

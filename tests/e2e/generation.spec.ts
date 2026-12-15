@@ -15,6 +15,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import { Pool } from 'pg';
 import { extractText, getDocumentProxy } from 'unpdf';
+import { submitRegistrationAndConfirm } from './support/auth';
 
 const db = new Pool({ connectionString: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres', max: 2 });
 const PASSWORD = 'correct horse battery staple';
@@ -47,8 +48,7 @@ async function register(page: Page) {
     .getByLabel(/Password/)
     .and(page.locator(':visible'))
     .fill(PASSWORD);
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await submitRegistrationAndConfirm(page, email);
   const { rows } = await db.query(
     `select m.organisation_id from auth.users u join organisation_members m on m.user_id = u.id where u.email = $1`,
     [email],

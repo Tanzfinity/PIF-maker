@@ -1,0 +1,20 @@
+# Dependency update pull requests (Milestone 6 Stage 1). Opens PRs only; nothing is merged or
+# deployed automatically. Security advisories are also checked on every CI run (npm audit).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    labels: [dependencies]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    labels: [dependencies]

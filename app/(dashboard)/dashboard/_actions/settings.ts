@@ -8,10 +8,12 @@ import { dispatchWorker } from '@/lib/jobs/dispatch';
 import { actingAs } from '@/lib/pif/context';
 import { check, runAction } from '@/lib/pif/action';
 import { signedDownloadUrl } from '@/lib/storage';
+import { withinLimit } from '@/lib/security/action-limits';
 
 export async function requestDataExport(): Promise<ActionState> {
   return runAction(async () => {
     const { organisationId, user } = await actingAs('admin');
+    if (!(await withinLimit('export', organisationId))) throw new DocumentError('RATE_LIMITED');
     check(await serviceClient().rpc('request_data_export', { p_org: organisationId, p_actor: user.id }));
     await dispatchWorker();
     return 'Export requested. It is prepared in the background; refresh this page in a minute.';

@@ -12,6 +12,7 @@ import { actingAs } from '@/lib/pif/context';
 import { check, runAction } from '@/lib/pif/action';
 import { recomputeCompleteness } from '@/lib/pif/records';
 import { STEP_DOCUMENTS } from '@/lib/pif/steps';
+import { withinLimit } from '@/lib/security/action-limits';
 
 // Uploadable kinds are exactly those offered by the wizard steps (never 'generated_pif').
 const KINDS = Object.values(STEP_DOCUMENTS)
@@ -104,6 +105,7 @@ export async function downloadDocument(_: ActionState, form: FormData): Promise<
     const { organisationId, user } = await actingAs('viewer');
     const id = z.uuid().safeParse(form.get('document_id'));
     if (!id.success) throw new DocumentError('INVALID_INPUT');
+    if (!(await withinLimit('download', user.id))) throw new DocumentError('RATE_LIMITED');
     url = await verifiedDownloadUrl(serviceClient(), organisationId, user.id, id.data);
   });
   return url ? { download: url } : res;
@@ -175,8 +177,10 @@ export async function cancelDocumentDeletion(_: ActionState, form: FormData): Pr
 /** Re-reads the record's document states after a scan finishes (polled briefly by the browser). */
 export async function refreshCompleteness(recordId: string) {
   try {
-    const { organisationId } = await actingAs('viewer');
+    const { organisationId, user } = await actingAs('viewer');
     if (!z.uuid().safeParse(recordId).success) return;
+    // Display refresh only: over the limit, the page simply shows the last calculated state.
+    if (!(await withinLimit('completeness', user.id))) return;
     await recomputeCompleteness(serviceClient(), organisationId, recordId);
     refresh();
   } catch {

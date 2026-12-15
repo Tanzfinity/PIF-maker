@@ -25,7 +25,18 @@ export const DOCUMENT_MESSAGES = {
   INVALID_STATE: 'This action is not possible in the document’s current state.',
   ALREADY_REQUESTED: 'A request of this type is already open.',
   RATE_LIMITED: 'Too many requests. Please wait a little and try again.',
-  ORGANISATION_SELECTION_REQUIRED: 'Choose which organisation you are working for before using the assistant.',
+  ORGANISATION_SELECTION_REQUIRED:
+    'You belong to more than one organisation. Choose which one you are working for, then try again.',
+  INVITATION_INVALID: 'This invitation link is not valid. Ask the organisation for a new invitation.',
+  INVITATION_EXPIRED: 'This invitation has expired. Ask the organisation for a new invitation.',
+  INVITATION_USED: 'This invitation has already been used.',
+  INVITATION_REVOKED: 'This invitation was withdrawn by the organisation.',
+  INVITATION_EMAIL_MISMATCH:
+    'This invitation was sent to a different e-mail address. Sign in with the address it was sent to.',
+  EMAIL_NOT_CONFIRMED: 'Confirm your e-mail address first, then open the invitation again.',
+  ALREADY_MEMBER: 'This account is already a member of that organisation.',
+  UPLOAD_SIZE_MISMATCH:
+    'The uploaded file does not match the file that was selected, so it was rejected. Please upload it again.',
   ORGANISATION_MISMATCH:
     'The selected organisation changed since this page was opened. Nothing was done. Reload the page and try again.',
   STALE_SUGGESTION:

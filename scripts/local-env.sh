@@ -16,6 +16,8 @@ CRON_SECRET=$(openssl rand -hex 32)
 AI_EXTERNAL_PROCESSING_ENABLED=${LOCAL_AI_MOCK:-false}
 AI_PROVIDER=mock
 TAX_MODE=off
+# Per-address auth throttling is generous locally: every test request comes from 127.0.0.1.
+RATE_LIMIT_AUTH_PER_IP=1000
 # Local scanner for development and CI only (D4). Hosted environments keep MALWARE_SCANNER=none.
 MALWARE_SCANNER=clamav
 ENV

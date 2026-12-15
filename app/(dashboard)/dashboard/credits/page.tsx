@@ -67,9 +67,9 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
         <PageTitle>Credits and Subscription</PageTitle>
         <Card>
           <p className="text-sm">
-            You belong to more than one organisation. Choose the one you are working for in{' '}
-            <Link className="underline" href="/dashboard/settings">
-              Settings
+            You belong to more than one organisation.{' '}
+            <Link className="underline" href="/dashboard/organisation">
+              Choose the organisation you are working for
             </Link>{' '}
             first.
           </p>

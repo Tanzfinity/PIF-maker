@@ -7,6 +7,7 @@ import 'server-only';
 import { redirect } from 'next/navigation';
 import { userClient } from '@/lib/database/server';
 import { serviceClient } from '@/lib/database/service';
+import { platformAdminDecision } from '@/lib/auth/admin';
 
 export type Role = 'viewer' | 'editor' | 'admin' | 'owner';
 const RANK: Record<Role, number> = { viewer: 1, editor: 2, admin: 3, owner: 4 };
@@ -28,14 +29,20 @@ export async function requireUser(): Promise<CurrentUser> {
 
 export type Membership = { organisationId: string; organisationName: string; role: Role };
 
-/** Memberships visible to the user through RLS. */
+/**
+ * The signed-in user's OWN memberships. RLS also shows members the other members of their
+ * organisations, so the query must filter by user id: without it, a member of a shared
+ * organisation would receive a colleague's row (and role) as well (Milestone 6 Stage 1, SEC-H1b).
+ */
 export async function getMemberships(): Promise<Membership[]> {
-  await requireUser();
+  const user = await requireUser();
   const db = await userClient();
   const { data, error } = await db
     .from('organisation_members')
     .select('organisation_id, role, organisations(name)')
-    .order('created_at');
+    .eq('user_id', user.id)
+    .order('created_at')
+    .order('organisation_id');
   if (error) throw new Error('Could not load memberships');
   return (data ?? []).map((m) => ({
     organisationId: m.organisation_id as string,
@@ -56,13 +63,15 @@ export async function requireOrgRole(organisationId: string, role: Role) {
   return { user, membership };
 }
 
+/**
+ * Platform administrators: listed in platform_admins and signed in with a second factor in this
+ * session (aal2). Anything else is refused (lib/auth/admin.ts).
+ */
 export async function requirePlatformAdmin() {
   const user = await requireUser();
-  const { data, error } = await serviceClient()
-    .from('platform_admins')
-    .select('user_id')
-    .eq('user_id', user.id)
-    .maybeSingle();
-  if (error || !data) throw new Error('FORBIDDEN');
+  const decision = await platformAdminDecision(await userClient(), serviceClient());
+  if (!decision.allowed || decision.userId !== user.id) {
+    throw new Error(decision.allowed ? 'FORBIDDEN' : decision.reason === 'mfa_required' ? 'MFA_REQUIRED' : 'FORBIDDEN');
+  }
   return user;
 }

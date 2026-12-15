@@ -209,6 +209,106 @@ describe('upload, scan and promotion', () => {
   });
 });
 
+describe('declared size versus stored size (Milestone 6 Stage 1)', () => {
+  async function start(u: TestUser, declared: number) {
+    return startUpload(db, {
+      organisationId: u.orgId,
+      actorId: u.userId,
+      recordId: null,
+      kind: 'other',
+      filename: 'size.pdf',
+      mimeType: 'application/pdf',
+      size: declared,
+      sourceType: 'customer',
+      quotaBytes: 100 * 1024 * 1024,
+      maxFileBytes: MAX,
+    });
+  }
+
+  it('an upload larger than declared is refused at completion and never scanned or served', async () => {
+    const bytes = pdf(`bigger ${randomUUID()}`);
+    const s = await start(A, 10); // declares 10 bytes, uploads more
+    const up = await browser.storage.from('quarantine').uploadToSignedUrl(s.path, s.token, bytes, {
+      contentType: 'application/pdf',
+    });
+    expect(up.error).toBeNull();
+    expect(await errorOf(finishUpload(db, A.orgId, A.userId, s.documentId))).toMatch(/UPLOAD_SIZE_MISMATCH/);
+    const d = await one<{ status: string; size_bytes: string; scan_result: Record<string, unknown> }>(
+      `select status, size_bytes, scan_result from public.pif_documents where id = $1`,
+      [s.documentId],
+    );
+    expect(d.status).toBe('rejected');
+    // The real size is recorded, so quota accounting cannot be under-reported.
+    expect(Number(d.size_bytes)).toBe(bytes.length);
+    expect(d.scan_result).toMatchObject({ reason: 'size_mismatch', declared_size: 10, actual_size: bytes.length });
+    const jobs = await one<{ n: string }>(
+      `select count(*) as n from public.jobs where kind = 'document_scan' and payload->>'document_id' = $1`,
+      [s.documentId],
+    );
+    expect(Number(jobs.n)).toBe(0);
+    expect(await errorOf(verifiedDownloadUrl(db, A.orgId, A.userId, s.documentId))).toBeTruthy();
+    const audit = await one<{ n: string }>(
+      `select count(*) as n from public.audit_logs where action = 'document.rejected' and target_id = $1::text`,
+      [s.documentId],
+    );
+    expect(Number(audit.n)).toBe(1);
+  });
+
+  it('the scan job checks the size again before promotion', async () => {
+    const bytes = pdf(`scan ${randomUUID()}`);
+    const s = await start(A, bytes.length + 5);
+    await browser.storage
+      .from('quarantine')
+      .uploadToSignedUrl(s.path, s.token, bytes, { contentType: 'application/pdf' });
+    // Simulate a completion that skipped the first check: queue the scan directly.
+    await svc('record_upload_completed', [A.orgId, A.userId, s.documentId]);
+    expect((await scanDocument(s.documentId, { db, scanner: clamav, maxBytes: MAX })).outcome).toBe('rejected');
+    expect((await doc(s.documentId)).scan_result).toMatchObject({ reason: 'size_mismatch' });
+    expect((await doc(s.documentId)).status).toBe('rejected');
+  });
+
+  it('only a quarantined, unscanned upload can be rejected this way', async () => {
+    const bytes = pdf(`ok ${randomUUID()}`);
+    const s = await upload(A, bytes);
+    await scanDocument(s.documentId, { db, scanner: clamav, maxBytes: MAX });
+    expect(await errorOf(svc('reject_upload', [A.orgId, A.userId, s.documentId, 'size_mismatch', 1]))).toMatch(
+      /INVALID_STATE/,
+    );
+    expect(await errorOf(svc('reject_upload', [B.orgId, B.userId, s.documentId, 'size_mismatch', 1]))).toMatch(
+      /NOT_FOUND/,
+    );
+  });
+});
+
+describe('download filenames', () => {
+  it('are sanitised in the Content-Disposition header', async () => {
+    const bytes = pdf(`name ${randomUUID()}`);
+    const s = await startUpload(db, {
+      organisationId: A.orgId,
+      actorId: A.userId,
+      recordId: null,
+      kind: 'other',
+      filename: '../../evil"\r\nX-Injected: 1;.pdf',
+      mimeType: 'application/pdf',
+      size: bytes.length,
+      sourceType: 'customer',
+      quotaBytes: 100 * 1024 * 1024,
+      maxFileBytes: MAX,
+    });
+    await browser.storage
+      .from('quarantine')
+      .uploadToSignedUrl(s.path, s.token, bytes, { contentType: 'application/pdf' });
+    await finishUpload(db, A.orgId, A.userId, s.documentId);
+    await scanDocument(s.documentId, { db, scanner: clamav, maxBytes: MAX });
+    const res = await fetch(await verifiedDownloadUrl(db, A.orgId, A.userId, s.documentId));
+    const cd = res.headers.get('content-disposition') ?? '';
+    expect(cd).toMatch(/attachment/);
+    expect(cd).not.toMatch(/\.\.\//);
+    expect(cd).not.toMatch(/[\r\n]/);
+    expect(res.headers.get('x-injected')).toBeNull();
+  });
+});
+
 describe('immutability of stored originals', () => {
   it('nobody can overwrite, move or delete a referenced original, not even with the service key (D20)', async () => {
     const bytes = pdf(randomUUID());

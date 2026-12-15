@@ -1,4 +1,4 @@
-import { getMemberships } from '@/lib/auth/session';
+import { selectedOrganisation } from '@/lib/pif/context';
 import { getCreditSummary } from '@/lib/credits';
 
 const date = (iso: string | null) =>
@@ -8,7 +8,7 @@ const date = (iso: string | null) =>
 
 /** Balances are always read from the server; nothing here is trusted from the browser. */
 export async function CreditSummaryCard({ organisationId }: { organisationId?: string } = {}) {
-  const orgId = organisationId ?? (await getMemberships())[0]?.organisationId;
+  const orgId = organisationId ?? (await selectedOrganisation()).selected?.organisationId;
   if (!orgId) return null;
   const s = await getCreditSummary(orgId);
   return (

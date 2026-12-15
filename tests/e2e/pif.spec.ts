@@ -6,6 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { Pool } from 'pg';
+import { submitRegistrationAndConfirm } from './support/auth';
 
 const db = new Pool({ connectionString: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres', max: 2 });
 test.afterAll(() => db.end());
@@ -26,8 +27,7 @@ async function register(page: Page, business: string) {
     .getByLabel(/Password/)
     .and(page.locator(':visible'))
     .fill(PASSWORD);
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await submitRegistrationAndConfirm(page, email);
   const { rows } = await db.query(
     `select m.organisation_id, u.id as user_id from auth.users u join organisation_members m on m.user_id = u.id where u.email = $1`,
     [email],
@@ -234,11 +234,17 @@ test('a viewer cannot edit, and another organisation cannot open the record', as
 
   const viewerPage = await (await browser.newContext()).newPage();
   const viewer = await register(viewerPage, 'E2E Viewer');
-  // Test set-up only: make the owner's organisation the viewer's first membership.
-  await db.query(
-    `insert into organisation_members (organisation_id, user_id, role, created_at) values ($1, $2, 'viewer', '2000-01-01')`,
-    [owner.orgId, viewer.userId],
-  );
+  // Test set-up only (as the database owner): give the viewer a second membership.
+  await db.query(`insert into organisation_members (organisation_id, user_id, role) values ($1, $2, 'viewer')`, [
+    owner.orgId,
+    viewer.userId,
+  ]);
+  // With two memberships nothing is chosen automatically: the viewer must pick one (SEC-L9).
+  await viewerPage.goto(`/dashboard/pifs/${recordId}/1`);
+  await expect(viewerPage).toHaveURL(/\/dashboard\/organisation$/);
+  await viewerPage.getByRole('button', { name: 'Work for E2E Owner' }).click();
+  await expect(viewerPage).toHaveURL(/\/dashboard$/);
+  await expect(viewerPage.getByTestId('organisation-name')).toHaveText('E2E Owner');
   await viewerPage.goto(`/dashboard/pifs/${recordId}/1`);
   await expect(viewerPage.getByRole('note')).toContainText('view-only access');
   await expect(viewerPage.getByTestId('step-form-1').getByLabel('Product name')).toBeDisabled();

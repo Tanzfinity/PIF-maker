@@ -101,3 +101,16 @@ This is a status review only (`docs/reviews/milestone-6-assessment.md`). **No de
 | D46 | Independent penetration test before launch | Tech, Com, Owner | Recommended, against staging, after Stage 8 and the Admin Console | Launch |
 | D47 | Error monitoring (Sentry EU or similar) | Tech, Priv, Com, Owner | Choose with D16; PII scrubbing; no document content | Launch |
 | D48 | Personal data rights for each member (not only the organisation) | Priv, Legal, Owner | Every member can request their own data and account deletion, reconciled with PIF retention (D18) | Launch |
+
+## Milestone 6 Stage 1 (critical security and authentication, 2026-12-15)
+
+Stage 1 closed SEC-H1 and found and fixed a related app-layer issue (`getMemberships()` returned
+colleagues' membership rows; see `docs/reviews/milestone-6-stage-1-report.md`). D12 (CAPTCHA) stays
+open: the hook exists and is switched off. New decisions:
+
+| # | Question | Category | Recommendation | Blocks |
+|---|---|---|---|---|
+| D49 | How to enforce the Content Security Policy | Tech, Owner | Measured in Stage 1: static and partially prerendered pages carry no nonce, so the report-only policy reports their scripts. Option A: render every page per request (`connection()` in the root layout; loses static shells, more function time). Option B: hash/SRI-based policy (experimental in Next.js). Recommendation: A for the dashboard and authentication pages, decide marketing pages with Stage 7 | CSP enforcement |
+| D50 | E-mail links verified on GET | Tech, Owner | Replace the GET verification with a confirm button page so mail scanners cannot use up reset links | Public sign-up |
+| D51 | Hosted Supabase Auth settings | Tech, Com, Owner | Apply the local settings to the hosted project (confirmations, token-hash templates, TOTP, site URL and redirect list, limits) with a production SMTP provider (paid, with D16); enable leaked-password protection (hosted plan feature) | Hosted testing, launch |
+| D52 | Values of the new limits | Com, Owner | `DOWNLOADS_PER_HOUR` 300, `COMPLETENESS_REFRESHES_PER_HOUR` 600, `EXPORTS_PER_DAY` 20, `RATE_LIMIT_AUTH_PER_IP` 60 per 15 min are PLACEHOLDERS; confirm with fair-use policy | Launch |

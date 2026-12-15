@@ -10,7 +10,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { serviceClient } from '@/lib/database/service';
-import { sha256Hex } from './inspect';
+import { safeFilename, sha256Hex } from './inspect';
 
 export type Bucket = 'quarantine' | 'documents' | 'generated' | 'exports';
 export const DOWNLOAD_URL_SECONDS = 60;
@@ -52,6 +52,13 @@ export async function objectExists(bucket: Bucket, path: string, client?: Supaba
   const { data, error } = await db(client).storage.from(bucket).exists(path);
   if (error) return false;
   return data === true;
+}
+
+/** The stored object's size in bytes as Storage reports it, or null if it cannot be read. */
+export async function storedSize(bucket: Bucket, path: string, client?: SupabaseClient): Promise<number | null> {
+  const { data, error } = await db(client).storage.from(bucket).info(path);
+  if (error || !data || typeof data.size !== 'number') return null;
+  return data.size;
 }
 
 /** Copies a quarantined original into `documents` (never overwrites; idempotent on retry). */
@@ -104,7 +111,7 @@ export async function writeGenerated(
 export async function signedDownloadUrl(bucket: Bucket, path: string, filename: string, client?: SupabaseClient) {
   const { data, error } = await db(client)
     .storage.from(bucket)
-    .createSignedUrl(path, DOWNLOAD_URL_SECONDS, { download: filename });
+    .createSignedUrl(path, DOWNLOAD_URL_SECONDS, { download: safeFilename(filename) });
   if (error || !data) throw mapError(error);
   return data.signedUrl;
 }

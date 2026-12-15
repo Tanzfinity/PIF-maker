@@ -59,6 +59,10 @@ export const serverEnvSchema = z
     UPLOAD_MAX_FILE_BYTES: int(26_214_400, 1, 26_214_400),
     UPLOADS_PER_HOUR: int(60, 1, 10_000),
     PREVIEWS_PER_HOUR: int(120, 1, 10_000),
+    // Milestone 6 Stage 1 limits on expensive operations (PLACEHOLDER values, lib/security/action-limits.ts).
+    DOWNLOADS_PER_HOUR: int(300, 1, 100_000),
+    COMPLETENESS_REFRESHES_PER_HOUR: int(600, 1, 100_000),
+    EXPORTS_PER_DAY: int(20, 1, 1_000),
     EXPORT_MAX_BYTES: int(47_185_920, 1, 52_428_800),
     EXPORT_LINK_DAYS: int(7, 1, 30),
 

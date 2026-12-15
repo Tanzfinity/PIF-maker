@@ -4,7 +4,6 @@
  * against the user's selection (aiActor); the database checks the role again. Nothing an AI
  * proposes changes a record until a person accepts it here.
  */
-import { cookies } from 'next/headers';
 import type { ActionState } from '@/components/forms/action-form';
 import { serviceClient } from '@/lib/database/service';
 import { userClient } from '@/lib/database/server';
@@ -13,9 +12,8 @@ import { AI_DISCLOSURE_VERSION } from '@/lib/ai/disclosure';
 import { AI_MESSAGES } from '@/lib/ai/messages';
 import { runConfiguredAiTask } from '@/lib/ai/server';
 import { isTaskId } from '@/lib/ai/tasks';
-import { getMemberships, requireUser } from '@/lib/auth/session';
 import { check, runAction, str } from '@/lib/pif/action';
-import { aiActor, ORG_COOKIE } from '@/lib/pif/context';
+import { aiActor } from '@/lib/pif/context';
 import { recomputeCompleteness } from '@/lib/pif/records';
 import { STEP_SCHEMAS, isEditableStep } from '@/lib/pif/steps';
 import { plural } from '@/lib/regulatory/completeness/v1';
@@ -31,23 +29,6 @@ const scopeOf = (form: FormData) => {
   if (s !== 'general_documents' && s !== 'formulation_data') throw new DocumentError('INVALID_INPUT');
   return s;
 };
-
-export async function selectOrganisation(_: ActionState, form: FormData): Promise<ActionState> {
-  return runAction(async () => {
-    await requireUser();
-    const org = id(form, 'organisation_id');
-    const m = (await getMemberships()).find((x) => x.organisationId === org);
-    if (!m) throw new DocumentError('FORBIDDEN');
-    (await cookies()).set(ORG_COOKIE, org, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 30,
-    });
-    return `Working for ${m.organisationName}.`;
-  });
-}
 
 export async function giveAiConsent(_: ActionState, form: FormData): Promise<ActionState> {
   return runAction(async () => {

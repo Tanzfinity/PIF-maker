@@ -32,6 +32,9 @@ Milestone 5 (migration `20261215001900_pdf_engine.sql`) added `pif_exports` (exp
 ready or failed; one live package per generated PDF; members read, only the worker writes),
 `pif_documents.render_metadata`, and the internal `app.completeness_checks` (when completeness was last
 recorded, used by the generation eligibility check; `docs/architecture/pdf-engine.md` §4).
+Migration `20261215002100_membership_invitations_security.sql` (Milestone 6 Stage 1) adds no
+tables: it closes membership injection (SEC-H1), adds `accepted_by`/`revoked_by` to invitations and
+the invitation and upload-rejection functions (§3, §9).
 Migration `20261215002000_market_notification_reference.sql` adds no tables: step 2 of
 `pif_sections.data` gains `notification_system` (the customer's explicit confirmation, `SCPN` or
 `CPNP`); `app.notification_system(market)` maps GB to SCPN and NI and EU to CPNP; the trigger
@@ -81,8 +84,8 @@ stripe_events, platform_admins, rate_limit_buckets: global, service-only
 |---|---|---|
 | `profiles` | `id = auth.users.id`, `full_name`, `locale`, `marketing_opt_in`, `deleted_at` | Created by a trigger on signup |
 | `organisations` | `name`, `legal_name`, `company_number`, address fields, **`billing_country char(2)`**, **`customer_type` (`consumer`,`business`)**, **`vat_number`**, **`vat_number_status` (`none`,`unverified`,`valid`,`invalid`)**, `stripe_customer_id unique`, `storage_quota_bytes`, `storage_used_bytes`, `deleted_at` | Created together with its `owner` membership in `create_organisation_with_owner` |
-| `organisation_members` | `organisation_id`, `user_id`, `role member_role` (`owner`,`admin`,`editor`,`viewer`) | `unique(organisation_id, user_id)`. A trigger keeps at least one owner. Only owners can grant or revoke `owner`. |
-| `organisation_invitations` | `email`, `role`, `token_hash`, `invited_by`, `expires_at`, `accepted_at`, `revoked_at` | Created in M1, so team features need **no redesign** later. No UI in the first release. |
+| `organisation_members` | `organisation_id`, `user_id`, `role member_role` (`owner`,`admin`,`editor`,`viewer`) | `unique(organisation_id, user_id)`. A trigger keeps at least one owner. Only owners can grant or revoke `owner`. Since migration 2100: no customer INSERT (policy dropped, privilege revoked); trigger `organisation_members_server_fields` sets `id`, `created_at`, `updated_at` on insert and refuses changes to `id`, `organisation_id`, `user_id`, `created_at` (`IMMUTABLE`). |
+| `organisation_invitations` | `email`, `role`, `token_hash`, `invited_by`, `expires_at`, `accepted_at`, `accepted_by`, `revoked_at`, `revoked_by` | `token_hash` is SHA-256 hex (check constraint) and not readable by customers (column grants). Created and accepted only through `create_invitation` / `accept_invitation` / `revoke_invitation` (service role, migration 2100). No sending UI yet. |
 | `organisation_ai_consents` | `scope` (`general_documents`,`formulation_data`), `disclosure_version`, `accepted_by`, `accepted_at`, `withdrawn_by`, `withdrawn_at` | One current row per scope (partial unique where `withdrawn_at is null`). Admin+ can write; members can read. Checked before every AI call (`docs/security/ai-data-processing.md`). |
 | `platform_admins` | `user_id pk`, `granted_by`, `granted_at` | Staff access. RLS on with no policies (service-only). |
 
@@ -151,8 +154,9 @@ create policy x_update on x for update to authenticated using (…'editor') with
 
 - **Customer-writable (editor+):** products, formulations, ingredients, pif_records, pif_sections,
   responsible_persons, plus `pif_documents` / `document_extractions` confirmation fields.
-- **Admin+ only:** organisation billing and profile fields, `organisation_members` and
-  `organisation_invitations` writes.
+- **Admin+ only:** organisation billing and profile fields, `organisation_members` updates and
+  deletes, `organisation_invitations` writes. Membership **inserts** are not possible for any
+  customer role (migration 2100); they come only from the sign-up trigger and `accept_invitation`.
 - **Select-only for members:** `subscriptions`, `subscription_allowances`, `credit_balances`,
   `credit_transactions`, `credit_reservations`, `payments`, `generation_jobs`, `pif_versions`,
   `validation_results`, `audit_logs`, `ai_usage_events`. Writes go only through `SECURITY DEFINER`
@@ -172,7 +176,10 @@ use 60-second signed URLs issued after a SHA-256 re-check.
 
 ## 9. SQL functions
 
-- Tenancy: `create_organisation_with_owner`.
+- Tenancy: `create_organisation_with_owner`; since migration 2100 (service role only)
+  `create_invitation`, `accept_invitation`, `revoke_invitation`.
+- Uploads (migration 2100, service role only): `reject_upload` (declared size differs from the
+  stored size; records the real size and audits `document.rejected`).
 - Credits and generation: `ensure_current_allowance`, `preview_generation` (read-only classification), `request_generation` (re-check token, version, reserve if charged), `request_rerender`, `commit_generation`,
   `release_reservation`, `sweep_expired_reservations`, `grant_purchased_credits`,
   `refund_purchase`, `void_allowance_for_refund`, `admin_adjust_credits`, `reconcile_balances`.

@@ -4,7 +4,14 @@
  */
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { createQuarantineUpload, hashObject, objectExists, signedDownloadUrl, type Bucket } from '@/lib/storage';
+import {
+  createQuarantineUpload,
+  hashObject,
+  objectExists,
+  signedDownloadUrl,
+  storedSize,
+  type Bucket,
+} from '@/lib/storage';
 import { isAllowedMime } from '@/lib/storage/inspect';
 import { DocumentError, toDocumentError } from './errors';
 
@@ -50,13 +57,28 @@ export async function startUpload(db: SupabaseClient, r: UploadRequest) {
 export async function finishUpload(db: SupabaseClient, organisationId: string, actorId: string, documentId: string) {
   const { data: doc } = await db
     .from('pif_documents')
-    .select('storage_path, storage_bucket, organisation_id')
+    .select('storage_path, storage_bucket, organisation_id, size_bytes')
     .eq('id', documentId)
     .eq('organisation_id', organisationId)
-    .maybeSingle<{ storage_path: string; storage_bucket: string }>();
+    .maybeSingle<{ storage_path: string; storage_bucket: string; size_bytes: number | string }>();
   if (!doc) throw new DocumentError('NOT_FOUND');
   if (doc.storage_bucket !== 'quarantine' || !(await objectExists('quarantine', doc.storage_path, db))) {
     throw new DocumentError('UPLOAD_MISSING');
+  }
+  // The size the browser declared (checked against quota and limits at upload start) must be the
+  // size actually stored; otherwise the quota could be bypassed (Milestone 6 Stage 1).
+  const actual = await storedSize('quarantine', doc.storage_path, db);
+  if (actual === null) throw new DocumentError('UPLOAD_MISSING');
+  if (actual !== Number(doc.size_bytes)) {
+    const { error: rejectError } = await db.rpc('reject_upload', {
+      p_org: organisationId,
+      p_actor: actorId,
+      p_document: documentId,
+      p_reason: 'size_mismatch',
+      p_actual_size: actual,
+    });
+    if (rejectError) throw toDocumentError(rejectError.message);
+    throw new DocumentError('UPLOAD_SIZE_MISMATCH');
   }
   const { data, error } = await db.rpc('record_upload_completed', {
     p_org: organisationId,

@@ -1,41 +1,67 @@
 /**
- * The organisation the signed-in user is working in. Each account has one organisation for now
- * (the invitation UI comes later), so this is the first membership. Every action checks the role
- * again through requireOrgRole and every database function checks it once more.
+ * The organisation the signed-in user is working in (Milestone 6 Stage 1, SEC-H1, SEC-L9).
+ * One selection rule for every page and action (lib/auth/selection.ts): the only membership, or
+ * an explicit, still-valid selection; never an automatic first membership. Every action checks
+ * the role again through requireOrgRole and every database function checks it once more.
  */
 import 'server-only';
 import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { getMemberships, hasRole, requireOrgRole, requireUser, type Membership, type Role } from '@/lib/auth/session';
+import { ORG_COOKIE, ORG_COOKIE_MAX_AGE, resolveSelection } from '@/lib/auth/selection';
 import { DocumentError } from '@/lib/documents/errors';
 
-export async function currentOrg() {
-  const user = await requireUser();
-  const [membership] = await getMemberships();
-  if (!membership) throw new DocumentError('FORBIDDEN');
-  return { user, org: membership, canEdit: hasRole(membership.role, 'editor') };
+export { ORG_COOKIE };
+
+/** The selected organisation (or null when the user must choose) and all memberships. */
+export async function selectedOrganisation(): Promise<{ selected: Membership | null; memberships: Membership[] }> {
+  const memberships = await getMemberships();
+  const chosen = (await cookies()).get(ORG_COOKIE)?.value;
+  return { selected: resolveSelection(memberships, chosen).selected, memberships };
 }
 
-/** For server actions: the current organisation, if the user holds at least `role` in it. */
+/** For pages: the selected organisation. Without one, the user is sent to choose. */
+export async function currentOrg() {
+  const user = await requireUser();
+  const { selected } = await selectedOrganisation();
+  if (!selected) redirect('/dashboard/organisation');
+  return { user, org: selected, canEdit: hasRole(selected.role, 'editor') };
+}
+
+/** For server actions: the selected organisation, if the user holds at least `role` in it. */
 export async function actingAs(role: Role) {
-  const { org } = await currentOrg();
-  const { user, membership } = await requireOrgRole(org.organisationId, role);
+  const { selected } = await selectedOrganisation();
+  if (!selected) throw new DocumentError('ORGANISATION_SELECTION_REQUIRED');
+  const { user, membership } = await requireOrgRole(selected.organisationId, role);
   return { user, org: membership, organisationId: membership.organisationId };
 }
 
-// ---------------------------------------------------------------------------
-// Explicit organisation selection for AI operations (D23, docs/reviews/milestone-3-decision-assessment.md §2)
-// ---------------------------------------------------------------------------
-export const ORG_COOKIE = 'pif_org';
+/**
+ * Stores an explicit selection after checking the membership. Only callable from server actions
+ * and route handlers (cookies are writable there).
+ */
+export async function setSelectedOrganisation(organisationId: string): Promise<Membership> {
+  await requireUser();
+  const m = (await getMemberships()).find((x) => x.organisationId === organisationId);
+  if (!m) throw new DocumentError('FORBIDDEN');
+  (await cookies()).set(ORG_COOKIE, organisationId, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV !== 'development',
+    path: '/',
+    maxAge: ORG_COOKIE_MAX_AGE,
+  });
+  return m;
+}
 
 /**
- * The organisation AI operations act for. With one membership it is that organisation. With
- * several, only an explicit, still-valid selection counts: never the first membership.
+ * Before a new membership is added (accepting an invitation), turns the current implicit
+ * selection (a single membership) into an explicit one, so the user keeps working where they were.
  */
-export async function selectedOrganisation(): Promise<{ selected: Membership | null; memberships: Membership[] }> {
-  const memberships = await getMemberships();
-  if (memberships.length === 1) return { selected: memberships[0], memberships };
-  const chosen = (await cookies()).get(ORG_COOKIE)?.value;
-  return { selected: memberships.find((m) => m.organisationId === chosen) ?? null, memberships };
+export async function pinCurrentSelection(): Promise<Membership | null> {
+  const { selected } = await selectedOrganisation();
+  if (selected) await setSelectedOrganisation(selected.organisationId);
+  return selected;
 }
 
 /**

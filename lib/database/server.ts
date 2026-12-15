@@ -7,6 +7,7 @@ import { cookies } from 'next/headers';
 import { io } from 'next/cache';
 import { createServerClient } from '@supabase/ssr';
 import { serverEnv } from '@/lib/config';
+import { AUTH_COOKIE_OPTIONS } from '@/lib/database/cookie-options';
 
 export async function userClient() {
   const env = serverEnv();
@@ -14,6 +15,7 @@ export async function userClient() {
   // The auth client reads the clock (token expiry): mark request-time work for Cache Components.
   await io();
   return createServerClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+    cookieOptions: AUTH_COOKIE_OPTIONS,
     cookies: {
       getAll: () => store.getAll(),
       setAll: (toSet) => {

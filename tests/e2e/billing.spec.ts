@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { Pool } from 'pg';
+import { submitRegistrationAndConfirm } from './support/auth';
 
 const db = new Pool({ connectionString: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres', max: 2 });
 test.afterAll(() => db.end());
@@ -19,8 +20,7 @@ async function register(page: Page, business: string) {
     .getByLabel(/Password/)
     .and(page.locator(':visible'))
     .fill('correct horse battery staple');
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await submitRegistrationAndConfirm(page, email);
   const { rows } = await db.query(
     `select m.organisation_id from auth.users u join organisation_members m on m.user_id = u.id where u.email = $1`,
     [email],

@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { Pool } from 'pg';
+import { submitRegistrationAndConfirm } from './support/auth';
 
 const db = new Pool({ connectionString: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres', max: 2 });
 test.afterAll(() => db.end());
@@ -17,15 +18,15 @@ const SYSTEM = { GB: 'SCPN', NI: 'CPNP', EU: 'CPNP' } as const;
 const PLACE = { GB: 'Great Britain', NI: 'Northern Ireland', EU: 'the European Union' } as const;
 
 async function register(page: Page) {
+  const email = `e2e-${randomUUID()}@example.test`;
   await page.goto('/register');
   await page.getByRole('textbox', { name: 'Business name' }).fill('E2E Notify');
-  await page.getByRole('textbox', { name: 'Email' }).fill(`e2e-${randomUUID()}@example.test`);
+  await page.getByRole('textbox', { name: 'Email' }).fill(email);
   await page
     .getByLabel(/Password/)
     .and(page.locator(':visible'))
     .fill(PASSWORD);
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await submitRegistrationAndConfirm(page, email);
 }
 
 async function saved(page: Page) {

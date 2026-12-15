@@ -6,13 +6,29 @@ Status: **approved direction** (ADR 0002, ADR 0003, 2026-12-15). AI-specific dat
 ## 1. Organisations and roles
 
 All data, credits and subscriptions belong to an **organisation**. Signup creates one with the
-user as `owner`. The full role model exists in the database from Milestone 1. The first release's
-interface stays simple: one organisation per user, no invitation screens. Invitations and team
-management can be added later **without schema changes** (`organisation_invitations` already
-exists).
+user as `owner`. The full role model exists in the database from Milestone 1. There is no team
+management screen yet.
 
-The active organisation is a UI preference held in a cookie and re-verified on every request. It
-is never a credential.
+**Memberships (Milestone 6 Stage 1, SEC-H1).** Customers cannot insert memberships: the INSERT
+policy is dropped and the privilege revoked (migration 2100). A membership is created only by the
+sign-up trigger or by `accept_invitation` (service role). Membership ids and `created_at` are set
+by the server (trigger), and identity columns cannot be changed later.
+
+**Invitations.** `create_invitation` (admins, never the owner role) stores only the SHA-256 of a
+256-bit random token (`lib/auth/invitations.ts`). Customers cannot read token hashes. Acceptance
+(`/dashboard/invitations/accept`, a POST) requires the signed-in user's **confirmed** e-mail
+address to match the invitation, an unexpired, unrevoked, unused invitation, and is single use,
+row-locked and audited. A new invitation for the same address revokes earlier open ones. There is
+no invitation-sending screen yet; that comes with team management.
+
+**Selected organisation (SEC-L9).** One rule everywhere (`lib/auth/selection.ts`,
+`lib/pif/context.ts`): the only membership, or an explicit selection stored in an HttpOnly cookie
+(`pif_org`) and re-checked against the user's memberships on every request. With several
+memberships and no valid selection, pages send the user to `/dashboard/organisation` and actions
+refuse with `ORGANISATION_SELECTION_REQUIRED`. Nothing picks the first membership. Accepting an
+invitation pins the current selection first, so it never changes silently. The cookie is never a
+credential. `getMemberships()` returns only the user's own rows (RLS also shows colleagues' rows;
+the missing filter was fixed in Stage 1).
 
 | Capability | viewer | editor | admin | owner |
 |---|:-:|:-:|:-:|:-:|
@@ -25,7 +41,11 @@ is never a credential.
 
 **Platform administrators** (`platform_admins`) are separate from customer roles:
 
-- `requirePlatformAdmin()` requires MFA (`aal2`).
+- `requirePlatformAdmin()` requires a `platform_admins` row **and** an `aal2` session (a TOTP
+  factor verified in this session; `lib/auth/admin.ts`). A password-only session is refused. Tested
+  against the local Auth server (`tests/integration/db/auth-security.test.ts`). There is no admin
+  console yet (a later stage); TOTP enrolment is enabled in the local Auth configuration and must be
+  enabled on the hosted project.
 - The admin console uses the service client, and every admin view of customer documents writes
   an audit entry.
 - Credit adjustments and job requeue or cancel require a reason and are audited.
@@ -53,22 +73,25 @@ is never a credential.
 | Malicious uploads | Quarantine bucket, 25 MB cap, magic-byte MIME check, allow-list (PDF, PNG, JPEG, DOCX, XLSX, CSV), malware scan before promotion, page cap, downloads as `attachment` only |
 | Prompt injection | No tools, data-delimited input, schema-constrained output, human confirmation, output escaped, red-team fixtures |
 | Confidential formulations leaving the platform | Platform AI gate (default off), per-organisation consent per scope, per-document AI exclusion (default on for confidential documents), stateless calls, no content in logs (`ai-data-processing.md`) |
-| Tampering with original documents or evidence | Bytes and hash immutable (trigger), no customer storage access at all (no `storage.objects` policies) and the server never upserts (replacement = new object and row), re-hash on promotion and export, periodic integrity sweep, PDF signatures recorded and never re-saved |
+| Tampering with original documents or evidence | Bytes and hash immutable (trigger), no customer storage access at all (no `storage.objects` policies) and the server never upserts (replacement = new object and row), re-hash on promotion, download and export (a periodic integrity sweep is planned, not built), PDF signatures recorded and never re-saved |
 | Unsupported safety or compliance claims in output | Structural schema controls plus a context-aware claim-assertion check (`regulatory-risks.md` §4) |
-| XSS | React escaping, strict CSP with nonces, no raw HTML from users. PDF templates escape everything; Chromium renders with JS disabled and network blocked. |
+| XSS | React escaping, no raw HTML from users. Enforced CSP baseline (`frame-ancestors`, `base-uri`, `form-action`, `object-src`). Nonce CSP **report-only** (§7); not yet enforced. PDF templates escape everything; Chromium renders with JS disabled and network blocked. |
 | SSRF via PDF rendering | Renderer loads only inline HTML and local assets; all network requests are blocked |
 | CSRF | Server Action Origin check; other routes POST-only with Origin or signature checks; SameSite=Lax cookies |
 | SQL injection | Query builder and parameterised RPCs only; `search_path = ''` in functions |
-| Abuse and brute force | Supabase Auth limits, CAPTCHA on signup, `consume_rate_limit` on AI/upload/checkout, AI budgets per tier |
-| Account takeover | Email confirmation, optional TOTP for customers, mandatory MFA for admins, leaked-password protection |
+| Abuse and brute force | Supabase Auth limits; `consume_rate_limit` per account and per address on sign-in, registration and password reset, and on AI, upload, checkout, preview, download, completeness refresh and export. CAPTCHA is prepared but **not active** (D12). AI budgets per tier |
+| Account takeover | E-mail confirmation before sign-in, single-use expiring links, other sessions signed out after a password reset, HttpOnly/Secure/SameSite=Lax session cookies, `aal2` for platform admins. Leaked-password protection is a hosted Supabase setting (not available locally; to confirm before launch) |
 | Information leakage | Generic errors with a correlation ID. Sentry with PII scrubbing and no document contents. |
-| Data loss | Supabase PITR, weekly logical backup to separate EU storage, never-overwrite storage, restore drill before launch |
+| Data loss | Never-overwrite storage (implemented). Planned, not yet in place: Supabase PITR, weekly logical backup to separate EU storage, restore drill before launch (Milestone 6 recovery assessment) |
 
 ## 4. Rate limiting
 
-A Postgres `rate_limit_buckets` table with an atomic `consume_rate_limit(key, limit, window)`,
-applied to expensive actions only. Vercel Firewall handles IP-level abuse. Upstash can replace it
-later behind the same `lib/security/rateLimit.ts` interface.
+A Postgres `rate_limit_buckets` table with an atomic `consume_rate_limit(key, window, max)`
+(service role only; DB test `rate-limit.test.ts`, including concurrency). Callers:
+`lib/security/rate-limit.ts` (authentication: per account, fixed; per address,
+`RATE_LIMIT_AUTH_PER_IP`; e-mail addresses and IPs are hashed in keys) and
+`lib/security/action-limits.ts` (downloads, completeness refreshes, exports; PLACEHOLDER maxima in
+`lib/config.ts`). The limiter fails closed. Vercel Firewall is not configured (no deployment).
 
 ## 5. Privacy and GDPR
 
@@ -250,11 +273,12 @@ The table in §3 is the target design. This section records what exists after Mi
 
 **Not yet implemented (planned)**
 
-- A strict Content Security Policy with nonces. The current CSP sets `frame-ancestors`,
-  `base-uri`, `form-action` and `object-src` only.
+- An enforced nonce Content Security Policy. The nonce policy is report-only (§7); the enforced
+  CSP sets `frame-ancestors`, `base-uri`, `form-action` and `object-src` only.
 - A PDF page cap and a periodic integrity sweep. Integrity is checked at promotion, download and
   export.
-- A hosted malware scanner (D4), CAPTCHA (D12), MFA for admins, Sentry.
+- A hosted malware scanner (D4), an active CAPTCHA provider (D12; the hook exists, switched off),
+  the admin console (admin MFA is enforced in `requirePlatformAdmin`), Sentry.
 - Verification against hosted Supabase (D16, D20).
 
 **Known behaviour to note**
@@ -262,3 +286,38 @@ The table in §3 is the target design. This section records what exists after Mi
 - With streamed rendering, a page whose record belongs to another organisation shows the not-found
   page with HTTP status 200 (the response has already started). No data from the record is sent;
   the E2E test checks the content.
+
+## 7. Authentication, sessions and browser controls (Milestone 6 Stage 1)
+
+Each item below is implemented **and** covered by the named test. Anything not listed is not
+claimed.
+
+| Control | Implementation | Test |
+|---|---|---|
+| E-mail confirmation | `enable_confirmations = true`; token-hash links to `/auth/confirm` (`verifyOtp`), single use, one-hour expiry; only fixed relative `next` destinations | e2e `auth-security.spec.ts` (Mailpit), unit `security-stage1.test.ts` |
+| Password reset | `/forgot-password` → mail → `/auth/confirm?type=recovery` → `/reset-password`; recovery links only lead to the password form | e2e (Mailpit) |
+| Session revocation | After a password change: `signOut({ scope: 'others' })`; the other sessions' access and refresh tokens stop working | DB `auth-security.test.ts`, e2e |
+| No account enumeration | Same answer for new and existing addresses at registration (including Supabase's `user_already_exists`) and for unknown and known addresses at reset; sign-in says "Incorrect email or password." | e2e |
+| Throttling | Sign-in 10 per account per 15 min; registration and reset 5 per account per hour; per address `RATE_LIMIT_AUTH_PER_IP` per 15 min; password change 5 per user per hour | e2e (sign-in), DB `rate-limit.test.ts` |
+| Cookies | Supabase session cookies and `pif_org`: HttpOnly, Secure (outside `next dev`), SameSite=Lax, path `/`. No browser code reads the session (uploads use a session-less client with the one-time token) | e2e |
+| Platform admin MFA | `aal2` required (§1) | DB `auth-security.test.ts` |
+| CAPTCHA | Hook only (`lib/security/captcha.ts`, `CAPTCHA_PROVIDER=off`); nothing is sent anywhere | unit |
+| CSP | Per-request nonce, `script-src 'self' 'nonce-…' 'strict-dynamic'`, sent as `Content-Security-Policy-Report-Only` with `report-uri`/`report-to` → `/api/csp-report` (size-limited, rate-limited, logs only directive and origin+path) | e2e, unit |
+| Upload size | Stored size (Storage metadata) must equal the declared size at completion; the scan job checks again; mismatches are rejected, audited and the real size recorded | storage `storage.test.ts` |
+| Download filenames | `safeFilename` applied to every signed download URL | storage `storage.test.ts` |
+
+**Known limitations.**
+
+- *CSP coverage.* Next.js adds the nonce only to scripts rendered for the request. Static pages and
+  the prerendered shells of partially prerendered pages (Cache Components) carry no nonce, so the
+  report-only policy reports their scripts (measured in the e2e test; see the Stage 1 report).
+  Enforcing it needs a decision (D49): render every page per request, or use hashes/SRI.
+- *Enumeration through the Auth API.* Supabase Auth's own sign-up endpoint answers
+  `user_already_exists` for confirmed addresses. The application hides it, but the public Auth API
+  can still be called directly with the anon key. Mitigations: Supabase Auth rate limits now, and
+  CAPTCHA once approved (D12).
+- *Link scanners.* `/auth/confirm` verifies on GET. A mail security scanner that follows links
+  confirms the address for the user (harmless), or uses up a reset link (the user asks for a new
+  one). A confirm-by-button page would avoid this. Recorded for Stage 2 review, not changed here.
+- The hosted Supabase project needs the same Auth settings (confirmations, templates, TOTP,
+  limits, site URL). Not done: no hosted project is used in this stage.

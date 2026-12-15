@@ -23,6 +23,7 @@ type Doc = {
   storage_bucket: string;
   storage_path: string;
   mime_type: string;
+  size_bytes: number | string;
 };
 
 export type ScanDeps = { db: SupabaseClient; scanner: MalwareScanner; maxBytes: number };
@@ -38,7 +39,7 @@ export async function scanDocument(documentId: string, deps: ScanDeps): Promise<
   const { db, scanner, maxBytes } = deps;
   const { data: doc, error } = await db
     .from('pif_documents')
-    .select('id, organisation_id, status, storage_bucket, storage_path, mime_type')
+    .select('id, organisation_id, status, storage_bucket, storage_path, mime_type, size_bytes')
     .eq('id', documentId)
     .maybeSingle<Doc>();
   if (error) throw new JobError('LOAD_FAILED', 'could not load document');
@@ -74,6 +75,11 @@ export async function scanDocument(documentId: string, deps: ScanDeps): Promise<
   };
 
   if (bytes.length === 0) return reject('empty');
+  // Second check of the declared size (the first is at upload completion): the quota was
+  // reserved for the declared size, so a different stored size is refused.
+  if (bytes.length !== Number(doc.size_bytes)) {
+    return reject('size_mismatch', { declared_size: Number(doc.size_bytes), actual_size: bytes.length });
+  }
   if (bytes.length > maxBytes) return reject('too_large');
   const detected = detectType(bytes);
   if (!detected) return reject('type_not_allowed');

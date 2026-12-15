@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { AuthForm } from '@/components/forms/auth-form';
@@ -5,10 +6,23 @@ import { signIn } from '../actions';
 
 export const metadata: Metadata = { title: 'Sign in' };
 
-export default function SignInPage() {
+async function LinkError({ searchParams }: { searchParams: PageProps<'/sign-in'>['searchParams'] }) {
+  const { error } = await searchParams;
+  if (error !== 'link') return null;
+  return (
+    <p role="alert" data-testid="link-error" className="text-sm text-red-700">
+      That link is invalid, has already been used or has expired. Sign in, or ask for a new link.
+    </p>
+  );
+}
+
+export default function SignInPage({ searchParams }: PageProps<'/sign-in'>) {
   return (
     <>
       <h1 className="text-2xl font-semibold">Sign in</h1>
+      <Suspense fallback={null}>
+        <LinkError searchParams={searchParams} />
+      </Suspense>
       <AuthForm
         action={signIn}
         submitLabel="Sign in"
@@ -17,10 +31,15 @@ export default function SignInPage() {
           { name: 'password', label: 'Password', type: 'password', autoComplete: 'current-password' },
         ]}
       />
-      <p className="text-sm">
-        No account?{' '}
-        <Link className="underline" href="/register">
-          Create one
+      <p className="flex justify-between text-sm">
+        <span>
+          No account?{' '}
+          <Link className="underline" href="/register">
+            Create one
+          </Link>
+        </span>
+        <Link className="underline" href="/forgot-password">
+          Forgot your password?
         </Link>
       </p>
     </>
