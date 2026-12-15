@@ -12,8 +12,12 @@ import { dispatchWorker } from '@/lib/jobs/dispatch';
 import { actingAs } from '@/lib/pif/context';
 import { check, runAction } from '@/lib/pif/action';
 import { recomputeCompleteness } from '@/lib/pif/records';
+import { STEP_DOCUMENTS } from '@/lib/pif/steps';
 
-const KINDS = ['cpsr', 'stability', 'micro', 'packaging', 'gmp', 'claims_evidence', 'animal_testing', 'other'] as const;
+// Uploadable kinds are exactly those offered by the wizard steps (never 'generated_pif').
+const KINDS = Object.values(STEP_DOCUMENTS)
+  .flat()
+  .map((d) => d.kind) as [string, ...string[]];
 const SOURCES = ['safety_assessor', 'manufacturer', 'supplier', 'laboratory', 'customer', 'other'] as const;
 
 async function rateLimit(key: string, max: number) {

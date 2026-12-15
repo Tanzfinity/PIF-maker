@@ -66,10 +66,12 @@ export type DocumentRow = {
   cpsr_declared_at: string | null;
   deletion_requested_at: string | null;
   deletion_reason: string | null;
+  confidentiality: 'standard' | 'confidential_formulation';
+  ai_excluded: boolean;
 };
 
 export const DOCUMENT_COLUMNS =
-  'id, kind, original_filename, mime_type, size_bytes, sha256, status, scan_result, uploaded_at, source_type, source_name, source_reference, signature_present, signature_integrity, supersedes_id, pif_version_id, cpsr_signed_declaration, cpsr_assessor_name, cpsr_declared_at, deletion_requested_at, deletion_reason';
+  'id, kind, original_filename, mime_type, size_bytes, sha256, status, scan_result, uploaded_at, source_type, source_name, source_reference, signature_present, signature_integrity, supersedes_id, pif_version_id, cpsr_signed_declaration, cpsr_assessor_name, cpsr_declared_at, deletion_requested_at, deletion_reason, confidentiality, ai_excluded';
 
 export async function loadRecordBundle(db: SupabaseClient, organisationId: string, recordId: string) {
   const { data: record, error } = await db

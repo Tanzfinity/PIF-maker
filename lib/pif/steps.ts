@@ -53,6 +53,10 @@ export const STEPS = [
 
 /** Document kinds uploaded on each step. */
 export const STEP_DOCUMENTS: Record<number, { kind: string; label: string }[]> = {
+  3: [
+    { kind: 'formula_sheet', label: 'Formula sheet (confidential)' },
+    { kind: 'supplier_spec', label: 'Supplier specifications' },
+  ],
   4: [{ kind: 'gmp', label: 'GMP evidence' }],
   5: [
     { kind: 'cpsr', label: 'Cosmetic Product Safety Report (CPSR)' },

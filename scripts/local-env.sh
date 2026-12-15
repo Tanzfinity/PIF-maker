@@ -11,7 +11,10 @@ SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY
 APP_URL=http://localhost:3000
 JOBS_SIGNING_SECRET=$(openssl rand -hex 32)
 CRON_SECRET=$(openssl rand -hex 32)
-AI_EXTERNAL_PROCESSING_ENABLED=false
+# AI stays off unless LOCAL_AI_MOCK=true: then the IN-PROCESS mock provider is used with synthetic
+# test documents (development and CI only; nothing leaves the machine; refused on Vercel production).
+AI_EXTERNAL_PROCESSING_ENABLED=${LOCAL_AI_MOCK:-false}
+AI_PROVIDER=mock
 TAX_MODE=off
 # Local scanner for development and CI only (D4). Hosted environments keep MALWARE_SCANNER=none.
 MALWARE_SCANNER=clamav

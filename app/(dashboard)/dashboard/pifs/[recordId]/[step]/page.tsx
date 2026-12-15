@@ -230,6 +230,11 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
         )}
       </div>
       <WizardNav recordId={recordId} current={step} progress={evaluation.steps} />
+      <p className="text-sm">
+        <Link className="underline" href={`/dashboard/pifs/${recordId}/assistant`}>
+          Assistant (optional): read your documents and propose values for review
+        </Link>
+      </p>
       {!canEdit && <ReadOnlyNotice />}
 
       {step <= 6 && (

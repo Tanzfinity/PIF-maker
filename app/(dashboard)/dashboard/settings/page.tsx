@@ -4,7 +4,11 @@ import { Badge, Button, Card, Field, PageTitle, Textarea } from '@/components/ui
 import { hasRole } from '@/lib/auth/session';
 import { serverEnv } from '@/lib/config';
 import { userClient } from '@/lib/database/server';
-import { currentOrg } from '@/lib/pif/context';
+import { currentOrg, selectedOrganisation } from '@/lib/pif/context';
+import { serviceClient } from '@/lib/database/service';
+import { getUser } from '@/lib/auth/session';
+import { AiConsentPanel, type ConsentRow, type UsageSummary } from '@/components/ai/consent-panel';
+import { OrgSelector } from '@/components/ai/org-selector';
 import { cancelAccountClosure, downloadExport, requestAccountClosure, requestDataExport } from '../_actions/settings';
 
 export const metadata: Metadata = { title: 'Settings' };
@@ -47,6 +51,22 @@ export default async function SettingsPage() {
       .eq('organisation_id', org.organisationId)
       .neq('kind', 'generated_pif'),
   ]);
+  // AI settings act for the explicitly selected organisation (D23), never a default.
+  const { selected, memberships } = await selectedOrganisation();
+  let ai: { consents: ConsentRow[]; usage: UsageSummary | null } | null = null;
+  if (selected) {
+    const user = await getUser();
+    const [{ data: consents }, usage] = await Promise.all([
+      db
+        .from('organisation_ai_consents')
+        .select('scope, disclosure_version, accepted_at, withdrawn_at')
+        .eq('organisation_id', selected.organisationId)
+        .is('withdrawn_at', null),
+      serviceClient().rpc('ai_usage_summary', { p_org: selected.organisationId, p_actor: user?.id }),
+    ]);
+    ai = { consents: (consents ?? []) as ConsentRow[], usage: (usage.data as UsageSummary | null) ?? null };
+  }
+  const env = serverEnv();
   const used = (docs ?? []).reduce((n, d) => n + Number(d.size_bytes ?? 0), 0);
   const quota = (orgRow?.storage_quota_bytes as number | null) ?? serverEnv().STORAGE_QUOTA_DEFAULT_BYTES;
   const reqs = (requests ?? []) as {
@@ -63,6 +83,18 @@ export default async function SettingsPage() {
   return (
     <div className="flex max-w-4xl flex-col gap-6">
       <PageTitle>Settings</PageTitle>
+
+      <OrgSelector memberships={memberships} selected={selected} />
+      {selected && ai && (
+        <AiConsentPanel
+          organisationId={selected.organisationId}
+          consents={ai.consents}
+          isAdmin={hasRole(selected.role, 'admin')}
+          platformEnabled={env.AI_EXTERNAL_PROCESSING_ENABLED}
+          usage={ai.usage}
+          runLimit={ai.usage?.subscriber ? env.AI_RUNS_PER_MONTH_SUBSCRIBER : env.AI_RUNS_PER_MONTH_FREE}
+        />
+      )}
 
       <Card title="Storage">
         <p className="text-sm" data-testid="storage-usage">
