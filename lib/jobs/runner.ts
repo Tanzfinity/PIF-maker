@@ -18,11 +18,19 @@ export async function drainJobs(
   const deadline = Date.now() + opts.budgetSeconds * 1000;
   const result: DrainResult = { processed: 0, succeeded: 0, failed: 0 };
   while (Date.now() < deadline) {
-    const { data, error } = await db.rpc('claim_jobs', { p_worker: opts.worker, p_limit: 1, p_kinds: null });
+    // Jobs whose lease fits inside the remaining budget are claimed first, so one long job at the
+    // head of the queue cannot starve short ones (migration 13).
+    const remaining = Math.floor((deadline - Date.now()) / 1000);
+    if (remaining < 1) break;
+    const { data, error } = await db.rpc('claim_jobs', {
+      p_worker: opts.worker,
+      p_limit: 1,
+      p_kinds: null,
+      p_prefer_within_seconds: remaining,
+    });
     if (error) throw new Error(`claim_jobs failed: ${error.code ?? 'unknown'}`);
     const job = (data as ClaimedJob[] | null)?.[0];
     if (!job) break;
-    // Stop claiming if this job could not finish inside the remaining budget.
     result.processed++;
     try {
       const out = await handlerFor(job.kind)(job);
@@ -40,6 +48,7 @@ export async function drainJobs(
       });
       result.failed++;
     }
+    // Stop claiming if a job like this one could not finish inside the remaining budget.
     if (deadline - Date.now() < job.timeout_seconds * 1000) break;
   }
   return result;

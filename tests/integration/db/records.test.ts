@@ -363,3 +363,74 @@ describe('completeness results', () => {
     ]);
   });
 });
+
+describe('ownership columns are immutable for customers (migration 12)', () => {
+  it('a member of two organisations cannot move a product or Responsible Person between them', async () => {
+    const both = await createUser('Two orgs');
+    await addMember(A.orgId, both.userId, 'editor');
+    const product = await one<{ id: string }>(
+      `insert into public.products (organisation_id, name) values ($1, 'Movable?') returning id`,
+      [A.orgId],
+    );
+    const rp = await one<{ id: string }>(
+      `insert into public.responsible_persons (organisation_id, name, address, country) values ($1, 'RP', 'Addr', 'GB') returning id`,
+      [A.orgId],
+    );
+    expect(
+      await errorOf(
+        asUser(both.userId, (c) =>
+          c.query(`update public.products set organisation_id = $1, revision = revision + 1 where id = $2`, [
+            both.orgId,
+            product.id,
+          ]),
+        ),
+      ),
+    ).toMatch(/permission denied/);
+    expect(
+      await errorOf(
+        asUser(both.userId, (c) =>
+          c.query(`update public.responsible_persons set organisation_id = $1, revision = revision + 1 where id = $2`, [
+            both.orgId,
+            rp.id,
+          ]),
+        ),
+      ),
+    ).toMatch(/permission denied/);
+    expect(
+      await errorOf(asUser(both.userId, (c) => c.query(`delete from public.products where id = $1`, [product.id]))),
+    ).toMatch(/permission denied/);
+    // Ordinary edits and archiving still work.
+    await asUser(both.userId, (c) =>
+      c.query(
+        `update public.products set name = 'Renamed', archived_at = now(), revision = revision + 1 where id = $1`,
+        [product.id],
+      ),
+    );
+    expect(
+      (await one(`select organisation_id, name from public.products where id = $1`, [product.id])).organisation_id,
+    ).toBe(A.orgId);
+  });
+});
+
+describe('job claiming prefers jobs that fit the remaining budget (migration 13)', () => {
+  it('claims a short job before an older long one, and still claims long jobs when nothing else is due', async () => {
+    const tag = randomUUID()
+      .replace(/[^a-f]/g, '')
+      .slice(0, 10); // job kinds are [a-z_]+
+    const kinds = [`long_${tag}`, `short_${tag}`];
+    const long = await one<{ id: string }>(
+      `insert into public.jobs (kind, payload, idempotency_key, run_after, timeout_seconds)
+       values ($1, '{}', $2, '1990-01-01', 120) returning id`,
+      [kinds[0], randomUUID()],
+    );
+    const short = await one<{ id: string }>(
+      `insert into public.jobs (kind, payload, idempotency_key, run_after, timeout_seconds)
+       values ($1, '{}', $2, '1991-01-01', 30) returning id`,
+      [kinds[1], randomUUID()],
+    );
+    const first = await sql<{ id: string }>(`select id from public.claim_jobs('w1', 1, $1, 50)`, [kinds]);
+    expect(first.map((r) => r.id)).toEqual([short.id]);
+    const second = await sql<{ id: string }>(`select id from public.claim_jobs('w1', 1, $1, 50)`, [kinds]);
+    expect(second.map((r) => r.id)).toEqual([long.id]);
+  });
+});

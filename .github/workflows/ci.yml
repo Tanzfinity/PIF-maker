@@ -20,6 +20,9 @@ jobs:
       SUPABASE_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v4
+      # Local malware scanner for CI only (D4); started early because it loads its signatures.
+      - name: Start ClamAV (CI only)
+        run: docker run -d --name pif-clamav -p 127.0.0.1:3310:3310 clamav/clamav:stable
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -36,7 +39,14 @@ jobs:
         run: npx supabase start -x realtime,imgproxy,edge-runtime,logflare,vector,supavisor,studio,postgres-meta,mailpit
       - name: Write local environment
         run: ./scripts/local-env.sh
-      - name: Database tests (RLS, isolation, credits, jobs)
+      - name: Wait for ClamAV
+        run: |
+          for i in $(seq 1 90); do
+            if [ "$(echo PING | nc -w 2 127.0.0.1 3310 2>/dev/null)" = "PONG" ]; then echo "ClamAV ready"; exit 0; fi
+            sleep 5
+          done
+          echo "ClamAV did not start"; docker logs pif-clamav | tail -50; exit 1
+      - name: Database and storage tests (RLS, isolation, credits, jobs, uploads)
         run: npm run test:db
       - name: Production build
         run: npm run build
