@@ -20,6 +20,7 @@ a recommendation and the milestone that needs it.
 | — | AI privacy | Platform gate off by default, per-scope consent, per-document exclusion, stateless calls (ADR 0003) |
 | — | CPSR preservation | Immutable originals, hash, source, signature metadata; package export; no page merge (ADR 0003) |
 | — | Regulatory language | Context-aware claim-assertion controls, not a word ban (ADR 0003) |
+| D17 | Materiality and corrections | Material/minor categories kept. **Corrections** of spelling and data-entry errors are free (automatic spelling rule or customer declaration with reason). Only **actual** material changes cost 1 credit, after an itemised review and explicit confirmation. Change history, revision log and abuse review as safeguards. Deterministic and server-side. (ADR 0004) |
 
 ## Open — product and technical
 
@@ -38,7 +39,6 @@ a recommendation and the milestone that needs it.
 | D13 | Qualified regulatory reviewer: who, and when | Engage before M6; profiles stay `draft` until then | M6 |
 | D15 | Professionally prepared, digitally signed **sample CPSR** for a fictional product, licensed as a test fixture | Commission from a qualified safety assessor | M5 |
 | D16 | Approval to create cloud accounts and projects (Supabase staging in Frankfurt, Vercel Pro project, Stripe test account, Sentry EU) | M1 is built and tested locally; staging is created only on approval | End of M1 |
-| D17 | Materiality rules v1 field list (`credit-engine.md` §5.2) | Adopt as written; adjust after launch with customer feedback via a new rules version | Approved with ADR 0003 unless the owner objects |
 
 ## Open — tax and accounting (for an accountant or tax adviser)
 

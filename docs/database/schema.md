@@ -11,7 +11,7 @@ Conventions:
   with an index. Child tables repeat `organisation_id`, so every RLS policy is the same simple
   check. A trigger verifies the child's `organisation_id` matches its parent's.
 
-## 1. Final table list (31 tables)
+## 1. Final table list (32 tables)
 
 | Area | Tables |
 |---|---|
@@ -20,9 +20,9 @@ Conventions:
 | PIF (7) | `pif_records`, `pif_sections`, `pif_documents`, `document_extractions`, `pif_versions`, `validation_results`, `generation_jobs` |
 | Regulatory (2) | `regulatory_profiles`, `regulatory_rules` |
 | Billing and credits (8) | `credit_products`, `subscriptions`, `subscription_allowances`, `credit_balances`, `credit_reservations`, `credit_transactions`, `payments`, `stripe_events` |
-| Operations (4) | `jobs`, `audit_logs`, `ai_usage_events`, `rate_limit_buckets` |
+| Operations (5) | `jobs`, `audit_logs`, `change_history`, `ai_usage_events`, `rate_limit_buckets` |
 
-All 23 tables from the brief are present, plus 8 additions (7 justified in ADR 0002; `organisation_ai_consents` in ADR 0003):
+All 23 tables from the brief are present, plus 9 additions (7 justified in ADR 0002; `organisation_ai_consents` in ADR 0003; `change_history` in ADR 0004):
 `organisation_invitations`, `platform_admins`, `responsible_persons`, `stripe_events`, `jobs`,
 `ai_usage_events` and `rate_limit_buckets`. `extraction_jobs` from the first draft is **removed**
 and replaced by the generic `jobs` table.
@@ -79,7 +79,7 @@ stripe_events, platform_admins, rate_limit_buckets: global, service-only
 | `pif_sections` | `pif_record_id`, `step 1..7`, `data jsonb`, `schema_version`, `completed`, `updated_by` | `unique(pif_record_id, step)`. Autosave is an upsert. |
 | `pif_documents` | `pif_record_id` (null for organisation-level evidence), `kind` (`cpsr`,`stability`,`micro`,`packaging`,`gmp`,`claims_evidence`,`animal_testing`,`supplier_spec`,`sds`,`coa`,`other`,`generated_pif`), bucket/path, `original_filename`, `mime_type`, `size_bytes`, `sha256`, `status` (`quarantined`,`available`,`rejected`,`integrity_failed`), `scan_result`, `uploaded_by`, **`uploaded_at`** (server time), **`source_type`, `source_name`, `source_reference`**, **`signature_present`, `signature_info jsonb`, `signature_integrity`** (`not_signed`,`intact`,`broken`,`unknown`), **`confidentiality`** (`standard`,`confidential_formulation`), **`ai_excluded`** (default true for confidential), `supersedes_id`, `pif_version_id` + `rendition_no` (generated only), `cpsr_signed_declaration`, `cpsr_assessor_name`, `cpsr_declared_by`, `cpsr_declared_at` | **File bytes and hash are immutable.** A trigger allows updates only to status, AI and confidentiality flags, and declaration fields. Replacements are new rows. Rows referenced by a generated version cannot be deleted individually (`ai-data-processing.md` §7). |
 | `document_extractions` | `document_id`, `engine`, `model`, `prompt_version`, `input_sha256`, `output jsonb`, `field_confidences jsonb`, `status` (`proposed`,`confirmed`,`rejected`,`superseded`), `confirmed_by`, `confirmed_at` | Cache key `(input_sha256, engine, prompt_version, model)` |
-| `pif_versions` | `pif_record_id`, **`major_no`, `minor_no`**, `snapshot jsonb`, **`content_hash`, `material_hash`, `materiality_rules_version`, `material_changes jsonb`**, **`charge_type`** (`credit`,`free_minor_revision`), `base_version_id`, `reservation_id`, `regulatory_profile_id`, `documentation_status`, `cpsr_status` (frozen copies), `created_by` | `unique(pif_record_id, major_no, minor_no)`, `unique(pif_record_id, content_hash)`. **Fully immutable** (trigger). Renditions are `pif_documents` rows. |
+| `pif_versions` | `pif_record_id`, **`major_no`, `minor_no`**, `snapshot jsonb`, **`content_hash`, `material_hash`, `materiality_rules_version`, `material_changes jsonb`**, **`charge_type`** (`credit`,`free_minor_revision`,`free_correction`), `base_version_id`, `reservation_id`, `regulatory_profile_id`, `documentation_status`, `cpsr_status` (frozen copies), `created_by` | `unique(pif_record_id, major_no, minor_no)`, `unique(pif_record_id, content_hash)`. **Fully immutable** (trigger). Renditions are `pif_documents` rows. |
 | `validation_results` | `pif_version_id` or `pif_record_id`, `rule_id`, `rule_code`, `severity` (`blocking`,`warning`,`info`), `outcome` (`pass`,`fail`,`not_applicable`), `message`, `evidence_refs` | Written only by the deterministic checker |
 | `generation_jobs` | `pif_version_id`, `reservation_id`, `job_id → jobs`, `status` (mirrors the job: `queued`,`running`,`succeeded`,`failed`,`dead`,`cancelled`), `attempt_count`, `error_code`, `output_document_id` | Customer-visible generation history. The queue mechanics live in `jobs`. |
 
@@ -112,6 +112,7 @@ Profiles and rules are seeded from version-controlled files in
 |---|---|
 | `jobs` | Generic queue. See `overview.md` §4 for columns, leases, retries and dead-letter handling. Index `(status, run_after)`; `idempotency_key unique`. |
 | `audit_logs` | `organisation_id?`, `actor_user_id`, `actor_type` (`user`,`admin`,`system`,`stripe`), `action`, `target_table`, `target_id`, `metadata`, `ip_hash`. Append-only. |
+| `change_history` | `organisation_id`, `table_name`, `row_id`, `operation` (`insert`,`update`,`delete`), `changed_fields text[]`, `old_values jsonb`, `new_values jsonb` (changed fields only), `actor_user_id`, `created_at`. Written by triggers on products, product_formulations, ingredients, pif_records, pif_sections and responsible_persons. Append-only; members can read. |
 | `ai_usage_events` | `organisation_id`, `engine`, `model`, tokens, `cost_micro_gbp`, `document_id`, `pif_record_id`, `cache_hit` |
 | `rate_limit_buckets` | `key`, `window_start`, `count`. Used by `consume_rate_limit()`. |
 
@@ -148,7 +149,7 @@ content always goes to a new path.
 ## 9. SQL functions
 
 - Tenancy: `create_organisation_with_owner`.
-- Credits and generation: `ensure_current_allowance`, `request_generation` (classify, version, reserve if charged), `request_rerender`, `commit_generation`,
+- Credits and generation: `ensure_current_allowance`, `preview_generation` (read-only classification), `request_generation` (re-check token, version, reserve if charged), `request_rerender`, `commit_generation`,
   `release_reservation`, `sweep_expired_reservations`, `grant_purchased_credits`,
   `refund_purchase`, `void_allowance_for_refund`, `admin_adjust_credits`, `reconcile_balances`.
 - Billing sync: `record_invoice_paid`, `record_payment_failed`, `sync_subscription`.

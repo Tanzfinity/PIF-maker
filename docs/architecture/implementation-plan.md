@@ -18,17 +18,17 @@ go-ahead to start Milestone 1.**
 2. Local Supabase stack for development and tests. A staging Supabase project in **Frankfurt** and
    the Vercel project (Pro, `fra1`) are created **only with the owner's approval**, as they are
    accounts and costs.
-3. Migrations for **all 31 tables**, with enums, constraints, immutability triggers (ledger,
+3. Migrations for **all 32 tables**, with enums, constraints, immutability triggers (ledger,
    `pif_versions`, document bytes and hash), RLS, private buckets, and no-overwrite storage
    policies.
 4. Auth: signup → `create_organisation_with_owner`, plus `requireUser`, `requireOrgRole` and
    `requirePlatformAdmin` (MFA).
 5. **Credit and generation SQL core:** `ensure_current_allowance`, `request_generation`
    (materiality classification inputs, major/minor versions, reservation only when charged),
-   `request_rerender`, `commit_generation`, `release_reservation`,
+   `preview_generation`, `request_rerender`, `commit_generation`, `release_reservation`,
    `sweep_expired_reservations`, `grant_purchased_credits`, `refund_purchase`,
    `admin_adjust_credits`, `reconcile_balances`, and a test clock.
-6. **Materiality rules v1** as a pure TypeScript module (canonical snapshot, normalisation,
+6. **Materiality rules v1** as a pure TypeScript module (canonical snapshot, normalisation, correction classification (ADR 0004), change items,
    `content_hash`, `material_hash`, change list) with exhaustive unit tests.
 7. **Job queue core:** `enqueue_job`, `claim_jobs`, `complete_job`, `fail_job`, `requeue_job`,
    `cancel_job`, `on_dead` hooks (reservation release), `/api/jobs/run` (202 + `after()` loop),

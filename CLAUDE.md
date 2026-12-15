@@ -8,7 +8,8 @@
 
 > Architecture decisions derived from this brief live in `docs/`. Approved decisions:
 > `docs/decisions/0002-approved-architecture-decisions.md` and
-> `docs/decisions/0003-generation-charging-privacy-and-preservation.md` (these refine the brief
+> `docs/decisions/0003-generation-charging-privacy-and-preservation.md`,
+> `docs/decisions/0004-corrections-versus-material-changes.md` (these refine the brief
 > where they differ). AI data handling: `docs/security/ai-data-processing.md`. Then read `docs/architecture/overview.md`, `docs/billing/credit-engine.md`,
 > `docs/database/schema.md`, `docs/security/security-model.md`,
 > `docs/compliance/regulatory-risks.md`, `docs/architecture/implementation-plan.md`
@@ -56,7 +57,7 @@ Two completely separate balances.
 
 Free customers have no allowance and use purchased credits only.
 
-**C. Consumption priority.** 1) check entitlement; 2) subscription credit first; 3) else purchased credit; 4) else offer credit purchase; 5) never deduct before generation is successfully committed; 6) prevent concurrent double consumption. On failure: restore reserved credit, record the failure, allow retry without charging again. Use transactions and idempotency. Never trust frontend balances. **Charging (ADR 0003):** the only chargeable event is generating the final PIF PDF for a **new major version** (1 credit). Free: drafts, saving incomplete records, editing, uploads (including CPSRs), completeness checks, draft previews, downloads, technical-error corrections and re-renders, and **minor revisions**. AI help is included within fair-use limits. Material vs minor is decided by the deterministic, versioned materiality rules (`docs/billing/credit-engine.md` §5.2). Material means product identity, ingredients and concentrations, manufacturer or site, RP legal identity, or claim categories. Document changes are always minor. Never charge for ordinary document management.
+**C. Consumption priority.** 1) check entitlement; 2) subscription credit first; 3) else purchased credit; 4) else offer credit purchase; 5) never deduct before generation is successfully committed; 6) prevent concurrent double consumption. On failure: restore reserved credit, record the failure, allow retry without charging again. Use transactions and idempotency. Never trust frontend balances. **Charging (ADR 0003):** the only chargeable event is generating the final PIF PDF for a **new major version** (1 credit). Free: drafts, saving incomplete records, editing, uploads (including CPSRs), completeness checks, draft previews, downloads, technical-error corrections and re-renders, and **minor revisions**. AI help is included within fair-use limits. Material vs minor is decided by the deterministic, versioned materiality rules (`docs/billing/credit-engine.md` §5.2). Material means product identity, ingredients and concentrations, manufacturer or site, RP legal identity, or claim categories. Document changes are always minor. **Corrections** of spelling and data-entry errors in material fields are free (automatic spelling rule or a declaration with a reason, ADR 0004). Only actual product or regulatory-identity changes cost a credit, after an itemised review and explicit confirmation. Never charge for ordinary document management. Credit rules are deterministic and server-side, never AI.
 
 **D. Immutable ledger** recording organisation, user, type, source, quantity, balance before/after, Stripe reference, related PIF generation, timestamp, idempotency key. Types: subscription allocation, purchased allocation, PIF generation, reservation, release, refund, administrative adjustment. Users can never edit balances.
 
@@ -103,7 +104,7 @@ Next.js 16 (App Router, TypeScript strict, React, Tailwind CSS, shadcn/ui); Supa
 
 ## 9. Database
 
-Version-controlled Supabase migrations. Initial tables: profiles, organisations, organisation_members, products, product_formulations, ingredients, pif_records, pif_sections, pif_documents, document_extractions, regulatory_profiles, regulatory_rules, validation_results, pif_versions, subscriptions, subscription_allowances, credit_balances, credit_transactions, credit_reservations, payments, credit_products, generation_jobs, audit_logs. Additional tables when justified (approved additions, 31 tables in total: see `docs/database/schema.md`). The full owner/admin/editor/viewer role model exists from Milestone 1; the invitation UI comes later. Every customer-owned record has organisation ownership; UUID PKs, FKs, timestamps, constraints, indexes.
+Version-controlled Supabase migrations. Initial tables: profiles, organisations, organisation_members, products, product_formulations, ingredients, pif_records, pif_sections, pif_documents, document_extractions, regulatory_profiles, regulatory_rules, validation_results, pif_versions, subscriptions, subscription_allowances, credit_balances, credit_transactions, credit_reservations, payments, credit_products, generation_jobs, audit_logs. Additional tables when justified (approved additions, 32 tables in total: see `docs/database/schema.md`). The full owner/admin/editor/viewer role model exists from Milestone 1; the invitation UI comes later. Every customer-owned record has organisation ownership; UUID PKs, FKs, timestamps, constraints, indexes.
 
 Transactional functions for: subscription allocation, annual monthly allocation, credit purchase, reservation, consumption, restoration, refund, cancellation. Enforce idempotency, prevent duplicate webhook processing and concurrent consumption.
 

@@ -1,6 +1,6 @@
 # Subscription, credit, tax and Stripe architecture
 
-Status: **approved direction** (ADR 0002, ADR 0003, 2026-12-15). No code yet.
+Status: **approved direction** (ADR 0002–0004, 2026-12-15).
 
 ## 1. Principles
 
@@ -113,6 +113,7 @@ repairs anything automatically.** Corrections go through `admin_adjust_credits` 
 | Download any existing PIF or document | Free, no subscription needed |
 | Correct a technical generation error (failed job, defective rendering) | Free |
 | **Minor revision**: changes that don't touch material fields (§5.2) | Free |
+| **Correction revision**: correcting spelling or data-entry errors in material fields (§5.3) | Free |
 | **Material change**: a new major version (§5.2) | **1 credit** |
 
 No ordinary document-management action is ever charged. The **only** chargeable event is
@@ -145,24 +146,87 @@ version):
 The rule set is configuration with unit tests. Changing it means a new rules version and an ADR.
 Existing versions keep the rules version they were classified under.
 
-### 5.3 Decision when the user generates
+### 5.3 Corrections versus actual changes (D17, ADR 0004)
+
+A material-field difference is **not** automatically chargeable. The rules separate:
+
+- **correcting** what was recorded (spelling mistakes, accidental data-entry errors, previously
+  entered incorrect information), which is free; from
+- **actually changing** the product or its regulatory identity (a genuine reformulation, new
+  concentrations, a new purpose, manufacturer, RP legal entity or claim type), which costs
+  1 credit.
+
+The rules are deterministic, computed on the server, and never decided by AI.
+
+**Covered material states.** For each PIF record, the server keeps the set of material states the
+customer has already paid for. That is the `material_hash` of every **charged** version, plus every
+**correction revision** derived from one (a corrected state replaces the erroneous record of the
+same product, so it is covered too).
+
+**Change items.** If the current `material_hash` is not covered, the materiality module computes a
+field-level diff of the material fields against the **latest covered version** (the base). Each
+item has a stable key (`sha256(path | old | new)`), the old and new values, and one classification:
+
+| Classification | Rule (deterministic) | Charged? |
+|---|---|---|
+| `auto_spelling_correction` | Text material fields only (product name, INCI name, manufacturer name, RP legal name). After normalisation, Damerau–Levenshtein distance ≤ 2, value length ≥ 6, **no digit changed**, and the change is not an ingredient addition or removal. Example: GLYCERINE → GLYCERIN. Counter-example: CI 77491 → CI 77492 (a digit changed). | No |
+| `declared_correction` | The customer marks the item, in the pre-generation review, as correcting an entry error in the base version, with a mandatory reason (≥ 10 characters). For concentration and ingredient-set items they also confirm: *"The product as made and sold has not changed; the previous version recorded it incorrectly."* | No |
+| `material_change` | Any other material item | **Yes** |
+
+**Decision when the user generates:**
 
 ```
-1. Same content_hash as an existing version with a stored PDF  → return that version         (free)
-2. material_hash equals the material_hash of ANY previously     → new MINOR version vN.(m+1)  (free)
-   charged, successfully generated version of this PIF record
-3. Otherwise (first final PIF, or a material change)            → new MAJOR version v(N+1).0  (1 credit)
+1. Same content_hash as an existing version with a stored PDF          → return that version              (free)
+2. material_hash is a covered state (incl. returning to a paid state)  → new MINOR version vN.(m+1)        (free)
+3. Every change item is auto_spelling_correction or declared_correction → new CORRECTION revision vN.(m+1) (free)
+                                                                          its material state becomes covered
+4. Any item is material_change, or there is no covered state yet       → new MAJOR version v(N+1).0       (1 credit)
+   (first final PIF)
 ```
 
-Before the user confirms, the UI shows the classification and the list of material changes found
-(for example "Ingredient added: TOCOPHEROL; concentration changed: GLYCERIN 3% → 5%"), and states
-whether it is free or costs one credit. No hidden charges.
+### 5.3a Confirmation flow (no credit reserved until the customer confirms)
 
-- A data-entry error in a material field (for example a mistyped concentration) is still a
-  material change under the deterministic rules. Support can issue a goodwill credit with
-  `admin_adjust_credits` and a reason.
-- Free minor revisions and re-renders are **rate-limited** (config, e.g. 10 per PIF record per
-  day) to bound PDF compute cost. The limit never blocks a charged generation.
+1. **Review.** `preview_generation` (read-only) returns:
+   - the outcome (identical, free revision, free correction or 1 credit);
+   - every change item with old → new value and its classification;
+   - a plain-language reason for any charge, for example: *"1 credit required: GLYCERIN
+     concentration changed 3 % → 5 % (formulation change). If this corrects an entry error in
+     v1.0, mark it as a correction below."*;
+   - a `classification_token = sha256(base_version, items, declarations, rules_version)`.
+2. **Declare.** The customer may mark items as corrections and give reasons. The preview is
+   recomputed on the server.
+3. **Confirm or cancel.** Cancel writes nothing. Confirm calls `request_generation` with the
+   declarations and the token.
+4. **Server re-check.** The server recomputes from the database. If the result no longer matches
+   the token (the data changed meanwhile), it returns `CLASSIFICATION_CHANGED` and nothing is
+   reserved. The customer reviews again.
+5. Only then is a credit reserved (case 4) or a free job queued (cases 2–3).
+
+### 5.3b Accountability (deterrents, not charges)
+
+- **Change history:** every insert, update and delete on products, formulations, ingredients,
+  PIF records, PIF sections and responsible persons is written by database triggers to the
+  append-only `change_history` table: who, when, table, row, and changed fields with old and new
+  values.
+- **Revision log in the PIF:** correction revisions print the corrected items, the old and new
+  values, the reason and who declared them, for example "v1.1 corrects data-entry errors recorded
+  in v1.0". Declarations are stored immutably in `pif_versions.material_changes`.
+- **CPSR coverage check:** a correction to formulation items sets the record's CPSR status back to
+  `uploaded_pending_declaration`. The customer must re-confirm that the attached CPSR covers the
+  corrected formulation. This protects the documentation's integrity and is never a charge.
+- **Abuse review:** organisations whose declared formulation corrections exceed a configured
+  threshold (for example more than 3 per PIF record in 90 days) are flagged for admin review. There
+  is no automatic charge. Misusing corrections to avoid charges breaches the Terms (legal review in
+  M7).
+
+### 5.3c Never charged
+
+Failed generation (the reservation is released), technical corrections and identical re-rendering
+(§5.4), minor revisions, correction revisions, returning to a covered state, and every
+document-management action in §5.1.
+
+- Free minor and correction revisions and re-renders are **rate-limited** (config, e.g. 10 per PIF
+  record per day) to bound PDF compute cost. The limit never blocks a charged generation.
 
 ### 5.4 Technical error corrections (free)
 
@@ -371,6 +435,12 @@ The outstanding accounting questions are listed in `docs/decisions/0001-open-dec
 | Minor revision is free | Fix description text, add a missing CPSR, change RP phone: version 1.1, no credit ledger rows |
 | Material change charges | Change one ingredient concentration, then generate: version 2.0, exactly one credit |
 | Revert to a previously paid material state is free | v1.0 (A), v2.0 (B), edit back to A: minor version, no credit |
+| Spelling correction is free | GLYCERINE → GLYCERIN on a paid version: auto correction, v1.1, no credit |
+| Digit change is not auto | CI 77491 → CI 77492 without declaration: 1 credit |
+| Declared correction is free | Concentration 50 % → 5 % declared as an entry error with a reason: v1.1, no credit, CPSR re-confirmation required |
+| Mixed changes charge | One declared correction plus one undeclared concentration change: 1 credit |
+| Stale confirmation | Data changed after preview: `CLASSIFICATION_CHANGED`, nothing reserved |
+| Change history | Every material-field edit appears in `change_history` with old and new values |
 | Normalisation | INCI case and whitespace change only: minor |
 | Re-render is free | "Regenerate this version": new rendition, same version, no credit; previous rendition kept |
 | Ordinary document management is free | Upload, delete, edit, autosave, completeness check, preview: zero credit ledger rows |
