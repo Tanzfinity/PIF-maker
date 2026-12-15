@@ -5,7 +5,7 @@ one defect found while checking them (§7). No change to migrations, credit rule
 eligibility, charging, the materiality rules or the job pipeline. Final generation (D37) stays
 **off**. Milestone 6 has not been started.
 
-Commit and CI: see §9.
+Commit `6c092eb`; CI run 49646560751 succeeded (§9).
 
 ## 1. Formula concentration shown with the unit twice (page 4)
 
@@ -167,7 +167,7 @@ The samples in `docs/reviews/milestone-5-samples/` were regenerated from the fin
 `e2e-PIF-package-v1.0.zip`, `pipeline-PIF-v1.0-GB.pdf` and `pipeline-PIF-package-v1.0.zip`. The
 performance JSON files were not re-measured.
 
-Commit and CI run: recorded in the follow-up commit below.
+Commit `6c092eb`. CI run [49646560751](https://github.com/Tanzfinity/PIF-maker/actions/runs/49646560751): **success** (quality job: lint, format, typecheck, unit, database and storage, build, E2E). The `pif-samples` artifact (1.3 MB) holds the samples CI rendered.
 
 ## 10. Remaining items and decisions
 
