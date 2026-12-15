@@ -784,6 +784,7 @@ describe('cost controls and monitoring', () => {
         'prompt_version',
         'provider',
         'provider_called',
+        'reserved_cost_micro_gbp',
         'scope',
       ].sort(),
     );
@@ -856,6 +857,7 @@ describe('cost controls and monitoring', () => {
           null,
           null,
           JSON.stringify(limits),
+          100,
         ]),
       ),
     );
@@ -882,5 +884,272 @@ describe('cost controls and monitoring', () => {
     for (const secret of ['Calm Oat', 'Example Manufacturing', 'Test Street', 'ISO 22716', 'Moisturises']) {
       expect(all).not.toContain(secret);
     }
+  });
+});
+
+describe('D24: CPSRs can never enter AI processing (server and job boundaries)', () => {
+  const INELIGIBLE = /AI_DOCUMENT_INELIGIBLE/;
+
+  it('an AI job naming a CPSR or a generated PIF cannot be created, by id or in a list', async () => {
+    const cpsr = await addDoc(A.orgId, rec.recordId, 'cpsr', 'supplier-spec.pdf');
+    for (const payload of [{ document_id: cpsr }, { document_ids: [spec, cpsr] }]) {
+      for (const kind of ['ai_document_extraction', 'ai_evidence_summary', 'some_future_kind']) {
+        expect(
+          await errorOf(svc('enqueue_job', [kind, A.orgId, JSON.stringify(payload), `t-${randomUUID()}`])),
+        ).toMatch(INELIGIBLE);
+      }
+    }
+    // A direct insert with full privileges is refused as well.
+    expect(
+      await errorOf(
+        pool.query(
+          `insert into public.jobs (kind, organisation_id, payload, idempotency_key) values ($1, $2, $3, $4)`,
+          ['ai_document_extraction', A.orgId, JSON.stringify({ document_id: cpsr }), `t-${randomUUID()}`],
+        ),
+      ),
+    ).toMatch(INELIGIBLE);
+  });
+
+  it('an existing AI job cannot be pointed at a CPSR; eligible documents and non-AI jobs still work', async () => {
+    const cpsr = await addDoc(A.orgId, rec.recordId, 'cpsr', 'supplier-spec.pdf');
+    const job = await svc<string>('enqueue_job', [
+      'ai_document_extraction',
+      A.orgId,
+      JSON.stringify({ document_id: spec }),
+      `t-${randomUUID()}`,
+      new Date(Date.now() + 3_600_000).toISOString(),
+    ]);
+    expect(
+      await errorOf(
+        pool.query(`update public.jobs set payload = $2 where id = $1`, [job, JSON.stringify({ document_id: cpsr })]),
+      ),
+    ).toMatch(INELIGIBLE);
+    await pool.query(`update public.jobs set status = 'cancelled' where id = $1`, [job]);
+    // The malware scan (a non-AI job) must still be able to name a CPSR.
+    const scan = await svc<string>('enqueue_job', [
+      'document_scan',
+      A.orgId,
+      JSON.stringify({ document_id: cpsr }),
+      `t-${randomUUID()}`,
+      new Date(Date.now() + 3_600_000).toISOString(),
+    ]);
+    await pool.query(`update public.jobs set status = 'cancelled' where id = $1`, [scan]);
+  });
+
+  it('a run cannot start, reuse a cache entry, store an extraction or cite evidence from a CPSR', async () => {
+    const cpsr = await addDoc(A.orgId, rec.recordId, 'cpsr', 'supplier-spec.pdf');
+    await consent(A, 'general_documents');
+    await consent(A, 'formulation_data');
+    for (const scope of ['general_documents', 'formulation_data']) {
+      expect(
+        await errorOf(
+          svc('begin_ai_run', [
+            A.orgId,
+            A.userId,
+            'document_extraction',
+            scope,
+            null,
+            'mock',
+            'm',
+            'v',
+            cpsr,
+            rec.recordId,
+            JSON.stringify(LIMITS),
+            10,
+          ]),
+        ),
+      ).toMatch(INELIGIBLE);
+    }
+    expect(
+      await errorOf(
+        svc('record_ai_event', [
+          A.orgId,
+          A.userId,
+          'document_extraction',
+          'general_documents',
+          'cache_hit',
+          cpsr,
+          rec.recordId,
+          null,
+          true,
+        ]),
+      ),
+    ).toMatch(INELIGIBLE);
+    // A refusal naming the CPSR is still recorded, so attempts stay visible.
+    await svc('record_ai_event', [
+      A.orgId,
+      A.userId,
+      'document_extraction',
+      'general_documents',
+      'refused_document_ineligible',
+      cpsr,
+      rec.recordId,
+      null,
+      false,
+    ]);
+    expect(
+      await errorOf(
+        pool.query(
+          `insert into public.document_extractions (organisation_id, document_id, engine, model, prompt_version, input_sha256, output)
+           values ($1, $2, 'document_extraction', 'm', 'v', $3, '{}')`,
+          [A.orgId, cpsr, 'a'.repeat(64)],
+        ),
+      ),
+    ).toMatch(INELIGIBLE);
+    for (const [source, evidenceDoc] of [
+      [cpsr, spec],
+      [spec, cpsr],
+    ]) {
+      expect(
+        await errorOf(
+          pool.query(
+            `insert into public.ai_suggestions (organisation_id, pif_record_id, source_document_id, engine, target, label, proposed, evidence)
+             values ($1, $2, $3, 'document_extraction', 'note', 'x', '{}', $4)`,
+            [A.orgId, rec.recordId, source, JSON.stringify([{ document_id: evidenceDoc, page: 1, quote: 'x' }])],
+          ),
+        ),
+      ).toMatch(INELIGIBLE);
+    }
+    const n = await one<{ n: number }>(
+      `select (select count(*) from public.document_extractions where document_id = $1)
+            + (select count(*) from public.ai_suggestions where source_document_id = $1)
+            + (select count(*) from public.ai_usage_events where document_id = $1 and (provider_called or cache_hit)) as n`,
+      [cpsr],
+    );
+    expect(Number(n.n)).toBe(0);
+  });
+
+  it('a document cannot be reclassified into or out of a CPSR after upload', async () => {
+    expect(await errorOf(pool.query(`update public.pif_documents set kind = 'cpsr' where id = $1`, [spec]))).toMatch(
+      /IMMUTABLE/,
+    );
+  });
+});
+
+describe('D25: cost ceiling reserved before the provider call', () => {
+  const begin = (u: TestUser, limits: object, estimate: number | null) =>
+    svc<string>('begin_ai_run', [
+      u.orgId,
+      u.userId,
+      'document_extraction',
+      'general_documents',
+      null,
+      'mock',
+      'm',
+      'v',
+      null,
+      null,
+      JSON.stringify(limits),
+      estimate,
+    ]);
+
+  it('open reservations count against the ceiling; the actual cost replaces the reservation when a run finishes', async () => {
+    const C = await createUser('AI reserve');
+    const limits = { ...LIMITS, cost_ceiling_micro_gbp: 1000 };
+    const first = await begin(C, limits, 600);
+    expect(await errorOf(begin(C, limits, 600))).toMatch(/AI_BUDGET_EXCEEDED/);
+    await svc('finish_ai_run', [first, 'ok', 100, 10, 50, 5, false]);
+    const second = await begin(C, limits, 600);
+    expect(second).toBeTruthy();
+    // 50 spent + 600 open: a third run needing 400 would pass the ceiling.
+    expect(await errorOf(begin(C, limits, 400))).toMatch(/AI_BUDGET_EXCEEDED/);
+    expect(await begin(C, limits, 300)).toBeTruthy();
+  });
+
+  it('fails closed when the estimate or the limits are missing', async () => {
+    const C = await createUser('AI reserve config');
+    expect(await errorOf(begin(C, LIMITS, null))).toMatch(/AI_BUDGET_EXCEEDED/);
+    expect(await errorOf(begin(C, { runs_per_month_free: 10, runs_per_hour: 10 }, 10))).toMatch(/AI_BUDGET_EXCEEDED/);
+  });
+
+  it('a run whose worst-case cost would pass the ceiling is refused without calling the provider', async () => {
+    await consent(A, 'general_documents');
+    // Worst case for the fixture is several thousand micro-pounds at the test prices.
+    const r = run(req(), { s: settings({ limits: { ...LIMITS, cost_ceiling_micro_gbp: 500 } }) });
+    expect(await r.result).toEqual({ ok: false, code: 'AI_BUDGET_EXCEEDED' });
+    expect(r.calls.n).toBe(0);
+  });
+
+  it('reports runs, documents processed and tasks separately', async () => {
+    const C = await createUser('AI metrics');
+    await consent(C, 'general_documents');
+    const recC = await createPifRecord(C.orgId);
+    const d1 = await addDoc(C.orgId, recC.recordId, 'supplier_spec', 'supplier-spec.pdf');
+    const d2 = await addDoc(C.orgId, recC.recordId, 'stability', 'stability-report.pdf');
+    const base = { organisationId: C.orgId, actorId: C.userId, recordId: recC.recordId };
+    const s = settings();
+    await run({ ...base, documentId: d1, task: 'document_extraction' }, { s }).result;
+    await run({ ...base, documentId: d1, task: 'document_classification' }, { s }).result;
+    await run({ ...base, documentId: d2, task: 'evidence_summary' }, { s }).result;
+    await run({ ...base, documentId: d1, task: 'document_extraction' }, { s }).result; // cache hit
+    const u = await svc<{
+      runs_this_month: number;
+      documents_processed_this_month: number;
+      runs_by_task_this_month: Record<string, number>;
+      cache_hits_this_month: number;
+    }>('ai_usage_summary', [C.orgId, C.userId]);
+    expect(u.runs_this_month).toBe(3);
+    expect(u.documents_processed_this_month).toBe(2);
+    expect(u.runs_by_task_this_month).toEqual({
+      document_extraction: 1,
+      document_classification: 1,
+      evidence_summary: 1,
+    });
+    expect(u.cache_hits_this_month).toBe(1);
+  });
+});
+
+describe('evidence invalidation when a source document is removed or replaced', () => {
+  const states = async (doc: string) =>
+    sql<{ status: string; evidence_state: string }>(
+      `select status, evidence_state from public.ai_suggestions where source_document_id = $1 and status in ('proposed', 'accepted')`,
+      [doc],
+    );
+
+  it('a removal request marks proposals and accepted values; nothing is deleted; cancelling restores them', async () => {
+    await consent(A, 'general_documents');
+    await run(req()).result;
+    const s = await suggestions(rec.recordId);
+    const category = s.find((x) => x.target_field === 'category')!;
+    const brand = s.find((x) => x.target_field === 'brand')!;
+    await svc('decide_ai_suggestion', [A.orgId, A.userId, category.id, true, false, null]);
+    const before = (await states(spec)).length;
+
+    await svc('request_document_deletion', [A.orgId, A.userId, spec, 'Wrong supplier file']);
+    const after = await states(spec);
+    expect(after).toHaveLength(before);
+    expect(new Set(after.map((x) => x.evidence_state))).toEqual(new Set(['source_removal_requested']));
+    // A proposal without available evidence cannot be accepted; the record is untouched.
+    expect(await errorOf(svc('decide_ai_suggestion', [A.orgId, A.userId, brand.id, true, true, null]))).toMatch(
+      /SOURCE_UNAVAILABLE/,
+    );
+    expect((await section(rec.recordId, 1)).brand ?? null).not.toBe('Example Botanicals');
+    // The accepted value stays in the record, with its provenance marked.
+    expect((await section(rec.recordId, 1)).category).toBe('Face care');
+    const audit = await one<{ n: number }>(
+      `select count(*)::int as n from public.audit_logs where target_id = $1 and action = 'ai.evidence_state_changed'`,
+      [spec],
+    );
+    expect(audit.n).toBeGreaterThan(0);
+
+    await svc('cancel_document_deletion', [A.orgId, A.userId, spec]);
+    expect(new Set((await states(spec)).map((x) => x.evidence_state))).toEqual(new Set(['current']));
+  });
+
+  it('a replacement marks the old document’s values once the new upload is available', async () => {
+    await consent(A, 'general_documents');
+    await run(req()).result;
+    const newer = await addDoc(A.orgId, rec.recordId, 'supplier_spec', 'supplier-spec.pdf', { status: 'quarantined' });
+    await pool.query(`update public.pif_documents set supersedes_id = $2 where id = $1`, [newer, spec]);
+    expect(new Set((await states(spec)).map((x) => x.evidence_state))).toEqual(new Set(['current']));
+    await pool.query(`update public.pif_documents set status = 'available' where id = $1`, [newer]);
+    expect(new Set((await states(spec)).map((x) => x.evidence_state))).toEqual(new Set(['source_replaced']));
+  });
+
+  it('an integrity failure makes the evidence unavailable', async () => {
+    await consent(A, 'general_documents');
+    await run(req()).result;
+    await svc('record_integrity_check', [spec, false, 'test']);
+    expect(new Set((await states(spec)).map((x) => x.evidence_state))).toEqual(new Set(['source_unavailable']));
   });
 });

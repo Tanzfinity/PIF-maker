@@ -34,6 +34,13 @@ const FLAG_TEXT: Record<string, string> = {
   ai_written: 'Written by the assistant from your document. It is not a professional assessment.',
 };
 
+const EVIDENCE_TEXT: Record<string, string> = {
+  source_replaced: 'The source document has been replaced by a newer upload. This value is no longer supported by it.',
+  source_removal_requested:
+    'A removal has been requested for the source document. This value is no longer supported by it.',
+  source_unavailable: 'The source document is unavailable. This value is no longer supported by it.',
+};
+
 type SuggestionRow = SuggestionFact & {
   engine: string;
   source_document_id: string | null;
@@ -145,7 +152,7 @@ export default async function AssistantPage({ params }: PageProps<'/dashboard/pi
     db
       .from('ai_suggestions')
       .select(
-        'id, engine, target, target_step, target_field, label, proposed, base_value, evidence, confidence, flags, status, source_document_id, decided_at, decision_replaced_existing, created_at',
+        'id, engine, target, target_step, target_field, label, proposed, base_value, evidence, confidence, flags, status, source_document_id, decided_at, decision_replaced_existing, created_at, evidence_state',
       )
       .eq('organisation_id', org)
       .eq('pif_record_id', recordId)
@@ -158,8 +165,10 @@ export default async function AssistantPage({ params }: PageProps<'/dashboard/pi
   const names = Object.fromEntries(bundle.documents.map((d) => [d.id, d.original_filename]));
   const sections = Object.fromEntries(bundle.sections.map((s) => [s.step, s.data]));
   const proposed = suggestions.filter((s) => s.status === 'proposed');
-  const fieldSuggestions = proposed.filter((s) => s.target !== 'note');
-  const notes = proposed.filter((s) => s.target === 'note');
+  const isCurrent = (s: SuggestionRow) => (s.evidence_state ?? 'current') === 'current';
+  const fieldSuggestions = proposed.filter((s) => s.target !== 'note' && isCurrent(s));
+  const notes = proposed.filter((s) => s.target === 'note' && isCurrent(s));
+  const withdrawn = proposed.filter((s) => !isCurrent(s));
   const accepted = suggestions.filter((s) => s.status === 'accepted' && s.target !== 'note').slice(0, 30);
   const findings = checkConsistency({
     facts: suggestions,
@@ -422,6 +431,22 @@ export default async function AssistantPage({ params }: PageProps<'/dashboard/pi
         )}
       </Card>
 
+      {withdrawn.length > 0 && (
+        <Card title="Suggestions without current evidence">
+          <p className="mb-2 text-xs text-ink/60">
+            These can no longer be accepted. They are kept, not deleted, and become available again if the source
+            document does.
+          </p>
+          <ul className="flex flex-col gap-1 text-sm" data-testid="withdrawn">
+            {withdrawn.map((s) => (
+              <li key={s.id}>
+                {s.label}: {EVIDENCE_TEXT[s.evidence_state ?? 'source_unavailable']}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       {accepted.length > 0 && (
         <Card title="Accepted from the assistant">
           <ul className="flex flex-col gap-1 text-sm" data-testid="accepted">
@@ -429,6 +454,11 @@ export default async function AssistantPage({ params }: PageProps<'/dashboard/pi
               <li key={s.id}>
                 {s.label}: AI-assisted, confirmed by your organisation
                 {s.decision_replaced_existing ? ' (replaced the earlier value)' : ''}.
+                {!isCurrent(s) && (
+                  <span className="block text-xs text-amber-900" data-testid="evidence-warning">
+                    ⚠ {EVIDENCE_TEXT[s.evidence_state ?? 'source_unavailable']} Check the value in the wizard.
+                  </span>
+                )}
               </li>
             ))}
           </ul>

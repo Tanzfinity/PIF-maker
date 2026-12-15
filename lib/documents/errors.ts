@@ -31,6 +31,9 @@ export const DOCUMENT_MESSAGES = {
   CONFIRM_REPLACE: 'This field already has a value. Tick “Replace the current value” to use the suggestion instead.',
   ALREADY_DECIDED: 'This suggestion has already been accepted or rejected.',
   FORMULATION_LOCKED: 'This formulation is locked. Create a new formulation version to change its ingredients.',
+  SOURCE_UNAVAILABLE:
+    'The source document of this suggestion has been replaced, has a removal request or is unavailable, so it cannot be accepted. Enter the value yourself or run the assistant on the current document.',
+  AI_DOCUMENT_INELIGIBLE: 'This document can never be read by the assistant.',
   UNKNOWN: 'Something went wrong. Nothing was changed. Please try again.',
 } as const;
 

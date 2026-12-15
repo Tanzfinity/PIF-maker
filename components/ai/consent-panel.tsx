@@ -12,6 +12,7 @@ export type ConsentRow = {
 
 export type UsageSummary = {
   runs_this_month: number;
+  documents_processed_this_month?: number;
   cache_hits_this_month: number;
   refusals_this_month: number;
   blocked_this_month: number;
@@ -99,6 +100,9 @@ export function AiConsentPanel({
       {usage && (
         <p className="mt-4 text-sm" data-testid="ai-usage">
           This month: {usage.runs_this_month} of {runLimit} assistant requests used
+          {usage.documents_processed_this_month !== undefined
+            ? `, on ${usage.documents_processed_this_month} document(s)`
+            : ''}
           {usage.cache_hits_this_month ? `, ${usage.cache_hits_this_month} answered from earlier results` : ''}
           {usage.blocked_this_month ? `, ${usage.blocked_this_month} answer(s) withheld by our checks` : ''}. The
           allowance is a provisional figure.

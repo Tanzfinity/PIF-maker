@@ -17,7 +17,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { costMicroGbp, type TokenPrices } from './cost';
+import { costMicroGbp, worstCaseCostMicroGbp, type TokenPrices } from './cost';
 import { aiLog } from './log';
 import { buildPrompt } from './prompt';
 import { ProviderError, type AiProvider } from './providers/types';
@@ -282,6 +282,11 @@ export async function runAiTask(deps: AiDeps, req: RunRequest): Promise<RunResul
       p_document: doc.id,
       p_record: req.recordId,
       p_limits: settings.limits,
+      p_estimated_cost_micro_gbp: worstCaseCostMicroGbp(
+        prompt.instructions.length + prompt.input.length,
+        settings.maxOutputTokens,
+        settings.prices,
+      ),
     });
     if (budgetError) {
       if (/AI_BUDGET_EXCEEDED/.test(budgetError.message)) return await refuse('AI_BUDGET_EXCEEDED', scope);

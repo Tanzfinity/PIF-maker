@@ -16,6 +16,8 @@ export type SuggestionFact = {
   proposed: unknown;
   evidence: Evidence[];
   status: 'proposed' | 'accepted' | 'rejected' | 'superseded';
+  /** Only facts whose source documents are still current count as evidence. */
+  evidence_state?: 'current' | 'source_replaced' | 'source_removal_requested' | 'source_unavailable';
 };
 
 export type CurrentIngredient = {
@@ -45,7 +47,9 @@ export function checkConsistency(input: {
   documentNames: Record<string, string>;
 }): ConsistencyFinding[] {
   const findings: ConsistencyFinding[] = [];
-  const live = input.facts.filter((f) => f.status === 'proposed' || f.status === 'accepted');
+  const live = input.facts.filter(
+    (f) => (f.status === 'proposed' || f.status === 'accepted') && (f.evidence_state ?? 'current') === 'current',
+  );
   const name = (e: Evidence[]) =>
     e.map((x) => `${input.documentNames[x.document_id] ?? 'a document'} (page ${x.page})`).join(', ');
 

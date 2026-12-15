@@ -1,7 +1,7 @@
 /** Content-free logging, cost arithmetic and deterministic consistency checks. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { aiLog } from '@/lib/ai/log';
-import { costMicroGbp } from '@/lib/ai/cost';
+import { costMicroGbp, worstCaseCostMicroGbp } from '@/lib/ai/cost';
 import { checkConsistency, type SuggestionFact } from '@/lib/ai/consistency';
 import { findAiAssertions } from '@/lib/ai/language';
 
@@ -29,6 +29,11 @@ describe('cost', () => {
     expect(costMicroGbp(1000, 1000, { inputMicroGbpPer1k: 100, outputMicroGbpPer1k: 400 })).toBe(500);
     expect(costMicroGbp(1, 0, { inputMicroGbpPer1k: 100, outputMicroGbpPer1k: 400 })).toBe(1);
     expect(costMicroGbp(0, 0, { inputMicroGbpPer1k: 100, outputMicroGbpPer1k: 400 })).toBe(0);
+  });
+  it('reserves a worst case: two characters per token and the full output cap', () => {
+    const p = { inputMicroGbpPer1k: 100, outputMicroGbpPer1k: 400 };
+    expect(worstCaseCostMicroGbp(60_000, 4000, p)).toBe(costMicroGbp(30_000, 4000, p));
+    expect(worstCaseCostMicroGbp(60_000, 4000, p)).toBeGreaterThan(costMicroGbp(15_000, 4000, p));
   });
 });
 
@@ -95,6 +100,19 @@ describe('consistency checks', () => {
       documentNames: names,
     });
     expect(g[0].message).toBe('Glycerin: your formulation says 6 %, but spec.pdf (page 1) says 5 %.');
+  });
+
+  it('facts whose source is replaced, removed or unavailable are not used as evidence', () => {
+    for (const state of ['source_replaced', 'source_removal_requested', 'source_unavailable'] as const) {
+      expect(
+        checkConsistency({
+          facts: [fact({}), fact({ proposed: 'B Ltd', evidence: ev('d2'), evidence_state: state })],
+          sections: {},
+          ingredients: [],
+          documentNames: names,
+        }),
+      ).toEqual([]);
+    }
   });
 
   it('rejected and superseded suggestions are ignored; findings never assert status', () => {
