@@ -154,7 +154,8 @@ export function paymentJsonFromSession(s: CheckoutSession, taxMode: WebhookDeps[
     tax_mode: taxMode,
     tax_behavior: 'inclusive',
     customer_country: s.customer_details?.address?.country ?? null,
-    customer_type: meta.customer_type === 'business' ? 'business' : meta.customer_type === 'consumer' ? 'consumer' : null,
+    customer_type:
+      meta.customer_type === 'business' ? 'business' : meta.customer_type === 'consumer' ? 'consumer' : null,
     customer_vat_number: s.customer_details?.tax_ids?.[0]?.value ?? null,
     tax_breakdown: [],
     location_evidence: {
@@ -285,9 +286,7 @@ async function applySubscription(id: string, deps: WebhookDeps): Promise<Outcome
 // Invoices
 // ---------------------------------------------------------------------------
 function invoiceSubscriptionId(inv: Invoice): string | null {
-  return idOf(
-    (inv.parent?.subscription_details?.subscription ?? null) as string | { id: string } | null,
-  );
+  return idOf((inv.parent?.subscription_details?.subscription ?? null) as string | { id: string } | null);
 }
 
 export function paymentJsonFromInvoice(inv: Invoice, taxMode: WebhookDeps['taxMode']) {
@@ -353,7 +352,11 @@ async function applyInvoicePaid(id: string, deps: WebhookDeps): Promise<Outcome>
 }
 
 async function expectedAmount(db: SupabaseClient, priceId: string): Promise<number | null> {
-  const { data, error } = await db.from('credit_products').select('amount_minor').eq('stripe_price_id', priceId).maybeSingle();
+  const { data, error } = await db
+    .from('credit_products')
+    .select('amount_minor')
+    .eq('stripe_price_id', priceId)
+    .maybeSingle();
   if (error) throw new Error(`credit_products: ${error.message}`);
   return (data?.amount_minor as number | undefined) ?? null;
 }

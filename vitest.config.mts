@@ -40,6 +40,22 @@ export default defineConfig({
             },
           ]
         : []),
+      // Stripe test-mode run (Milestone 4): needs a test key and network access; never in CI.
+      ...(process.env.STRIPE_TEST_MODE_RUN
+        ? [
+            {
+              resolve: { alias },
+              test: {
+                name: 'stripe',
+                include: ['tests/stripe-test-mode/**/*.test.ts'],
+                environment: 'node' as const,
+                fileParallelism: false,
+                testTimeout: 900_000,
+                hookTimeout: 120_000,
+              },
+            },
+          ]
+        : []),
     ],
   },
 });

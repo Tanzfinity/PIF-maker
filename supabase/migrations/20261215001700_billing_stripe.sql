@@ -556,3 +556,44 @@ begin
 end;
 $$;
 revoke all on function app.payment_for_charge(text, text) from public;
+
+-- ---------------------------------------------------------------------------
+-- Out-of-order events: Stripe sends invoice.paid and invoice.payment_succeeded for the same
+-- invoice and does not guarantee order, so either can arrive after a refund or a dispute.
+-- A paid invoice moves a payment to 'paid' only from 'pending' or 'failed'; it never resets
+-- 'refunded', 'partially_refunded' or 'disputed' (found by the Stripe test-mode run).
+-- ---------------------------------------------------------------------------
+create or replace function public.record_invoice_paid(
+  p_org uuid, p_stripe_subscription_id text, p_stripe_invoice_id text,
+  p_period_start timestamptz, p_period_end timestamptz, p_payment jsonb
+) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  s public.subscriptions;
+  v public.payments;
+begin
+  perform app.lock_balance(p_org);
+  select * into s from public.subscriptions
+   where stripe_subscription_id = p_stripe_subscription_id and organisation_id = p_org for update;
+  if not found then
+    raise exception 'NOT_FOUND: subscription % not synced for organisation', p_stripe_subscription_id
+      using errcode = 'P0002';
+  end if;
+  v := app.upsert_payment(p_org, 'subscription_invoice', 'paid', s.credit_product_id, s.id,
+                          null, p_stripe_invoice_id, p_payment, p_period_start, p_period_end);
+  if v.status in ('pending', 'failed') then
+    -- A previously failed invoice that is now paid (e.g. after dunning).
+    update public.payments set status = 'paid', paid_at = app.now(),
+           amount_total_minor = coalesce((p_payment ->> 'amount_total_minor')::int, amount_total_minor)
+     where id = v.id;
+  end if;
+  update public.subscriptions
+     set paid_through = greatest(coalesce(paid_through, p_period_end), p_period_end)
+   where id = s.id;
+  perform app.ensure_allowance_locked(p_org);
+  return public.ensure_current_allowance(p_org) || jsonb_build_object('payment_id', v.id);
+end;
+$$;
+revoke all on function public.record_invoice_paid(uuid, text, text, timestamptz, timestamptz, jsonb) from public, anon, authenticated;
+grant execute on function public.record_invoice_paid(uuid, text, text, timestamptz, timestamptz, jsonb) to service_role;

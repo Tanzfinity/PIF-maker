@@ -51,8 +51,18 @@ describe('Stripe API contract (stripe-mock)', () => {
   });
 
   it('accepts customer, portal, retrieval and listing calls as the application makes them', async () => {
-    expect((await api.createCustomer({ name: 'Example Ltd', metadata: { organisation_id: org }, address: { country: 'GB' } }, `c:${Date.now()}`)).id).toMatch(/^cus_/);
-    expect((await api.createPortalSession({ customer: 'cus_123', return_url: 'http://localhost:3000/dashboard/credits' })).url).toBeTruthy();
+    expect(
+      (
+        await api.createCustomer(
+          { name: 'Example Ltd', metadata: { organisation_id: org }, address: { country: 'GB' } },
+          `c:${Date.now()}`,
+        )
+      ).id,
+    ).toMatch(/^cus_/);
+    expect(
+      (await api.createPortalSession({ customer: 'cus_123', return_url: 'http://localhost:3000/dashboard/credits' }))
+        .url,
+    ).toBeTruthy();
     expect((await api.retrieveCheckoutSession('cs_123')).object).toBe('checkout.session');
     expect((await api.retrieveSubscription('sub_123')).object).toBe('subscription');
     expect((await api.retrieveInvoice('in_123')).object).toBe('invoice');

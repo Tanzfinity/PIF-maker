@@ -43,12 +43,18 @@ export interface StripeApi {
 const LIST_LIMIT = 100;
 const LIST_MAX_PAGES = 10;
 
-export function createStripeApi(secretKey: string, options: { host?: string; port?: number; protocol?: 'http' | 'https' } = {}): StripeApi {
+export function createStripeApi(
+  secretKey: string,
+  options: { host?: string; port?: number; protocol?: 'http' | 'https' } = {},
+): StripeApi {
   const client = new Stripe(secretKey, {
     apiVersion: STRIPE_API_VERSION,
     maxNetworkRetries: 2,
     timeout: 20_000,
     appInfo: { name: 'pif-studio' },
+    // The fetch client is used everywhere (one code path); it also honours the standard proxy
+    // variables where Node is started with NODE_USE_ENV_PROXY=1.
+    httpClient: Stripe.createFetchHttpClient(),
     ...options,
   });
   return {

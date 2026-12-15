@@ -14,7 +14,14 @@ import type { ProductKey } from '@/lib/payments/pricing';
 import { str } from '@/lib/pif/action';
 import { aiActor } from '@/lib/pif/context';
 
-const PRODUCT_KEYS: ProductKey[] = ['plan_monthly', 'plan_annual', 'credits_1', 'credits_5', 'credits_10', 'credits_25'];
+const PRODUCT_KEYS: ProductKey[] = [
+  'plan_monthly',
+  'plan_annual',
+  'credits_1',
+  'credits_5',
+  'credits_10',
+  'credits_25',
+];
 
 async function billing(fn: () => Promise<string>): Promise<ActionState> {
   let url: string;

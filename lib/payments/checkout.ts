@@ -145,7 +145,10 @@ export async function createCheckout(r: CheckoutRequest, deps: CheckoutDeps = de
   await confirmStripePrice(entry, deps);
 
   if (entry.kind === 'subscription') {
-    const { data, error } = await db.rpc('subscription_checkout_allowed', { p_org: r.organisationId, p_actor: r.actorId });
+    const { data, error } = await db.rpc('subscription_checkout_allowed', {
+      p_org: r.organisationId,
+      p_actor: r.actorId,
+    });
     if (error) throw toBillingError(error.message);
     const allowed = data as { allowed: boolean; reason?: string; stripe_checkout_session_id?: string };
     if (!allowed.allowed && allowed.reason === 'CHECKOUT_OPEN' && allowed.stripe_checkout_session_id) {

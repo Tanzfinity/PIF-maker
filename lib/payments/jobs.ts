@@ -13,7 +13,9 @@ import { reconcileRecentPayments } from './webhook';
 
 export async function billingDailyHandler(): Promise<Record<string, unknown>> {
   const db = serviceClient();
-  const stripe = billingConfigured() ? await reconcileRecentPayments(webhookDeps()) : { skipped: 'billing not configured' };
+  const stripe = billingConfigured()
+    ? await reconcileRecentPayments(webhookDeps())
+    : { skipped: 'billing not configured' };
 
   const { data: orgs, error } = await db.rpc('subscribed_organisations');
   if (error) throw new Error(`subscribed_organisations: ${error.message}`);

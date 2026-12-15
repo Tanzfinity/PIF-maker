@@ -91,7 +91,9 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
     // Payments are visible to owners and administrators only (RLS).
     db
       .from('payments')
-      .select('id, kind, status, amount_total_minor, amount_refunded_minor, currency, credits_granted, created_at, paid_at, credit_product_id, period_start, period_end')
+      .select(
+        'id, kind, status, amount_total_minor, amount_refunded_minor, currency, credits_granted, created_at, paid_at, credit_product_id, period_start, period_end',
+      )
       .eq('organisation_id', orgId)
       .order('created_at', { ascending: false })
       .limit(50),
@@ -115,23 +117,39 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
       </PageTitle>
 
       {configured ? (
-        <p role="note" data-testid="test-mode" className="rounded-md border border-amber-700/30 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <p
+          role="note"
+          data-testid="test-mode"
+          className="rounded-md border border-amber-700/30 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+        >
           Test mode: payments use Stripe&rsquo;s test environment. No real card is charged.
         </p>
       ) : (
-        <p role="note" data-testid="billing-unavailable" className="rounded-md border border-ink/10 bg-paper px-3 py-2 text-sm text-ink/70">
+        <p
+          role="note"
+          data-testid="billing-unavailable"
+          className="rounded-md border border-ink/10 bg-paper px-3 py-2 text-sm text-ink/70"
+        >
           Payments are not available yet. Your records and documents are not affected.
         </p>
       )}
 
       {checkout === 'success' && (
-        <p role="status" data-testid="checkout-success" className="rounded-md border border-moss/40 bg-sage px-3 py-2 text-sm">
+        <p
+          role="status"
+          data-testid="checkout-success"
+          className="rounded-md border border-moss/40 bg-sage px-3 py-2 text-sm"
+        >
           Thank you. Your balance updates here as soon as Stripe confirms the payment, usually within a few seconds.
           <RefreshWhilePending />
         </p>
       )}
       {checkout === 'cancelled' && (
-        <p role="status" data-testid="checkout-cancelled" className="rounded-md border border-ink/10 bg-paper px-3 py-2 text-sm">
+        <p
+          role="status"
+          data-testid="checkout-cancelled"
+          className="rounded-md border border-ink/10 bg-paper px-3 py-2 text-sm"
+        >
           Checkout cancelled. Nothing has been charged.
         </p>
       )}
@@ -154,7 +172,10 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
         {subscribed ? (
           <p className="text-sm" data-testid="subscription-state">
             {summary.interval === 'year' ? 'Annual' : 'Monthly'} plan,{' '}
-            {summary.cancel_at_period_end ? 'cancelled: it ends at the end of the current period' : 'renews automatically'}.
+            {summary.cancel_at_period_end
+              ? 'cancelled: it ends at the end of the current period'
+              : 'renews automatically'}
+            .
             {summary.subscription_status === 'past_due' &&
               ' The last payment failed: update your card under “Manage subscription”. No new monthly credits are added until it is paid.'}
           </p>
@@ -166,12 +187,16 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
                   {p.interval === 'year' ? 'Annual' : 'Monthly'} plan · {formatGBP(p.amountMinor)}/{p.interval}
                 </p>
                 <p className="text-sm text-ink/70">
-                  5 PIF credits every month{p.interval === 'year' ? ' (60 over the year, added monthly)' : ''}. Unused monthly
-                  credits expire at the end of each month. Renews automatically until you cancel; cancelling takes
-                  effect at the end of the paid period.
+                  5 PIF credits every month{p.interval === 'year' ? ' (60 over the year, added monthly)' : ''}. Unused
+                  monthly credits expire at the end of each month. Renews automatically until you cancel; cancelling
+                  takes effect at the end of the paid period.
                 </p>
                 {configured && canBuy && p.stripePriceId && (
-                  <BuyButton entry={p} organisationId={orgId} label={`Subscribe ${p.interval === 'year' ? 'annually' : 'monthly'}`} />
+                  <BuyButton
+                    entry={p}
+                    organisationId={orgId}
+                    label={`Subscribe ${p.interval === 'year' ? 'annually' : 'monthly'}`}
+                  />
                 )}
               </div>
             ))}
@@ -188,7 +213,8 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
           {packs.map((p) => (
             <li key={p.key} className="flex items-center justify-between gap-4 rounded-md border border-ink/10 p-3">
               <span>
-                {p.credits} PIF credit{p.credits > 1 ? 's' : ''} · <span className="font-medium">{formatGBP(p.amountMinor)}</span>
+                {p.credits} PIF credit{p.credits > 1 ? 's' : ''} ·{' '}
+                <span className="font-medium">{formatGBP(p.amountMinor)}</span>
               </span>
               {configured && canBuy && p.stripePriceId && <BuyButton entry={p} organisationId={orgId} label="Buy" />}
             </li>
@@ -213,14 +239,18 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
               </thead>
               <tbody>
                 {(payments ?? []).map((p) => {
-                  const st = PAYMENT_STATUS[p.status as string] ?? { label: p.status as string, tone: 'neutral' as const };
+                  const st = PAYMENT_STATUS[p.status as string] ?? {
+                    label: p.status as string,
+                    tone: 'neutral' as const,
+                  };
                   return (
                     <tr key={p.id as string} className="border-t border-ink/5">
                       <td className="py-1">{dateTime((p.paid_at ?? p.created_at) as string)}</td>
                       <td>{describe(productNames.get(p.credit_product_id as string))}</td>
                       <td>
                         {formatGBP(p.amount_total_minor as number)}
-                        {(p.amount_refunded_minor as number) > 0 && ` (${formatGBP(p.amount_refunded_minor as number)} refunded)`}
+                        {(p.amount_refunded_minor as number) > 0 &&
+                          ` (${formatGBP(p.amount_refunded_minor as number)} refunded)`}
                       </td>
                       <td>
                         <Badge tone={st.tone}>{st.label}</Badge>

@@ -45,7 +45,11 @@ export class FakeStripe implements StripeApi {
   }
 
   /** A signed webhook delivery for `type`, whose payload is a snapshot of the object. */
-  delivery(type: string, object: Any, opts: { livemode?: boolean; eventId?: string; timestamp?: number; secret?: string } = {}) {
+  delivery(
+    type: string,
+    object: Any,
+    opts: { livemode?: boolean; eventId?: string; timestamp?: number; secret?: string } = {},
+  ) {
     const payload = JSON.stringify({
       id: opts.eventId ?? rid('evt'),
       object: 'event',
@@ -66,7 +70,17 @@ export class FakeStripe implements StripeApi {
   }
 
   // --- object factories -----------------------------------------------------
-  addPrice(id: string, p: { unit_amount: number; interval?: 'month' | 'year'; tax_behavior?: string; active?: boolean; currency?: string; livemode?: boolean }) {
+  addPrice(
+    id: string,
+    p: {
+      unit_amount: number;
+      interval?: 'month' | 'year';
+      tax_behavior?: string;
+      active?: boolean;
+      currency?: string;
+      livemode?: boolean;
+    },
+  ) {
     this.prices.set(id, {
       id,
       object: 'price',
@@ -195,7 +209,13 @@ export class FakeStripe implements StripeApi {
       parent: { type: 'subscription_details', subscription_details: { subscription: o.subscription } },
       lines: {
         object: 'list',
-        data: [{ id: rid('il'), pricing: { type: 'price_details', price_details: { price: o.priceId } }, period: { start: unix(o.start), end: unix(o.end) } }],
+        data: [
+          {
+            id: rid('il'),
+            pricing: { type: 'price_details', price_details: { price: o.priceId } },
+            period: { start: unix(o.start), end: unix(o.end) },
+          },
+        ],
       },
       subtotal: o.amount,
       total: o.amount,
@@ -203,7 +223,12 @@ export class FakeStripe implements StripeApi {
       currency: 'gbp',
       customer_address: { country: 'GB' },
       customer_tax_ids: [],
-      payments: { object: 'list', data: [{ status: o.status === 'open' ? 'open' : 'paid', payment: { type: 'payment_intent', payment_intent: pi } }] },
+      payments: {
+        object: 'list',
+        data: [
+          { status: o.status === 'open' ? 'open' : 'paid', payment: { type: 'payment_intent', payment_intent: pi } },
+        ],
+      },
       status_transitions: { paid_at: o.status === 'open' ? null : Math.floor(Date.now() / 1000) },
       created: unix(o.start),
     };
@@ -242,9 +267,13 @@ export class FakeStripe implements StripeApi {
   retrieveDispute = (id: string) => this.get<Dispute>(this.disputes, id);
   retrievePrice = (id: string) => this.get<Price>(this.prices, id);
   listCompletedCheckoutSessions = async (after: number) =>
-    [...this.sessions.values()].filter((s) => s.status === 'complete' && (s.created as number) >= after) as unknown as CheckoutSession[];
+    [...this.sessions.values()].filter(
+      (s) => s.status === 'complete' && (s.created as number) >= after,
+    ) as unknown as CheckoutSession[];
   listPaidInvoices = async (after: number) =>
-    [...this.invoices.values()].filter((i) => i.status === 'paid' && (i.created as number) >= after) as unknown as Invoice[];
+    [...this.invoices.values()].filter(
+      (i) => i.status === 'paid' && (i.created as number) >= after,
+    ) as unknown as Invoice[];
   createCustomer = async (params: Stripe.CustomerCreateParams, idempotencyKey: string) => {
     const prior = this.createdCustomers.find((c) => c.idempotencyKey === idempotencyKey);
     if (prior) return { id: prior.id };
@@ -254,10 +283,21 @@ export class FakeStripe implements StripeApi {
   };
   createCheckoutSession = async (params: Stripe.Checkout.SessionCreateParams, idempotencyKey: string) => {
     const prior = this.createdSessions.findIndex((c) => c.idempotencyKey === idempotencyKey);
-    const id = prior >= 0 ? (this.createdSessions[prior].params as Any).__id as string : rid('cs_test');
+    const id = prior >= 0 ? ((this.createdSessions[prior].params as Any).__id as string) : rid('cs_test');
     if (prior < 0) this.createdSessions.push({ params: { ...params, __id: id } as never, idempotencyKey });
-    const s = { id, url: `https://checkout.stripe.test/${id}`, livemode: false, expires_at: params.expires_at ?? 0, status: 'open' };
-    this.sessions.set(id, { ...s, mode: params.mode, customer: params.customer, client_reference_id: params.client_reference_id });
+    const s = {
+      id,
+      url: `https://checkout.stripe.test/${id}`,
+      livemode: false,
+      expires_at: params.expires_at ?? 0,
+      status: 'open',
+    };
+    this.sessions.set(id, {
+      ...s,
+      mode: params.mode,
+      customer: params.customer,
+      client_reference_id: params.client_reference_id,
+    });
     return s;
   };
   createPortalSession = async (params: Stripe.BillingPortal.SessionCreateParams) => ({

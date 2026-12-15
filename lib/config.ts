@@ -74,7 +74,10 @@ export const serverEnvSchema = z
     STRIPE_WEBHOOK_SECRET: z.string().optional(),
     // Customer Portal configuration created by scripts/stripe-setup.mjs (cancel at period end,
     // no plan switching). Optional: without it Stripe's default configuration is used.
-    STRIPE_PORTAL_CONFIGURATION: z.string().regex(/^bpc_[A-Za-z0-9]+$/).optional(),
+    STRIPE_PORTAL_CONFIGURATION: z
+      .string()
+      .regex(/^bpc_[A-Za-z0-9]+$/)
+      .optional(),
     // Stripe's minimum is 30 minutes. An open subscription checkout blocks a second one until then.
     CHECKOUT_EXPIRY_MINUTES: int(30, 30, 24 * 60),
     TAX_ID_COLLECTION: bool,
@@ -132,7 +135,11 @@ export const serverEnvSchema = z
     }
     // Milestone 4 is test mode only: anything that is not a test key is refused unless the owner
     // has approved live payments (ALLOW_LIVE_PAYMENTS), which has not happened.
-    if (env.STRIPE_SECRET_KEY && !isStripeTestKey(env.STRIPE_SECRET_KEY) && process.env.ALLOW_LIVE_PAYMENTS !== 'true') {
+    if (
+      env.STRIPE_SECRET_KEY &&
+      !isStripeTestKey(env.STRIPE_SECRET_KEY) &&
+      process.env.ALLOW_LIVE_PAYMENTS !== 'true'
+    ) {
       ctx.addIssue({
         code: 'custom',
         path: ['STRIPE_SECRET_KEY'],
