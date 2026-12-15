@@ -16,3 +16,16 @@ describe('credit error mapping', () => {
     }
   });
 });
+
+describe('unavailable versus failed generation', () => {
+  it('are distinct codes with distinct wording, and both say the customer is not charged', () => {
+    expect(toCreditError('GENERATION_UNAVAILABLE: final PDF generation is not available yet').code).toBe(
+      'GENERATION_UNAVAILABLE',
+    );
+    expect(CREDIT_ERROR_MESSAGES.GENERATION_UNAVAILABLE).toMatch(/not available yet/);
+    expect(CREDIT_ERROR_MESSAGES.GENERATION_UNAVAILABLE).toMatch(/not been charged/);
+    expect(CREDIT_ERROR_MESSAGES.GENERATION_FAILED).toMatch(/technical problem/);
+    expect(CREDIT_ERROR_MESSAGES.GENERATION_FAILED).toMatch(/credit has been returned/);
+    expect(CREDIT_ERROR_MESSAGES.GENERATION_UNAVAILABLE).not.toBe(CREDIT_ERROR_MESSAGES.GENERATION_FAILED);
+  });
+});

@@ -39,6 +39,11 @@ a recommendation and the milestone that needs it.
 | D13 | Qualified regulatory reviewer: who, and when | Engage before M6; profiles stay `draft` until then | M6 |
 | D15 | Professionally prepared, digitally signed **sample CPSR** for a fictional product, licensed as a test fixture | Commission from a qualified safety assessor | M5 |
 | D16 | Approval to create cloud accounts and projects (Supabase staging in Frankfurt, Vercel Pro project, Stripe test account, Sentry EU) | M1 is built and tested locally; staging is created only on approval | End of M1 |
+| D18 | Account and organisation deletion vs record retention (billing FKs restrict deletion; AI-consent FK blocks user deletion; statutory periods) | Anonymise personal data, keep billing and ledger rows for the statutory period, lawyer to confirm | M2 (deletion UI), M7 |
+| D19 | GitHub secret scanning, push protection and branch protection (cannot be verified from the development session) | Enable all three; require CI on `main` | Before any staging secret |
+| D20 | Database trigger on Supabase-managed `storage.objects` blocking overwrite and delete for all roles | Time-boxed M2 spike; adopt if compatible, else application layer and tests only | M2 |
+
+Full analysis of D3–D20 for Milestone 2: `docs/reviews/milestone-1-technical-review.md` §3.
 
 ## Open — tax and accounting (for an accountant or tax adviser)
 

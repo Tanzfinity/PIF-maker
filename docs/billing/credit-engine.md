@@ -187,6 +187,16 @@ item has a stable key (`sha256(path | old | new)`), the old and new values, and 
    (first final PIF)
 ```
 
+### 5.2a Availability switch
+
+Until the Milestone 5 renderer exists, final generation is switched off in the database
+(`app.feature_flags.pdf_generation`). `request_generation` and `request_rerender` then refuse with
+`GENERATION_UNAVAILABLE` **before** creating a version, reservation or job, so no customer can be
+charged and no predictable failed jobs are created. `preview_generation` stays available and returns
+`generation_available`. A job that fails after the switch is on is a genuine failure: it ends dead
+and releases its credit. `request_generation` also rejects referenced documents that are not
+available documents of the same organisation and record (`INVALID_DOCUMENTS`).
+
 ### 5.3a Confirmation flow (no credit reserved until the customer confirms)
 
 1. **Review.** `preview_generation` (read-only) returns:

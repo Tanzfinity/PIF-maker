@@ -1,5 +1,7 @@
 /** Maps database error messages (CODE: detail) to stable application error codes. */
 export const CREDIT_ERROR_CODES = [
+  'GENERATION_UNAVAILABLE',
+  'INVALID_DOCUMENTS',
   'INSUFFICIENT_CREDITS',
   'CONFIRMATION_REQUIRED',
   'CLASSIFICATION_CHANGED',
@@ -12,7 +14,12 @@ export const CREDIT_ERROR_CODES = [
   'REASON_REQUIRED',
 ] as const;
 
-export type CreditErrorCode = (typeof CREDIT_ERROR_CODES)[number] | 'UNEXPECTED';
+/**
+ * GENERATION_FAILED is not a database error: it is shown for a generation job that ended dead
+ * (a genuine technical failure, credit already returned). GENERATION_UNAVAILABLE means the feature
+ * is not offered yet: nothing was created and nothing was charged.
+ */
+export type CreditErrorCode = (typeof CREDIT_ERROR_CODES)[number] | 'GENERATION_FAILED' | 'UNEXPECTED';
 
 export class CreditError extends Error {
   constructor(public readonly code: CreditErrorCode) {
@@ -27,6 +34,11 @@ export function toCreditError(message: string | undefined): CreditError {
 
 /** Customer-facing wording. Never says "safe", "compliant" or "approved". */
 export const CREDIT_ERROR_MESSAGES: Record<CreditErrorCode, string> = {
+  GENERATION_UNAVAILABLE:
+    'Final PIF PDF generation is not available yet. Your records and documents are saved, and you have not been charged.',
+  INVALID_DOCUMENTS: 'One of the selected documents cannot be included. Please review the document list.',
+  GENERATION_FAILED:
+    'We could not generate this PIF because of a technical problem on our side. Your credit has been returned and you can try again.',
   INSUFFICIENT_CREDITS: 'You have no PIF credits left. Buy a credit pack or subscribe to continue.',
   CONFIRMATION_REQUIRED: 'Please confirm that you want to use 1 credit for this new version.',
   CLASSIFICATION_CHANGED: 'Your PIF changed since the review. Please review the changes again.',

@@ -2,7 +2,7 @@
  * Credit engine: allowances, payment entitlements, purchases, refunds, cancellation,
  * reconciliation and ledger immutability (docs/billing/credit-engine.md §10a).
  */
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { beforeAll, afterAll, afterEach, describe, expect, it } from 'vitest';
 import {
   addMonths,
   balance,
@@ -21,10 +21,16 @@ import {
   sql,
   subscribe,
   svc,
+  setGenerationEnabled,
 } from './helpers';
 
 afterEach(() => setClock(null));
-afterAll(() => pool.end());
+// These suites exercise the generation mechanics, so they switch generation on for their run.
+beforeAll(() => setGenerationEnabled(true));
+afterAll(async () => {
+  await setGenerationEnabled(false);
+  await pool.end();
+});
 
 const plus = (iso: string, ms: number) => new Date(new Date(iso).getTime() + ms).toISOString();
 const HOUR = 3_600_000;

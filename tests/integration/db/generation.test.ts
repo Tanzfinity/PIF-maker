@@ -3,7 +3,7 @@
  * concurrency. Content and material "hashes" here stand in for the materiality module output.
  */
 import { randomUUID } from 'node:crypto';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { beforeAll, afterAll, afterEach, describe, expect, it } from 'vitest';
 import {
   balance,
   buyPack,
@@ -23,10 +23,16 @@ import {
   svc,
   type ChangeItem,
   type TestUser,
+  setGenerationEnabled,
 } from './helpers';
 
 afterEach(() => setClock(null));
-afterAll(() => pool.end());
+// These suites exercise the generation mechanics, so they switch generation on for their run.
+beforeAll(() => setGenerationEnabled(true));
+afterAll(async () => {
+  await setGenerationEnabled(false);
+  await pool.end();
+});
 
 const ledgerTypes = async (orgId: string) =>
   (

@@ -168,3 +168,14 @@ idempotency key where they mutate state, and return typed results.
   delete of storage and rows. Payment and ledger rows are kept for the statutory accounting period
   with personal data minimised. The deletion screen warns about the customer's 10-year PIF
   retention duty. Needs legal review.
+
+## Internal (schema `app`, not exposed to the Data API)
+
+| Object | Purpose |
+|---|---|
+| `app.clock_override` | Test clock for allowance-period tests. Writable only by the database owner. |
+| `app.feature_flags` | Owner-only platform switches. `pdf_generation = false` until a reviewed Milestone 5 migration enables final PDF generation (`request_generation`, `request_rerender` and generation requeues refuse with `GENERATION_UNAVAILABLE`). |
+| `app.*_impl` functions | Internal implementations behind the gated public functions; executable by no role. |
+
+These are not counted in the 32 public tables.
+

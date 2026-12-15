@@ -174,4 +174,4 @@ Work incrementally; inspect before modifying; don't rewrite working systems; kee
 - 2026-12-15: architecture direction approved, final decisions recorded in ADR 0002.
 - 2026-12-15: final pre-Milestone-1 adjustments recorded in ADR 0003.
 - 2026-12-15: ADR 0004 (corrections versus material changes) accepted; Milestone 1 approved.
-- 2026-12-15: **Milestone 1 implemented** (migrations 0100–0700, credit engine, job queue, auth, dashboard shell, tests; see `docs/architecture/testing.md`). **Awaiting owner review. Do not start Milestone 2 until the owner approves it. Do not deploy, activate live payments or add paid services without explicit approval.**
+- 2026-12-15: **Milestone 1 implemented** (migrations 0100–0700, credit engine, job queue, auth, dashboard shell, tests; see `docs/architecture/testing.md`). Final technical review: `docs/reviews/milestone-1-technical-review.md` (generation switched off in the database until M5; Auth password policy fixed; open decisions D3–D20). **Awaiting owner review. Do not start Milestone 2 until the owner approves it. Do not deploy, activate live payments or add paid services without explicit approval.**

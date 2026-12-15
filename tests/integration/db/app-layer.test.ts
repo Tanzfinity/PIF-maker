@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { afterAll, describe, expect, it } from 'vitest';
+import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { drainJobs, maintenance } from '@/lib/jobs/runner';
 import {
   applyDeclarations,
@@ -16,7 +16,17 @@ import {
   toDbItems,
   type PifSnapshot,
 } from '@/lib/regulatory/materiality/v1';
-import { balance, buyPack, createPifRecord, createUser, one, pool, runGeneration, svc } from './helpers';
+import {
+  balance,
+  buyPack,
+  createPifRecord,
+  createUser,
+  one,
+  pool,
+  runGeneration,
+  svc,
+  setGenerationEnabled,
+} from './helpers';
 
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
@@ -24,7 +34,12 @@ if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(url))
   throw new Error('app-layer tests need the local stack (.env.local)');
 const db = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 
-afterAll(() => pool.end());
+// These suites exercise the generation mechanics, so they switch generation on for their run.
+beforeAll(() => setGenerationEnabled(true));
+afterAll(async () => {
+  await setGenerationEnabled(false);
+  await pool.end();
+});
 
 describe('job runner (TypeScript) against the database', () => {
   it('runs registered jobs and kills jobs without a handler, releasing their credit', async () => {

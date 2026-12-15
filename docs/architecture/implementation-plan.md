@@ -12,7 +12,9 @@ go-ahead to start Milestone 1.**
 
 ## Milestone 1 — Foundation (database-heavy, minimal UI)
 
-**Status (2026-12-15):** implemented, all acceptance tests passing locally; awaiting owner review.
+**Status (2026-12-15):** implemented, all acceptance tests passing locally and in CI; final technical
+review in `docs/reviews/milestone-1-technical-review.md` (§6 holds the detailed Milestone 2 plan);
+awaiting owner review.
 Milestone 2 has not started.
 
 1. Scaffold Next.js 16 (App Router, TS strict, Tailwind, shadcn/ui), ESLint, Prettier, Vitest,

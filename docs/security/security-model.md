@@ -105,4 +105,4 @@ before launch.
 
 `.env.example` lists names only. Secrets live in Vercel env per environment. There is a rotation
 runbook for the Stripe keys and webhook secret, the OpenAI key, Supabase keys, the job-runner HMAC
-secret and `CRON_SECRET`. GitHub secret scanning is on.
+secret and `CRON_SECRET`. GitHub secret scanning, push protection and branch protection must be enabled and confirmed by the repository owner (open decision D19); they cannot be verified from the development session.

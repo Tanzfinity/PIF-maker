@@ -26,6 +26,7 @@ See [`docs/architecture/testing.md`](docs/architecture/testing.md).
 - Regulatory model and risks: [`docs/compliance/regulatory-risks.md`](docs/compliance/regulatory-risks.md)
 - Plan: [`docs/architecture/implementation-plan.md`](docs/architecture/implementation-plan.md)
 - Testing: [`docs/architecture/testing.md`](docs/architecture/testing.md)
+- Milestone 1 technical review: [`docs/reviews/milestone-1-technical-review.md`](docs/reviews/milestone-1-technical-review.md)
 - Approved decisions: [ADR 0002](docs/decisions/0002-approved-architecture-decisions.md), [ADR 0003](docs/decisions/0003-generation-charging-privacy-and-preservation.md), [ADR 0004](docs/decisions/0004-corrections-versus-material-changes.md)
 - AI data processing: [`docs/security/ai-data-processing.md`](docs/security/ai-data-processing.md)
 - Open decisions: [`docs/decisions/0001-open-decisions.md`](docs/decisions/0001-open-decisions.md)

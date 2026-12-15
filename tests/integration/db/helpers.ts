@@ -108,6 +108,11 @@ export async function setClock(iso: string | null) {
     );
 }
 
+/** Owner-only switch for final PDF generation (off until Milestone 5). */
+export async function setGenerationEnabled(enabled: boolean) {
+  await pool.query(`update app.feature_flags set enabled = $1 where key = 'pdf_generation'`, [enabled]);
+}
+
 export async function balance(orgId: string) {
   await svc('ensure_current_allowance', [orgId]);
   return one<{ allowance_available: number; purchased_available: number; purchased_held: number }>(

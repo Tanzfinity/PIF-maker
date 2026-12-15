@@ -21,9 +21,15 @@ import {
   subscribe,
   svc,
   type TestUser,
+  setGenerationEnabled,
 } from './helpers';
 
-afterAll(() => pool.end());
+// These suites exercise the generation mechanics, so they switch generation on for their run.
+beforeAll(() => setGenerationEnabled(true));
+afterAll(async () => {
+  await setGenerationEnabled(false);
+  await pool.end();
+});
 
 let A: TestUser; // owner of org A
 let B: TestUser; // owner of org B (outsider to A)
