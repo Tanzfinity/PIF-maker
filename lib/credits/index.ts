@@ -19,6 +19,9 @@ export type CreditSummary = {
   cancel_at_period_end: boolean | null;
   next_billing_date: string | null;
   subscription_period_end: string | null;
+  /** D8: credits on hold while a payment dispute is open. */
+  purchased_restricted: number;
+  allowance_restricted: number;
   current_allowance_ends: string | null;
 };
 

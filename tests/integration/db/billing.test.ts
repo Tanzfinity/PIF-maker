@@ -8,6 +8,7 @@ import { createClient } from '@supabase/supabase-js';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { CHECKOUT_ATTEMPTS_PER_HOUR, createCheckout, createPortal, type CheckoutDeps } from '@/lib/payments/checkout';
 import { BillingError } from '@/lib/payments/errors';
+import { sendBillingEmail } from '@/lib/payments/emails';
 import { loadPricing } from '@/lib/payments/pricing';
 import { handleStripeWebhook, reconcileRecentPayments, type WebhookDeps } from '@/lib/payments/webhook';
 import { FakeStripe, rid } from '../../support/fake-stripe';
@@ -67,6 +68,26 @@ async function recordSession(
     false,
     new Date(Date.now() + 30 * 60_000).toISOString(),
   ]);
+}
+
+async function restricted(orgId: string) {
+  const r = await one<{ purchased: number; allowance: number }>(
+    `select b.purchased_restricted as purchased,
+            coalesce((select sum(restricted)::int from public.subscription_allowances a
+                       where a.organisation_id = b.organisation_id and a.status = 'active'), 0) as allowance
+       from public.credit_balances b where b.organisation_id = $1`,
+    [orgId],
+  );
+  return r;
+}
+
+async function auditActions(orgId: string) {
+  return (
+    await sql<{ action: string }>(
+      `select action from public.audit_logs where organisation_id = $1 order by created_at`,
+      [orgId],
+    )
+  ).map((r) => r.action);
 }
 
 async function payments(orgId: string) {
@@ -642,34 +663,235 @@ describe('refunds and disputes', () => {
     );
     await send('invoice.payment_succeeded', invB);
     expect((await payments(b.orgId))[0]).toMatchObject({ status: 'disputed' });
-    expect((await balance(b.orgId)).allowance_available).toBe(5);
+    expect((await balance(b.orgId)).allowance_available).toBe(0); // on hold (D8)
+    expect(await restricted(b.orgId)).toEqual({ purchased: 0, allowance: 5 });
   });
 
-  it('disputes are flagged for review; won restores the payment; lost removes unused credits', async () => {
+  // D8 (owner decision 2026-12-15): unused credits of a disputed payment are put on hold; won
+  // releases them, lost removes them; used credits are never reversed; all steps in the ledger.
+  async function disputeCredits(orgId: string) {
+    return sql<{ type: string; source: string; quantity: number }>(
+      `select type, source, quantity from public.credit_transactions
+        where organisation_id = $1 and type in ('dispute_hold', 'dispute_release', 'refund', 'subscription_expiry')
+        order by type::text, quantity`,
+      [orgId],
+    );
+  }
+  async function noDrift(orgId: string) {
+    expect(await sql(`select * from public.reconcile_balances($1)`, [orgId])).toEqual([]);
+  }
+
+  it('pack dispute: unused credits are held, duplicates change nothing, won releases them', async () => {
     const a = await boughtPack('credits_5', 645);
-    const chA = stripe.charge({ paymentIntent: a.pi, amountRefunded: 0 });
-    const dA = stripe.dispute({ paymentIntent: a.pi, charge: chA.id, status: 'needs_response' });
-    await send('charge.dispute.created', dA);
-    await send('charge.dispute.created', dA);
+    const ch = stripe.charge({ paymentIntent: a.pi, amountRefunded: 0 });
+    const d = stripe.dispute({ paymentIntent: a.pi, charge: ch.id, status: 'needs_response' });
+    await send('charge.dispute.created', d);
+    await send('charge.dispute.created', d);
+    await send('charge.dispute.updated', d);
     expect((await payments(a.org.orgId))[0].status).toBe('disputed');
     expect((await reviews(a.org.orgId)).length).toBe(1);
-    expect((await balance(a.org.orgId)).purchased_available).toBe(5); // not frozen (open decision D8)
-    (stripe.disputes.get(dA.id) as Record<string, unknown>).status = 'won';
-    await send('charge.dispute.closed', dA);
-    expect((await payments(a.org.orgId))[0].status).toBe('paid');
+    expect((await balance(a.org.orgId)).purchased_available).toBe(0);
+    expect(await restricted(a.org.orgId)).toEqual({ purchased: 5, allowance: 0 });
+    // Held credits cannot be used for a generation.
+    expect(await one(`select app.credit_available($1) as ok`, [a.org.orgId])).toEqual({ ok: false });
+    expect(await auditActions(a.org.orgId)).toContain('credit.dispute_hold');
 
+    (stripe.disputes.get(d.id) as Record<string, unknown>).status = 'won';
+    await send('charge.dispute.closed', d);
+    expect((await payments(a.org.orgId))[0].status).toBe('paid');
+    expect((await balance(a.org.orgId)).purchased_available).toBe(5);
+    expect(await restricted(a.org.orgId)).toEqual({ purchased: 0, allowance: 0 });
+    // A late or stale "open" state for the closed dispute changes nothing.
+    await svc('record_dispute', [a.pi, ch.id, d.id, 'needs_response']);
+    await send('charge.dispute.created', d);
+    expect((await payments(a.org.orgId))[0].status).toBe('paid');
+    expect((await balance(a.org.orgId)).purchased_available).toBe(5);
+    expect(await disputeCredits(a.org.orgId)).toEqual([
+      { type: 'dispute_hold', source: 'purchased', quantity: -5 },
+      { type: 'dispute_release', source: 'purchased', quantity: 5 },
+    ]);
+    expect(await auditActions(a.org.orgId)).toEqual(
+      expect.arrayContaining(['billing.dispute_open', 'billing.dispute_won', 'credit.dispute_released']),
+    );
+    await noDrift(a.org.orgId);
+  });
+
+  it('pack dispute lost: held credits are removed, used credits are not reversed, never negative', async () => {
+    const a = await boughtPack('credits_5', 645);
+    await svc('admin_adjust_credits', [a.org.orgId, await platformAdmin(), -2, 'Test: two credits used', rid('adj')]);
+    const ch = stripe.charge({ paymentIntent: a.pi, amountRefunded: 0 });
+    const d = stripe.dispute({ paymentIntent: a.pi, charge: ch.id, status: 'needs_response' });
+    await send('charge.dispute.created', d);
+    expect(await restricted(a.org.orgId)).toEqual({ purchased: 3, allowance: 0 });
+    (stripe.disputes.get(d.id) as Record<string, unknown>).status = 'lost';
+    await send('charge.dispute.closed', d);
+    await send('charge.dispute.closed', d);
+    // A late "won" or "open" read for the same dispute cannot reverse a lost one.
+    await svc('record_dispute', [a.pi, ch.id, d.id, 'won']);
+    expect((await balance(a.org.orgId)).purchased_available).toBe(0);
+    expect(await restricted(a.org.orgId)).toEqual({ purchased: 0, allowance: 0 });
+    expect((await payments(a.org.orgId))[0]).toMatchObject({
+      status: 'disputed',
+      credits_clawed_back: 3,
+      refund_shortfall: 2,
+    });
+    expect(await disputeCredits(a.org.orgId)).toEqual([
+      { type: 'dispute_hold', source: 'purchased', quantity: -3 },
+      { type: 'dispute_release', source: 'purchased', quantity: 3 },
+      { type: 'refund', source: 'purchased', quantity: -3 },
+    ]);
+    expect(await auditActions(a.org.orgId)).toEqual(expect.arrayContaining(['credit.refund_shortfall']));
+    await noDrift(a.org.orgId);
+
+    // Lost without the opening event ever arriving: held and removed in one step.
     const b = await boughtPack('credits_5', 645);
     const chB = stripe.charge({ paymentIntent: b.pi, amountRefunded: 0 });
-    const dB = stripe.dispute({ paymentIntent: b.pi, charge: chB.id, status: 'lost' });
-    await send('charge.dispute.closed', dB);
-    await send('charge.dispute.closed', dB);
+    await send('charge.dispute.closed', stripe.dispute({ paymentIntent: b.pi, charge: chB.id, status: 'lost' }));
     expect((await balance(b.org.orgId)).purchased_available).toBe(0);
-    expect((await payments(b.org.orgId))[0]).toMatchObject({ status: 'disputed', credits_clawed_back: 5 });
+    expect((await payments(b.org.orgId))[0]).toMatchObject({ credits_clawed_back: 5, refund_shortfall: 0 });
+    await noDrift(b.org.orgId);
+  });
+
+  it('a refund during an open dispute removes the held credits too', async () => {
+    const a = await boughtPack('credits_5', 645);
+    const ch = stripe.charge({ paymentIntent: a.pi, amountRefunded: 0 });
+    await send(
+      'charge.dispute.created',
+      stripe.dispute({ paymentIntent: a.pi, charge: ch.id, status: 'needs_response' }),
+    );
+    (stripe.charges.get(ch.id) as Record<string, unknown>).amount_refunded = 645;
+    await send('charge.refunded', ch);
+    expect((await balance(a.org.orgId)).purchased_available).toBe(0);
+    expect(await restricted(a.org.orgId)).toEqual({ purchased: 0, allowance: 0 });
+    expect((await payments(a.org.orgId))[0]).toMatchObject({
+      status: 'disputed',
+      credits_clawed_back: 5,
+      refund_shortfall: 0,
+    });
+    await noDrift(a.org.orgId);
+  });
+
+  it('invoice dispute: the period’s included credits are held; won releases them, lost voids them', async () => {
+    const anchor = '2027-08-03T09:00:00.000Z';
+    await setClock(new Date(new Date(anchor).getTime() + 3_600_000).toISOString());
+    const end = addMonths(anchor, 1);
+    async function paidSubscriber() {
+      const o = await customerOrg();
+      const sub = stripe.subscription({
+        customer: o.customer,
+        org: o.orgId,
+        priceId: PRICE.plan_monthly,
+        anchor,
+        periodEnd: end,
+      });
+      const inv = stripe.invoice({
+        subscription: sub.id,
+        priceId: PRICE.plan_monthly,
+        start: anchor,
+        end,
+        amount: 200,
+      });
+      await send('invoice.paid', inv);
+      const pi = (inv.payments.data[0].payment as { payment_intent: string }).payment_intent;
+      const ch = stripe.charge({ paymentIntent: pi, amountRefunded: 0 });
+      return { o, pi, ch, d: stripe.dispute({ paymentIntent: pi, charge: ch.id, status: 'needs_response' }) };
+    }
+
+    const won = await paidSubscriber();
+    await send('charge.dispute.created', won.d);
+    expect((await balance(won.o.orgId)).allowance_available).toBe(0);
+    expect(await restricted(won.o.orgId)).toEqual({ purchased: 0, allowance: 5 });
+    (stripe.disputes.get(won.d.id) as Record<string, unknown>).status = 'won';
+    await send('charge.dispute.closed', won.d);
+    expect((await balance(won.o.orgId)).allowance_available).toBe(5);
+    expect((await payments(won.o.orgId))[0].status).toBe('paid');
+    await noDrift(won.o.orgId);
+
+    const lost = await paidSubscriber();
+    await send('charge.dispute.created', lost.d);
+    (stripe.disputes.get(lost.d.id) as Record<string, unknown>).status = 'lost';
+    await send('charge.dispute.closed', lost.d);
+    expect((await balance(lost.o.orgId)).allowance_available).toBe(0);
+    expect(await restricted(lost.o.orgId)).toEqual({ purchased: 0, allowance: 0 });
+    expect(await disputeCredits(lost.o.orgId)).toEqual([
+      { type: 'dispute_hold', source: 'subscription', quantity: -5 },
+      { type: 'dispute_release', source: 'subscription', quantity: 5 },
+      { type: 'subscription_expiry', source: 'subscription', quantity: -5 },
+    ]);
+    await noDrift(lost.o.orgId);
+
+    // Won after the period ended: the held credits expire as they would have, not later.
+    const late = await paidSubscriber();
+    await send('charge.dispute.created', late.d);
+    await setClock(new Date(new Date(end).getTime() + 3_600_000).toISOString());
+    await balance(late.o.orgId); // the period ends; held credits stay held
+    expect(await restricted(late.o.orgId)).toEqual({ purchased: 0, allowance: 0 }); // no active period
+    (stripe.disputes.get(late.d.id) as Record<string, unknown>).status = 'won';
+    await send('charge.dispute.closed', late.d);
+    expect((await balance(late.o.orgId)).allowance_available).toBe(0);
+    expect((await disputeCredits(late.o.orgId)).map((r) => r.type)).toEqual([
+      'dispute_hold',
+      'dispute_release',
+      'subscription_expiry',
+    ]);
+    await noDrift(late.o.orgId);
   });
 
   it('refunds or disputes for payments the application never recorded are reviewed, not applied', async () => {
     const r = await send('charge.refunded', stripe.charge({ paymentIntent: rid('pi'), amountRefunded: 100 }));
     expect(r.body).toMatchObject({ outcome: 'needs_review' });
+    const ch = stripe.charge({ paymentIntent: rid('pi'), amountRefunded: 0, customer: rid('cus') });
+    const d = await send(
+      'charge.dispute.created',
+      stripe.dispute({ paymentIntent: rid('pi'), charge: ch.id, status: 'needs_response' }),
+    );
+    expect(d.body).toMatchObject({ outcome: 'needs_review' });
+  });
+
+  it('a dispute that arrives before its payment is recorded is retried, then held (real Stripe order)', async () => {
+    const anchor = '2027-09-03T09:00:00.000Z';
+    await setClock(new Date(new Date(anchor).getTime() + 3_600_000).toISOString());
+    const o = await customerOrg();
+    const sub = stripe.subscription({
+      customer: o.customer,
+      org: o.orgId,
+      priceId: PRICE.plan_monthly,
+      anchor,
+      periodEnd: addMonths(anchor, 1),
+    });
+    const inv = stripe.invoice({
+      subscription: sub.id,
+      priceId: PRICE.plan_monthly,
+      start: anchor,
+      end: addMonths(anchor, 1),
+      amount: 200,
+    });
+    const pi = (inv.payments.data[0].payment as { payment_intent: string }).payment_intent;
+    const ch = stripe.charge({ paymentIntent: pi, amountRefunded: 0, customer: o.customer });
+    const disputeEvent = stripe.delivery(
+      'charge.dispute.created',
+      stripe.dispute({ paymentIntent: pi, charge: ch.id, status: 'needs_response' }),
+    );
+    const refundEvent = stripe.delivery('charge.refunded', ch);
+    const deliver = (x: { payload: string; signature: string }) => handleStripeWebhook(x.payload, x.signature, deps);
+
+    // First delivery: the payment is not recorded yet, so Stripe is asked to retry.
+    expect((await deliver(disputeEvent)).status).toBe(500);
+    expect((await deliver(refundEvent)).status).toBe(500);
+    expect(await auditActions(o.orgId)).not.toContain('billing.review_required');
+
+    await send('invoice.paid', inv);
+    expect((await balance(o.orgId)).allowance_available).toBe(5);
+
+    // Stripe's retry of the same event now applies: the payment is disputed and its credits held.
+    expect((await deliver(disputeEvent)).body).toMatchObject({ outcome: 'processed' });
+    expect((await payments(o.orgId))[0]).toMatchObject({ status: 'disputed' });
+    expect(await restricted(o.orgId)).toEqual({ purchased: 0, allowance: 5 });
+    // A late invoice event cannot move the payment back to paid.
+    await send('invoice.payment_succeeded', inv);
+    expect((await payments(o.orgId))[0]).toMatchObject({ status: 'disputed' });
+    expect((await deliver(refundEvent)).status).toBe(200);
+    await noDrift(o.orgId);
   });
 });
 
@@ -960,5 +1182,233 @@ describe('price configuration and privileges', () => {
     expect(
       await asUser(a.userId, (c) => c.query(`select 1 from public.stripe_events`).catch((e) => e.message)),
     ).toMatch(/permission denied/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// D31 billing emails and D28 duplicate-subscription prevention (owner review, 2026-12-15).
+// ---------------------------------------------------------------------------
+describe('billing emails and duplicate subscriptions', () => {
+  const MAILBOX = 'http://127.0.0.1:54324';
+  const emailJobs = (orgId: string | null) =>
+    sql<{ idempotency_key: string; payload: Record<string, unknown> }>(
+      `select idempotency_key, payload from public.jobs
+        where kind = 'billing_email' and organisation_id is not distinct from $1 order by created_at`,
+      [orgId],
+    );
+  const templates = async (orgId: string) => (await emailJobs(orgId)).map((j) => j.payload.template as string);
+  async function mailTo(address: string) {
+    const r = await fetch(`${MAILBOX}/api/v1/search?query=${encodeURIComponent(`to:${address}`)}`);
+    return ((await r.json()) as { messages: { Subject: string }[] }).messages;
+  }
+  async function runEmailJobs(orgId: string, transport: 'none' | 'mailpit') {
+    const jobs = await sql<{ id: string; kind: string; organisation_id: string; payload: Record<string, unknown> }>(
+      `select id, kind, organisation_id, payload from public.jobs
+        where kind = 'billing_email' and organisation_id = $1 and status = 'queued'`,
+      [orgId],
+    );
+    const out = [];
+    for (const j of jobs) {
+      out.push(
+        await sendBillingEmail(
+          { ...j, attempts: 1, lease_token: 'test', timeout_seconds: 60 },
+          {
+            db,
+            transport: { transport, testUrl: MAILBOX, from: 'billing@pif-studio.test' },
+            appUrl: 'http://localhost:3000',
+            testMode: true,
+          },
+        ),
+      );
+    }
+    return out;
+  }
+
+  it('each billing event queues its email once, holding identifiers and amounts only', async () => {
+    const anchor = '2027-09-01T09:00:00.000Z';
+    await setClock(new Date(new Date(anchor).getTime() + 3_600_000).toISOString());
+    const end = addMonths(anchor, 1);
+    const org = await customerOrg();
+
+    const pack = stripe.packSession({ customer: org.customer, org: org.orgId, priceId: PRICE.credits_5, amount: 645 });
+    await recordSession(org, pack.id, 'payment', 'credits_5');
+    await send('checkout.session.completed', pack);
+    await send('checkout.session.completed', pack);
+
+    const sub = stripe.subscription({
+      customer: org.customer,
+      org: org.orgId,
+      priceId: PRICE.plan_monthly,
+      anchor,
+      periodEnd: end,
+    });
+    const first = stripe.invoice({
+      subscription: sub.id,
+      priceId: PRICE.plan_monthly,
+      start: anchor,
+      end,
+      amount: 200,
+      billingReason: 'subscription_create',
+    });
+    await send('invoice.paid', first);
+    await send('invoice.payment_succeeded', first);
+    const failed = stripe.invoice({
+      subscription: sub.id,
+      priceId: PRICE.plan_monthly,
+      start: end,
+      end: addMonths(anchor, 2),
+      amount: 200,
+      status: 'open',
+    });
+    await send('invoice.payment_failed', failed);
+    await send('invoice.payment_failed', failed);
+
+    const s = stripe.subscriptions.get(sub.id) as Record<string, unknown>;
+    s.cancel_at_period_end = true;
+    await send('customer.subscription.updated', s);
+    await send('customer.subscription.updated', s);
+
+    const ch = stripe.charge({ paymentIntent: pack.payment_intent as string, amountRefunded: 645 });
+    await send('charge.refunded', ch);
+    await send('charge.refunded', ch);
+
+    expect((await templates(org.orgId)).sort()).toEqual(
+      ['cancellation_scheduled', 'pack_purchased', 'refund_confirmed', 'renewal_failed', 'subscription_started'].sort(),
+    );
+    for (const j of await emailJobs(org.orgId)) {
+      expect(JSON.stringify(j.payload)).not.toMatch(/@/); // no addresses in job payloads
+    }
+    const byTemplate = Object.fromEntries((await emailJobs(org.orgId)).map((j) => [j.payload.template, j.payload]));
+    expect(byTemplate.pack_purchased).toMatchObject({ amount_minor: 645, credits: 5 });
+    expect(byTemplate.refund_confirmed).toMatchObject({ amount_minor: 645, credits_removed: 5 });
+    expect(byTemplate.subscription_started).toMatchObject({ plan: 'plan_monthly', amount_minor: 200 });
+  });
+
+  it('test delivery reaches owners and admins only; the audit log keeps no addresses', async () => {
+    const org = await customerOrg();
+    const admin = await createUser();
+    const editor = await createUser();
+    await addMember(org.orgId, admin.userId, 'admin');
+    await addMember(org.orgId, editor.userId, 'editor');
+    const pack = stripe.packSession({
+      customer: org.customer,
+      org: org.orgId,
+      priceId: PRICE.credits_10,
+      amount: 1290,
+    });
+    await recordSession(org, pack.id, 'payment', 'credits_10');
+    await send('checkout.session.completed', pack);
+
+    const results = await runEmailJobs(org.orgId, 'mailpit');
+    expect(results).toEqual([{ template: 'pack_purchased', recipients: 2, sent: 2, transport: 'mailpit' }]);
+    expect((await mailTo(org.email)).map((m) => m.Subject)).toEqual(['[TEST] 10 PIF credits added to your account']);
+    expect(await mailTo(admin.email)).toHaveLength(1);
+    expect(await mailTo(editor.email)).toHaveLength(0);
+    const audit = await one<{ metadata: Record<string, unknown> }>(
+      `select metadata from public.audit_logs where organisation_id = $1 and action = 'email.sent'`,
+      [org.orgId],
+    );
+    expect(audit.metadata).toEqual({
+      template: 'pack_purchased',
+      audience: 'organisation_admins',
+      recipients: 2,
+      transport: 'mailpit',
+    });
+
+    // Transport "none" records the email without sending anything.
+    const quiet = await customerOrg();
+    const p2 = stripe.packSession({
+      customer: quiet.customer,
+      org: quiet.orgId,
+      priceId: PRICE.credits_1,
+      amount: 129,
+    });
+    await recordSession(quiet, p2.id, 'payment', 'credits_1');
+    await send('checkout.session.completed', p2);
+    expect(await runEmailJobs(quiet.orgId, 'none')).toEqual([
+      { template: 'pack_purchased', recipients: 1, sent: 0, transport: 'none' },
+    ]);
+    expect(await mailTo(quiet.email)).toHaveLength(0);
+    expect(
+      await sql(`select 1 from public.audit_logs where organisation_id = $1 and action = 'email.recorded'`, [
+        quiet.orgId,
+      ]),
+    ).toHaveLength(1);
+  });
+
+  it('a duplicate subscription is never cancelled: staff are alerted and the customer is told', async () => {
+    const anchor = '2027-10-01T09:00:00.000Z';
+    await setClock(new Date(new Date(anchor).getTime() + 3_600_000).toISOString());
+    const org = await customerOrg();
+    const sub = stripe.subscription({
+      customer: org.customer,
+      org: org.orgId,
+      priceId: PRICE.plan_monthly,
+      anchor,
+      periodEnd: addMonths(anchor, 1),
+    });
+    await send('customer.subscription.created', sub);
+    const second = stripe.subscription({
+      customer: org.customer,
+      org: org.orgId,
+      priceId: PRICE.plan_monthly,
+      anchor,
+      periodEnd: addMonths(anchor, 1),
+    });
+    expect((await send('customer.subscription.created', second)).body).toMatchObject({ outcome: 'needs_review' });
+    await send('customer.subscription.updated', second);
+    expect((await templates(org.orgId)).sort()).toEqual(['billing_review_alert', 'duplicate_subscription']);
+    // Both subscriptions stay as they are in Stripe; nothing was cancelled.
+    expect((stripe.subscriptions.get(sub.id) as Record<string, unknown>).status).toBe('active');
+    expect((stripe.subscriptions.get(second.id) as Record<string, unknown>).status).toBe('active');
+
+    const staff = await createUser();
+    await pool.query(`insert into public.platform_admins (user_id) values ($1)`, [staff.userId]);
+    await runEmailJobs(org.orgId, 'mailpit');
+    expect((await mailTo(staff.email)).map((m) => m.Subject)).toEqual([
+      '[TEST] [PIF Studio billing review] organisation already has another live subscription',
+    ]);
+    expect((await mailTo(org.email)).map((m) => m.Subject)).toEqual([
+      '[TEST] A second PIF Studio subscription needs our attention',
+    ]);
+  });
+
+  it('a subscription checkout is refused while Stripe has a live subscription the application has not recorded', async () => {
+    const org = await customerOrg();
+    stripe.subscription({
+      customer: org.customer,
+      org: org.orgId,
+      priceId: PRICE.plan_monthly,
+      anchor: new Date().toISOString(),
+      periodEnd: addMonths(new Date().toISOString(), 1),
+    });
+    const before = stripe.createdSessions.length;
+    const prices = loadPricing(
+      Object.fromEntries(Object.entries(PRICE).map(([k, v]) => [`STRIPE_PRICE_${k.toUpperCase()}`, v])),
+    );
+    const err = await createCheckout(
+      {
+        organisationId: org.orgId,
+        actorId: org.userId,
+        productKey: 'plan_annual',
+        nonce: crypto.randomUUID(),
+        ipCountry: null,
+      },
+      {
+        api: stripe,
+        db,
+        prices,
+        env: {
+          APP_URL: 'http://localhost:3000',
+          TAX_MODE: 'off',
+          TAX_ID_COLLECTION: false,
+          TAX_REQUIRE_BILLING_ADDRESS: true,
+          CHECKOUT_EXPIRY_MINUTES: 30,
+          STRIPE_PORTAL_CONFIGURATION: undefined,
+        },
+      },
+    ).catch((e) => e);
+    expect((err as BillingError).code).toBe('SUBSCRIPTION_EXISTS');
+    expect(stripe.createdSessions.length).toBe(before);
   });
 });

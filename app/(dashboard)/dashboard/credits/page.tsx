@@ -25,6 +25,8 @@ const LEDGER_LABELS: Record<string, string> = {
   pif_generation: 'Credit used for a PIF',
   refund: 'Credits removed after a refund',
   admin_adjustment: 'Adjustment by PIF Studio',
+  dispute_hold: 'Credits on hold (payment dispute)',
+  dispute_release: 'Credits released from hold',
 };
 
 const PAYMENT_STATUS: Record<string, { label: string; tone: 'neutral' | 'info' | 'warning' | 'alert' }> = {

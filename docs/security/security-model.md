@@ -148,7 +148,10 @@ Implemented and tested (`docs/billing/stripe.md`, `docs/reviews/milestone-4-repo
     live payments are not approved.
   - Deduplication by event ID; idempotent SQL keyed on Stripe object IDs; cumulative refund
     amounts.
-  - A paid invoice cannot undo a refund or dispute.
+  - A paid invoice cannot undo a refund or dispute, and dispute states only move forward
+    (none → open → won or lost), so late or duplicate events cannot reverse a dispute.
+  - A refund or dispute that arrives before its payment is recorded fails and is retried by
+    Stripe; it is never applied to a guessed payment.
   - Only identifiers are stored from events, never customer data.
 - **Keys.**
   - Non-test keys are refused by config unless `ALLOW_LIVE_PAYMENTS=true`. The setup script and
@@ -162,6 +165,16 @@ Implemented and tested (`docs/billing/stripe.md`, `docs/reviews/milestone-4-repo
   - Every billing function is granted to `service_role` only.
   - Customers can read only their own organisation's payments and checkout sessions (admins);
     `stripe_events` has no customer access at all.
+- **Disputes (D8).** Unused credits from a disputed payment are held (unavailable for
+  generation), released if the dispute is won and removed if it is lost. Consumed credits are
+  never reversed; every step is a ledger and audit row; balances never go negative.
+- **Duplicate subscriptions (D28).** Checked in the database, by open checkout, and against the
+  customer's live subscriptions in Stripe before a new subscription checkout. A duplicate is
+  reviewed by a person; nothing is cancelled automatically.
+- **Billing emails (D31).** Job payloads and audit rows hold identifiers only, never email
+  addresses or content. Recipients (owners and admins only) are read at send time by a
+  service-role function. Only a local test transport exists; it is refused on Vercel and for
+  non-local URLs.
 - **Abuse.** 20 checkout attempts per organisation per hour, checked before any Stripe call; one
   open subscription checkout per organisation; idempotency keys on customer and session
   creation.

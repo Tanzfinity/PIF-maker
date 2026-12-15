@@ -72,6 +72,11 @@ async function feed(until: (types: Set<string>) => boolean, label: string, timeo
       const res = await handleStripeWebhook(payload, signature, deps);
       const tag = `${ev.type} → ${res.status} ${String(res.body.outcome ?? (res.body.duplicate ? 'duplicate' : res.body.error))}`;
       outcomes[tag] = (outcomes[tag] ?? 0) + 1;
+      // Like Stripe, deliver a failed event again later (on the next poll).
+      if (res.status >= 500) {
+        seen.delete(ev.id);
+        continue;
+      }
       types.add(ev.type);
     }
     if (until(types)) return types;
@@ -284,7 +289,7 @@ describe('Stripe test mode', () => {
     step('cancellation', { cancel_at_period_end_recorded: true, final_status: ended.status });
   }, 900_000);
 
-  it('a disputed payment is flagged for review', async () => {
+  it('a disputed payment is flagged for review and its unused credits held', async () => {
     const c = await clockedCustomer('pm_card_createDispute', 'Test-mode dispute');
     await setClock(iso(c.now + 60));
     await client.subscriptions.create({
@@ -303,7 +308,10 @@ describe('Stripe test mode', () => {
       [c.orgId],
     );
     expect(flagged.length).toBeGreaterThanOrEqual(1);
-    step('dispute', { payment: p, review_flagged: true });
+    // D8: the unused allowance from the disputed invoice is put on hold, not removed.
+    const summary = await svc('get_credit_summary', [c.orgId, c.userId]);
+    expect(summary).toMatchObject({ allowance_available: 0, allowance_restricted: 5 });
+    step('dispute', { payment: p, review_flagged: true, allowance_restricted: 5 });
   }, 300_000);
 
   // Stripe leaves objects on test clocks out of unfiltered list results, so the subscription

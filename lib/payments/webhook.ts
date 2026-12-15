@@ -14,6 +14,7 @@
  * Credits are only ever granted here (and by reconciliation, which calls the same functions),
  * never from the browser or the Checkout success page.
  */
+import { queueBillingEmail } from './emails';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { idOf, isoFromUnix, type CheckoutSession, type Invoice, type StripeApi, type StripeEvent } from './stripe';
 
@@ -77,6 +78,7 @@ export async function handleStripeWebhook(
 
   try {
     const outcome = await dispatch(event, deps);
+    if (outcome.status === 'needs_review') await alertReview(deps, outcome, objectId ?? event.id);
     await rpc(deps.db, 'finish_stripe_event', {
       p_id: event.id,
       p_status: outcome.status,
@@ -91,6 +93,21 @@ export async function handleStripeWebhook(
     return { status: 500, body: { error: 'processing failed' } };
   }
 }
+
+/** Every review outcome notifies PIF Studio staff; a duplicate subscription also tells the customer. */
+async function alertReview(deps: WebhookDeps, o: Outcome, objectId: string) {
+  const reason = o.note ?? 'needs review';
+  await queueBillingEmail(deps.db, o.organisationId ?? null, {
+    template: 'billing_review_alert',
+    object: objectId,
+    reason,
+  });
+  if (o.organisationId && reason === DUPLICATE_SUBSCRIPTION) {
+    await queueBillingEmail(deps.db, o.organisationId, { template: 'duplicate_subscription', object: objectId });
+  }
+}
+
+const DUPLICATE_SUBSCRIPTION = 'organisation already has another live subscription';
 
 export async function dispatch(event: StripeEvent, deps: WebhookDeps): Promise<Outcome> {
   const obj = event.data.object as { id: string; object?: string; charge?: unknown; payment_intent?: unknown };
@@ -224,7 +241,7 @@ async function applyCheckoutSession(id: string, deps: WebhookDeps, opts: { async
   if (s.payment_status !== 'paid') return review(`unexpected payment status ${s.payment_status}`, org);
 
   try {
-    const res = await rpc<{ payment_id: string }>(deps.db, 'grant_purchased_credits', {
+    const res = await rpc<{ payment_id: string; credits: number }>(deps.db, 'grant_purchased_credits', {
       p_org: org,
       p_product_key: productKey,
       p_checkout_session_id: s.id,
@@ -234,6 +251,12 @@ async function applyCheckoutSession(id: string, deps: WebhookDeps, opts: { async
       p_payment: res.payment_id,
       p_payment_intent: payment.payment_intent,
       p_charge: null,
+    });
+    await queueBillingEmail(deps.db, org, {
+      template: 'pack_purchased',
+      object: s.id,
+      amount_minor: payment.amount_total_minor,
+      credits: res.credits,
     });
   } catch (e) {
     if (e instanceof Error && /AMOUNT_MISMATCH/.test(e.message)) return review('amount does not match the price', org);
@@ -265,7 +288,7 @@ async function applySubscription(id: string, deps: WebhookDeps): Promise<Outcome
       p_stripe_subscription_id: sub.id,
     });
     // Never merged or cancelled automatically: an administrator decides (and refunds).
-    if (conflict) return review('organisation already has another live subscription', org);
+    if (conflict) return review(DUPLICATE_SUBSCRIPTION, org);
   }
 
   await rpc(deps.db, 'sync_subscription', {
@@ -279,6 +302,17 @@ async function applySubscription(id: string, deps: WebhookDeps): Promise<Outcome
     p_cancel_at_period_end: sub.cancel_at_period_end || sub.cancel_at !== null,
     p_canceled_at: isoFromUnix(sub.canceled_at),
   });
+  if (sub.status === 'canceled') {
+    await queueBillingEmail(deps.db, org, { template: 'subscription_ended', object: sub.id, plan: productKey });
+  } else if (sub.cancel_at_period_end || sub.cancel_at !== null) {
+    const endsAt = sub.cancel_at ?? item.current_period_end;
+    await queueBillingEmail(deps.db, org, {
+      template: 'cancellation_scheduled',
+      object: `${sub.id}:${endsAt}`,
+      plan: productKey,
+      period_end: isoFromUnix(endsAt),
+    });
+  }
   return processed(org);
 }
 
@@ -348,6 +382,23 @@ async function applyInvoicePaid(id: string, deps: WebhookDeps): Promise<Outcome>
     p_payment_intent: payment.payment_intent,
     p_charge: payment.charge,
   });
+  // First invoice: the subscription has started. Renewals: only the regular billing cycle.
+  const template =
+    inv.billing_reason === 'subscription_create'
+      ? 'subscription_started'
+      : inv.billing_reason === 'subscription_cycle'
+        ? 'subscription_renewed'
+        : null;
+  if (template) {
+    await queueBillingEmail(deps.db, org, {
+      template,
+      object: inv.id,
+      plan: (await rpc<string | null>(deps.db, 'product_for_stripe_price', { p_price: priceId })) ?? undefined,
+      amount_minor: payment.amount_total_minor,
+      period_start: isoFromUnix(line.period.start),
+      period_end: isoFromUnix(line.period.end),
+    });
+  }
   return processed(org);
 }
 
@@ -376,6 +427,15 @@ async function applyInvoiceFailed(id: string, deps: WebhookDeps): Promise<Outcom
     p_stripe_invoice_id: inv.id,
     p_payment: paymentJsonFromInvoice(inv, deps.taxMode),
   });
+  const sub = await deps.api.retrieveSubscription(subId);
+  await queueBillingEmail(deps.db, org, {
+    template: 'renewal_failed',
+    object: inv.id,
+    plan:
+      (await rpc<string | null>(deps.db, 'product_for_stripe_price', { p_price: sub.items.data[0].price.id })) ??
+      undefined,
+    amount_minor: inv.amount_due ?? inv.total ?? 0,
+  });
   return processed(org, 'payment failed');
 }
 
@@ -384,25 +444,65 @@ async function applyInvoiceFailed(id: string, deps: WebhookDeps): Promise<Outcom
 // ---------------------------------------------------------------------------
 async function applyChargeRefund(id: string, deps: WebhookDeps): Promise<Outcome> {
   const ch = await deps.api.retrieveCharge(id);
-  const res = await rpc<{ status: string; organisation_id?: string }>(deps.db, 'record_charge_refund', {
-    p_payment_intent: idOf(ch.payment_intent as string | { id: string } | null),
-    p_charge: ch.id,
-    p_amount_refunded_total: ch.amount_refunded,
-    p_reason: 'Stripe refund',
-  });
-  if (res.status === 'unknown_payment') return review('refund for a payment this application did not record');
+  const res = await rpc<{ status: string; organisation_id?: string; removed?: number; voided?: number }>(
+    deps.db,
+    'record_charge_refund',
+    {
+      p_payment_intent: idOf(ch.payment_intent as string | { id: string } | null),
+      p_charge: ch.id,
+      p_amount_refunded_total: ch.amount_refunded,
+      p_reason: 'Stripe refund',
+    },
+  );
+  if (res.status === 'unknown_payment') {
+    await notRecordedYet(ch, deps);
+    return review('refund for a payment this application did not record');
+  }
+  if (res.status === 'applied' && res.organisation_id) {
+    await queueBillingEmail(deps.db, res.organisation_id, {
+      template: 'refund_confirmed',
+      object: `${ch.id}:${ch.amount_refunded}`,
+      amount_minor: ch.amount_refunded,
+      credits_removed: res.removed ?? res.voided ?? 0,
+    });
+  }
   return processed(res.organisation_id ?? null);
+}
+
+/**
+ * Stripe does not order events: a refund or dispute can arrive before the payment it belongs to
+ * is recorded (the real test-mode run showed `charge.dispute.created` created before
+ * `invoice.paid`). If the charge belongs to a customer of one of our organisations, the event
+ * fails with 500 so Stripe retries it once the payment is recorded (or reconciliation has
+ * recorded it). A charge of a customer we do not know goes to review instead.
+ */
+async function notRecordedYet(ch: { customer?: unknown }, deps: WebhookDeps): Promise<void> {
+  const customer = idOf((ch.customer ?? null) as string | { id: string } | null);
+  if (customer && (await orgForCustomer(deps.db, customer))) {
+    throw new Error('PAYMENT_NOT_YET_RECORDED');
+  }
 }
 
 async function applyDispute(id: string, deps: WebhookDeps): Promise<Outcome> {
   const d = await deps.api.retrieveDispute(id);
-  const res = await rpc<{ status: string; organisation_id?: string }>(deps.db, 'record_dispute', {
+  const res = await rpc<{ status: string; organisation_id?: string; dispute?: string }>(deps.db, 'record_dispute', {
     p_payment_intent: idOf(d.payment_intent as string | { id: string } | null),
     p_charge: idOf(d.charge as string | { id: string }),
     p_dispute: d.id,
     p_stripe_status: d.status,
   });
-  if (res.status === 'unknown_payment') return review('dispute for a payment this application did not record');
+  if (res.status === 'unknown_payment') {
+    await notRecordedYet(await deps.api.retrieveCharge(idOf(d.charge as string | { id: string })!), deps);
+    return review('dispute for a payment this application did not record');
+  }
+  if (res.status === 'review') return review('second dispute on one payment', res.organisation_id ?? null);
+  if (res.status === 'applied') {
+    await queueBillingEmail(deps.db, res.organisation_id ?? null, {
+      template: 'billing_review_alert',
+      object: `${d.id}:${res.dispute}`,
+      reason: `payment dispute ${res.dispute === 'open' ? 'opened' : res.dispute}`,
+    });
+  }
   return processed(res.organisation_id ?? null);
 }
 
@@ -451,6 +551,7 @@ async function tally(
         p_object: objectId,
         p_reason: o.note ?? 'needs review',
       });
+      await alertReview(deps, o, objectId);
     }
   } catch {
     r.failed++;

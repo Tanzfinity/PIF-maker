@@ -81,6 +81,11 @@ export const serverEnvSchema = z
     // Stripe's minimum is 30 minutes. An open subscription checkout blocks a second one until then.
     CHECKOUT_EXPIRY_MINUTES: int(30, 30, 24 * 60),
     TAX_ID_COLLECTION: bool,
+    // Billing emails (D31). `none` records each email job without sending; `mailpit` delivers to
+    // the local Supabase test mailbox (development and CI only). No paid email service is used.
+    EMAIL_TRANSPORT: z.enum(['none', 'mailpit']).default('none'),
+    EMAIL_TEST_URL: z.string().url().default('http://127.0.0.1:54324'),
+    EMAIL_FROM_ADDRESS: z.string().email().default('billing@pif-studio.test'),
     TAX_REQUIRE_BILLING_ADDRESS: z
       .enum(['true', 'false', '1', '0'])
       .default('true')
@@ -145,6 +150,18 @@ export const serverEnvSchema = z
         path: ['STRIPE_SECRET_KEY'],
         message: 'only Stripe test-mode keys are accepted; live keys require owner approval (ALLOW_LIVE_PAYMENTS)',
       });
+    }
+    // D31: test delivery only. The test mailbox must be local and is refused on Vercel.
+    if (env.EMAIL_TRANSPORT === 'mailpit') {
+      const host = new URL(env.EMAIL_TEST_URL).hostname;
+      if (process.env.VERCEL || !['127.0.0.1', 'localhost'].includes(host)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['EMAIL_TRANSPORT'],
+          message:
+            'the test mailbox is for local development and CI only; a real email service needs owner approval (D31)',
+        });
+      }
     }
     if (env.STRIPE_WEBHOOK_SECRET && !env.STRIPE_WEBHOOK_SECRET.startsWith('whsec_')) {
       ctx.addIssue({ code: 'custom', path: ['STRIPE_WEBHOOK_SECRET'], message: 'must be a webhook signing secret' });

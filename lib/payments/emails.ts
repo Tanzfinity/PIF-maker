@@ -1,0 +1,97 @@
+/**
+ * Billing emails (D31): queued by the webhook handlers as `billing_email` jobs and sent by the job
+ * runner. The job key `email:{template}:{object}` makes each email unique per Stripe object, so
+ * duplicate or late webhooks never send it twice. Payloads hold identifiers and amounts only;
+ * recipient addresses are looked up at send time and never stored or logged.
+ */
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { z } from 'zod';
+import { JobError, type ClaimedJob } from '@/lib/jobs/errors';
+import { BILLING_TEMPLATES, renderBillingEmail, TEMPLATE_AUDIENCE, type BillingTemplate } from '@/lib/email/templates';
+import { deliver, type EmailTransportConfig } from '@/lib/email/transport';
+
+const payloadSchema = z.object({
+  template: z.enum(BILLING_TEMPLATES),
+  object: z.string().min(1).max(200),
+  plan: z.string().max(80).optional(),
+  amount_minor: z.number().int().nonnegative().optional(),
+  credits: z.number().int().nonnegative().optional(),
+  credits_removed: z.number().int().nonnegative().optional(),
+  period_start: z.string().nullable().optional(),
+  period_end: z.string().nullable().optional(),
+  reason: z.string().max(200).optional(),
+});
+export type BillingEmailPayload = z.infer<typeof payloadSchema>;
+
+export const PLAN_NAMES: Record<string, string> = { plan_monthly: 'monthly plan', plan_annual: 'annual plan' };
+
+/** Queues one billing email. Idempotent per template and Stripe object. */
+export async function queueBillingEmail(
+  db: SupabaseClient,
+  organisationId: string | null,
+  payload: BillingEmailPayload,
+): Promise<void> {
+  const p = payloadSchema.parse(payload);
+  const { error } = await db.rpc('enqueue_job', {
+    p_kind: 'billing_email',
+    p_org: organisationId,
+    p_payload: p,
+    p_key: `email:${p.template}:${p.object}`,
+  });
+  if (error) throw new Error(`enqueue billing email: ${error.message}`);
+}
+
+export type BillingEmailDeps = {
+  db: SupabaseClient;
+  transport: EmailTransportConfig;
+  appUrl: string;
+  testMode: boolean;
+};
+
+export async function sendBillingEmail(job: ClaimedJob, deps: BillingEmailDeps): Promise<Record<string, unknown>> {
+  const parsed = payloadSchema.safeParse(job.payload);
+  if (!parsed.success) throw new JobError('INVALID_PAYLOAD', 'billing email payload is invalid', false);
+  const p = parsed.data;
+  const template: BillingTemplate = p.template;
+  const audience = TEMPLATE_AUDIENCE[template];
+
+  let organisationName = 'your organisation';
+  if (job.organisation_id) {
+    const { data } = await deps.db.from('organisations').select('name').eq('id', job.organisation_id).maybeSingle();
+    if (data?.name) organisationName = data.name as string;
+  }
+  if (audience === 'organisation_admins' && !job.organisation_id) {
+    throw new JobError('NO_ORGANISATION', 'customer email without an organisation', false);
+  }
+  const { data: rows, error } = await deps.db.rpc('billing_email_recipients', {
+    p_org: job.organisation_id,
+    p_audience: audience,
+  });
+  if (error) throw new JobError('RECIPIENTS', 'could not read recipients');
+  const to = ((rows as { email: string }[] | null) ?? []).map((r) => r.email);
+
+  const email = renderBillingEmail(template, {
+    organisationName,
+    appUrl: deps.appUrl,
+    testMode: deps.testMode,
+    planName: p.plan ? (PLAN_NAMES[p.plan] ?? p.plan) : undefined,
+    amountMinor: p.amount_minor,
+    credits: p.credits,
+    creditsRemoved: p.credits_removed,
+    periodStart: p.period_start,
+    periodEnd: p.period_end,
+    reason: p.reason,
+    reference: p.object,
+  });
+  const sent = await deliver(deps.transport, to, email);
+  const rec = await deps.db.rpc('record_billing_email', {
+    p_org: job.organisation_id,
+    p_template: template,
+    p_object: p.object,
+    p_audience: audience,
+    p_recipients: to.length,
+    p_transport: deps.transport.transport,
+  });
+  if (rec.error) throw new JobError('AUDIT', 'could not record the email');
+  return { template, recipients: to.length, sent, transport: deps.transport.transport };
+}

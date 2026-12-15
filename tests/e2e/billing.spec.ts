@@ -28,7 +28,9 @@ async function register(page: Page, business: string) {
   return rows[0].organisation_id as string;
 }
 
-test('credits page: no buying without Stripe, purchases and refunds shown from the server', async ({ page }) => {
+test('credits page: no buying without Stripe; purchases, dispute holds and refunds shown from the server', async ({
+  page,
+}) => {
   const orgId = await register(page, 'E2E Billing Ltd');
   await page.goto('/dashboard/credits');
   await expect(page.getByTestId('billing-unavailable')).toBeVisible();
@@ -54,6 +56,20 @@ test('credits page: no buying without Stripe, purchases and refunds shown from t
   await expect(payments.getByRole('row').nth(1)).toContainText('£6.45');
   await expect(payments.getByRole('row').nth(1)).toContainText('Paid');
   await expect(page.getByTestId('ledger')).toContainText('Credits purchased');
+
+  // D8: an open dispute puts the pack's unused credits on hold; winning it releases them.
+  const dispute = `dp_${randomUUID().replaceAll('-', '')}`;
+  await db.query(`select public.record_dispute($1, null, $2, 'needs_response')`, [pi, dispute]);
+  await page.reload();
+  await expect(page.getByTestId('purchased')).toHaveText('0');
+  await expect(page.getByTestId('credits-on-hold')).toContainText('5 credits are on hold');
+  await expect(payments.getByRole('row').nth(1)).toContainText('Disputed');
+  await expect(page.getByTestId('ledger')).toContainText('Credits on hold (payment dispute)');
+  await db.query(`select public.record_dispute($1, null, $2, 'won')`, [pi, dispute]);
+  await page.reload();
+  await expect(page.getByTestId('purchased')).toHaveText('5');
+  await expect(page.getByTestId('credits-on-hold')).toHaveCount(0);
+  await expect(page.getByTestId('ledger')).toContainText('Credits released from hold');
 
   // A full refund removes the unused credits.
   await db.query(`select public.record_charge_refund($1, null, 645, 'E2E refund')`, [pi]);

@@ -37,6 +37,13 @@ export async function CreditSummaryCard({ organisationId }: { organisationId?: s
           {date(s.cancel_at_period_end ? s.subscription_period_end : s.next_billing_date)}
         </dd>
       </div>
+      {s.purchased_restricted + s.allowance_restricted > 0 && (
+        <p data-testid="credits-on-hold" className="col-span-full text-sm text-amber-900">
+          {s.purchased_restricted + s.allowance_restricted} credit
+          {s.purchased_restricted + s.allowance_restricted === 1 ? ' is' : 's are'} on hold while a payment dispute is
+          reviewed. They become available again if the dispute is resolved in your favour.
+        </p>
+      )}
     </dl>
   );
 }

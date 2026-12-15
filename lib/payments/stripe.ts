@@ -32,6 +32,8 @@ export interface StripeApi {
   retrievePrice(id: string): Promise<Price>;
   listCompletedCheckoutSessions(createdAfter: number): Promise<CheckoutSession[]>;
   listPaidInvoices(createdAfter: number): Promise<Invoice[]>;
+  /** Subscriptions of one customer that are not ended (D28: checked before a subscription checkout). */
+  listLiveSubscriptions(customer: string): Promise<{ id: string; status: string }[]>;
   createCustomer(params: Stripe.CustomerCreateParams, idempotencyKey: string): Promise<{ id: string }>;
   createCheckoutSession(
     params: Stripe.Checkout.SessionCreateParams,
@@ -96,6 +98,12 @@ export function createStripeApi(
         starting_after = res.data[res.data.length - 1].id;
       }
       return out;
+    },
+    listLiveSubscriptions: async (customer) => {
+      const res = await client.subscriptions.list({ customer, status: 'all', limit: LIST_LIMIT });
+      return res.data
+        .filter((x) => !['canceled', 'incomplete_expired'].includes(x.status))
+        .map((x) => ({ id: x.id, status: x.status }));
     },
     createCustomer: (params, idempotencyKey) => client.customers.create(params, { idempotencyKey }),
     createCheckoutSession: (params, idempotencyKey) => client.checkout.sessions.create(params, { idempotencyKey }),

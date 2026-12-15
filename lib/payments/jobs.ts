@@ -10,6 +10,9 @@ import 'server-only';
 import { serviceClient } from '@/lib/database/service';
 import { billingConfigured, webhookDeps } from './checkout';
 import { reconcileRecentPayments } from './webhook';
+import { sendBillingEmail } from './emails';
+import { isStripeTestKey, serverEnv } from '@/lib/config';
+import type { ClaimedJob } from '@/lib/jobs/errors';
 
 export async function billingDailyHandler(): Promise<Record<string, unknown>> {
   const db = serviceClient();
@@ -41,4 +44,15 @@ export async function enqueueDailyBilling(now = new Date()) {
     p_timeout_seconds: 45,
   });
   if (error) throw new Error(`enqueue_job: ${error.message}`);
+}
+
+/** `billing_email` jobs (D31): test delivery only (lib/email/transport.ts). */
+export async function billingEmailHandler(job: ClaimedJob) {
+  const env = serverEnv();
+  return sendBillingEmail(job, {
+    db: serviceClient(),
+    transport: { transport: env.EMAIL_TRANSPORT, testUrl: env.EMAIL_TEST_URL, from: env.EMAIL_FROM_ADDRESS },
+    appUrl: env.APP_URL,
+    testMode: !env.STRIPE_SECRET_KEY || isStripeTestKey(env.STRIPE_SECRET_KEY),
+  });
 }

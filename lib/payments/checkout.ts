@@ -171,6 +171,12 @@ export async function createCheckout(r: CheckoutRequest, deps: CheckoutDeps = de
   }
 
   const customer = await customerFor(r.organisationId, r.actorId, deps);
+  if (entry.kind === 'subscription') {
+    // D28: Stripe is asked as well, so a subscription the application has not recorded yet (for
+    // example a webhook still in flight) also blocks a second checkout.
+    const live = await deps.api.listLiveSubscriptions(customer);
+    if (live.length > 0) throw new BillingError('SUBSCRIPTION_EXISTS');
+  }
   const { data: org } = await db.from('organisations').select('customer_type').eq('id', r.organisationId).single();
   const metadata = {
     organisation_id: r.organisationId,

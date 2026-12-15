@@ -71,6 +71,7 @@ describe('Stripe API contract (stripe-mock)', () => {
     expect((await api.retrievePrice('price_123')).object).toBe('price');
     expect(Array.isArray(await api.listCompletedCheckoutSessions(Math.floor(Date.now() / 1000) - 3600))).toBe(true);
     expect(Array.isArray(await api.listPaidInvoices(Math.floor(Date.now() / 1000) - 3600))).toBe(true);
+    expect(Array.isArray(await api.listLiveSubscriptions('cus_123'))).toBe(true);
   });
 
   it('rejects parameters that are not part of the API (the mock really validates)', async () => {

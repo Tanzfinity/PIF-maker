@@ -107,11 +107,11 @@ migrations (`20261215001000`). The checker that evaluates them is `lib/regulator
 |---|---|---|
 | `credit_products` | `key unique`, `kind` (`subscription`,`credit_pack`), `credits`, `amount_minor` (list price, tax-inclusive), `currency`, `interval`, `stripe_price_id unique`, `stripe_livemode`, `tax_behavior`, `active` | Approved products seeded by migration 1700; Stripe price linked only through `sync_stripe_prices`, which refuses any mismatch; never deleted |
 | `subscriptions` | `stripe_subscription_id unique`, `credit_product_id`, `status`, `interval`, `billing_cycle_anchor`, `current_period_start/end`, `cancel_at_period_end`, `canceled_at`, `entitlement_start`, **`paid_through`**, `credits_per_period` | Partial unique: one non-terminal subscription per organisation |
-| `subscription_allowances` | `subscription_id`, `period_index`, `period_start/end`, `granted`, `consumed`, `held`, `expired`, `status` | `unique(subscription_id, period_index)`, consistency CHECKs |
-| `credit_balances` | `organisation_id pk`, `purchased_available`, `purchased_held`, `allowance_available` (cache) | `>= 0` CHECKs. The lock row. |
+| `subscription_allowances` | `subscription_id`, `period_index`, `period_start/end`, `granted`, `consumed`, `held`, `expired`, `restricted` (dispute hold, D8), `status` | `unique(subscription_id, period_index)`, `consumed + held + expired + restricted <= granted` |
+| `credit_balances` | `organisation_id pk`, `purchased_available`, `purchased_held`, `purchased_restricted` (dispute hold, D8), `allowance_available` (cache) | `>= 0` CHECKs. The lock row. Restricted credits are unavailable for generation. |
 | `credit_reservations` | `source`, `allowance_id`, `pif_version_id`, `status` (`held`,`consumed`,`released`), `expires_at`, `idempotency_key unique`, `created_by` | Partial unique `(pif_version_id) where status = 'held'` |
 | `credit_transactions` | see `credit-engine.md` §7 | Append-only, `idempotency_key unique` |
-| `payments` | `credit_product_id`, `kind` (`subscription_invoice`,`credit_pack`), `stripe_checkout_session_id unique`, `stripe_invoice_id unique`, `stripe_payment_intent_id`, `status` (`pending`,`paid`,`failed`,`refunded`,`partially_refunded`,`disputed`), **`amount_subtotal_minor`, `amount_tax_minor`, `amount_total_minor`, `currency`, `tax_mode`, `tax_behavior`, `customer_country`, `customer_type`, `customer_vat_number`, `tax_breakdown jsonb`, `location_evidence jsonb`**, `credits_granted`, `credits_clawed_back`, `refund_shortfall`, `stripe_charge_id`, `stripe_dispute_id`, `dispute_status` (`open`,`won`,`lost`), `status_before_dispute` | Tax values are copied from Stripe at payment time and never recomputed. A paid invoice never resets a refunded or disputed payment. |
+| `payments` | `credit_product_id`, `kind` (`subscription_invoice`,`credit_pack`), `stripe_checkout_session_id unique`, `stripe_invoice_id unique`, `stripe_payment_intent_id`, `status` (`pending`,`paid`,`failed`,`refunded`,`partially_refunded`,`disputed`), **`amount_subtotal_minor`, `amount_tax_minor`, `amount_total_minor`, `currency`, `tax_mode`, `tax_behavior`, `customer_country`, `customer_type`, `customer_vat_number`, `tax_breakdown jsonb`, `location_evidence jsonb`**, `credits_granted`, `credits_clawed_back`, `refund_shortfall`, `credits_restricted` (held by an open dispute), `stripe_charge_id`, `stripe_dispute_id`, `dispute_status` (`open`,`won`,`lost`), `status_before_dispute` | Tax values are copied from Stripe at payment time and never recomputed. A paid invoice never resets a refunded or disputed payment. |
 | `stripe_events` | `id text pk`, `type`, `livemode`, `api_version`, `object_id`, `organisation_id`, `payload` (`{object_id}` only), `status` (`received`,`processed`,`failed`,`needs_review`), `attempts`, `error` | Service-only. Deduplication of webhook deliveries; no customer data is stored. |
 | `checkout_sessions` | `stripe_checkout_session_id` (`cs_…`), `organisation_id`, `product_key`, `mode`, `status` (`open`,`complete`,`expired`), `created_by`, `expires_at` | Admins of the organisation can read; written by the server only. Partial unique: one open subscription checkout per organisation. |
 
@@ -172,6 +172,12 @@ use 60-second signed URLs issued after a SHA-256 re-check.
   `link_payment_charge`, `record_charge_refund`, `record_dispute`, `live_subscription_conflict`,
   `known_stripe_payments`, `subscribed_organisations`, `record_billing_review`; `get_credit_summary` gains
   `subscription_period_end`.
+- Milestone 4 review (migration 1800, service role only): `record_dispute` and `refund_purchase` redefined
+  for dispute holds (internal `app.dispute_hold`, `app.dispute_release`); `get_credit_summary` gains
+  `purchased_restricted` and `allowance_restricted`; `reconcile_balances` checks the held amounts against
+  the `dispute_hold`/`dispute_release` ledger rows; `billing_email_recipients` (owners and admins, or
+  platform admins, resolved at send time) and `record_billing_email` (audit without addresses).
+  Ledger types `dispute_hold` and `dispute_release` added.
 - Jobs: `enqueue_job`, `claim_jobs`, `complete_job`, `fail_job`, `requeue_job`, `cancel_job`.
 - Operations: `consume_rate_limit`, `verify_document_integrity` (periodic hash sweep).
 - AI: `record_ai_consent` (M3: renews consent given under an older notice), `withdraw_ai_consent`, `ai_processing_allowed(org, document, scope)`.

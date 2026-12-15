@@ -199,6 +199,7 @@ export class FakeStripe implements StripeApi {
     amount: number;
     status?: 'paid' | 'open';
     id?: string;
+    billingReason?: 'subscription_create' | 'subscription_cycle' | 'manual';
   }) {
     const id = o.id ?? rid('in');
     const pi = rid('pi');
@@ -206,6 +207,8 @@ export class FakeStripe implements StripeApi {
       id,
       object: 'invoice',
       status: o.status ?? 'paid',
+      billing_reason: o.billingReason ?? 'subscription_cycle',
+      amount_due: o.amount,
       parent: { type: 'subscription_details', subscription_details: { subscription: o.subscription } },
       lines: {
         object: 'list',
@@ -236,9 +239,15 @@ export class FakeStripe implements StripeApi {
     return inv;
   }
 
-  charge(o: { paymentIntent: string; amountRefunded: number; id?: string }) {
+  charge(o: { paymentIntent: string; amountRefunded: number; id?: string; customer?: string }) {
     const id = o.id ?? rid('ch');
-    const c = { id, object: 'charge', payment_intent: o.paymentIntent, amount_refunded: o.amountRefunded };
+    const c = {
+      id,
+      object: 'charge',
+      payment_intent: o.paymentIntent,
+      amount_refunded: o.amountRefunded,
+      customer: o.customer ?? null,
+    };
     this.charges.set(id, c);
     return c;
   }
@@ -274,6 +283,11 @@ export class FakeStripe implements StripeApi {
     [...this.invoices.values()].filter(
       (i) => i.status === 'paid' && (i.created as number) >= after,
     ) as unknown as Invoice[];
+  listLiveSubscriptions = async (customer: string) =>
+    [...this.subscriptions.values()]
+      .filter((x) => x.customer === customer && !['canceled', 'incomplete_expired'].includes(x.status as string))
+      .map((x) => ({ id: x.id as string, status: x.status as string }));
+
   createCustomer = async (params: Stripe.CustomerCreateParams, idempotencyKey: string) => {
     const prior = this.createdCustomers.find((c) => c.idempotencyKey === idempotencyKey);
     if (prior) return { id: prior.id };

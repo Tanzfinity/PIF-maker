@@ -384,9 +384,9 @@ tests and the live-activation checklist: `docs/billing/stripe.md`.
 | `customer.subscription.created` / `updated` | Sync status, price, interval, `cancel_at_period_end`, current period and `billing_cycle_anchor` |
 | `customer.subscription.deleted` | Status `canceled`. Allowances stop at `paid_through`. Purchased credits and documents are untouched. The organisation becomes a free customer. |
 | `invoice.paid` / `invoice.payment_succeeded` | Upsert `payments` with tax details, move `paid_through` forward, call `ensure_current_allowance` |
-| `invoice.payment_failed` | Record a failed payment. **No credits; `paid_through` unchanged.** Dunning email: Stripe's in test mode; own emails come later (`stripe.md` §10). |
+| `invoice.payment_failed` | Record a failed payment. **No credits; `paid_through` unchanged.** Queues the `renewal_failed` email (`stripe.md` §11). |
 | `charge.refunded` | Pack: `refund_purchase`. Subscription invoice: void the unused allowance of the refunded period (`subscription_expiry`, reason `refund`). |
-| `charge.dispute.created` / `closed` | Flag the payment for admin review; won restores it, lost acts as a full refund. Credits are not frozen (provisional; open decision D8, `stripe.md` §6). |
+| `charge.dispute.created` / `closed` | Flag the payment for admin review and put the payment's unused credits on hold (`dispute_hold`); won releases them (`dispute_release`), lost removes them; consumed credits are never reversed (approved D8, `stripe.md` §6). A dispute or refund for a payment not yet recorded fails so Stripe retries it. |
 
 **Reconciliation:** a scheduled job lists the last 72 h of paid Checkout Sessions and Invoices
 from Stripe and re-runs the handler for any without a matching `payments` row (safe because

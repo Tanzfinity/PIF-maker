@@ -40,6 +40,9 @@ The Stripe contract test needs stripe-mock (no account, key or network):
 docker run -d --name pif-stripe-mock -p 127.0.0.1:12111:12111 stripe/stripe-mock:latest
 ```
 
+The billing email tests need Supabase's Mailpit container (started by `npx supabase start`; do
+not exclude `mailpit`). They read delivered messages from its HTTP API on `127.0.0.1:54324`.
+
 Local setup:
 
 ```bash

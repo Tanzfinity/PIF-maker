@@ -61,24 +61,36 @@ NODE_USE_ENV_PROXY=1 STRIPE_SECRET_KEY=sk_test_... npx tsx scripts/stripe-setup.
 
 Server action → `createCheckout`:
 
-1. Only an **owner or admin** of the selected organisation may start a checkout. This is checked
-   in the action and again in SQL.
+1. Only an **owner or admin** of the selected organisation may start a checkout or open the
+   billing portal (D27, approved). This is checked in the server action and again in SQL
+   (`require_role(..., 'admin')`); editors and viewers see balances but get `FORBIDDEN`.
 2. At most 20 checkout attempts per organisation per hour (`consume_rate_limit`), checked before
    any Stripe call.
 3. The client sends a **product key** only. The server resolves the price, confirms it against
    Stripe (§2) and builds every parameter.
 4. One Stripe Customer per organisation. It is created with idempotency key `customer:{org}`;
    `link_stripe_customer` keeps the first link.
-5. Subscriptions: `subscription_checkout_allowed` refuses if the organisation already has a live
-   subscription. If a subscription checkout is already open, it returns that session's URL, so
-   an organisation never has two open subscription checkouts (unique index).
+5. Subscriptions (D28), three layers before Stripe is asked to create anything:
+   - `subscription_checkout_allowed` refuses if the organisation already has a live
+     subscription recorded;
+   - if a subscription checkout is already open, it returns that session's URL, so an
+     organisation never has two open subscription checkouts (unique index);
+   - the server lists the customer's subscriptions **in Stripe** and refuses
+     (`SUBSCRIPTION_EXISTS`) if any is live but not yet recorded, for example while a webhook
+     is delayed.
+
+   If Stripe still ends up with a second live subscription (portal edge cases, a manual action
+   in the Dashboard), the webhook does **not** cancel either one. It records it for review and
+   emails the platform administrators (`billing_review_alert`) and the organisation's owners and
+   admins (`duplicate_subscription`). A person decides which subscription to cancel and whether
+   to refund.
 6. Session parameters:
    - `client_reference_id` and metadata carry the organisation, product key, initiating user,
      customer type and IP country;
    - cards only (`allowed_payment_method_types: ['card']`), so payment is confirmed
      synchronously;
    - billing address required; tax-ID collection off; no automatic tax (`TAX_MODE=off`);
-   - the session expires after `CHECKOUT_EXPIRY_MINUTES` (default 30);
+   - the session expires after `CHECKOUT_EXPIRY_MINUTES` (30 minutes, approved as D29);
    - idempotency key `checkout:{org}:{key}:{nonce}`, so a double click opens one session.
 7. The session is recorded in `checkout_sessions`. The success page **never grants anything**: it
    only refreshes the balance while a webhook is pending.
@@ -117,35 +129,70 @@ customer.
 the fix, a paid invoice moves a payment to `paid` only from `pending` or `failed`; a refunded or
 disputed payment keeps its status. A regression test covers this.
 
-No customer emails are sent in Milestone 4. Dunning and receipt emails are Stripe's in test mode,
-and the application's own emails (Resend) are not connected.
+A second run found the reverse case: `charge.dispute.created` was **created** by Stripe before
+`invoice.paid`, so the dispute found no recorded payment. A refund or dispute whose charge
+belongs to one of our Stripe customers, but whose payment is not recorded yet, now fails with
+500 (`PAYMENT_NOT_YET_RECORDED`). Stripe retries it, and the retry applies after the payment is
+recorded by its own event or by reconciliation (§7). A charge of a customer we do not know still
+goes to review.
 
-## 6. Refunds and disputes (provisional — owner decisions D6 and D8)
+After a webhook is applied, the handler queues the matching billing email (§11). Emails are sent
+by a background job, so a delivery problem never fails or repeats a webhook.
 
-These rules are implemented as **provisional defaults** so that refunds and disputes are safe
-and auditable. They are not final policy.
+## 6. Refunds (D6, approved) and disputes (D8, approved)
 
-- **Credit-pack refund (D6).** Unused credits are removed in proportion to the refunded share,
-  rounded up. A full refund removes the whole pack.
-  - Partial refunds accumulate, using the charge's cumulative refunded amount.
-  - The balance never goes negative. Credits already used are recorded as `refund_shortfall`
-    for review.
-- **Subscription invoice, full refund.** The refunded period's unused allowance is voided
-  (`subscription_expiry`, reason `refund`).
-- **Subscription invoice, partial refund.** The amount is recorded, credits are unchanged, and
-  the payment is flagged for review.
-- **Dispute opened (D8).** The payment becomes `disputed` and is flagged for review. Credits are
-  **not frozen**. The open-decisions register (D8) recommended freezing purchased-credit use for
-  an open dispute on a pack; this was not done without the owner's decision, because a freeze
-  blocks a customer who may be right. Changing it is a small, contained change.
-- **Dispute won.** The prior status is restored.
-- **Dispute lost.** Treated like a full refund (unused credits removed). The status stays
-  `disputed`.
+Every change below goes through idempotent SQL keyed on Stripe object IDs, writes a ledger row
+for each credit movement, and writes an audit row. Balances never go negative: the ledger and
+`credit_balances` have `>= 0` checks, and reconciliation (§7) compares them every day.
+
+### Refunds of credit packs (D6)
+
+Approved: unused credits are removed in proportion to the refunded share of the payment.
+
+- Credits to remove = refunded share × credits granted, **rounded up**, cumulatively. Stripe
+  reports the charge's cumulative refunded amount, so several partial refunds add up correctly
+  and a repeated event changes nothing.
+- **Only unused credits are removed.** If the organisation has fewer unused purchased credits
+  than the refund would remove, the rest is **not** taken from other packs or from future
+  purchases. It is recorded on the payment as `refund_shortfall`, with a `credit.refund_shortfall`
+  audit row for staff to review. Consumed credits are never silently reversed, and finished
+  PIFs are never touched.
+- Each removal is a `refund` ledger row (negative quantity) linked to the payment and the Stripe
+  charge.
+
+### Refunds of subscription invoices
+
+- **Full refund:** the refunded period's unused allowance is voided (`subscription_expiry`,
+  reason `refund`).
+- **Partial refund:** the amount is recorded, credits are unchanged, and the payment is flagged
+  for review.
+
+### Disputes (D8)
+
+Approved policy, replacing the provisional "no freeze":
+
+| Dispute state | Credit pack | Subscription invoice |
+|---|---|---|
+| **Opened** | The pack's unused credits are put **on hold** (`purchased_restricted`): `dispute_hold` ledger row. Credits already used are not touched; the audit row records how many were used or reserved and so not held. | The unused included credits of the disputed period are put on hold (`subscription_allowances.restricted`): `dispute_hold` ledger row per allowance. |
+| **Won** (`won`, `warning_closed`) | Held credits are released (`dispute_release`) and usable again. The payment's previous status is restored. | Held credits are released; if the period has already ended they expire as they would have. |
+| **Lost** | Held credits are released and then removed (`dispute_release` + `refund` rows). Used credits are recorded as `refund_shortfall`, with a `credit.refund_shortfall` audit row; they are not reversed. | Held credits are removed (`subscription_expiry`), the allowance is voided and `paid_through` is pulled back, so the disputed period gives no more credits. |
+
+- A hold counts as unavailable everywhere: in generation (`credit_available`), in the dashboard
+  (shown as "credits on hold") and in reconciliation, which checks the held amounts against the
+  `dispute_hold`/`dispute_release` ledger rows.
+- **Late and duplicate events.** The dispute is re-read from Stripe on every event, and the
+  state can only move forward: none → open → won or lost. The same state again, or any event
+  after won or lost, is a duplicate and changes nothing. A missed opening event is handled (a
+  "lost" with no prior "open" holds and removes in one step). A second dispute on one payment
+  goes to review. A late `invoice.paid` cannot move a disputed payment back to `paid` (§5).
+- A refund during an open dispute first releases the held credits, then removes credits as in
+  D6.
+- Every opened dispute is flagged for review and queues an alert to the platform administrators.
 - **Unknown payment.** A refund or dispute for a payment the application never recorded goes to
   review and changes nothing.
 
 Refunds are issued in the Stripe Dashboard by staff. The application has no refund button, and
-the published refund policy and consumer-law wording still need legal review (§10).
+the published refund policy and consumer-law wording still need legal review (§10, D30).
 
 ## 7. Reconciliation and backstops
 
@@ -199,8 +246,19 @@ The billing integration tests prove:
   - a refund never makes the balance negative (shortfall recorded);
   - a full invoice refund voids the allowance, and a partial one goes to review;
   - a late paid-invoice event after a refund or dispute changes nothing;
-  - for disputes, won restores the payment and lost removes unused credits;
-  - refunds and disputes for unknown payments go to review.
+  - pack disputes: unused credits are held, duplicates change nothing, won releases them and
+    a late "open" changes nothing; lost removes the held credits, records used credits as a
+    shortfall (audited) and never goes negative; lost without a prior "open" works;
+  - a refund during an open dispute releases and removes the held credits;
+  - invoice disputes: the period's included credits are held; won releases them, lost voids
+    them, won after the period has ended lets them expire;
+  - a dispute or refund that arrives **before** its payment is recorded fails with 500 and
+    applies on Stripe's retry (the order seen in the real test-mode run);
+  - refunds and disputes for payments of unknown customers go to review.
+- **Billing emails (§11):** queued once per event, no addresses in job payloads, delivered to
+  owners and admins only (never editors), audit rows without addresses, nothing sent with
+  transport `none`; a duplicate subscription alerts staff and the customer and cancels nothing;
+  checkout is refused when Stripe has a live subscription the application has not recorded.
 - **Reconciliation:**
   - missed sessions and invoices are applied once;
   - sessions that cannot be applied are reviewed once.
@@ -247,7 +305,12 @@ A hosted Checkout page cannot be completed without a browser on `checkout.stripe
 purchases are therefore verified up to real session creation, the amounts and expiry; payment
 completion for packs is covered by the integration and contract tests.
 
-Results of the Milestone 4 run are in `docs/reviews/milestone-4-report.md` §5.
+Like Stripe, the run delivers an event that got a 500 again on the next poll.
+
+Do not run the database tests at the same time as this run: they replace the catalogue in the
+same local database, and the run's events are then refused as "price is not one of our plans".
+
+Results of the Milestone 4 runs are in `docs/reviews/milestone-4-report.md` §5 and §10.
 
 ## 10. Before live payments (not done; needs the owner's approval)
 
@@ -257,18 +320,78 @@ Results of the Milestone 4 run are in `docs/reviews/milestone-4-report.md` §5.
    user, and restricted API keys where possible.
 3. Run `scripts/stripe-setup.mts` against the live account (with the live override), and register
    the webhook endpoint with the pinned API version and the handled events (§5).
-4. Decisions:
-   - D5: purchased-credit dormancy and expiry wording;
-   - D6: refund policy;
-   - D7: plan switching;
-   - D8: dispute freeze;
-   - T1–T10: VAT.
-5. Legal review:
-   - terms, refund and cancellation wording;
-   - UK consumer subscription rules (pre-contract information, reminders, easy cancellation,
-     cooling-off waiver for digital content and services);
-   - EU consumer rights where applicable.
-6. Customer emails (receipts, renewal reminders, failed payment) through Resend, or Stripe's
-   emails configured for live mode.
+4. Open decisions: D5 (purchased-credit dormancy and expiry wording), D7 (plan switching) and the
+   VAT questions T1–T10 (`docs/billing/tax-questions.md`). D6, D8, D27, D28 and D29 are approved.
+5. **Legal review (D30, blocking):** terms, refund and cancellation wording, the 14-day
+   cancellation right and its waiver, and every disclosure and consent record listed in
+   `docs/compliance/billing-consumer-disclosures.md`. The consent capture is built only after
+   that review.
+6. Customer emails: choose and approve a live provider for §11 (Resend is a paid service above
+   its free tier and needs your approval), verify the sending domain, and have the email wording
+   reviewed with the terms.
 7. Monitoring of `stripe_events` with status `failed` or `needs_review`, and of the review audit
    rows, in the admin area.
+8. Remove the test credential from the development environment if it is no longer needed (§12).
+
+## 11. Billing emails (D31: architecture and templates, test delivery only)
+
+| Template | Sent when | To |
+|---|---|---|
+| `subscription_started` | first invoice of a subscription paid (`billing_reason = subscription_create`) | organisation owners and admins |
+| `subscription_renewed` | renewal invoice paid (`subscription_cycle`) | owners and admins |
+| `pack_purchased` | credit pack granted | owners and admins |
+| `renewal_failed` | `invoice.payment_failed` | owners and admins |
+| `cancellation_scheduled` | cancellation at period end recorded | owners and admins |
+| `subscription_ended` | subscription status `canceled` | owners and admins |
+| `refund_confirmed` | a refund applied (states credits removed, if any) | owners and admins |
+| `duplicate_subscription` | Stripe holds a second live subscription (D28) | owners and admins |
+| `billing_review_alert` | any `needs_review` outcome, every opened or closed dispute | platform administrators |
+
+**Flow.** The webhook handler only **queues** a job (`billing_email`) after the change is
+committed. The job's idempotency key is `email:{template}:{Stripe object}`, so a replayed or
+retried webhook never sends a second email. The payload holds identifiers, amounts and dates;
+**never an email address**. The job resolves recipients when it runs
+(`billing_email_recipients`, service role only: owners and admins of the organisation whose
+profile is not deleted, or the platform administrators), renders the template
+(`lib/email/templates.ts`), delivers it (`lib/email/transport.ts`) and records an
+`email.sent` / `email.recorded` audit row with the template, object, audience and recipient
+count, but no addresses or content. Delivery failures retry through the job queue and never
+affect the billing state.
+
+**Wording.** Plain text plus escaped HTML in the brand palette. Emails state what happened, the
+amounts and the credits; they never describe a PIF or product as safe, compliant or approved
+(each template passes the regulatory wording check in a unit test). In test mode every subject
+starts with `[TEST]` and the body says no real payment was taken. Final wording needs the same
+legal review as the terms (D30).
+
+**Transports** (`EMAIL_TRANSPORT`):
+
+- `none` (default): nothing is sent; the audit row is still written.
+- `mailpit`: Supabase's local Mailpit container (HTTP API at `EMAIL_TEST_URL`, default
+  `http://127.0.0.1:54324`). Refused on Vercel and for any non-local URL, so it cannot send real
+  email.
+
+No paid or external email service is connected. Adding a live transport (for example Resend,
+named in the brief) is a small adapter in `lib/email/transport.ts`, but it is a paid service
+above its free tier and needs your approval. Stripe's own receipt and dunning emails stay off
+unless you choose them.
+
+## 12. The Stripe test credential
+
+- **Where it is.** One network secret named `api.stripe.com` on the **personal** cloud environment
+  `PIF-maker` (not an organisation environment). The proxy adds it to requests to
+  `api.stripe.com` from every session that runs in that environment. The value is not in the
+  repository, its history, env files, CI, logs or documentation; commands use the placeholder
+  `sk_test_proxyinjected`.
+- **What needs it.** Only the opt-in real test-mode run (§9) and `scripts/stripe-setup.mts`. CI
+  does not use it: CI talks to stripe-mock with a dummy key, and the workflow has no Stripe
+  secret. No running application, scheduled task or other session depends on it.
+- **Still required?** Not for Milestone 4 any more. It is useful only to repeat the real test-mode
+  run (for example after Milestone 5 changes billing code). It is a test-mode key: it cannot move
+  real money.
+- **How to remove it.** In the Claude app, open this cloud environment's settings (the
+  environment menu in the session's title bar, then **Edit**), find **Network secrets** (called
+  API credentials in older app versions), and delete the `api.stripe.com` entry. Sessions stop
+  sending it within about an hour. For a full revocation, also roll or delete the key in the
+  Stripe Dashboard (test mode → Developers → API keys); a rolled key is useless even if it was
+  ever copied. To run the real test later, add a new restricted test key the same way.
