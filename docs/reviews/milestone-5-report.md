@@ -180,11 +180,17 @@ approval.
 |---|---|---|---|
 | [49639328038](https://github.com/tanzfinity/pif-maker/actions/runs/49639328038) | `de6d019` (all Milestone 5 code and tests) | **success** | Every step passed: lint, format, typecheck, unit, Chromium install, database/storage/PDF tests, build, E2E, sample upload |
 | 49640558533 | `27b4f15` (docs) | cancelled | Replaced by the next push (format fix to four JSON sample files) |
-| 49640629171 | `9fb32b3` | see §9a | Docs, samples and the performance test |
+| 49640629171 | `9fb32b3` | cancelled | Replaced by the push of this report |
+| [49641031240](https://github.com/tanzfinity/pif-maker/actions/runs/49641031240) | `0d05fd3` (all of Milestone 5, report included) | **success** | Final run, see §9a |
 
 ### 9a. Final run
 
-Recorded after the run completes.
+Run [49641031240](https://github.com/tanzfinity/pif-maker/actions/runs/49641031240) on `0d05fd3`:
+**success**. Every step passed: lint, format and typecheck; unit tests; local Supabase with all
+migrations; ClamAV; Chromium install; database, storage and PDF tests (including the pipeline
+and performance tests); production build; end-to-end tests (including the acceptance journey);
+and the `pif-samples` artifact upload (1.3 MB of synthetic sample PDFs, packages and timings
+from that run). Later documentation-only commits are covered by their own runs.
 
 ## 10. Defects found and fixed during the milestone
 
