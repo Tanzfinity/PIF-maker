@@ -1,82 +1,91 @@
 # Implementation plan
 
-Status: **proposed, awaiting review** (2026-12-15). Each milestone ends with the CLAUDE.md §18
-quality gate (lint, typecheck, unit, integration, E2E, build, migration review, RLS review,
-security review, risk report). Nothing is deployed to production without approval.
+Status: **approved direction** (ADR 0002, 2026-12-15). Application development has **not** started.
+Each milestone ends with the CLAUDE.md §18 quality gate and a written risk report. Nothing is
+deployed to production without explicit approval.
 
-The order differs slightly from the brief in one place. The **credit SQL core** is built and tested
-in Milestone 1 (DB only, no Stripe or UI). It is the riskiest part, and its tables shape everything
-else. Stripe and the UI stay in Milestone 4 as planned.
+## Milestone 0 — Architecture (complete, pending owner sign-off of this revision)
 
-## Milestone 1 — Foundation
+ADR 0001 (open decisions) and ADR 0002 (approved decisions). Documentation is stable. **Next step
+needs the owner's go-ahead to start Milestone 1.**
+
+## Milestone 1 — Foundation (database-heavy, minimal UI)
 
 1. Scaffold Next.js 16 (App Router, TS strict, Tailwind, shadcn/ui), ESLint, Prettier, Vitest,
-   Playwright, `lib/config.ts` env validation, `.env.example`, CI workflow (lint, typecheck, test,
-   build).
-2. Supabase CLI project. Migrations for identity and tenancy (`profiles`, `organisations`,
-   `organisation_members`, `platform_admins`, `audit_logs`), `app.has_org_role`, RLS.
-3. Auth: email and password plus magic link, email confirmation, signup → `create_organisation_with_owner`, org switcher, `requireUser`/`requireOrgRole`/`requirePlatformAdmin`.
-4. Migrations for **all** remaining tables in `docs/database/schema.md`, with RLS and storage
-   buckets and policies. The schema is reviewed once, as a whole.
-5. Credit SQL core: `ensure_current_allowance`, `reserve_generation_credit`, `commit_generation`,
-   `release_reservation`, `sweep_expired_reservations`, `grant_purchased_credits`,
-   `admin_adjust_credits`, the ledger immutability trigger, and a test-only clock override.
-6. pgTAP: org isolation for every table, plus every credit test in `credit-engine.md` §8, including
-   the concurrent reserve harness (parallel connections from a Vitest integration test).
-7. Minimal authenticated shell (empty dashboard nav) and Sentry wiring.
+   Playwright, `lib/config.ts`, `.env.example` and a CI workflow (lint, typecheck, tests, build).
+   Vercel project settings: Pro plan, functions pinned to `fra1`.
+2. Supabase project in **Frankfurt `eu-central-1`** for staging; local stack through the CLI.
+3. Migrations for **all 30 tables** (`docs/database/schema.md`), with enums, constraints, indexes,
+   RLS, storage buckets and storage policies. This includes the full role model,
+   `organisation_invitations` (no UI), and the tax fields on `organisations` and `payments`.
+4. Auth: email and password plus magic link, email confirmation, signup →
+   `create_organisation_with_owner`, plus `requireUser`, `requireOrgRole` and
+   `requirePlatformAdmin` (MFA).
+5. **Credit SQL core:** `ensure_current_allowance`, `reserve_generation_credit` (with content-hash
+   versioning), `commit_generation`, `release_reservation`, `sweep_expired_reservations`,
+   `grant_purchased_credits`, `refund_purchase`, `admin_adjust_credits`, `reconcile_balances`,
+   ledger immutability, and a test clock.
+6. **Job queue core:** `enqueue_job`, `claim_jobs`, `complete_job`, `fail_job`, `requeue_job`,
+   `cancel_job`, dead-letter hooks, `/api/jobs/run` and `/api/cron/tick` with signed requests,
+   `after()` dispatch, and the chained-drain loop. One no-op job kind is used to test the
+   mechanics.
+7. Tests: pgTAP organisation-isolation test for every table; the full credit test matrix
+   (`credit-engine.md` §10a) except the Stripe-driven rows, which arrive in M4 via direct calls to
+   the SQL functions; job tests (concurrent claim, lease expiry, stale-lease completion rejected,
+   retry backoff, dead-letter → reservation released).
+8. Minimal authenticated shell (navigation only) and Sentry (EU region).
 
-**Exit:** review of schema, RLS and credit functions **by you** before Milestone 2.
+**Exit:** owner review of the schema, RLS, credit functions and job queue before Milestone 2.
 
 ## Milestone 2 — Product management
 
-Dashboard overview (placeholder balances read from the DB). My Business (org profile, responsible
-persons). Products and formulation versions with the ingredient table editor. Market selection
-(GB/NI/EU, with GB+NI creating two records). The seven-step wizard with per-step zod schemas,
-debounced autosave upserting `pif_sections`, resume from `current_step`, and a progress indicator.
-Uploads: signed upload into quarantine, scan job, promotion, document list per step. Malware scan
-vendor decided here. Seed **draft** regulatory profiles (GB/NI/EU v1) and the deterministic
-completeness checker with a live checklist.
+Dashboard overview (balances read from the DB; free vs subscription shown). My Business:
+organisation profile including billing country, customer type and VAT number, plus responsible
+persons. Products and formulation versions. GB/NI/EU selection (GB + NI creates two records).
+Seven-step wizard with zod per step, debounced autosave, resume and progress. Uploads: quarantine,
+then a `document_scan` job, then promotion (malware vendor decided). Draft regulatory profiles v1
+and the deterministic checker, with live document-status badges (§3 of the regulatory doc).
 
 ## Milestone 3 — AI Core
 
-`callStructured` with budgets, cache and cost metering. Local text extraction. Engines F
-(classification), A (document extraction), B (ingredient extraction), with a review/confirm UI
-showing source quotes. C (product information assistant) and D (drafting assistant, restricted
-scope). E (checker explanations only). A fixture corpus of anonymised sample documents with
-expected outputs, run as an evaluation suite, plus a prompt-injection fixture set. Cost per
-document is reported.
+`callStructured` with tiered budgets (free vs subscriber), caching and cost metering. Local text
+extraction. Engines F, A and B with a confirm UI showing source quotes; C, D (restricted) and E
+(explanations only). Evaluation corpus, prompt-injection fixtures, forbidden-wording filter and a
+cost-per-PIF report.
 
-## Milestone 4 — Subscriptions and credits
+## Milestone 4 — Subscriptions, credits, payments and tax plumbing
 
-Stripe products and prices (test mode), pricing config and the `credit_products` sync. Checkout
-for plans and packs. Customer Portal (cancel at period end, plan switch at renewal). Webhook route
-with `stripe_events`, fetch-on-event, handlers, reconciliation cron, refunds and disputes. Credits
-and Subscription page (included vs purchased, next billing date, ledger history, payment history).
-Dunning email via Resend. Webhook replay tests with Stripe CLI fixtures.
+Stripe Prices (tax-inclusive behaviour) and the `credit_products` sync. Checkout for plans and for
+packs (packs available to **free customers**). Customer Portal (cancel at period end; plan switch
+at renewal). Webhook route, `stripe_events`, fetch-on-event, all handlers, refunds and disputes,
+and reconciliation jobs. Tax module with `TAX_MODE=off` by default; customer country, type and VAT
+number synced to Stripe; tax details recorded on `payments`; a Stripe test-mode run with
+`TAX_MODE=stripe_tax` to verify the plumbing only. Credits and Subscription page (included vs
+purchased, next billing date, ledger, payments). Dunning email. Webhook replay suite.
 
 ## Milestone 5 — PDF engine
 
-Spike first: Chromium on Vercel vs a container worker (decision recorded in `docs/decisions`).
-HTML templates (cover, sections, document index, incomplete-file watermark). `pdf-lib` merge of
-attached originals. Immutable `pif_versions` snapshot, then a job, then a PDF, then
-`commit_generation`. PIF Library with version history and signed-URL downloads (free, no
-subscription needed). Full export zip.
+Worker-location spike (Vercel Chromium vs EU container), recorded as an ADR. Templates with status
+watermarks and the cover disclaimer. `pdf-lib` merge of originals. Snapshot → content hash →
+version → `pif_generation` job → `commit_generation`. PIF Library with version history and free
+signed-URL downloads for every customer type. Full export zip. Admin view of failed and dead
+generation jobs with requeue.
 
 ## Milestone 6 — Quality assurance
 
-Regulatory rule tests against reviewed fixtures, security review (OWASP ASVS L2 checklist), RLS
-fuzzing across two orgs, payment E2E in Stripe test mode, credit concurrency soak, AI eval
-thresholds, PDF validation (PDF/A check, page count, attachment hashes), full E2E journeys,
-backup restore drill.
+Regulatory rule tests against reviewed fixtures (after the qualified review), OWASP ASVS L2 review,
+two-organisation RLS fuzzing, Stripe test-mode E2E (subscription, packs as a free customer,
+renewal failure, cancellation, refund), credit concurrency soak, job chaos tests (killed workers,
+duplicated dispatch), AI eval thresholds, PDF validation, full E2E journeys, backup restore drill.
 
 ## Milestone 7 — Commercial launch
 
-Marketing pages (§5 list), pricing page driven by config, onboarding, transactional emails
-(welcome, receipt, credits granted, payment failed, renewal reminder), legal documents drafted for
-review, SEO metadata and sitemap, consent-gated analytics, admin console completion, production
-runbook. **Production deploy only after your explicit approval.**
+Marketing pages, a config-driven pricing page (two routes: free + credits, subscription), onboarding,
+transactional emails, legal documents drafted for review, SEO, consent-gated analytics, admin
+console completion, the data-transfer register finalised, production runbook. Tax collection is
+switched on **only** after professional confirmation. **Production deploy only with explicit
+approval.**
 
-## Admin console placement
+## Later release (not scheduled)
 
-Read-only admin views arrive with each milestone's data (orgs in M1, subscriptions and credits in
-M4, jobs and AI cost in M3 and M5). Credit adjustment ships in M4.
+Organisation invitations and team management UI; multi-organisation switcher UI.

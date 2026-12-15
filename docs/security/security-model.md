@@ -1,82 +1,103 @@
 # Security model
 
-Status: **proposed, awaiting review** (2026-12-15).
+Status: **approved direction** (ADR 0002, 2026-12-15).
 
-## 1. Organisations and permissions
+## 1. Organisations and roles
 
-Every customer belongs to one or more **organisations**. All data, credits and subscriptions belong to an organisation. At signup, an organisation is created with the user as `owner`. The active organisation is chosen in the UI, stored in a cookie, and **re-verified on every request**. The cookie is a preference, not a credential.
+All data, credits and subscriptions belong to an **organisation**. Signup creates one with the
+user as `owner`. The full role model exists in the database from Milestone 1. The first release's
+interface stays simple: one organisation per user, no invitation screens. Invitations and team
+management can be added later **without schema changes** (`organisation_invitations` already
+exists).
+
+The active organisation is a UI preference held in a cookie and re-verified on every request. It
+is never a credential.
 
 | Capability | viewer | editor | admin | owner |
 |---|:-:|:-:|:-:|:-:|
-| Read products, PIFs, documents, balances | ✓ | ✓ | ✓ | ✓ |
-| Edit products, wizard, uploads, run AI extraction | | ✓ | ✓ | ✓ |
-| Generate PIF (spends a credit) | | ✓ | ✓ | ✓ |
-| Buy credits, manage subscription, business profile | | | ✓ | ✓ |
-| Manage members | | | ✓ | ✓ (only an owner can add or remove owners) |
-| Delete organisation, export all data | | | | ✓ |
+| Read products, PIFs, documents, balances, history | ✓ | ✓ | ✓ | ✓ |
+| Edit products and wizard, upload, confirm AI extractions | | ✓ | ✓ | ✓ |
+| Generate a PIF (spends a credit) | | ✓ | ✓ | ✓ |
+| Buy credits, manage subscription, billing and tax details, business profile | | | ✓ | ✓ |
+| Manage members and invitations (later UI) | | | ✓ | ✓ (only owners manage owners) |
+| Delete organisation, full export | | | | ✓ |
 
-**Platform administrators** are a separate axis (`platform_admins` table). The admin console:
+**Platform administrators** (`platform_admins`) are separate from customer roles:
 
-- lives under `app/(admin)/` and is gated by `requirePlatformAdmin()`, which checks the table
-  through the service client **and** requires an MFA session (`aal2`);
-- uses the service client for reads, because admins need cross-org visibility, but every admin
-  read of customer documents writes an `audit_logs` entry;
-- can adjust credits only through `admin_adjust_credits(…, reason)`, which writes both the ledger
-  and the audit log.
+- `requirePlatformAdmin()` requires MFA (`aal2`).
+- The admin console uses the service client, and every admin view of customer documents writes
+  an audit entry.
+- Credit adjustments and job requeue or cancel require a reason and are audited.
 
 ## 2. Defence layers
 
-1. **RLS** on every customer table (`app.has_org_role`). This is the primary IDOR defence: a
-   guessed UUID returns nothing.
-2. **Server Actions** re-check the role with `requireOrgRole` for clear errors and for anything
-   done with the service client.
-3. **SQL functions** for money and credits re-check membership internally, so a bug in TypeScript
-   cannot spend another org's credits.
-4. **Storage policies** on `storage.objects`: the first path segment must be an `organisation_id`
-   the user belongs to. Buckets are private. Downloads use **signed URLs valid for 60 s**,
-   generated server-side after an RLS-checked lookup of the `pif_documents` row.
+1. **RLS** on every customer table via `app.has_org_role` (the main IDOR defence).
+2. **Server Actions** re-check the role with `requireOrgRole`.
+3. **SQL functions** for credits, billing and jobs re-check membership and run in one transaction.
+   `EXECUTE` is granted only to `service_role`.
+4. **Storage policies**: the first path segment must be a member organisation. All buckets are
+   private. Downloads use **60-second signed URLs** issued after an RLS-checked lookup.
 
 ## 3. Threats and controls
 
 | Threat | Control |
 |---|---|
-| Cross-tenant access (IDOR) | RLS, org checks in functions, storage path policy. pgTAP isolation tests for **every** table. |
-| Credit double-spend and replay | Per-org row lock, idempotency keys, unique partial indexes, concurrency tests |
-| Forged payment or credits from the client | Credits come only from verified webhooks plus fetch-on-event. Price and credits derived server-side from the price ID. Amount checked. |
-| Webhook spoofing or replay | Signature verification on the raw body, Stripe's timestamp tolerance, `stripe_events` dedupe |
-| Service-role key leak | `server-only` module, lint ban, never in `NEXT_PUBLIC_*`, Vercel env scoped per environment, key rotation runbook |
-| Malicious uploads | Signed upload URL into a **quarantine** bucket. Size cap (25 MB proposed), MIME sniffing (magic bytes, not the extension), allow-list (PDF, PNG, JPEG, DOCX, XLSX, CSV), malware scan before promotion, PDFs parsed in a sandboxed worker, page cap. Files are never rendered inline as HTML, and downloads use `Content-Disposition: attachment`. |
-| Prompt injection in documents | Model has no tools. Document text is passed as data. Schema-constrained output. Results are proposals that need human confirmation. AI output never authorises anything. Output is escaped when rendered. Red-team fixtures in tests. |
-| XSS | React escaping. No `dangerouslySetInnerHTML` except sanitised markdown from our own regulatory guidance. Strict CSP with nonces. PDF templates escape all user values, and Chromium runs with JS disabled and network blocked during rendering. |
-| SSRF via PDF rendering | The renderer loads only inline HTML plus local assets. All network requests are intercepted and blocked. |
-| CSRF | Server Actions' Origin check. Route handlers verify Origin and use POST only. SameSite=Lax auth cookies. |
-| SQL injection | Supabase query builder and parameterised RPCs only. No string-built SQL. Functions use `search_path = ''`. |
-| Brute force and abuse | Supabase Auth rate limits, CAPTCHA on signup (Turnstile or hCaptcha, decision pending), app rate limits on AI, upload and checkout actions. Free-tier AI budget. |
-| Account takeover | Email confirmation, optional TOTP MFA for customers, mandatory MFA for platform admins, leaked-password protection on |
-| Information leakage | Errors map to generic messages and a correlation ID. Details go to Sentry with PII scrubbing and no document contents in breadcrumbs. |
-| Data loss | Supabase PITR (paid plan) plus a weekly logical dump to separate storage. Storage objects are versioned by never overwriting. Restore drill before launch. |
+| Cross-tenant access (IDOR) | RLS, function checks, storage path policy; pgTAP isolation test for **every** table |
+| Credit double-spend and replay | Per-organisation row lock, idempotency keys, partial unique indexes, concurrency tests |
+| Forged payments or credits | Credits only from verified webhooks plus fetch-on-event. Credits derived from the price ID. Amount and currency checked. The success page grants nothing. |
+| Webhook spoofing or replay | Signature on the raw body, timestamp tolerance, `stripe_events` dedupe |
+| Forged job execution | `/api/jobs/run` and `/api/cron/tick` need an HMAC-signed request (internal secret; Vercel's `CRON_SECRET` for cron). Job IDs alone give no access. Handlers re-load all state from the DB. |
+| Stale worker overwriting results | Lease tokens on `complete_job` / `fail_job` |
+| Service-role key leak | `server-only` module, lint ban, never `NEXT_PUBLIC_*`, env scoped per environment, rotation runbook |
+| Malicious uploads | Quarantine bucket, 25 MB cap, magic-byte MIME check, allow-list (PDF, PNG, JPEG, DOCX, XLSX, CSV), malware scan before promotion, page cap, downloads as `attachment` only |
+| Prompt injection | No tools, data-delimited input, schema-constrained output, human confirmation, output escaped, red-team fixtures |
+| XSS | React escaping, strict CSP with nonces, no raw HTML from users. PDF templates escape everything; Chromium renders with JS disabled and network blocked. |
+| SSRF via PDF rendering | Renderer loads only inline HTML and local assets; all network requests are blocked |
+| CSRF | Server Action Origin check; other routes POST-only with Origin or signature checks; SameSite=Lax cookies |
+| SQL injection | Query builder and parameterised RPCs only; `search_path = ''` in functions |
+| Abuse and brute force | Supabase Auth limits, CAPTCHA on signup, `consume_rate_limit` on AI/upload/checkout, AI budgets per tier |
+| Account takeover | Email confirmation, optional TOTP for customers, mandatory MFA for admins, leaked-password protection |
+| Information leakage | Generic errors with a correlation ID. Sentry with PII scrubbing and no document contents. |
+| Data loss | Supabase PITR, weekly logical backup to separate EU storage, never-overwrite storage, restore drill before launch |
 
 ## 4. Rate limiting
 
-There is no Redis in the stack. Proposal: a Postgres `rate_limit_buckets` table with an atomic
-`consume_rate_limit(key, limit, window)` function, used only on expensive endpoints (AI, upload
-intents, checkout creation, invitations). Vercel Firewall rules cover IP-level abuse. If traffic
-grows, swap in Upstash behind the same `lib/security/rateLimit.ts` interface.
+A Postgres `rate_limit_buckets` table with an atomic `consume_rate_limit(key, limit, window)`,
+applied to expensive actions only. Vercel Firewall handles IP-level abuse. Upstash can replace it
+later behind the same `lib/security/rateLimit.ts` interface.
 
 ## 5. Privacy and GDPR
 
-- Controller/processor split: PIF Studio is the **controller** for account data and a
-  **processor** for customers' document contents. This needs a DPA in the Terms.
-- Sub-processors: Supabase, Vercel, Stripe, OpenAI, Resend, Sentry and the malware-scan vendor.
-  All must be listed, with transfer mechanisms (UK IDTA / EU SCCs) for any US processing.
-- Formulations are **trade secrets**. Use an OpenAI organisation with API data not used for
-  training (the API default), consider zero-data-retention or EU data residency eligibility, and
-  disclose clearly before the first AI use.
-- Data subject requests: self-serve export (zip) and deletion request flow (see the schema doc §9).
-- Cookies: strictly necessary cookies only by default. Analytics only after consent.
+- PIF Studio is the **controller** for account, billing and usage data, and a **processor** for
+  the contents of customer documents. A DPA forms part of the Terms.
+- Formulations are trade secrets. AI processing is disclosed and opted into before first use.
+- Data subject rights: self-serve export (zip plus JSON), deletion-request flow
+  (`schema.md` §10), and correction through the UI.
+- Cookies: only strictly necessary cookies by default; analytics after consent.
+- Records of processing, the sub-processor list and transfer impact assessments are maintained in
+  `docs/compliance/` before launch.
 
-## 6. Secrets
+## 6. Service locations and international data transfers
 
-`.env.example` lists names only. Production secrets live in Vercel env vars per environment.
-Rotation runbook for Stripe webhook secret, Stripe secret key, OpenAI key and Supabase keys.
-Secret scanning is enabled on the GitHub repository.
+**Hosting in Frankfurt does not by itself make PIF Studio GDPR-compliant.** Compliance also
+depends on lawful bases, DPAs, transfer mechanisms, retention, security and data subject rights.
+Every row below must be verified against the vendor's **current** DPA and sub-processor list
+before launch.
+
+| Service | Data processed | Primary location (planned) | Transfer considerations |
+|---|---|---|---|
+| Supabase | All application data, files, auth | **Frankfurt, `eu-central-1`** (on AWS) | Supabase's support staff and sub-processors may be outside the UK/EEA. DPA plus SCCs / UK IDTA or Addendum. |
+| Vercel | Requests, rendered pages, function execution, logs | Functions **`fra1` (Frankfurt)**; CDN edge global | US company. Build infrastructure, logs and the dashboard may be outside the EU. DPA, SCCs / UK Addendum, DPF where certified. Keep document content out of logs. |
+| Stripe | Payment, billing identity, tax IDs, addresses | Stripe UK/EU entity (to confirm for the account) | Processes in the US as well. Partly an independent controller for payment data. |
+| OpenAI | Document text and images sent for extraction | US by default | Trade-secret content. API data is not used for training by default; check retention for abuse monitoring, zero-data-retention and **EU data residency eligibility**. SCCs / UK Addendum. Explicit customer opt-in. |
+| Resend | Recipient email, email content | Choose an EU sending region if offered | US company. DPA, SCCs. Keep email content minimal (no document data). |
+| Sentry | Error events | Choose the **EU data region** | PII scrubbing; no document contents |
+| Malware scanning provider | Uploaded files | EU region required as a selection criterion | To be chosen (open decision) |
+| CAPTCHA provider | IP, browser signals | Provider-dependent | Consent and cookie analysis |
+| GitHub | Source code only | US | No customer data permitted in the repo or issues |
+
+## 7. Secrets
+
+`.env.example` lists names only. Secrets live in Vercel env per environment. There is a rotation
+runbook for the Stripe keys and webhook secret, the OpenAI key, Supabase keys, the job-runner HMAC
+secret and `CRON_SECRET`. GitHub secret scanning is on.

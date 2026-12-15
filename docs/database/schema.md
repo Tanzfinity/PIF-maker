@@ -1,127 +1,161 @@
 # Database schema (design)
 
-Status: **proposed, awaiting review** (2026-12-15). Migrations are written in Milestone 1 from this document.
+Status: **approved direction** (ADR 0002, 2026-12-15). Migrations are written in Milestone 1 from
+this document; any later change to it needs a migration and an update here.
 
-Conventions: `id uuid primary key default gen_random_uuid()`, `created_at`/`updated_at timestamptz not null default now()` (an `updated_at` trigger), money as `integer` minor units with a `currency char(3)`, and enums as Postgres enums. Every customer-owned table has `organisation_id uuid not null references organisations(id)` plus an index on it. Child tables repeat `organisation_id` instead of deriving it through joins, which keeps RLS policies simple, fast and identical everywhere. A trigger checks that a child's `organisation_id` equals its parent's.
+Conventions:
 
-## 1. Entity relationships
+- `id uuid primary key default gen_random_uuid()` and `created_at`/`updated_at timestamptz`.
+- Money is an `integer` in minor units plus `currency char(3)`. Enums are Postgres enums.
+- Every customer-owned table has `organisation_id uuid not null references organisations(id)`,
+  with an index. Child tables repeat `organisation_id`, so every RLS policy is the same simple
+  check. A trigger verifies the child's `organisation_id` matches its parent's.
+
+## 1. Final table list (30 tables)
+
+| Area | Tables |
+|---|---|
+| Identity and tenancy (5) | `profiles`, `organisations`, `organisation_members`, `organisation_invitations`, `platform_admins` |
+| Business and product (4) | `responsible_persons`, `products`, `product_formulations`, `ingredients` |
+| PIF (7) | `pif_records`, `pif_sections`, `pif_documents`, `document_extractions`, `pif_versions`, `validation_results`, `generation_jobs` |
+| Regulatory (2) | `regulatory_profiles`, `regulatory_rules` |
+| Billing and credits (8) | `credit_products`, `subscriptions`, `subscription_allowances`, `credit_balances`, `credit_reservations`, `credit_transactions`, `payments`, `stripe_events` |
+| Operations (4) | `jobs`, `audit_logs`, `ai_usage_events`, `rate_limit_buckets` |
+
+All 23 tables from the brief are present, plus 7 additions (justified in ADR 0002):
+`organisation_invitations`, `platform_admins`, `responsible_persons`, `stripe_events`, `jobs`,
+`ai_usage_events` and `rate_limit_buckets`. `extraction_jobs` from the first draft is **removed**
+and replaced by the generic `jobs` table.
+
+## 2. Relationships
 
 ```
 auth.users 1─1 profiles
-profiles  *─* organisations            via organisation_members(role)
-organisations 1─* responsible_persons
-organisations 1─* products 1─* product_formulations 1─* ingredients
-products 1─* pif_records (one per market: GB | NI | EU)
-pif_records ─► regulatory_profiles (pinned version)
-pif_records 1─* pif_sections (one per wizard step)
-pif_records 1─* pif_documents 1─* document_extractions
-pif_records 1─* pif_versions (immutable snapshots) 1─* validation_results
-pif_versions 1─* generation_jobs ─1 credit_reservations
-regulatory_profiles 1─* regulatory_rules
-
-organisations 1─* subscriptions 1─* subscription_allowances
+profiles *─* organisations                  via organisation_members(role)
+organisations 1─* organisation_invitations   (schema now, UI later)
 organisations 1─1 credit_balances
-organisations 1─* credit_transactions / credit_reservations / payments
-credit_products 1─* payments
-stripe_events (global, service-only)
-audit_logs, ai_usage_events (per org)
-platform_admins (global, service-only)
+organisations 1─* responsible_persons, products, pif_records, pif_documents, subscriptions,
+                  credit_transactions, credit_reservations, payments, audit_logs, ai_usage_events
+products 1─* product_formulations 1─* ingredients
+products 1─* pif_records (one active per market GB | NI | EU)
+pif_records *─1 regulatory_profiles  (pinned version)      regulatory_profiles 1─* regulatory_rules
+pif_records *─1 product_formulations, responsible_persons
+pif_records 1─* pif_sections (≤ 7, one per wizard step)
+pif_records 1─* pif_documents 1─* document_extractions
+pif_records 1─* pif_versions 1─* validation_results
+pif_versions 1─* generation_jobs 1─1 credit_reservations
+generation_jobs 1─1 jobs         pif_versions 1─0..1 pif_documents (generated_pif)
+subscriptions *─1 credit_products     subscriptions 1─* subscription_allowances
+credit_reservations *─0..1 subscription_allowances
+credit_transactions *─0..1 subscription_allowances | credit_reservations | payments | pif_versions
+payments *─1 credit_products
+stripe_events, platform_admins, rate_limit_buckets: global, service-only
 ```
 
-## 2. Identity and tenancy
+## 3. Identity and tenancy
 
 | Table | Key columns | Constraints and notes |
 |---|---|---|
-| `profiles` | `id = auth.users.id`, `full_name`, `locale`, `marketing_opt_in`, `deleted_at` | Created by a trigger on `auth.users` insert |
-| `organisations` | `name`, `legal_name`, `company_number`, `vat_number`, address fields, `country`, `stripe_customer_id unique`, `storage_quota_bytes`, `storage_used_bytes`, `deleted_at` | Created with an `owner` member in one RPC at signup |
-| `organisation_members` | `organisation_id`, `user_id`, `role member_role` (`owner`,`admin`,`editor`,`viewer`) | `unique(organisation_id,user_id)`. A trigger keeps at least one owner. |
-| `organisation_invitations` | `email`, `role`, `token_hash`, `expires_at`, `accepted_at` | *Added:* needed for team members. Can be deferred if v1 is single-user. |
-| `platform_admins` | `user_id pk`, `granted_by`, `granted_at` | *Added:* staff access is a separate table, never a JWT claim a user could edit. No RLS grants. |
+| `profiles` | `id = auth.users.id`, `full_name`, `locale`, `marketing_opt_in`, `deleted_at` | Created by a trigger on signup |
+| `organisations` | `name`, `legal_name`, `company_number`, address fields, **`billing_country char(2)`**, **`customer_type` (`consumer`,`business`)**, **`vat_number`**, **`vat_number_status` (`none`,`unverified`,`valid`,`invalid`)**, `stripe_customer_id unique`, `storage_quota_bytes`, `storage_used_bytes`, `deleted_at` | Created together with its `owner` membership in `create_organisation_with_owner` |
+| `organisation_members` | `organisation_id`, `user_id`, `role member_role` (`owner`,`admin`,`editor`,`viewer`) | `unique(organisation_id, user_id)`. A trigger keeps at least one owner. Only owners can grant or revoke `owner`. |
+| `organisation_invitations` | `email`, `role`, `token_hash`, `invited_by`, `expires_at`, `accepted_at`, `revoked_at` | Created in M1, so team features need **no redesign** later. No UI in the first release. |
+| `platform_admins` | `user_id pk`, `granted_by`, `granted_at` | Staff access. RLS on with no policies (service-only). |
 
-## 3. Product and PIF data
+## 4. Business, product and PIF
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `responsible_persons` | `name`, `address`, `country`, `email`, `market_scope market[]` | *Added:* "My Business" needs reusable RP and manufacturer records. NI/EU require an RP established in NI/EU. A deterministic rule checks this. |
+| `responsible_persons` | `name`, `address`, `country`, `email`, `market_scope market[]` | Deterministic rule: NI/EU need an RP in NI or the EU; GB needs one in the UK |
 | `products` | `name`, `brand`, `category`, `product_type`, `intended_purpose`, `description`, `archived_at` | |
-| `product_formulations` | `product_id`, `version_label`, `version_no int`, `status` (`draft`,`locked`), `notes` | `unique(product_id, version_no)`. Locked once used by a generated PIF version. Changes need a new version. |
-| `ingredients` | `formulation_id`, `position`, `trade_name`, `inci_name`, `cas_no`, `concentration_value numeric`, `concentration_unit`, `concentration_original text`, `function`, `supplier_name`, `source_extraction_id` | Original text is kept beside the parsed numeric value. `check(concentration_value between 0 and 100)` when the unit is `%`. |
-| `pif_records` | `product_id`, `market market` (`GB`,`NI`,`EU`), `regulatory_profile_id`, `formulation_id`, `responsible_person_id`, `status` (`draft`,`ready`,`generated`,`archived`), `current_step smallint`, `last_autosaved_at` | `unique(product_id, market)` for non-archived rows (partial index) |
-| `pif_sections` | `pif_record_id`, `step smallint 1..7`, `data jsonb`, `schema_version int`, `completed bool`, `updated_by` | `unique(pif_record_id, step)`. JSONB is validated by zod on write and by a `CHECK (jsonb_typeof(data)='object')`. Autosave is an upsert. |
-| `pif_documents` | `pif_record_id` (nullable for org-level docs, e.g. a GMP certificate), `kind doc_kind` (`cpsr`,`stability`,`micro`,`packaging`,`gmp`,`claims_evidence`,`animal_testing`,`supplier_spec`,`sds`,`coa`,`other`,`generated_pif`), `storage_bucket`, `storage_path`, `original_filename`, `mime_type`, `size_bytes`, `sha256`, `status` (`quarantined`,`available`,`rejected`), `scan_result`, `uploaded_by`, `pif_version_id` (generated only), `is_professionally_signed bool` (user declaration, for CPSRs) | Never updated in place except status. A replacement is a new row with `supersedes_id`. |
-| `document_extractions` | `document_id`, `engine`, `model`, `prompt_version`, `input_sha256`, `output jsonb`, `field_confidences jsonb`, `status` (`proposed`,`confirmed`,`rejected`,`superseded`), `confirmed_by`, `confirmed_at` | The cache key is `(input_sha256, engine, prompt_version, model)`. |
-| `pif_versions` | `pif_record_id`, `version_no`, `snapshot jsonb` (sections + formulation + RP + document index + profile version), `snapshot_sha256`, `regulatory_profile_id`, `completeness_status` (`complete`,`incomplete`), `created_by` | `unique(pif_record_id, version_no)`. **Immutable** (trigger blocks UPDATE except linking the generated document). |
-| `validation_results` | `pif_version_id` (or `pif_record_id` for draft checks), `rule_id`, `rule_code`, `severity` (`blocking`,`warning`,`info`), `outcome` (`pass`,`fail`,`not_applicable`), `message`, `evidence_refs jsonb` | Written by the deterministic checker only |
-| `generation_jobs` | `pif_version_id`, `reservation_id`, `status` (`queued`,`running`,`succeeded`,`failed`,`cancelled`), `attempts`, `next_attempt_at`, `locked_at`, `error_code`, `error_detail`, `output_document_id` | Claimed with `FOR UPDATE SKIP LOCKED` |
-| `extraction_jobs` | `document_id`, `engine`, `status`, `attempts`, `error_code` | *Added:* same queue pattern for AI work |
+| `product_formulations` | `product_id`, `version_no`, `version_label`, `status` (`draft`,`locked`) | `unique(product_id, version_no)`. Locked once used in a generated version. |
+| `ingredients` | `formulation_id`, `position`, `trade_name`, `inci_name`, `cas_no`, `concentration_value numeric`, `concentration_unit`, `concentration_original text`, `function`, `supplier_name`, `source_extraction_id` | Original text kept beside the parsed value |
+| `pif_records` | `product_id`, `market` (`GB`,`NI`,`EU`), `regulatory_profile_id`, `formulation_id`, `responsible_person_id`, **`lifecycle_status` (`draft`,`generated`,`archived`)**, **`documentation_status` (`incomplete`,`documentation_supplied`)** (live, from the checker), **`cpsr_status` (`missing`,`uploaded_pending_declaration`,`uploaded_declared_signed`)**, `current_step`, `last_autosaved_at` | Partial `unique(product_id, market) where lifecycle_status <> 'archived'` |
+| `pif_sections` | `pif_record_id`, `step 1..7`, `data jsonb`, `schema_version`, `completed`, `updated_by` | `unique(pif_record_id, step)`. Autosave is an upsert. |
+| `pif_documents` | `pif_record_id` (null for organisation-level evidence), `kind` (`cpsr`,`stability`,`micro`,`packaging`,`gmp`,`claims_evidence`,`animal_testing`,`supplier_spec`,`sds`,`coa`,`other`,`generated_pif`), bucket/path, `original_filename`, `mime_type`, `size_bytes`, `sha256`, `status` (`quarantined`,`available`,`rejected`), `scan_result`, `uploaded_by`, `supersedes_id`, `pif_version_id` (generated only), **`cpsr_signed_declaration` bool, `cpsr_assessor_name`, `cpsr_declared_by`, `cpsr_declared_at`** | Immutable except status. Replacements are new rows. |
+| `document_extractions` | `document_id`, `engine`, `model`, `prompt_version`, `input_sha256`, `output jsonb`, `field_confidences jsonb`, `status` (`proposed`,`confirmed`,`rejected`,`superseded`), `confirmed_by`, `confirmed_at` | Cache key `(input_sha256, engine, prompt_version, model)` |
+| `pif_versions` | `pif_record_id`, `version_no`, `snapshot jsonb`, **`content_hash`**, `regulatory_profile_id`, **`documentation_status`**, **`cpsr_status`** (frozen copies), `generated_document_id`, `created_by` | `unique(pif_record_id, version_no)`, **`unique(pif_record_id, content_hash)`**. Immutable except the one-time link to `generated_document_id`. |
+| `validation_results` | `pif_version_id` or `pif_record_id`, `rule_id`, `rule_code`, `severity` (`blocking`,`warning`,`info`), `outcome` (`pass`,`fail`,`not_applicable`), `message`, `evidence_refs` | Written only by the deterministic checker |
+| `generation_jobs` | `pif_version_id`, `reservation_id`, `job_id → jobs`, `status` (mirrors the job: `queued`,`running`,`succeeded`,`failed`,`dead`,`cancelled`), `attempt_count`, `error_code`, `output_document_id` | Customer-visible generation history. The queue mechanics live in `jobs`. |
 
-## 4. Regulatory
-
-| Table | Key columns | Notes |
-|---|---|---|
-| `regulatory_profiles` | `market`, `version`, `legal_basis text[]`, `effective_from`, `status` (`draft`,`approved`,`retired`), `reviewed_by`, `reviewed_at`, `review_reference` | `unique(market, version)`. Only `approved` profiles can be chosen in production. Readable by all authenticated users. |
-| `regulatory_rules` | `profile_id`, `code` (e.g. `PIF.CPSR.PRESENT`), `section`, `severity`, `rule_type` (`document_present`,`field_present`,`field_matches`,`custom`), `params jsonb`, `guidance_md` | `unique(profile_id, code)`. The `custom` type maps to a named TypeScript function, so there is no `eval`. |
-
-Profiles and rules are **seeded from version-controlled files** in `lib/regulatory/profiles/{gb,ni,eu}/vN.ts` and loaded by a migration or seed script. The git history is the review trail.
-
-## 5. Billing and credits
+## 5. Regulatory
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `credit_products` | `key unique` (`plan_monthly`,`plan_annual`,`credits_1`…`credits_25`), `kind` (`subscription`,`credit_pack`), `credits int`, `amount_minor int`, `currency`, `interval` (null, `month`, `year`), `stripe_price_id unique`, `active` | Synced from env config. Old rows are deactivated, never deleted. |
-| `subscriptions` | `stripe_subscription_id unique`, `credit_product_id`, `status` (Stripe statuses), `interval`, `billing_cycle_anchor`, `current_period_start/end`, `cancel_at_period_end`, `canceled_at`, `entitlement_start`, `paid_through`, `credits_per_period int default 5` | Partial unique index: one non-terminal subscription per org |
-| `subscription_allowances` | `subscription_id`, `period_index int`, `period_start`, `period_end`, `granted`, `consumed`, `held`, `expired`, `status` (`active`,`expired`,`voided`) | `unique(subscription_id, period_index)`. `check(consumed+held+expired <= granted and all >= 0)`. |
-| `credit_balances` | `organisation_id pk`, `purchased_available`, `purchased_held`, `allowance_available` (cache), `updated_at` | `check(>= 0)`. This is the lock row. |
-| `credit_reservations` | `source`, `allowance_id`, `pif_version_id`, `status` (`held`,`consumed`,`released`), `expires_at`, `idempotency_key unique`, `created_by` | Partial unique `(pif_version_id) where status='held'` |
-| `credit_transactions` | see `docs/billing/credit-engine.md` §5 | Append-only (trigger). `idempotency_key unique`. Index `(organisation_id, created_at desc)`. |
-| `payments` | `credit_product_id`, `kind` (`subscription_invoice`,`credit_pack`), `stripe_checkout_session_id unique`, `stripe_invoice_id unique`, `stripe_payment_intent_id`, `amount_minor`, `currency`, `tax_minor`, `status` (`paid`,`refunded`,`partially_refunded`,`failed`,`disputed`), `credits_granted`, `credits_clawed_back`, `refund_shortfall` | |
-| `stripe_events` | `id text pk` (Stripe event ID), `type`, `livemode`, `api_version`, `payload jsonb`, `status` (`received`,`processed`,`failed`), `attempts`, `error`, `received_at`, `processed_at` | Service-only. Payload retention is 90 days. |
+| `regulatory_profiles` | `market`, `version`, `legal_basis text[]`, `effective_from`, `status` (`draft`,`approved`,`retired`), `reviewed_by`, `reviewed_at`, `review_reference` | `unique(market, version)`. Production only selects `approved`. |
+| `regulatory_rules` | `profile_id`, `code`, `section`, `severity`, `rule_type` (`document_present`,`field_present`,`field_matches`,`custom`), `params jsonb`, `guidance_md` | `unique(profile_id, code)`. `custom` maps to a named TypeScript function (no eval). |
 
-## 6. Observability and audit
+Profiles and rules are seeded from version-controlled files in
+`lib/regulatory/profiles/{gb,ni,eu}/vN.ts`.
+
+## 6. Billing, credits and tax
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `credit_products` | `key unique`, `kind` (`subscription`,`credit_pack`), `credits`, `amount_minor` (list price, tax-inclusive), `currency`, `interval`, `stripe_price_id unique`, `tax_behavior`, `active` | Synced from config; never deleted |
+| `subscriptions` | `stripe_subscription_id unique`, `credit_product_id`, `status`, `interval`, `billing_cycle_anchor`, `current_period_start/end`, `cancel_at_period_end`, `canceled_at`, `entitlement_start`, **`paid_through`**, `credits_per_period` | Partial unique: one non-terminal subscription per organisation |
+| `subscription_allowances` | `subscription_id`, `period_index`, `period_start/end`, `granted`, `consumed`, `held`, `expired`, `status` | `unique(subscription_id, period_index)`, consistency CHECKs |
+| `credit_balances` | `organisation_id pk`, `purchased_available`, `purchased_held`, `allowance_available` (cache) | `>= 0` CHECKs. The lock row. |
+| `credit_reservations` | `source`, `allowance_id`, `pif_version_id`, `status` (`held`,`consumed`,`released`), `expires_at`, `idempotency_key unique`, `created_by` | Partial unique `(pif_version_id) where status = 'held'` |
+| `credit_transactions` | see `credit-engine.md` §7 | Append-only, `idempotency_key unique` |
+| `payments` | `credit_product_id`, `kind` (`subscription_invoice`,`credit_pack`), `stripe_checkout_session_id unique`, `stripe_invoice_id unique`, `stripe_payment_intent_id`, `status` (`pending`,`paid`,`failed`,`refunded`,`partially_refunded`,`disputed`), **`amount_subtotal_minor`, `amount_tax_minor`, `amount_total_minor`, `currency`, `tax_mode`, `tax_behavior`, `customer_country`, `customer_type`, `customer_vat_number`, `tax_breakdown jsonb`, `location_evidence jsonb`**, `credits_granted`, `credits_clawed_back`, `refund_shortfall` | Tax values are copied from Stripe at payment time and never recomputed |
+| `stripe_events` | `id text pk`, `type`, `livemode`, `api_version`, `payload`, `status` (`received`,`processed`,`failed`), `attempts`, `error` | Service-only. Payload kept for 90 days. |
+
+## 7. Operations
 
 | Table | Notes |
 |---|---|
-| `audit_logs` | `organisation_id` (nullable for platform events), `actor_user_id`, `actor_type` (`user`,`admin`,`system`,`stripe`), `action`, `target_table`, `target_id`, `metadata jsonb`, `ip_hash`, `created_at`. Append-only. Written by SQL functions and server code. Members can read their own org's entries. |
-| `ai_usage_events` | *Added:* `organisation_id`, `engine`, `model`, `input_tokens`, `output_tokens`, `cost_micro_gbp`, `document_id`, `pif_record_id`, `cache_hit`. Feeds budgets, cost per completed PIF and the admin dashboard. |
+| `jobs` | Generic queue. See `overview.md` §4 for columns, leases, retries and dead-letter handling. Index `(status, run_after)`; `idempotency_key unique`. |
+| `audit_logs` | `organisation_id?`, `actor_user_id`, `actor_type` (`user`,`admin`,`system`,`stripe`), `action`, `target_table`, `target_id`, `metadata`, `ip_hash`. Append-only. |
+| `ai_usage_events` | `organisation_id`, `engine`, `model`, tokens, `cost_micro_gbp`, `document_id`, `pif_record_id`, `cache_hit` |
+| `rate_limit_buckets` | `key`, `window_start`, `count`. Used by `consume_rate_limit()`. |
 
-## 7. RLS pattern (every customer-owned table)
+## 8. RLS model
 
 ```sql
-alter table x enable row level security;
--- helper: security definer, stable, search_path = ''
+-- helper: SECURITY DEFINER, STABLE, search_path = ''
 create function app.has_org_role(org uuid, min_role member_role) returns boolean …;
+-- role order: viewer < editor < admin < owner
 
-create policy x_select on x for select to authenticated
-  using (app.has_org_role(organisation_id, 'viewer'));
-create policy x_write  on x for insert to authenticated
-  with check (app.has_org_role(organisation_id, 'editor'));
--- likewise for update (using + with check); delete only where product logic allows
+create policy x_select on x for select to authenticated using (app.has_org_role(organisation_id,'viewer'));
+create policy x_insert on x for insert to authenticated with check (app.has_org_role(organisation_id,'editor'));
+create policy x_update on x for update to authenticated using (…'editor') with check (…'editor');
 ```
 
-These tables are **select-only** for `authenticated`, with no insert, update or delete policies:
-`subscriptions`, `subscription_allowances`, `credit_balances`, `credit_transactions`,
-`credit_reservations`, `payments`, `generation_jobs`, `pif_versions`, `validation_results`,
-`audit_logs`, `ai_usage_events`. All writes go through `SECURITY DEFINER` functions whose
-`EXECUTE` is revoked from `public`, `anon` and `authenticated` and granted only to `service_role`.
+- **Customer-writable (editor+):** products, formulations, ingredients, pif_records, pif_sections,
+  responsible_persons, plus `pif_documents` / `document_extractions` confirmation fields.
+- **Admin+ only:** organisation billing and profile fields, `organisation_members` and
+  `organisation_invitations` writes.
+- **Select-only for members:** `subscriptions`, `subscription_allowances`, `credit_balances`,
+  `credit_transactions`, `credit_reservations`, `payments`, `generation_jobs`, `pif_versions`,
+  `validation_results`, `audit_logs`, `ai_usage_events`. Writes go only through `SECURITY DEFINER`
+  functions whose `EXECUTE` is revoked from `public`, `anon` and `authenticated`.
+- **Service-only (RLS on, no policies):** `stripe_events`, `platform_admins`, `jobs`,
+  `rate_limit_buckets`.
+- **Read-only to all authenticated users:** `regulatory_profiles`, `regulatory_rules`,
+  `credit_products`.
 
-`stripe_events` and `platform_admins` have RLS enabled with **no policies**, so they are
-service-only.
+Storage policies require the first path segment to be an organisation the user belongs to (viewer
+to read, editor to upload intent). All buckets are private.
 
-## 8. SQL functions (Milestones 1 and 4)
+## 9. SQL functions
 
-`create_organisation_with_owner`, `ensure_current_allowance`, `reserve_generation_credit`,
-`commit_generation`, `release_reservation`, `sweep_expired_reservations`,
-`grant_purchased_credits`, `record_subscription_invoice_paid`, `sync_subscription`,
-`refund_purchase`, `void_allowance_for_refund`, `admin_adjust_credits` (requires reason, writes
-audit), `claim_next_job`, `reconcile_balances` (report only).
+- Tenancy: `create_organisation_with_owner`.
+- Credits: `ensure_current_allowance`, `reserve_generation_credit`, `commit_generation`,
+  `release_reservation`, `sweep_expired_reservations`, `grant_purchased_credits`,
+  `refund_purchase`, `void_allowance_for_refund`, `admin_adjust_credits`, `reconcile_balances`.
+- Billing sync: `record_invoice_paid`, `record_payment_failed`, `sync_subscription`.
+- Jobs: `enqueue_job`, `claim_jobs`, `complete_job`, `fail_job`, `requeue_job`, `cancel_job`.
+- Operations: `consume_rate_limit`.
 
-All are `SECURITY DEFINER`, `set search_path = ''`, use schema-qualified names, take an
-idempotency key and return a typed result row.
+All are `SECURITY DEFINER`, use `set search_path = ''` and schema-qualified names, take an
+idempotency key where they mutate state, and return typed results.
 
-## 9. Retention and deletion
+## 10. Retention and deletion
 
-- Soft delete (`deleted_at`) for organisations and products. Generated PIFs and originals are
-  never hard-deleted by product flows.
-- An account deletion request starts an export (zip of all documents plus JSON), then a 30-day
-  grace period, then a hard delete of storage objects and rows. Ledger and payment rows are kept
-  for the statutory accounting period with personal data minimised. The policy needs legal review.
+- Soft delete for organisations and products. Generated PIFs and originals are never hard-deleted
+  by normal product flows.
+- An account deletion request forces an export, then starts a 30-day grace period, then a hard
+  delete of storage and rows. Payment and ledger rows are kept for the statutory accounting period
+  with personal data minimised. The deletion screen warns about the customer's 10-year PIF
+  retention duty. Needs legal review.

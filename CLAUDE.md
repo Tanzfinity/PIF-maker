@@ -6,12 +6,13 @@
 **Business model:** Monthly and annual subscriptions + additional PIF credits
 **Development approach:** Secure, modular, scalable SaaS
 
-> Architecture decisions derived from this brief live in `docs/`. Start with
-> `docs/architecture/overview.md`, then `docs/billing/credit-engine.md`,
+> Architecture decisions derived from this brief live in `docs/`. Approved decisions:
+> `docs/decisions/0002-approved-architecture-decisions.md` (these refine the brief where
+> they differ). Then read `docs/architecture/overview.md`, `docs/billing/credit-engine.md`,
 > `docs/database/schema.md`, `docs/security/security-model.md`,
 > `docs/compliance/regulatory-risks.md`, `docs/architecture/implementation-plan.md`
-> and `docs/decisions/0001-open-decisions.md`. If code and docs disagree, fix one
-> of them in the same change.
+> and `docs/decisions/0001-open-decisions.md` (still-open questions). If code and docs
+> disagree, fix one of them in the same change.
 
 ---
 
@@ -40,6 +41,8 @@ Audience: independent cosmetics businesses, handmade producers, skincare brands,
 | 10 PIFs | £12.90 |
 | 25 PIFs | £32.25 |
 
+**Two customer routes (ADR 0002):** *Subscription customers* (above) get the monthly allowance and may buy packs. *Free customers* get free registration, product drafts, document storage and access to saved documents, and may buy packs **without subscribing** and generate PIFs with purchased credits. Free customers never receive the monthly allowance.
+
 All prices GBP, stored as integer minor units. No hardcoded prices: central pricing configuration, server-side validation, prices and Stripe identifiers configurable via environment variables or secure configuration.
 
 ## 4. Subscription and credit engine (critical)
@@ -50,7 +53,9 @@ Two completely separate balances.
 
 **B. Purchased credits.** Added only after confirmed payment. Do not expire while the account is active (subject to a clearly disclosed lawful policy). Separate from allowances. Usable after subscription cancellation. Never deleted because a subscription ends. Refundable only per published refund policy and consumer law.
 
-**C. Consumption priority.** 1) check entitlement; 2) subscription credit first; 3) else purchased credit; 4) else offer credit purchase; 5) never deduct before generation is successfully committed; 6) prevent concurrent double consumption. On failure: restore reserved credit, record the failure, allow retry without charging again. Use transactions and idempotency. Never trust frontend balances.
+Free customers have no allowance and use purchased credits only.
+
+**C. Consumption priority.** 1) check entitlement; 2) subscription credit first; 3) else purchased credit; 4) else offer credit purchase; 5) never deduct before generation is successfully committed; 6) prevent concurrent double consumption. On failure: restore reserved credit, record the failure, allow retry without charging again. Use transactions and idempotency. Never trust frontend balances. Previously generated PDFs are always downloadable without credits. A PIF version is identified by a content hash: regenerating an identical version consumes nothing, and any change to PIF content creates a new version that needs one credit.
 
 **D. Immutable ledger** recording organisation, user, type, source, quantity, balance before/after, Stripe reference, related PIF generation, timestamp, idempotency key. Types: subscription allocation, purchased allocation, PIF generation, reservation, release, refund, administrative adjustment. Users can never edit balances.
 
@@ -77,7 +82,7 @@ Markets: Great Britain, Northern Ireland, European Union — separate, version-c
 
 PIF supports: product description; CPSR; manufacturing method and GMP statement; proof of claimed effects; animal testing information; supporting evidence.
 
-CPSR has Part A (safety information) and Part B (safety assessment). The assessment must be completed and signed by a suitably qualified safety assessor. The platform must never: fabricate a CPSR; generate an AI safety approval; claim an unassessed product is safe; represent AI output as a professional assessment; alter a signed CPSR without explicit customer action and professional involvement. Customers upload their professional CPSR. Clearly identify missing mandatory documents. Never issue a compliance certificate. The application prepares and organises documentation; it does not replace a Responsible Person, safety assessor or authority. Support the customer's obligation to keep the PIF accessible at the Responsible Person address; include the 10-year retention requirement in guidance. All regulatory templates and rules need qualified professional review before commercial launch.
+CPSR has Part A (safety information) and Part B (safety assessment). The assessment must be completed and signed by a suitably qualified safety assessor. The platform must never: fabricate a CPSR; generate an AI safety approval; claim an unassessed product is safe; represent AI output as a professional assessment; alter a signed CPSR without explicit customer action and professional involvement. Customers upload their professional CPSR. Clearly identify missing mandatory documents. Always distinguish **Draft**, **Incomplete PIF**, **All required documentation supplied** (presence only, not a determination) and **Professional CPSR missing**. Never describe any output as safety-approved or legally compliant. Never issue a compliance certificate. The application prepares and organises documentation; it does not replace a Responsible Person, safety assessor or authority. Support the customer's obligation to keep the PIF accessible at the Responsible Person address; include the 10-year retention requirement in guidance. All regulatory templates and rules need qualified professional review before commercial launch.
 
 ## 7. AI architecture
 
@@ -85,15 +90,15 @@ Modular AI Core: A) Document Extraction, B) Ingredient Extraction, C) Product In
 
 AI must extract structured information, return schema-validated responses, preserve original values and units, identify source documents, assign confidence, flag uncertainty, request human confirmation and never fabricate missing information. Regulatory validation is deterministic code. AI never decides legal compliance.
 
-Cost controls: cheap models for ordinary extraction, stronger models only when justified, cache approved results, avoid reprocessing, upload size limits, free-account AI limits, monitor and record token use and cost per completed PIF. Internal target £0.05–£0.08 per completed PIF. Never allow unlimited AI processing. Uploaded files are untrusted; defend against prompt injection.
+Cost controls: cheap models for ordinary extraction, stronger models only when justified, cache approved results, avoid reprocessing, upload size limits, free-account AI limits, monitor and record token use and cost per completed PIF. Internal target £0.05–£0.08 per completed PIF. Never allow unlimited AI processing (separate fair-use budgets for free and subscription customers). Uploaded files are untrusted; defend against prompt injection.
 
 ## 8. Technical stack
 
-Next.js 16 (App Router, TypeScript strict, React, Tailwind CSS, shadcn/ui); Supabase (PostgreSQL, Auth, Storage, RLS); OpenAI API; Stripe Checkout, Billing and webhooks; Playwright/Chromium PDF generation; Resend; Vitest and Playwright E2E; Vercel hosting; Sentry or equivalent. Use current stable compatible dependencies and keep the lockfile.
+Next.js 16 (App Router, TypeScript strict, React, Tailwind CSS, shadcn/ui); Supabase (PostgreSQL, Auth, Storage, RLS); OpenAI API; Stripe Checkout, Billing and webhooks; Playwright/Chromium PDF generation; Resend; Vitest and Playwright E2E; Vercel hosting (Pro, functions in `fra1`); Sentry or equivalent. Supabase primary region: Frankfurt `eu-central-1`. Regional hosting is not by itself GDPR compliance; service locations and transfers are documented in `docs/security/security-model.md` §6. Background work uses the Postgres `jobs` queue (immediate dispatch, leases, retries, dead-letter); correctness must never depend on cron frequency. Use current stable compatible dependencies and keep the lockfile.
 
 ## 9. Database
 
-Version-controlled Supabase migrations. Initial tables: profiles, organisations, organisation_members, products, product_formulations, ingredients, pif_records, pif_sections, pif_documents, document_extractions, regulatory_profiles, regulatory_rules, validation_results, pif_versions, subscriptions, subscription_allowances, credit_balances, credit_transactions, credit_reservations, payments, credit_products, generation_jobs, audit_logs. Additional tables when justified. Every customer-owned record has organisation ownership; UUID PKs, FKs, timestamps, constraints, indexes.
+Version-controlled Supabase migrations. Initial tables: profiles, organisations, organisation_members, products, product_formulations, ingredients, pif_records, pif_sections, pif_documents, document_extractions, regulatory_profiles, regulatory_rules, validation_results, pif_versions, subscriptions, subscription_allowances, credit_balances, credit_transactions, credit_reservations, payments, credit_products, generation_jobs, audit_logs. Additional tables when justified (approved additions, 30 tables in total: see `docs/database/schema.md`). The full owner/admin/editor/viewer role model exists from Milestone 1; the invitation UI comes later. Every customer-owned record has organisation ownership; UUID PKs, FKs, timestamps, constraints, indexes.
 
 Transactional functions for: subscription allocation, annual monthly allocation, credit purchase, reservation, consumption, restoration, refund, cancellation. Enforce idempotency, prevent duplicate webhook processing and concurrent consumption.
 
@@ -102,6 +107,8 @@ Automated database tests for: duplicate payment events, duplicate allocations, f
 ## 10. Stripe
 
 Products: monthly £2, annual £18, credits 1/5/10/25 at £1.29/£6.45/£12.90/£32.25. Stripe-hosted Checkout. Implement subscription creation, renewal, cancellation, status sync, payment failure handling, one-time purchases, signed webhooks, webhook idempotency, payment history. Never grant credits from the frontend success page; verify server-side. Cancel at period end where appropriate; documents stay accessible after cancellation; purchased credits survive expiry. All pricing and Stripe IDs configurable. Review UK consumer subscription and cancellation requirements before launch.
+
+**Tax (ADR 0002):** Stripe Tax integration is configurable and **off by default** (`TAX_MODE=off`). Assume no VAT registration status. Prices are tax-inclusive list prices, so advertised consumer prices stay £2 / £18 and the pack prices are unchanged. Keep tax calculation (`lib/payments/tax.ts`) separate from pricing (`lib/payments/pricing.ts`). Store billing country, B2B/B2C type and VAT number. Record tax details on every payment. Do not enable tax collection until the UK/EU treatment is professionally confirmed (open questions T1–T10).
 
 ## 11. Free storage
 
@@ -157,4 +164,6 @@ Work incrementally; inspect before modifying; don't rewrite working systems; kee
 
 ## 20. Status
 
-Initial architecture task completed 2026-12-15 (see `docs/`). Do not start Milestone 2 or later before the foundation has been reviewed. Do not deploy.
+- 2026-12-15: initial architecture proposed (`d72bd35`).
+- 2026-12-15: architecture direction approved, final decisions recorded in ADR 0002.
+- **Application development has not started.** Do not scaffold or write application code until the owner gives the go-ahead for Milestone 1. Do not start Milestone 2 before the Milestone 1 foundation is reviewed. Do not deploy.

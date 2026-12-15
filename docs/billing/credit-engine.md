@@ -1,232 +1,317 @@
-# Subscription, credit and Stripe architecture
+# Subscription, credit, tax and Stripe architecture
 
-Status: **proposed, awaiting review** (2026-12-15).
+Status: **approved direction** (ADR 0002, 2026-12-15). No code yet.
 
 ## 1. Principles
 
-1. Credits belong to the **organisation**, not the user. The user who acted is recorded on every ledger row.
-2. There are two balances that never mix: **subscription allowance** (expires) and **purchased** (does not expire).
-3. Every mutation is **one Postgres transaction** inside a `SECURITY DEFINER` function. That
-   function locks the org's `credit_balances` row first (`SELECT … FOR UPDATE`), so all credit
-   operations for one org are serialised. No mutation happens in TypeScript.
-4. Every mutation takes an **idempotency key**. `credit_transactions.idempotency_key` is
-   `UNIQUE`, so replaying the call returns the original result and changes nothing.
-5. The ledger is **append-only**. A trigger rejects UPDATE and DELETE, and nobody is granted
-   those privileges.
-6. The frontend shows balances but never sends them. Stripe is the source of truth for
-   payment. The database is the source of truth for credits.
+1. Credits belong to the **organisation**. The acting user is recorded on every ledger row.
+2. There are two balances that never mix: **subscription allowance credits** (expire at period end)
+   and **purchased credits** (do not expire while the account exists).
+3. Every credit change is **one Postgres transaction** in a `SECURITY DEFINER` function. That
+   function first locks the organisation's `credit_balances` row (`SELECT … FOR UPDATE`), so all
+   credit operations for one organisation are serialised. No credit arithmetic happens in TypeScript.
+4. Every change carries an **idempotency key**. `credit_transactions.idempotency_key` is `UNIQUE`,
+   so a replay returns the original result and changes nothing.
+5. The ledger is **append-only**: a trigger rejects UPDATE and DELETE, including for `service_role`.
+6. The frontend displays balances but never supplies them. Stripe is the source of truth for
+   payment; the database is the source of truth for credits.
 
-## 2. Allowance periods: one model for monthly and annual
+## 2. Customer routes
 
-Stripe bills annual plans once a year, so Stripe invoices cannot drive monthly allocations.
-Instead, both plans use the same calendar:
+| | **Free customer** | **Subscription customer** |
+|---|---|---|
+| Price | £0 | £2.00 / month or £18.00 / year (advertised consumer prices) |
+| Registration, product drafts, wizard, document storage, saved-document access | ✓ | ✓ |
+| Monthly allowance (5 credits per allowance period) | **✗ never** | ✓ |
+| Buy credit packs (1 / 5 / 10 / 25 at £1.29 / £6.45 / £12.90 / £32.25) | ✓ | ✓ |
+| Generate PIFs | with purchased credits only | allowance first, then purchased |
+| Download previously generated PIFs | ✓ free | ✓ free |
+| AI assistance | free-tier fair-use budget | subscriber fair-use budget |
+
+An organisation is **subscribed** when it has a subscription with `status = 'active'` (or
+`trialing`, if trials are ever enabled) and `paid_through > now()`. Every other organisation is a
+**free customer**, including former subscribers. The billing route is derived from this rule and
+never stored as a flag the app could forget to update.
+
+Free customers start in the same place as everyone else. There is no separate account type to
+migrate when someone subscribes or cancels, and purchased credits carry across both changes.
+
+## 3. Allowance periods: one model for monthly and annual
+
+Stripe bills annual plans once a year, so Stripe invoices cannot drive monthly allocation. Both
+plans use the same calendar:
 
 ```
 period k = [ anchor + k months , anchor + (k+1) months )      -- k = 0,1,2,…
 ```
 
 `anchor` is the subscription's `billing_cycle_anchor`. Month arithmetic always counts from the
-original anchor day, clamped to month end. 31 Jan gives 28/29 Feb, then 31 Mar. This matches how
-Stripe advances monthly billing periods, so for monthly plans each allowance period equals the
-billing period.
+original anchor day, clamped to month end (31 Jan → 28/29 Feb → 31 Mar). This matches how Stripe
+advances monthly billing periods, so for monthly plans each allowance period equals the billing
+period.
 
-A period is **entitled** when all of these are true:
+A period is **entitled** only when all of these hold:
 
-- `subscriptions.status` is `active`, or `trialing` if trials are ever enabled. `past_due` does
-  **not** grant a new period. Credits already granted for the current period stay usable until
-  that period ends.
-- `period_start < subscriptions.paid_through`. `paid_through` is set only from a **paid invoice**
-  (`invoice.paid`) to that invoice's period end. A monthly plan extends it by a month, an annual
-  plan by a year.
+- the organisation is subscribed (§2);
+- `period_start < subscriptions.paid_through`, where `paid_through` is moved forward **only** by a
+  paid invoice (`invoice.paid`) to that invoice's period end. A monthly invoice covers a month and
+  an annual invoice a year. **A failed or unpaid invoice never moves `paid_through`, so it never
+  produces credits.**
 - `period_start >= subscriptions.entitlement_start`.
 
-### Allocation is lazy and idempotent, with cron as a backstop
-
-`ensure_current_allowance(org_id)`:
+### `ensure_current_allowance(org_id)`: lazy, idempotent, with backstops
 
 1. Lock `credit_balances`.
-2. Expire any `active` allowance whose `period_end <= now()`. Write `subscription_expiry` ledger
-   rows for its unused credits (granted − consumed − held).
-3. Compute k for `now()`. If the period is entitled and no row exists for `(subscription_id, k)`,
-   insert a `subscription_allowances` row with `granted = 5` (configurable per plan). Write a
-   `subscription_allocation` ledger row with idempotency key `alloc:{subscription_id}:{k}`.
+2. Expire every `active` allowance whose `period_end <= now()`, writing a `subscription_expiry`
+   ledger row for its unused credits (`granted − consumed − held`).
+3. If the organisation is subscribed, compute k for `now()`. If period k is entitled and no row
+   exists for `(subscription_id, k)`, insert a `subscription_allowances` row with
+   `granted = credits_per_period` (5, from plan config) and write a `subscription_allocation`
+   ledger row with key `alloc:{subscription_id}:{k}`.
+4. Free customers: steps 1–2 only. No allowance is ever created.
 
-This runs at the start of every credit operation and every balance read on the credits page. A
-daily cron runs it for all subscribed orgs, so "new credits" emails and the admin view don't wait
-for the user to log in. Because of the unique key `(subscription_id, period_index)`, a cron run, a
-page load and a webhook racing each other still produce exactly one allocation.
-
-`invoice.paid` also calls it, so a monthly renewal shows its new credits immediately.
+The function runs at the start of every credit operation and every balance read. It also runs from
+`invoice.paid` and from a daily backstop job, so emails and admin views don't wait for a login. The
+unique key `(subscription_id, period_index)` makes races between those callers harmless.
 
 **Consequences:**
 
-- Annual subscribers get 12 periods × 5 credits = 60. Nothing is granted early.
-- Unused allowance credits expire at period end. They never roll over.
-- A monthly subscriber whose renewal fails gets no new allowance until the invoice is paid. Then
-  `paid_through` moves forward and the current period is allocated on the next call.
+- Annual: 12 periods × 5 = 60 credits per year, 5 at a time. Nothing is granted up front: the
+  insert only ever creates the period containing `now()`.
+- Unused allowance credits expire at period end and never roll over.
+- `past_due`: credits already granted for the current period stay usable until that period ends.
+  No new period is granted until payment succeeds.
 
-## 3. Balances
+## 4. Balances
 
 | Store | Meaning |
 |---|---|
-| `subscription_allowances` (one row per org per period) | `granted`, `consumed`, `held`, `expired`. Check: `consumed + held + expired <= granted`. Available = `granted − consumed − held` while `status = 'active'` |
-| `credit_balances` (one row per org) | `purchased_available`, `purchased_held` (both `>= 0`), plus a cached `allowance_available` for display. Doubles as the per-org **lock row** |
+| `subscription_allowances` (one row per subscription period) | `granted`, `consumed`, `held`, `expired`. `CHECK (consumed + held + expired <= granted)`. Available = `granted − consumed − held` while `status = 'active'` |
+| `credit_balances` (one row per organisation) | `purchased_available`, `purchased_held` (both `>= 0`), and an `allowance_available` cache for display. Also the per-organisation lock row |
 
-Balances are always recomputable from the ledger. A nightly reconciliation job checks
-`credit_balances` against `SUM(credit_transactions)` and alerts on any drift. It never repairs
-silently.
+### Ledger-based reconciliation
 
-## 4. Generation lifecycle (reserve → commit or release)
+`reconcile_balances()` runs nightly as a scheduled job. It recomputes every balance from
+`SUM(credit_transactions)`, grouped by organisation, source and allowance, and compares the result
+with `credit_balances` and `subscription_allowances`. Any drift writes an `audit_logs` row
+(`credit.reconciliation_drift`), shows in the admin console and raises a Sentry alert. **It never
+repairs anything automatically.** Corrections go through `admin_adjust_credits` with a reason.
 
-The brief says "never deduct before generation is committed" and also "prevent concurrent
-double use". So a credit is **held** first, then **consumed** only when the PDF is safely stored.
+## 5. PIF versions and when a credit is charged
+
+A credit pays for **one new, distinct PIF version**.
+
+- When the user clicks Generate, the server builds a canonical snapshot of the PIF content:
+  product, business and Responsible Person data, formulation and ingredients, section data,
+  regulatory profile version, and the hashes of the attached documents. It excludes timestamps,
+  autosave metadata and the PDF template version. `content_hash = sha256(canonical JSON)`.
+- `pif_versions` has `UNIQUE (pif_record_id, content_hash)`.
+
+| Situation | Result |
+|---|---|
+| A version with this `content_hash` already has a generated PDF | Return it. **No credit.** |
+| A version with this hash exists but its generation failed or was cancelled | Reuse the version and reserve a credit for the new attempt (the failed one was released) |
+| No version with this hash exists (something changed) | Create version n+1, reserve a credit |
+| Downloading any existing version | Signed URL. **No credit, no subscription needed.** |
+
+Which changes count as "material"? In v1, **any change to the PIF content** produces a new
+version, because a deterministic rule can't judge materiality. Whether some corrections should be
+free (typos, an address fix) is listed as an open decision.
+
+## 6. Generation lifecycle: reserve, then commit or release
 
 ```
                  reserve_generation_credit()
   available ───────────────────────────────────► held
       ▲                                           │
       │ release_reservation()                     │ commit_generation()
-      │ (job failed / timed out / cancelled)      ▼
-      └──────────────────────────────────────  consumed  (ledger: pif_generation)
+      │ (job dead / cancelled / reservation       ▼
+      │  expired with no live lease)           consumed   (ledger: pif_generation)
+      └───────────────────────────────────────────┘
 ```
 
-### `reserve_generation_credit(org_id, actor_id, pif_version_id, idempotency_key)`
+### `reserve_generation_credit(org_id, actor_id, pif_record_id, snapshot, content_hash, idempotency_key)`
 
-1. Check that the actor is an org member with role `editor` or higher.
+1. Check the actor is a member with role `editor` or higher.
 2. Lock `credit_balances`, then call `ensure_current_allowance`.
-3. If the `pif_version` already has a **completed** document, return it. Downloading or
-   regenerating an existing version costs nothing.
-4. If a `held` reservation exists for this `pif_version`, return it. A partial unique index
-   enforces one active reservation per version, so double-clicks and parallel tabs are covered.
-5. Pick the source: the active allowance with `granted − consumed − held > 0` first, otherwise
-   `purchased_available > 0`, otherwise return `INSUFFICIENT_CREDITS`. The UI then offers credit
-   packs or a subscription.
-6. Move one credit from available to held. Insert a `credit_reservations` row
-   (`expires_at = now() + 30 min`), a `generation_jobs` row, and a `reservation` ledger row.
+3. Apply the §5 table. A version that already has a generated PDF is returned with
+   `charged = false`.
+4. If a `held` reservation already exists for this version, return it. A partial unique index
+   enforces one, so double-clicks and parallel tabs can't double-charge.
+5. Pick the source: **the active allowance first**, if it has an available credit; otherwise
+   `purchased_available`; otherwise return `INSUFFICIENT_CREDITS`. Free customers can only reach
+   the purchased branch. The UI then offers credit packs, and a subscription for free customers.
+6. Move one credit from available to held. Insert a `credit_reservations` row, a `generation_jobs`
+   row and a `jobs` queue row (kind `pif_generation`) in the same transaction, and write a
+   `reservation` ledger row.
 
-### `commit_generation(job_id, document_storage_path, sha256, idempotency_key)`
+### `commit_generation(generation_job_id, lease_token, storage_path, sha256)`
 
-The worker calls this only after the PDF is uploaded. In one transaction it inserts the
-`pif_documents` row for the generated PDF, sets the job to `succeeded`, moves the reservation from
-`held` to `consumed` (allowance `held−1, consumed+1`, or `purchased_held−1`), and writes a
-`pif_generation` ledger row. If this transaction fails after the upload, the orphaned file is
-removed by the storage sweeper. The customer is never charged for a PDF they cannot see.
+The worker calls this **only after the PDF is uploaded**. In one transaction it:
+
+- verifies the job lease (`overview.md` §4) and that the reservation is still `held`;
+- inserts the `pif_documents` row (`kind = generated_pif`);
+- links it to the `pif_version`;
+- marks the reservation `consumed` (allowance `held−1, consumed+1`, or `purchased_held−1`);
+- writes a `pif_generation` ledger row.
+
+If this transaction fails, the uploaded file is an orphan and the storage sweeper removes it. A
+customer is never charged for a PDF they can't see.
 
 ### `release_reservation(reservation_id, reason, idempotency_key)`
 
-Called on job failure, timeout (the cron sweeper finds `expires_at < now()`) or user
-cancellation. It moves held back to available and writes a `release` ledger row. Failed attempts
-stay on `generation_jobs` with an error code. **Edge case:** if a subscription-sourced hold is
-released after its allowance period has ended, the credit returns to the period and expires at
-once, with a `subscription_expiry` row. The customer's retry then uses the current period. This
-is the "don't accumulate" rule applied consistently.
+Called when a generation job moves to `dead` or `cancelled`. Also called by the sweeper when a
+reservation's `expires_at` has passed **and** its job holds no live lease. It moves the credit from
+held back to available and writes a `release` ledger row. The failed attempt stays on
+`generation_jobs` with its error code.
 
-A retry creates a new reservation. Because the failed one was released, the customer is charged
-at most once per successful PDF.
+If a subscription-sourced hold is released after its allowance period ended, the credit returns to
+that period and expires immediately (`subscription_expiry`). The retry then uses the current
+period, which keeps the no-accumulation rule consistent.
 
-## 5. Ledger (`credit_transactions`)
+## 7. Ledger (`credit_transactions`)
 
 | Column | Notes |
 |---|---|
 | `id`, `created_at` | |
-| `organisation_id`, `actor_user_id` (nullable for system/webhook) | |
-| `type` | `subscription_allocation`, `subscription_expiry`*, `purchase_allocation`, `reservation`, `release`, `pif_generation`, `refund`, `admin_adjustment` |
+| `organisation_id`, `actor_user_id` (null for system/Stripe) | |
+| `type` | `subscription_allocation`, `subscription_expiry`, `purchase_allocation`, `reservation`, `release`, `pif_generation`, `refund`, `admin_adjustment` |
 | `source` | `subscription` or `purchased` |
-| `quantity` | Signed change to **available** (reservation −1, release +1, generation 0, allocation +n, expiry −n, refund −n) |
+| `quantity` | Signed change to **available** (allocation +n, expiry −n, reservation −1, release +1, generation 0, refund −n) |
 | `available_before/after`, `held_before/after` | For that source |
-| `allowance_id`, `reservation_id`, `pif_version_id`, `payment_id`, `stripe_object_id` | As applicable |
+| `allowance_id`, `reservation_id`, `pif_version_id`, `payment_id`, `stripe_object_id` | Where applicable |
 | `idempotency_key` | `UNIQUE NOT NULL` |
 | `reason` | Required (CHECK) for `admin_adjustment` and `refund` |
 
-\* `subscription_expiry` is added beyond the brief's list. Without it, credits that expire would
-vanish from the ledger and balances could not be rebuilt from history.
+## 8. Purchased credits
 
-## 6. Purchased credits
+- Granted only through the verified webhook path (§9), never by the Checkout success page, which
+  only polls `credit_balances`.
+- Available to free and subscription customers alike.
+- Never touched by subscription cancellation, expiry, payment failure or plan change.
+- Refund: `refund_purchase(payment_id, credits, reason, key)` removes
+  `min(credits, purchased_available)`. The balance never goes negative; any shortfall is recorded
+  on the payment and flagged for admin review.
 
-- Granted only by the webhook path (§7), never by the success page. The success page just polls
-  `credit_balances`.
-- Never touched by subscription cancellation, expiry or plan change.
-- Refunds: `refund_purchase(payment_id, credits_to_remove, reason, key)` removes
-  `min(credits_to_remove, purchased_available)`. If the customer has already used them, the
-  balance is **not** made negative. The shortfall is recorded on the payment and flagged for
-  admin review. (Partial refunds of packs are a business-policy question. See open decisions.)
+## 9. Stripe integration
 
-## 7. Stripe integration
+### Objects and checkout
 
-### Objects
-
-- One Stripe **Customer per organisation** (`organisations.stripe_customer_id`), created lazily
-  at the first checkout.
-- Products and prices are created in the Stripe dashboard or by a script. Price IDs go into env.
-  Six prices: monthly £2, annual £18, packs 1/5/10/25.
-- Checkout `mode=subscription` for plans and `mode=payment` for packs. The client sends only a
-  **product key** (`credits_5`). The server looks up the price ID and credit quantity from config.
-  `client_reference_id = organisation_id`. Metadata carries `organisation_id`, `product_key` and
-  `initiated_by`.
+- One Stripe **Customer per organisation** (`organisations.stripe_customer_id`). It is created
+  lazily at the first checkout, for free and subscription customers alike, and synced with the
+  organisation's billing country, address, customer type and VAT number (§10).
+- Six Prices, created by a script and with IDs held in env: monthly, annual, and packs 1/5/10/25.
+  The client sends only a **product key** (`credits_5`); the server resolves the price ID, credit
+  quantity and expected amount from the central pricing config.
+- Checkout: `mode=subscription` for plans and `mode=payment` for packs.
+  `client_reference_id = organisation_id`, and metadata carries `organisation_id`, `product_key`
+  and `initiated_by`. Tax parameters come from the tax module (§10), not from the pricing module.
+- Pack checkout is allowed **without** a subscription, so free customers can buy. Subscription
+  checkout is refused if the organisation already has a non-terminal subscription; the user is sent
+  to the Customer Portal instead.
 - Customer Portal handles card updates, invoices and **cancel at period end**.
-- An org can hold only one non-terminal subscription at a time. Checkout creation refuses if one
-  exists and points to the Portal.
+- Only payment methods that confirm synchronously (cards and wallets) are enabled in v1, so
+  "paid" is known at `checkout.session.completed`. The async events are still handled, in case
+  that changes.
 
 ### Webhook route `/api/stripe/webhook`
 
-1. Read the **raw body** (`await req.text()`) and verify it with `stripe.webhooks.constructEvent`
-   and the endpoint secret. Return 400 on failure.
-2. `INSERT INTO stripe_events (id, type, payload, …) ON CONFLICT (id) DO NOTHING`. If the event
-   was already `processed`, return 200 immediately.
-3. **Fetch-on-event**: for subscription and invoice events, retrieve the current object from the
-   Stripe API instead of trusting the event payload. Stripe does not guarantee event order, so
-   this makes processing order-independent.
-4. Dispatch to a handler. Every handler's DB write is an idempotent SQL function keyed on Stripe
-   object IDs. Mark the event `processed`, or `failed` with the error, and return 500 so Stripe
-   retries.
-5. Pin the Stripe API version in code and in the webhook endpoint configuration. Newer API
-   versions moved the invoice→subscription link under `invoice.parent.subscription_details`, so
-   handlers read it through one helper.
+1. Read the **raw body** and verify it with `stripe.webhooks.constructEvent` and the endpoint
+   secret. Return 400 on failure.
+2. `INSERT INTO stripe_events … ON CONFLICT (id) DO NOTHING`. If the event is already
+   `processed`, return 200.
+3. **Fetch-on-event**: retrieve the current Subscription, Invoice or Checkout Session from the
+   Stripe API instead of trusting the payload. This makes processing independent of event order.
+4. Dispatch to an idempotent handler, which writes through SQL functions keyed on Stripe object
+   IDs. Mark the event `processed`. On error, mark it `failed`, return 500 so Stripe retries, and
+   show the event in the admin console.
+5. Pin the Stripe API version in code and on the endpoint. Version-dependent fields (the
+   invoice→subscription link, tax totals) are read through one helper module.
 
 | Event | Action |
 |---|---|
-| `checkout.session.completed` (mode=payment, `payment_status=paid`) | `grant_purchased_credits(org, payment, credits)`. Credits come from the **line-item price ID** checked against the active `credit_products`, not from metadata. Amount and currency are checked against config. Key: `purchase:{checkout_session_id}` |
-| `checkout.session.async_payment_succeeded` / `_failed` | Same grant / mark failed. (v1 can avoid these by allowing only card and wallet payment methods.) |
-| `checkout.session.completed` (mode=subscription) | Link `stripe_subscription_id` to the org and upsert `subscriptions`. **No credits here.** Credits follow the paid invoice. |
-| `customer.subscription.created/updated` | Sync status, price, interval, `cancel_at_period_end`, `current_period_*`, `billing_cycle_anchor` |
-| `customer.subscription.deleted` | Status `canceled`. Allowances stop at `paid_through`. Purchased credits untouched. Documents untouched. |
-| `invoice.paid` | Upsert `payments`, set `paid_through = max(paid_through, invoice period end)`, then `ensure_current_allowance` |
-| `invoice.payment_failed` | Record it, send a dunning email via Resend, show a banner. Status is synced from the subscription object. |
-| `charge.refunded` | Record the refund. Pack: run `refund_purchase`. Subscription: void the remaining allowance of the refunded period (`subscription_expiry`, reason `refund`). |
-| `charge.dispute.created` / `closed` | Flag the org in admin. Optionally freeze purchased-credit use while open (policy decision). |
+| `checkout.session.completed`, mode=payment, `payment_status = paid` | `grant_purchased_credits`. Credits come from the **line-item price ID** matched to active `credit_products`, never from metadata. The subtotal before tax and the currency are checked against config. Tax details are recorded on `payments`. Key: `purchase:{session_id}` |
+| `checkout.session.completed`, payment not yet `paid` | Record a pending payment. **No credits.** |
+| `checkout.session.async_payment_succeeded` / `_failed` | Grant as above / mark the payment failed (no credits) |
+| `checkout.session.completed`, mode=subscription | Link the subscription to the organisation and upsert `subscriptions`. **No credits here.** |
+| `customer.subscription.created` / `updated` | Sync status, price, interval, `cancel_at_period_end`, current period and `billing_cycle_anchor` |
+| `customer.subscription.deleted` | Status `canceled`. Allowances stop at `paid_through`. Purchased credits and documents are untouched. The organisation becomes a free customer. |
+| `invoice.paid` | Upsert `payments` with tax details, move `paid_through` forward, call `ensure_current_allowance` |
+| `invoice.payment_failed` | Record a failed payment and send a dunning email. **No credits; `paid_through` unchanged.** |
+| `charge.refunded` | Pack: `refund_purchase`. Subscription invoice: void the unused allowance of the refunded period (`subscription_expiry`, reason `refund`). |
+| `charge.dispute.created` / `closed` | Flag the organisation for admin review. Whether disputes freeze credit use is an open decision. |
 
-A nightly **reconciliation** job lists the last 48 h of Stripe Checkout Sessions and Invoices.
-For any paid object without a matching `payments` row, it re-runs the handler, which is safe
-because handlers are idempotent. Webhook outages heal themselves.
+**Reconciliation:** a scheduled job lists the last 72 h of paid Checkout Sessions and Invoices
+from Stripe and re-runs the handler for any without a matching `payments` row (safe because
+handlers are idempotent). Webhook outages heal themselves.
 
-### Plan changes (v1 proposal)
+**Plan changes (proposed for v1):** monthly ↔ annual switches take effect **at renewal**, with no
+proration. Immediate switching stays disabled in the Portal.
 
-Switching monthly → annual through the Portal, effective **at the next renewal**. This avoids
-proration and mid-period allowance rewrites. Annual → monthly also takes effect at the end of the
-term. Immediate switches stay disabled in the Portal until there is a real need.
+## 10. Tax architecture (built, but collection stays off until confirmed)
 
-## 8. Tests that must exist (pgTAP and Vitest integration)
+Pricing and tax are separate modules.
 
-- Duplicate `checkout.session.completed` gives one grant. Duplicate `invoice.paid` gives one allocation.
-- Racing cron, page load and webhook still give exactly one allocation for `(sub, k)`.
-- 20 concurrent reserves with 1 credit available: exactly 1 succeeds, 19 get `INSUFFICIENT_CREDITS`.
-- A failed job releases its credit. A retry uses one credit. Total consumed is 1.
-- Commit after the reservation expired is rejected. The sweeper releases exactly once.
-- At period rollover, unused allowance expires and purchased credits are unchanged.
-- Annual plan simulated over 13 months with a clock-override function gives exactly 60 allocated, then none.
-- Cancel at period end: allowances continue to `paid_through`, then stop. Purchased credits stay usable.
-- Refunding a pack after partial use: no negative balance, and the shortfall is flagged.
-- Org A cannot read, reserve or see the ledger of org B (RLS and function checks).
-- The ledger rejects UPDATE and DELETE even from `service_role`.
+- `lib/payments/pricing.ts` holds **list prices** in minor units: the approved GBP figures. It
+  knows nothing about tax.
+- `lib/payments/tax.ts` decides Checkout's tax parameters from configuration:
 
-## 9. Unit economics, flagged for the owner
+| Config | Values | Default |
+|---|---|---|
+| `TAX_MODE` | `off` \| `stripe_tax` | **`off`** |
+| `TAX_PRICE_BEHAVIOR` | `inclusive` \| `exclusive` | `inclusive` |
+| `TAX_ID_COLLECTION` | `true` \| `false` | `false` |
+| `TAX_REQUIRE_BILLING_ADDRESS` | `true` \| `false` | `true` |
 
-The prices are approved. These consequences are worth knowing before launch. The figures are
-estimates and need confirming with Stripe and an accountant.
+- Stripe Prices are created with `tax_behavior = inclusive`, so the advertised £2 / £18 and pack
+  prices are the amounts a consumer pays whether or not tax is later collected. Stripe does not
+  allow `tax_behavior` to change once set on a Price. If professional advice requires another
+  treatment (for example ex-VAT B2B prices), new Prices are created and the config switched; old
+  payments keep pointing at their old prices.
+- While `TAX_MODE = off`, Checkout sends `automatic_tax.enabled = false` and the full amount is
+  recorded as gross revenue with `tax_minor = 0` and `tax_mode = off`. No registration status is
+  assumed. Setting `stripe_tax` only after registrations are configured in Stripe is an
+  **operational decision**, recorded in `docs/decisions`.
+- **Customer data:** `organisations.billing_country` (ISO 3166-1 alpha-2),
+  `customer_type` (`consumer` \| `business`), `vat_number`, `vat_number_status`
+  (`none`, `unverified`, `valid`, `invalid`), and billing address. These are synced to the Stripe
+  Customer (address, `tax_ids`). Stripe's own tax ID verification result is stored when it is
+  available.
+- **Per transaction** (`payments`): `amount_subtotal_minor`, `amount_tax_minor`,
+  `amount_total_minor`, `currency`, `tax_mode`, `tax_behavior`, `customer_country`,
+  `customer_type`, `customer_vat_number`, `tax_breakdown jsonb` (jurisdiction, rate,
+  taxability reason as returned by Stripe), and the Stripe invoice or session ID. Values are taken
+  from the Stripe object at the time of payment and never recomputed.
+- Location evidence for B2C digital services (billing country, card country if Stripe provides
+  it, and an IP country code captured at checkout creation) is stored on the payment, for the
+  accountant's assessment.
 
-- If prices are **VAT-inclusive** (normal for UK consumers), £2.00 includes about £0.33 VAT.
-- UK card fees on a £2 charge are roughly 1.5% + 20p, about £0.23. Net is about £1.44/month
-  before AI, storage and hosting. A £1.29 single credit nets about £0.86.
-- EU consumer sales need VAT at the customer's rate (OSS registration). Stripe Tax can calculate
-  it but has its own fee.
-- 25 credits = 25 × £1.29, so packs carry no volume discount. That is consistent, just noted.
+The outstanding accounting questions are listed in `docs/decisions/0001-open-decisions.md` §Tax.
+
+## 10a. Required tests (pgTAP and Vitest integration; written in Milestone 1 and extended in Milestone 4)
+
+| Requirement | Test |
+|---|---|
+| Five monthly subscription credits | Monthly subscriber: period 0 gets exactly 5. Renewal paid: period 1 gets exactly 5. |
+| Annual allocation, no 60 up front | Annual subscriber simulated over 13 months with the test clock: allowance after month 0 is 5; total allocated after 12 periods is 60; nothing in month 13 without renewal |
+| No duplicate allocations | `ensure_current_allowance` run concurrently from 10 connections, plus duplicate `invoice.paid`: one row, one ledger entry |
+| No credits for failed payments | `invoice.payment_failed`, unpaid checkout and async failure all leave balances and `paid_through` unchanged |
+| Free customers never receive allowance | Free organisation with purchased credits: `ensure_current_allowance` creates nothing, and generation uses purchased credits |
+| Purchased credit retention | Buy pack, subscribe, cancel, subscription deleted: purchased balance unchanged and still spendable |
+| Subscription credit expiry | Unused allowance expires at the period boundary with an expiry ledger row; purchased is unchanged |
+| Allowance before purchased | Organisation with both balances: the first generation uses allowance |
+| Restoration after failed generation | Job reaches `dead`: credit released. Retry succeeds: net consumption 1. |
+| Atomic reservations | 20 concurrent reserves with 1 credit: exactly 1 succeeds |
+| Identical regeneration is free | Generate, then generate again with no change: same version, no new ledger rows |
+| New version charges | Change one ingredient concentration, then generate: version n+1, one credit |
+| Idempotent webhooks | Every handled event type replayed twice and out of order: same final state |
+| Ledger reconciliation | Corrupt a cached balance in a test: the reconciler reports drift and changes nothing |
+| Ledger immutability | UPDATE and DELETE on `credit_transactions` fail for every role |
+| Organisation isolation | Organisation A cannot read, reserve against or see the ledger of organisation B |
+
+## 11. Unit economics (for the owner's information)
+
+These are estimates to confirm with Stripe and an accountant. If £2.00 is VAT-inclusive and VAT
+applies, about £0.33 is VAT. UK card fees on £2 are roughly 20p + 1.5%. Margin per subscriber is
+therefore thin before AI, storage and hosting costs, and the cost monitoring in the AI Core
+matters.
