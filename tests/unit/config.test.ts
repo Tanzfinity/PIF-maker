@@ -27,8 +27,40 @@ describe('server configuration', () => {
     ).toBe(false);
   });
 
-  it('requires an OpenAI key only when AI is enabled', () => {
-    expect(serverEnvSchema.safeParse({ ...valid, AI_EXTERNAL_PROCESSING_ENABLED: 'true' }).success).toBe(false);
+  it('defaults to the mock AI provider with no live provider approved', () => {
+    const env = serverEnvSchema.parse(valid);
+    expect(env.AI_PROVIDER).toBe('mock');
+    expect(env.AI_LIVE_PROVIDER_APPROVED).toBe(false);
+  });
+
+  it('refuses the live AI provider without owner approval, a key and a model', () => {
+    const live = { ...valid, AI_EXTERNAL_PROCESSING_ENABLED: 'true', AI_PROVIDER: 'openai' };
+    expect(serverEnvSchema.safeParse(live).success).toBe(false);
+    expect(serverEnvSchema.safeParse({ ...live, OPENAI_API_KEY: 'sk-test', AI_MODEL_STANDARD: 'm' }).success).toBe(
+      false,
+    );
+    expect(
+      serverEnvSchema.safeParse({ ...live, AI_LIVE_PROVIDER_APPROVED: 'true', AI_MODEL_STANDARD: 'm' }).success,
+    ).toBe(false);
+    expect(
+      serverEnvSchema.safeParse({
+        ...live,
+        AI_LIVE_PROVIDER_APPROVED: 'true',
+        OPENAI_API_KEY: 'sk-test',
+        AI_MODEL_STANDARD: 'm',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('refuses the mock provider with AI enabled in a Vercel production environment', () => {
+    const mock = { ...valid, AI_EXTERNAL_PROCESSING_ENABLED: 'true' };
+    expect(serverEnvSchema.safeParse(mock).success).toBe(true);
+    vi.stubEnv('VERCEL_ENV', 'production');
+    try {
+      expect(serverEnvSchema.safeParse(mock).success).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('refuses live Stripe keys without explicit approval', () => {

@@ -23,6 +23,14 @@ export const DOCUMENT_MESSAGES = {
   INVALID_STATE: 'This action is not possible in the document’s current state.',
   ALREADY_REQUESTED: 'A request of this type is already open.',
   RATE_LIMITED: 'Too many requests. Please wait a little and try again.',
+  ORGANISATION_SELECTION_REQUIRED: 'Choose which organisation you are working for before using the assistant.',
+  ORGANISATION_MISMATCH:
+    'The selected organisation changed since this page was opened. Nothing was done. Reload the page and try again.',
+  STALE_SUGGESTION:
+    'This field changed after the suggestion was made, so it was not applied. Run the assistant again or edit the field yourself.',
+  CONFIRM_REPLACE: 'This field already has a value. Tick “Replace the current value” to use the suggestion instead.',
+  ALREADY_DECIDED: 'This suggestion has already been accepted or rejected.',
+  FORMULATION_LOCKED: 'This formulation is locked. Create a new formulation version to change its ingredients.',
   UNKNOWN: 'Something went wrong. Nothing was changed. Please try again.',
 } as const;
 

@@ -34,6 +34,23 @@ export const serverEnvSchema = z
     // AI privacy gate (ADR 0003). Off unless explicitly enabled.
     AI_EXTERNAL_PROCESSING_ENABLED: bool,
     OPENAI_API_KEY: z.string().optional(),
+    // M3. `mock` answers from deterministic code on this server and sends nothing anywhere; it is
+    // for development and CI with synthetic documents only. `openai` is the live provider and is
+    // refused unless the owner has approved activation (D11) by setting AI_LIVE_PROVIDER_APPROVED.
+    AI_PROVIDER: z.enum(['mock', 'openai']).default('mock'),
+    AI_LIVE_PROVIDER_APPROVED: bool,
+    // Model names and prices are not chosen yet (D26); required only by the live provider.
+    AI_MODEL_STANDARD: z.string().max(100).optional(),
+    AI_PRICE_INPUT_MICRO_GBP_PER_1K: int(100, 0, 1_000_000),
+    AI_PRICE_OUTPUT_MICRO_GBP_PER_1K: int(400, 0, 1_000_000),
+    AI_REQUEST_TIMEOUT_SECONDS: int(40, 5, 55),
+    // Fair-use limits (D3/D25). PLACEHOLDER values until the owner decides them.
+    AI_RUNS_PER_MONTH_FREE: int(20, 0, 100_000),
+    AI_RUNS_PER_MONTH_SUBSCRIBER: int(100, 0, 100_000),
+    AI_RUNS_PER_HOUR: int(30, 1, 10_000),
+    AI_MONTHLY_COST_CEILING_MICRO_GBP: int(500_000, 0, 1_000_000_000),
+    AI_MAX_INPUT_CHARS: int(60_000, 1_000, 500_000),
+    AI_MAX_OUTPUT_TOKENS: int(4_000, 256, 32_000),
 
     // Storage (D3). PLACEHOLDER values until the owner decides the commercial limits: do not
     // treat these defaults as approved quotas. The per-file limit must not exceed the bucket limit
@@ -71,8 +88,28 @@ export const serverEnvSchema = z
         message: 'a single job must fit inside the drain budget',
       });
     }
-    if (env.AI_EXTERNAL_PROCESSING_ENABLED && !env.OPENAI_API_KEY) {
-      ctx.addIssue({ code: 'custom', path: ['OPENAI_API_KEY'], message: 'required when AI processing is enabled' });
+    if (env.AI_PROVIDER === 'openai') {
+      if (!env.AI_LIVE_PROVIDER_APPROVED) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['AI_PROVIDER'],
+          message: 'the live AI provider needs owner approval (AI_LIVE_PROVIDER_APPROVED, D11)',
+        });
+      }
+      if (!env.OPENAI_API_KEY) {
+        ctx.addIssue({ code: 'custom', path: ['OPENAI_API_KEY'], message: 'required by the live AI provider' });
+      }
+      if (!env.AI_MODEL_STANDARD) {
+        ctx.addIssue({ code: 'custom', path: ['AI_MODEL_STANDARD'], message: 'required by the live AI provider' });
+      }
+    }
+    // The mock provider produces simulated output: never in production.
+    if (env.AI_PROVIDER === 'mock' && env.AI_EXTERNAL_PROCESSING_ENABLED && process.env.VERCEL_ENV === 'production') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AI_PROVIDER'],
+        message: 'the mock AI provider is for development and CI only',
+      });
     }
     // D4: hosted uploads stay quarantined until a hosted scanner is selected, configured and
     // tested with the owner's approval. The local scanner is refused on Vercel.
