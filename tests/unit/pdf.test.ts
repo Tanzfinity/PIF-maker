@@ -27,6 +27,8 @@ import { sampleDocuments, sampleMeta, sampleSnapshot } from '@/tests/fixtures/pi
 const text = (html: string) =>
   html
     .replace(/<style[\s\S]*?<\/style>/g, ' ')
+    // <wbr> is a zero-width line-break opportunity: it adds no character to the PDF text.
+    .replace(/<wbr>/g, '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
@@ -98,6 +100,78 @@ describe('PIF template', () => {
     expect(formatConcentration(null, null)).toBe('');
     expect(t).toContain('4,5 % w/w');
     expect(formatBytes(1536)).toMatch(/KB/);
+  });
+
+  // Regression: "<0.03 %" stored as typed with the unit "%" printed as "<0.03 % %".
+  it.each([
+    ['<0.03 %', '%', '<0.03 %'],
+    ['<0.03', '%', '<0.03 %'],
+    ['0.5%', '%', '0.5%'],
+    ['0.5', '%', '0.5 %'],
+    ['4,5', '%', '4,5 %'],
+    ['4 %', '% w/w', '4 % w/w'],
+    ['4% w/w', '% w/w', '4% w/w'],
+    ['4 % W/W', '% w/w', '4 % W/W'],
+    ['120 ppm', 'ppm', '120 ppm'],
+    ['120', 'ppm', '120 ppm'],
+    ['0.2 %', 'ppm', '0.2 % (ppm)'],
+    ['traces', '%', 'traces %'],
+    ['<0.03 %', null, '<0.03 %'],
+  ])('prints %j with unit %j once as %j, keeping the value as typed', (value, unit, out) => {
+    expect(formatConcentration(value, unit)).toBe(out);
+    expect(out.startsWith(value.trim())).toBe(true);
+  });
+
+  it.each(['GB', 'NI', 'EU'] as const)(
+    'never prints a unit twice for any ingredient, with or without the symbol in the value (%s)',
+    (market) => {
+      const base = sampleSnapshot({ market });
+      const extra = [
+        { ...base.ingredients[0], inci: 'TEST WITH SYMBOL', concentration: '<0.03 %', unit: '%' },
+        { ...base.ingredients[0], inci: 'TEST WITHOUT SYMBOL', concentration: '<0.03', unit: '%' },
+      ];
+      const snap = { ...base, ingredients: [...base.ingredients, ...extra] };
+      const tm = text(renderPifHtml(snap, sampleMeta()));
+      expect(tm).not.toMatch(/%\s*%/);
+      expect(tm).not.toMatch(/ppm\s*ppm/i);
+      for (const i of snap.ingredients) {
+        if (i.concentration) expect(tm).toContain(formatConcentration(i.concentration, i.unit));
+      }
+      expect(tm.match(/<0\.03 %/g)?.length).toBeGreaterThanOrEqual(2);
+      // The snapshot (the stored values) is not changed by rendering.
+      expect(snap.ingredients.at(-2)!.concentration).toBe('<0.03 %');
+      expect(snap.ingredients.at(-1)!.concentration).toBe('<0.03');
+    },
+  );
+
+  it('separates the PIF reference from the version identifier and explains both', () => {
+    const m = sampleMeta();
+    const cover = html.slice(html.indexOf('class="cover"'), html.indexOf('class="toc"'));
+    expect(text(cover)).toContain(`PIF reference ${m.recordId} ${PIF_FIXED_TEXT.pifReferenceNote}`);
+    expect(text(cover)).toContain(`Version identifier ${m.versionId} ${PIF_FIXED_TEXT.versionIdNote}`);
+    expect(m.recordId).not.toBe(m.versionId);
+  });
+
+  it('describes generation eligibility on the cover and in section 3 without implying verification', () => {
+    expect(PIF_FIXED_TEXT.finalStatus).toBe(
+      'Final PIF generated — required blocking documentation supplied. This is not a compliance or safety determination.',
+    );
+    expect(t).toContain(PIF_FIXED_TEXT.finalStatus);
+    expect(t).toContain(`Documentation status ${PIF_FIXED_TEXT.documentationStatus}`);
+    expect(t).not.toContain('Final PIF version');
+    // The detailed disclaimers are kept.
+    expect(t).toContain(PIF_FIXED_TEXT.notVerified);
+    expect(t).toContain(PIF_FIXED_TEXT.cpsrProfessional);
+  });
+
+  it('lets paths and check identifiers break only after separators, never inside words', () => {
+    const cpsr = snapshotCpsr(sampleSnapshot())!;
+    const wbrPath = cpsr.packagePath.split(/(?<=[/_.-])/).join('<wbr>');
+    expect(html).toContain(`<code class="path">${wbrPath.replace(/&/g, '&amp;')}</code>`);
+    expect(html).toContain('<code class="id">BUSINESS.<wbr>RESPONSIBLE_<wbr>PERSON</code>');
+    expect(html).toMatch(/code\.path, code\.id \{ word-break: normal;/);
+    expect(html).not.toMatch(/code, \.hash \{[^}]*break-all/);
+    expect(html).toContain('<colgroup><col class="c-check">');
   });
 });
 

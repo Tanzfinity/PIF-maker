@@ -34,6 +34,37 @@ async function outline(bytes: Uint8Array) {
   }
 }
 
+/** The PDF text layer as printed lines: text items grouped by page and baseline, left to right. */
+async function pdfLines(bytes: Uint8Array): Promise<string[][]> {
+  const pdf = await getDocumentProxy(new Uint8Array(bytes));
+  try {
+    const out: string[][] = [];
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const content = await (await pdf.getPage(p)).getTextContent();
+      const rows = new Map<number, { x: number; s: string }[]>();
+      for (const it of content.items as { str: string; transform: number[] }[]) {
+        if (!it.str) continue;
+        const y = Math.round(it.transform[5]);
+        const key = [...rows.keys()].find((k) => Math.abs(k - y) <= 1) ?? y;
+        rows.set(key, [...(rows.get(key) ?? []), { x: it.transform[4], s: it.str }]);
+      }
+      out.push(
+        [...rows.entries()]
+          .sort((a, b) => b[0] - a[0])
+          .map(([, items]) =>
+            items
+              .sort((a, b) => a.x - b.x)
+              .map((i) => i.s)
+              .join(''),
+          ),
+      );
+    }
+    return out;
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+}
+
 describe('final PIF PDF rendering', { timeout: 60_000 }, () => {
   it('renders the complete fictional sample with cover, contents page numbers, every section and an outline', async () => {
     const s = sampleSnapshot();
@@ -102,6 +133,16 @@ describe('final PIF PDF rendering', { timeout: 60_000 }, () => {
     keep('long-ingredients.pdf', r.bytes);
     const pages = await pdfPageTexts(r.bytes);
     expect(pages[0]).toContain(squash(long));
+    // Contents page numbers are right even when the cover runs onto a second page.
+    const contentsPage = pages.findIndex((p) => p.startsWith(squash('Contents'))) + 1;
+    expect(contentsPage).toBeGreaterThan(1);
+    for (const [i, sec] of SECTIONS.entries()) {
+      const at = r.tocPages[sec.id]!;
+      expect(at, sec.id).toBeGreaterThan(contentsPage);
+      expect(pages[at - 1].startsWith(squash('Contents'))).toBe(false);
+      expect(pages[at - 1], sec.id).toContain(squash(sectionHeading(i + 1)));
+      expect(pages[contentsPage - 1]).toContain(squash(`${i + 1}. ${sec.title}${at}`));
+    }
     const formulaPages = pages.filter((p) => p.includes(squash('INCI name')) && p.includes(squash('Trade name')));
     expect(formulaPages.length).toBeGreaterThanOrEqual(3); // header row repeated on every page of the table
     for (let i = 1; i <= 160; i++) expect(pages.join('')).toContain(squash(` ${i}`));
@@ -145,7 +186,17 @@ describe('final PIF PDF rendering', { timeout: 60_000 }, () => {
   });
 
   it.each(['GB', 'NI', 'EU'] as const)('renders the %s profile with its own market and legal basis', async (market) => {
-    const s = sampleSnapshot({ market });
+    const base = sampleSnapshot({ market });
+    // Regression (concentration unit printed twice): the value as typed already ends with "%".
+    const typedWithUnit = {
+      ...base.ingredients[0],
+      inci: 'LINALOOL',
+      tradeName: 'Linalool',
+      cas: '78-70-6',
+      concentration: '<0.03 %',
+      unit: '%',
+    };
+    const s = { ...base, ingredients: [...base.ingredients, typedWithUnit] };
     const r = await renderPif(s, sampleMeta(), { executablePath });
     keep(`sample-${market}.pdf`, r.bytes);
     const pages = await pdfPageTexts(r.bytes);
@@ -156,6 +207,63 @@ describe('final PIF PDF rendering', { timeout: 60_000 }, () => {
     for (const other of ['Great Britain', 'Northern Ireland', 'European Union'].filter((x) => x !== name)) {
       expect(pages[0]).not.toContain(squash(other));
     }
+    // Every concentration shows its unit once; the value as typed is kept.
+    const all = pages.join('');
+    expect(all).not.toContain('%%');
+    expect(all).not.toContain('ppmppm');
+    expect(all).toContain(squash('<0.03 %'));
+    expect(s.ingredients.at(-1)!.concentration).toBe('<0.03 %');
+    // Statuses describe eligibility only.
+    expect(pages[0]).toContain(squash('Final PIF generated — required blocking documentation supplied.'));
+    expect(pages[0]).not.toContain(squash('Final PIF version'));
+  });
+
+  it('keeps check identifiers, identifiers and package paths whole on one line where they fit', async () => {
+    const s = sampleSnapshot();
+    const m = sampleMeta();
+    const r = await renderPif(s, m, { executablePath });
+    const lines = (await pdfLines(r.bytes)).flat();
+    for (const res of s.completeness.results) {
+      expect(
+        lines.some((l) => l.includes(res.code)),
+        res.code,
+      ).toBe(true);
+    }
+    for (const d of s.documents) {
+      expect(
+        lines.some((l) => l.includes(d.packagePath)),
+        d.packagePath,
+      ).toBe(true);
+    }
+    // Section names in the completeness table are not cut either ("manufacturin g").
+    for (const sec of new Set(s.completeness.results.map((x) => x.section))) {
+      expect(
+        lines.some((l) => l.includes(sec)),
+        sec,
+      ).toBe(true);
+    }
+    expect(lines.some((l) => l.includes(m.recordId))).toBe(true);
+    expect(lines.some((l) => l.includes(m.versionId))).toBe(true);
+  });
+
+  it('wraps a path too long for one line only after a separator, and keeps it searchable', async () => {
+    const base = sampleSnapshot();
+    const longName = 'Stability-and-compatibility_study_for_the_restoring_night_balm_final_report_signed_copy.pdf';
+    const doc = {
+      ...base.documents[1],
+      filename: longName,
+      packagePath: `originals/stability/fedcba98-${longName}`,
+    };
+    const s = sampleSnapshot({ documents: [base.documents[0], doc, ...base.documents.slice(2)] });
+    const r = await renderPif(s, sampleMeta(), { executablePath });
+    const pages = await pdfPageTexts(r.bytes);
+    expect(pages.join('')).toContain(squash(doc.packagePath));
+    const lines = (await pdfLines(r.bytes)).flat();
+    // Where the path is wrapped, each line ends at a separator, so no word is cut in half.
+    const first = lines.find((x) => x.includes('originals/stability/fedcba98-'))!;
+    const head = first.slice(first.indexOf('originals/stability/fedcba98-'));
+    expect(doc.packagePath.startsWith(head)).toBe(true);
+    if (head !== doc.packagePath) expect(head).toMatch(/[/_.-]$/);
   });
 
   it('contains no sentence asserting that the product or PIF is safe, compliant, approved or certified', async () => {

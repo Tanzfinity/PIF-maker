@@ -59,6 +59,25 @@ presence only, did not verify the product, formula, claims or CPSR, and is not a
 assertion detector (`findStatusAssertions`) runs over this text and over the rendered sample in
 unit tests.
 
+**Display rules (Milestone 5 corrections).**
+- **Concentrations** print the customer's value exactly as typed. When the value already ends
+  with the recorded unit ("<0.03 %" with unit "%", "5.00 % w/w" with "% w/w"), the unit is not
+  printed again. When it ends with part of the unit ("4 %" with "% w/w"), only the rest is added.
+  When it ends with a different unit, the recorded unit follows in brackets ("0.2 % (ppm)").
+  Display only (`formatConcentration`): stored data and snapshots are never changed.
+- **Cover status:** "Final PIF generated — required blocking documentation supplied. This is not
+  a compliance or safety determination." Section 3 uses the same wording. It describes generation
+  eligibility (ADR 0005) and nothing more; the detailed disclaimers are unchanged.
+- **Identifiers:** the cover and section 11 show the **PIF reference** (the record; the same for
+  every version) and the **Version identifier** (this version only) as separate rows, each with a
+  one-line explanation.
+- **Paths and check identifiers** may break only after "/", "_", "-" or "." (a zero-width
+  `<wbr>`, which adds nothing to the text layer), so they are not cut mid-word and stay
+  searchable. SHA-256 fingerprints may still break anywhere. The completeness table has fixed
+  column widths so the longest identifiers fit on one line.
+- **Completeness messages** use singular and plural correctly ("1 ingredient", "2 ingredients")
+  and name concentrations entered as text separately (wording only; see D39).
+
 Missing optional information is shown as "Not provided", never invented. Incomplete records
 cannot be generated at all (§4); the watermarked **draft preview** remains for them.
 
@@ -74,8 +93,9 @@ cannot be generated at all (§4); the watermarked **draft preview** remains for 
   every network request aborted, and a CSP of `default-src 'none'`. A4, fixed margins, print CSS
   with controlled page breaks (`break-inside: avoid` on rows and document entries, repeated table
   headers).
-- **Two passes:** the first render finds the page on which each section starts; the second prints
-  those numbers in the contents page. Numbers use fixed-width digits, so pagination does not
+- **Two passes:** the first render finds the page on which each section starts (searching after
+  the contents page, which is page 3 when a very long product name makes the cover two pages);
+  the second prints those numbers in the contents page. Numbers use fixed-width digits, so pagination does not
   move; if it ever did, a third pass settles it.
 - **Verification before storage:** `%PDF-` header, at least 3 pages, cover text, every section
   heading found. Otherwise the job fails permanently (no charge).

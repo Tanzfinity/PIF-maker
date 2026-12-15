@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/form';
 import { planGeneration, type GenerationPlan } from '@/lib/pif/generation';
 import { DECLARATION_MIN_REASON } from '@/lib/regulatory/materiality/v1';
 import { PLATFORM_DISCLAIMER } from '@/lib/regulatory/status';
+import { plural } from '@/lib/regulatory/completeness/v1';
 
 const OUTCOME_TEXT: Record<GenerationPlan['outcome'], string> = {
   credit: 'New major version: generating it uses 1 PIF credit.',
@@ -95,7 +96,7 @@ export async function GenerateCard({
         {OUTCOME_TEXT[plan.outcome]}
       </p>
       <p className="text-sm text-ink/70">
-        The PIF will include {plan.documentCount} document(s) by reference. The CPSR
+        The PIF will include {plural(plan.documentCount, 'document', 'documents')} by reference. The CPSR
         {plan.cpsrFilename ? ` (“${plan.cpsrFilename}”)` : ''} is never changed or merged: it is listed in the PIF and
         supplied as the original file in the export package.
       </p>

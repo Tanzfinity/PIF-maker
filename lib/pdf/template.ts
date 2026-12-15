@@ -64,7 +64,12 @@ export const sectionHeading = (n: number) => `${n}. ${SECTIONS[n - 1].title}`;
 
 export const PIF_FIXED_TEXT = {
   coverTitle: 'Product Information File',
-  finalStatus: `Final PIF version — ${STATUS_TEXT.documentation_supplied.label}`,
+  /** Describes generation eligibility only (ADR 0005); it is not a verification statement. */
+  finalStatus:
+    'Final PIF generated — required blocking documentation supplied. This is not a compliance or safety determination.',
+  documentationStatus: 'Required blocking documentation supplied. This is not a compliance or safety determination.',
+  pifReferenceNote: 'Identifies this product’s PIF. It stays the same for every version of this PIF.',
+  versionIdNote: 'Identifies this version only. Each generated version has its own identifier.',
   notVerified:
     'This document organises information and documents supplied by the business named on this page. PIF Studio checked that the required items are present. It did not review their content and did not verify the product, the formula, the claims or the CPSR. It is not a certificate.',
   profileDraft:
@@ -102,11 +107,45 @@ export function formatBytes(n: number) {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** "3.5 %", "120 ppm"; the value is printed exactly as entered. */
+/** Unit tokens recognised at the end of a value as typed, longest first. */
+const UNIT_TOKENS = ['% w/w', '% v/v', '% w/v', 'mg/kg', 'ppm', '%'] as const;
+const squash = (t: string) => t.replace(/\s+/g, '').toLowerCase();
+
+/**
+ * "3.5 % w/w", "120 ppm". Display only: the customer's value is printed exactly as entered and the
+ * stored data is never changed. When the value as typed already ends with the unit ("<0.03 %",
+ * "0.5%"), the unit is not printed a second time. When it ends with part of the unit ("4 %" with
+ * "% w/w"), only the rest is added ("4 % w/w"). When it ends with a different unit, the value is
+ * kept and the recorded unit follows in brackets, so nothing is hidden.
+ */
 export function formatConcentration(value: string | null | undefined, unit: string | null | undefined) {
-  if (!value) return '';
-  return unit ? `${value} ${unit}` : value;
+  const v = (value ?? '').trim();
+  if (!v) return '';
+  const u = (unit ?? '').trim();
+  if (!u) return v;
+  const squashed = squash(v);
+  const typed = UNIT_TOKENS.find((t) => squashed.endsWith(squash(t)));
+  if (!typed) return `${v} ${u}`;
+  const su = squash(u);
+  const st = squash(typed);
+  if (su === st) return v;
+  if (su.startsWith(st)) {
+    const rest = u.replace(/\s+/g, ' ').slice(typed.length).trim();
+    return rest ? `${v} ${rest}` : v;
+  }
+  return `${v} (${u})`;
 }
+
+/**
+ * Prints a package path or check identifier as one searchable string. Line breaks are allowed only
+ * after "/", "_", "-" and "." (a zero-width <wbr>, which adds no character to the text layer), so
+ * words are not split in the middle unless a single segment is wider than the column.
+ */
+function breakable(text: string, cls: 'path' | 'id'): Raw {
+  const parts = text.split(/(?<=[/_.-])/);
+  return raw(`<code class="${cls}">${parts.map(esc).join('<wbr>')}</code>`);
+}
+const path = (p: string) => breakable(p, 'path');
 
 const versionLabel = (m: RenderMeta) => `${m.majorNo}.${m.minorNo}`;
 const CHARGE_LABEL: Record<string, string> = {
@@ -138,7 +177,7 @@ function section(id: SectionId, n: number, body: Raw): Raw {
 
 function docLine(d: SnapshotDocument): Raw {
   return h`<li><strong>${d.filename}</strong> — ${d.kindLabel}; uploaded ${fmtDate(d.uploadedAt)}; package file
-    <code>${d.packagePath}</code></li>`;
+    ${path(d.packagePath)}</li>`;
 }
 
 function docsOfKind(s: FinalSnapshot, kinds: string[]): Raw {
@@ -176,8 +215,20 @@ h2 { font-size: 13pt; font-weight: 700; margin: 0 0 8pt; padding-bottom: 4pt; bo
 h2 .num { color: #728575; }
 h3 { font-size: 10.5pt; font-weight: 600; margin: 12pt 0 4pt; }
 p { margin: 0 0 6pt; }
-code, .hash { font-family: 'Inter PIF', sans-serif; font-size: 8pt;
-  overflow-wrap: anywhere; word-break: break-all; hyphens: none; }
+code, .hash { font-family: 'Inter PIF', sans-serif; font-size: 8pt; hyphens: none; }
+/* Hex fingerprints have no words, so they may break anywhere. */
+.hash { overflow-wrap: anywhere; word-break: break-all; }
+/* Paths and identifiers break only at the <wbr> after a separator; overflow-wrap is the last resort
+   for a single segment wider than the column. */
+code.path, code.id { word-break: normal; overflow-wrap: break-word; }
+code.uuid { white-space: nowrap; }
+.note { display: block; font-size: 8pt; color: #5d6a62; margin-top: 1pt; }
+table.checks { table-layout: fixed; }
+table.checks col.c-check { width: 31%; }
+table.checks col.c-section { width: 16%; }
+table.checks col.c-level { width: 10%; }
+table.checks col.c-result { width: 12%; }
+table.checks col.c-note { width: 31%; }
 .muted { color: #5d6a62; }
 .missing { color: #8a2c1d; font-style: italic; }
 .section { margin-bottom: 16pt; }
@@ -241,8 +292,15 @@ export function renderPifHtml(
     ['Responsible Person address', [rp.address, rp.country].filter(Boolean).join('\n') || null],
     ['Manufacturer', s.manufacturer.name],
     ['Formulation version', s.formulation.versionNo ? String(s.formulation.versionNo) : null],
-    ['CPSR', cpsr ? h`Original supplied separately: <code>${cpsr.packagePath}</code>` : null],
-    ['PIF reference', h`<code>${m.recordId}</code><br><code>${m.versionId}</code>`],
+    ['CPSR', cpsr ? h`Original supplied separately:<br>${path(cpsr.packagePath)}` : null],
+    [
+      'PIF reference',
+      h`<code class="uuid">${m.recordId}</code><span class="note">${PIF_FIXED_TEXT.pifReferenceNote}</span>`,
+    ],
+    [
+      'Version identifier',
+      h`<code class="uuid">${m.versionId}</code><span class="note">${PIF_FIXED_TEXT.versionIdNote}</span>`,
+    ],
   ])}
   <div class="callout"><p>${PIF_FIXED_TEXT.notVerified}</p><p>${PLATFORM_DISCLAIMER}</p></div>
   <div class="foot">${TEMPLATE_VERSION} · content fingerprint <span class="hash">${m.contentHash}</span></div>
@@ -308,7 +366,7 @@ export function renderPifHtml(
         'Legal basis referenced by the profile',
         s.profile.legalBasis.length ? h`<ul>${s.profile.legalBasis.map((l) => h`<li>${l}</li>`)}</ul>` : null,
       ],
-      ['Documentation status', STATUS_TEXT.documentation_supplied.label],
+      ['Documentation status', PIF_FIXED_TEXT.documentationStatus],
       ['CPSR status', CPSR_DETAIL[s.completeness.cpsrStatus]],
     ])}
   <div class="callout warn">
@@ -371,7 +429,7 @@ export function renderPifHtml(
     <p>${PIF_FIXED_TEXT.cpsrReference}</p>
     ${rows([
       ['File name', cpsr.filename],
-      ['Location in export package', h`<code>${cpsr.packagePath}</code>`],
+      ['Location in export package', path(cpsr.packagePath)],
       ['SHA-256 fingerprint', h`<span class="hash">${cpsr.sha256}</span>`],
       ['Size', formatBytes(cpsr.sizeBytes)],
       ['Uploaded', fmtDateTime(cpsr.uploadedAt)],
@@ -436,7 +494,7 @@ export function renderPifHtml(
         <td>${d.kindLabel}</td><td>${fmtDate(d.uploadedAt)}</td>
         <td>${d.sourceName ?? (d.sourceType === 'customer' ? 'Uploaded by the business' : d.sourceType)}${d.sourceReference ? h`<br>${d.sourceReference}` : ''}</td>
         <td class="n">${formatBytes(d.sizeBytes)}</td></tr>
-        <tr class="sub"><td></td><td colspan="5">Package file <code>${d.packagePath}</code><br>SHA-256 <span class="hash">${d.sha256}</span></td></tr></tbody>`,
+        <tr class="sub"><td></td><td colspan="5">Package file ${path(d.packagePath)}<br>SHA-256 <span class="hash">${d.sha256}</span></td></tr></tbody>`,
     )}
   </table>`,
   );
@@ -452,10 +510,11 @@ export function renderPifHtml(
         )}</ul></div>`
       : ''
   }
-  <table class="data">
+  <table class="data checks">
+    <colgroup><col class="c-check"><col class="c-section"><col class="c-level"><col class="c-result"><col class="c-note"></colgroup>
     <thead><tr><th>Check</th><th>Section</th><th>Level</th><th>Result</th><th>Note</th></tr></thead>
     <tbody>${s.completeness.results.map(
-      (r) => h`<tr><td><code>${r.code}</code></td><td>${r.section}</td><td>${r.severity}</td>
+      (r) => h`<tr><td>${breakable(r.code, 'id')}</td><td>${r.section}</td><td>${r.severity}</td>
         <td>${r.outcome === 'pass' ? 'Present' : r.outcome === 'not_applicable' ? 'Not applicable' : raw('<span class="missing">Not supplied</span>')}</td>
         <td>${r.outcome === 'pass' ? '' : r.message}</td></tr>`,
     )}</tbody>
@@ -472,7 +531,14 @@ export function renderPifHtml(
       ['Rendition', String(m.rendition)],
       ['Generated', fmtDateTime(m.generatedAt)],
       ['Generated (UTC)', h`<code>${m.generatedAt}</code>`],
-      ['Version identifier', h`<code>${m.versionId}</code>`],
+      [
+        'PIF reference',
+        h`<code class="uuid">${m.recordId}</code><span class="note">${PIF_FIXED_TEXT.pifReferenceNote}</span>`,
+      ],
+      [
+        'Version identifier',
+        h`<code class="uuid">${m.versionId}</code><span class="note">${PIF_FIXED_TEXT.versionIdNote}</span>`,
+      ],
       ['Generation identifier', h`<code>${m.generationJobId}</code>`],
       ['Content fingerprint (SHA-256)', h`<span class="hash">${m.contentHash}</span>`],
       ['Material fingerprint (SHA-256)', h`<span class="hash">${m.materialHash}</span>`],

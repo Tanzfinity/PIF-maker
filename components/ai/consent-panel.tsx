@@ -2,6 +2,7 @@ import { ActionForm } from '@/components/forms/action-form';
 import { Badge, Button, Card } from '@/components/ui/form';
 import { AI_DISCLOSURE_POINTS, AI_DISCLOSURE_VERSION, AI_SCOPE_TEXT } from '@/lib/ai/disclosure';
 import { giveAiConsent, withdrawAiConsent } from '@/app/(dashboard)/dashboard/_actions/ai';
+import { plural } from '@/lib/regulatory/completeness/v1';
 
 export type ConsentRow = {
   scope: 'general_documents' | 'formulation_data';
@@ -101,11 +102,13 @@ export function AiConsentPanel({
         <p className="mt-4 text-sm" data-testid="ai-usage">
           This month: {usage.runs_this_month} of {runLimit} assistant requests used
           {usage.documents_processed_this_month !== undefined
-            ? `, on ${usage.documents_processed_this_month} document(s)`
+            ? `, on ${plural(usage.documents_processed_this_month, 'document', 'documents')}`
             : ''}
           {usage.cache_hits_this_month ? `, ${usage.cache_hits_this_month} answered from earlier results` : ''}
-          {usage.blocked_this_month ? `, ${usage.blocked_this_month} answer(s) withheld by our checks` : ''}. The
-          allowance is a provisional figure.
+          {usage.blocked_this_month
+            ? `, ${plural(usage.blocked_this_month, 'answer', 'answers')} withheld by our checks`
+            : ''}
+          . The allowance is a provisional figure.
         </p>
       )}
     </Card>

@@ -79,7 +79,7 @@ test('assistant: consent, source-backed suggestions, human confirmation, exclusi
     .getByTestId('ai-doc-supplier-spec.pdf')
     .getByRole('button', { name: 'Extract document information' })
     .click();
-  await expect(page.getByText(/suggestion\(s\) ready for your review/)).toBeVisible();
+  await expect(page.getByText(/suggestions? ready for your review/)).toBeVisible();
 
   // Each suggestion shows its source document, page and quote.
   const manufacturer = page.getByTestId('suggestion').filter({ hasText: 'Manufacturer name' });

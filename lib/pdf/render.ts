@@ -41,7 +41,10 @@ export async function pdfPageTexts(bytes: Uint8Array): Promise<string[]> {
 /** Page (1-based) on which each section starts, searching in order after the contents page. */
 export function findSectionPages(pages: string[]): Partial<Record<SectionId, number>> {
   const out: Partial<Record<SectionId, number>> = {};
-  let from = 2; // index 0 = cover, 1 = contents
+  // Search after the contents page, which lists every heading. It is page 2 unless a very long
+  // product name pushes the cover onto a second page.
+  const contents = pages.findIndex((t, i) => i > 0 && t.startsWith(squash('Contents')));
+  let from = contents > 0 ? contents + 1 : 2;
   SECTIONS.forEach((sec, i) => {
     const needle = squash(sectionHeading(i + 1));
     for (let p = from; p < pages.length; p++) {

@@ -16,6 +16,7 @@ import { currentCpsrId } from '@/lib/pif/documents';
 import { evaluateBundle, loadRecordBundle } from '@/lib/pif/records';
 import { CLAIM_CATEGORIES } from '@/lib/pif/claims';
 import { STEP_DOCUMENTS, STEPS, STEP_SCHEMAS, isEditableStep } from '@/lib/pif/steps';
+import { plural } from '@/lib/regulatory/completeness/v1';
 import { CPSR_DETAIL, SUPPLIED_EXPLANATION } from '@/lib/regulatory/status';
 import { rememberStep, recheckCompleteness } from '../../../_actions/pif';
 
@@ -262,7 +263,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
           )}
           {step === 3 && bundle.ingredients && (
             <p className="mt-3 text-sm text-ink/70">
-              The selected version has {bundle.ingredients.length} ingredient(s).{' '}
+              The selected version has {plural(bundle.ingredients.length, 'ingredient', 'ingredients')}.{' '}
               <Link
                 className="underline"
                 href={`/dashboard/products/${record.product_id}/formulations/${record.formulation_id}`}

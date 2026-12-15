@@ -18,6 +18,7 @@ import { check, runAction, str } from '@/lib/pif/action';
 import { aiActor, ORG_COOKIE } from '@/lib/pif/context';
 import { recomputeCompleteness } from '@/lib/pif/records';
 import { STEP_SCHEMAS, isEditableStep } from '@/lib/pif/steps';
+import { plural } from '@/lib/regulatory/completeness/v1';
 
 const uuid = /^[0-9a-f-]{36}$/;
 const id = (form: FormData, name: string) => {
@@ -118,12 +119,16 @@ export async function runAssistant(_: ActionState, form: FormData): Promise<Acti
     if (!r.ok) return { error: AI_MESSAGES[r.code] };
     const notes: string[] = [];
     if (r.stats.unverified_dropped)
-      notes.push(`${r.stats.unverified_dropped} item(s) without a verifiable source were left out`);
+      notes.push(
+        `${plural(r.stats.unverified_dropped, 'item', 'items')} without a verifiable source ${r.stats.unverified_dropped === 1 ? 'was' : 'were'} left out`,
+      );
     if (r.stats.blocked_assertions)
-      notes.push(`${r.stats.blocked_assertions} statement(s) were withheld by the regulatory wording check`);
+      notes.push(
+        `${plural(r.stats.blocked_assertions, 'statement was', 'statements were')} withheld by the regulatory wording check`,
+      );
     return runAction(
       async () =>
-        `${r.suggestions} suggestion(s) ready for your review${r.cacheHit ? ' (from an earlier identical request)' : ''}.` +
+        `${plural(r.suggestions, 'suggestion', 'suggestions')} ready for your review${r.cacheHit ? ' (from an earlier identical request)' : ''}.` +
         (notes.length ? ` ${notes.join('; ')}.` : ''),
     );
   } catch (e) {

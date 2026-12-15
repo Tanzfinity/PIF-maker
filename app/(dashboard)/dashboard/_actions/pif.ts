@@ -10,6 +10,7 @@ import { actingAs } from '@/lib/pif/context';
 import { check, runAction } from '@/lib/pif/action';
 import { recomputeCompleteness } from '@/lib/pif/records';
 import { isEditableStep, STEP_SCHEMAS } from '@/lib/pif/steps';
+import { plural } from '@/lib/regulatory/completeness/v1';
 
 export async function createPifRecord(_: ActionState, form: FormData): Promise<ActionState> {
   let target = '';
@@ -127,6 +128,6 @@ export async function recheckCompleteness(_: ActionState, form: FormData): Promi
     const r = await recomputeCompleteness(serviceClient(), organisationId, id.data);
     return r.supplied
       ? 'Checked: all required items are present. This is not a safety or compliance determination.'
-      : `Checked: ${r.blockingMissing.length} required item(s) missing.`;
+      : `Checked: ${plural(r.blockingMissing.length, 'required item', 'required items')} missing.`;
   });
 }

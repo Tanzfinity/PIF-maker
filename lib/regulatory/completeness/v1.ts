@@ -19,7 +19,14 @@ export type Rule = {
 export type CompletenessInput = {
   sections: Record<number, Record<string, unknown>>;
   responsiblePerson: { name: string | null; address: string | null; country: string | null } | null;
-  formulation: { ingredients: { inci_name: string | null; concentration_value: number | string | null }[] } | null;
+  formulation: {
+    ingredients: {
+      inci_name: string | null;
+      concentration_value: number | string | null;
+      /** The concentration exactly as the customer entered it; used for message wording only. */
+      concentration_original?: string | null;
+    }[];
+  } | null;
   /** Active documents only: available and not requested for deletion. */
   documents: { kind: string }[];
   cpsrStatus: CpsrStatus;
@@ -43,6 +50,11 @@ export const SECTION_STEP: Record<string, number> = {
   safety: 5,
   claims: 6,
 };
+
+/** "1 ingredient", "2 ingredients". */
+export function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
 
 export function present(v: unknown): boolean {
   if (v === null || v === undefined) return false;
@@ -84,8 +96,19 @@ function custom(check: string, input: CompletenessInput): { outcome: Outcome; me
     case 'ingredient_concentrations': {
       const list = input.formulation?.ingredients ?? [];
       if (!list.length) return { outcome: 'not_applicable' };
-      const n = list.filter((i) => i.concentration_value === null || i.concentration_value === '').length;
-      return n ? { outcome: 'fail', message: `${n} ingredient(s) have no concentration.` } : { outcome: 'pass' };
+      const noValue = list.filter((i) => i.concentration_value === null || i.concentration_value === '');
+      if (!noValue.length) return { outcome: 'pass' };
+      // Wording only: the outcome is the same for an empty concentration and for one entered as
+      // text that is not a single number (for example "<0.03 %"), whose original is kept as typed.
+      const asText = noValue.filter((i) => present(i.concentration_original)).length;
+      const empty = noValue.length - asText;
+      const parts = [
+        empty ? `${plural(empty, 'ingredient has', 'ingredients have')} no concentration` : '',
+        asText
+          ? `${plural(asText, 'ingredient has', 'ingredients have')} a concentration entered as text rather than a single number (kept as entered)`
+          : '',
+      ].filter(Boolean);
+      return { outcome: 'fail', message: `${parts.join('; ')}.`.replace(/^./, (c) => c.toUpperCase()) };
     }
     case 'cpsr_declared':
       if (input.cpsrStatus === 'uploaded_declared_signed') return { outcome: 'pass' };
@@ -101,7 +124,10 @@ function custom(check: string, input: CompletenessInput): { outcome: Outcome; me
       if (!claims.length) return { outcome: 'not_applicable' };
       return input.documents.some((d) => d.kind === 'claims_evidence')
         ? { outcome: 'pass' }
-        : { outcome: 'fail', message: `You list ${claims.length} claim(s) but no claims evidence is uploaded.` };
+        : {
+            outcome: 'fail',
+            message: `You list ${plural(claims.length, 'claim', 'claims')} but no claims evidence is uploaded.`,
+          };
     }
     default:
       // An unknown rule never passes silently.

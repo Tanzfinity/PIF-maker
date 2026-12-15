@@ -109,7 +109,7 @@ test('prepare a PIF: wizard, autosave and resume, CPSR upload, declaration, repl
   await page.getByTestId('step-form-3').getByLabel('Formulation version').selectOption({ label: 'Version 1' });
   await saved(page, 3);
   await page.reload();
-  await expect(page.getByText('The selected version has 2 ingredient(s).')).toBeVisible();
+  await expect(page.getByText('The selected version has 2 ingredients.')).toBeVisible();
 
   await page.getByRole('link', { name: /Next: Manufacturing/ }).click();
   const step4 = page.getByTestId('step-form-4');

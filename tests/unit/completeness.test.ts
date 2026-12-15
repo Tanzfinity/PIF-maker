@@ -98,11 +98,44 @@ describe('completeness checker v1 (presence only)', () => {
       'PRODUCT.NAME': 'Enter the product name.',
       'BUSINESS.RESPONSIBLE_PERSON': 'The Responsible Person is missing: address.',
       'SAFETY.CPSR': 'No CPSR has been uploaded.',
-      'CLAIMS.EVIDENCE': 'You list 1 claim(s) but no claims evidence is uploaded.',
+      'CLAIMS.EVIDENCE': 'You list 1 claim but no claims evidence is uploaded.',
     });
     expect(r.warnings.map((w) => w.code)).toEqual(['FORMULATION.CONCENTRATIONS', 'SAFETY.STABILITY']);
     expect(r.steps[1]).toEqual({ required: 1, done: 0 });
     expect(r.supplied).toBe(false);
+  });
+
+  it('words counts in the singular and plural, and names concentrations entered as text', () => {
+    const msg = (ingredients: CompletenessInput['formulation']) =>
+      evaluate({ ...complete, formulation: ingredients }).results.find((x) => x.code === 'FORMULATION.CONCENTRATIONS')!;
+    const one = msg({ ingredients: [{ inci_name: 'AQUA', concentration_value: null }] });
+    expect(one.message).toBe('1 ingredient has no concentration.');
+    const two = msg({
+      ingredients: [
+        { inci_name: 'AQUA', concentration_value: null },
+        { inci_name: 'GLYCERIN', concentration_value: '' },
+      ],
+    });
+    expect(two.message).toBe('2 ingredients have no concentration.');
+    const asText = msg({
+      ingredients: [
+        { inci_name: 'AQUA', concentration_value: null },
+        { inci_name: 'LINALOOL', concentration_value: null, concentration_original: '<0.03 %' },
+      ],
+    });
+    expect(asText.message).toBe(
+      '1 ingredient has no concentration; 1 ingredient has a concentration entered as text rather than a single number (kept as entered).',
+    );
+    // Wording only: the outcome is unchanged.
+    expect([one.outcome, two.outcome, asText.outcome]).toEqual(['fail', 'fail', 'fail']);
+    const claims = (n: number) =>
+      evaluate({
+        ...complete,
+        sections: { ...complete.sections, 6: { claims: Array.from({ length: n }, (_, i) => `claim ${i}`) } },
+        documents: complete.documents.filter((d) => d.kind !== 'claims_evidence'),
+      }).results.find((x) => x.code === 'CLAIMS.EVIDENCE')!.message;
+    expect(claims(1)).toBe('You list 1 claim but no claims evidence is uploaded.');
+    expect(claims(2)).toBe('You list 2 claims but no claims evidence is uploaded.');
   });
 
   it('an unknown rule type never passes silently', () => {
