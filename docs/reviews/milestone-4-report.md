@@ -197,7 +197,7 @@ All of these were run locally in the cloud development container on 2026-12-15, 
 | Production build | passed (routes include `/api/stripe/webhook` and `/dashboard/credits`) |
 | E2E (`npm run test:e2e`) | **10 passed**, including the new `billing.spec.ts` (2) |
 | Stripe test mode (opt-in) | **5 passed** (§5) |
-| CI | see the commit that records the CI run |
+| CI (GitHub Actions, commit `0efee79`) | **passed**: lint, format, typecheck, unit, database and storage (with stripe-mock and ClamAV), build, E2E. Run https://github.com/Tanzfinity/PIF-maker/actions/runs/49622702727 |
 
 ## 8. Outstanding decisions
 
