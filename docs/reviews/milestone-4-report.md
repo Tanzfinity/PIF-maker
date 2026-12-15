@@ -333,7 +333,35 @@ Run locally after `npx supabase db reset` (all migrations including 1800):
 
 ### Final CI
 
-Commit `64b79be` (implementation and docs): run [49628373551](https://github.com/Tanzfinity/PIF-maker/actions/runs/49628373551), in progress when this section was written; the result is added in the next commit.
+**Final commit with code changes:** `015552f74cb0d29de141dfab0bf7d9a55f45d0f1`. It contains
+`64b79be` (implementation, tests and docs) plus the report.
+
+GitHub Actions run [49628597721](https://github.com/Tanzfinity/PIF-maker/actions/runs/49628597721)
+started at 19:33:12Z and finished at 19:38:21Z on 2026-12-15. **Conclusion: success.** CI now
+also starts Mailpit, which the email tests need.
+
+| # | Step | Result |
+|---:|---|---|
+| 1 | Set up job | success |
+| 2 | Checkout | success |
+| 3 | Start ClamAV (CI only) | success |
+| 4 | Start stripe-mock (CI only) | success |
+| 5 | Set up Node | success |
+| 6 | `npm ci` | success |
+| 7 | Lint, format, typecheck | success |
+| 8 | Unit tests | success (18 files, 150 tests) |
+| 9 | Start local Supabase (all migrations including 1800, and Mailpit) | success |
+| 10 | Write local environment (AI mock only) | success |
+| 11 | Wait for ClamAV | success |
+| 12 | Database and storage tests | success (12 files, 200 tests) |
+| 13 | Production build | success |
+| 14 | Install Playwright Chromium | success |
+| 15 | End-to-end tests | success (10 tests) |
+| — | Post steps, complete job | success |
+
+Run 49628373551, on `64b79be`, was cancelled by the push of `015552f`. This is the workflow's
+concurrency rule, not a failure. The unit tests had already passed in it. The commit that records
+this section changes only this report.
 
 ### Remaining issues
 
