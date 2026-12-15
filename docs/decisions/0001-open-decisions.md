@@ -1,6 +1,6 @@
 # 0001 — Product, technical and tax decisions
 
-Status: **partly resolved** (updated 2026-12-15). Resolved items are recorded in
+Status: **partly resolved** (updated 2026-12-15, Milestone 2). Resolved items are recorded in
 [ADR 0002](0002-approved-architecture-decisions.md) and
 [ADR 0003](0003-generation-charging-privacy-and-preservation.md). The rest remain open, each with
 a recommendation and the milestone that needs it.
@@ -26,8 +26,8 @@ a recommendation and the milestone that needs it.
 
 | # | Question | Recommendation | Needed by |
 |---|---|---|---|
-| D3 | Fair-use limits: AI document runs per month and storage quota | Free: 5 runs, 250 MB. Subscriber: 100 runs, 2 GB. Config-driven. | M2/M3 |
-| D4 | Malware-scanning provider | Managed API with an EU region, or ClamAV in an EU worker container if M5 chooses one | M2 |
+| D3 | Fair-use limits: AI document runs per month and storage quota | **M2 (owner):** configurable, placeholder values clearly marked (`STORAGE_QUOTA_DEFAULT_BYTES` 250 MiB, per-organisation override `organisations.storage_quota_bytes`, upload 25 MiB, uploads 60/h, previews 120/h). **Still open:** the commercial values, and AI run limits (M3). | M3 (AI), M7 (values) |
+| D4 | Malware-scanning provider | **M2 (owner):** ClamAV container for development and CI only (refused on Vercel by config validation). Hosted uploads stay quarantined, never marked clean. **Still open:** choose, configure and test a hosted scanner (paid service needs approval). | Before any hosted upload |
 | D5 | Purchased-credit dormancy and expiry wording | No expiry while the account exists; define dormancy; lawyer to confirm | M4 |
 | D6 | Refunds of partially used packs | Pro-rata refund of unused credits only | M4 |
 | D7 | Plan switching | Only at renewal, no proration, in v1 | M4 |
@@ -36,14 +36,18 @@ a recommendation and the milestone that needs it.
 | D10 | Long-term free storage for dormant free accounts | Keep files while the account exists; warn before any policy change; storage quota applies | M7 |
 | D11 | OpenAI DPA, zero-data-retention and EU data residency: apply and confirm, then complete the `ai-data-processing.md` §2 checklist | Apply during M1–M2 so the answer is known before M3 | M3 (real data) |
 | D12 | CAPTCHA provider | Cloudflare Turnstile. This is Supabase Auth configuration with no schema impact, so it doesn't block M1. | M7 |
-| D13 | Qualified regulatory reviewer: who, and when | Engage before M6; profiles stay `draft` until then | M6 |
+| D13 | Qualified regulatory reviewer: who, and when | **M2 (owner):** GB, NI and EU profiles v1 seeded as `draft` with 18 presence-only rules each; UI says "draft, awaiting professional review". **Still open:** the reviewer, and approval of profiles, rules and wording. | M6 |
 | D15 | Professionally prepared, digitally signed **sample CPSR** for a fictional product, licensed as a test fixture | Commission from a qualified safety assessor | M5 |
-| D16 | Approval to create cloud accounts and projects (Supabase staging in Frankfurt, Vercel Pro project, Stripe test account, Sentry EU) | M1 is built and tested locally; staging is created only on approval | End of M1 |
-| D18 | Account and organisation deletion vs record retention (billing FKs restrict deletion; AI-consent FK blocks user deletion; statutory periods) | Anonymise personal data, keep billing and ledger rows for the statutory period, lawyer to confirm | M2 (deletion UI), M7 |
-| D19 | GitHub secret scanning, push protection and branch protection (cannot be verified from the development session) | Enable all three; require CI on `main` | Before any staging secret |
-| D20 | Database trigger on Supabase-managed `storage.objects` blocking overwrite and delete for all roles | Time-boxed M2 spike; adopt if compatible, else application layer and tests only | M2 |
+| D16 | Approval to create cloud accounts and projects (Supabase staging in Frankfurt, Vercel Pro project, Stripe test account, Sentry EU) | **M2 (owner):** no paid accounts; work continues in the development environment and CI. **Still open:** staging approval. It is needed to verify D20 against hosted Supabase and to test a hosted scanner (D4). | Before staging |
+| D18 | Account and organisation deletion vs record retention (billing FKs restrict deletion; AI-consent FK blocks user deletion; statutory periods) | **M2 (owner):** built the deletion-request workflow (document deletion requests keep the bytes), data export, account-closure requests (recorded, nothing deleted) and a retention-policy table (5 policies, all `pending_legal_review`, automatic action `none`). **Still open:** legal review of each retention period and any permanent-deletion procedure. | Before launch (legal) |
+| D19 | GitHub secret scanning, push protection and branch protection | **M2:** checked through the API. None could be verified as enabled; branch protection and rulesets are unavailable on the current plan. Details and owner checklist: `docs/security/repository-protection.md`. **Still open:** owner action (may need a paid plan). | Before any staging secret |
+| D20 | Database trigger on Supabase-managed `storage.objects` blocking overwrite and delete for all roles | **M2: adopted** after a compatibility assessment (`docs/reviews/d20-storage-trigger-assessment.md`). Scoped to API roles, owner-only kill switch, permanent CI tests. **Still open:** repeat the assessment on hosted Supabase (needs D16). | Before production |
+| D21 | Generation jobs have a 120 s timeout, but a worker run has a 50 s budget (Vercel function 60 s). Since migration 13, shorter jobs are claimed first; a generation job is still claimed when nothing else is due, but cannot finish inside the run | Decide in the M5 spike: lower the generation timeout to fit, or give the PDF worker its own function and budget (links to D9) | M5 |
+| D22 | Wizard fields per market: notification wording (SCPN for GB; CPNP for NI and the EU, as in `regulatory-risks.md` §1) and any market-specific steps | Confirm with the regulatory reviewer (D13) | M6 |
+| D23 | A user who belongs to several organisations works in their first membership; there is no organisation switcher yet | Add a switcher with the invitations UI | With invitations |
 
-Full analysis of D3–D20 for Milestone 2: `docs/reviews/milestone-1-technical-review.md` §3.
+Full analysis of D3–D20 for Milestone 2: `docs/reviews/milestone-1-technical-review.md` §3. Milestone 2
+outcome: `docs/reviews/milestone-2-report.md`.
 
 ## Open — tax and accounting (for an accountant or tax adviser)
 

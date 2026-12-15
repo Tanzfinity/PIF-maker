@@ -11,7 +11,7 @@ Conventions:
   with an index. Child tables repeat `organisation_id`, so every RLS policy is the same simple
   check. A trigger verifies the child's `organisation_id` matches its parent's.
 
-## 1. Final table list (32 tables)
+## 1. Final table list (34 tables)
 
 | Area | Tables |
 |---|---|
@@ -20,12 +20,13 @@ Conventions:
 | PIF (7) | `pif_records`, `pif_sections`, `pif_documents`, `document_extractions`, `pif_versions`, `validation_results`, `generation_jobs` |
 | Regulatory (2) | `regulatory_profiles`, `regulatory_rules` |
 | Billing and credits (8) | `credit_products`, `subscriptions`, `subscription_allowances`, `credit_balances`, `credit_reservations`, `credit_transactions`, `payments`, `stripe_events` |
-| Operations (5) | `jobs`, `audit_logs`, `change_history`, `ai_usage_events`, `rate_limit_buckets` |
+| Operations (7) | `jobs`, `audit_logs`, `change_history`, `ai_usage_events`, `rate_limit_buckets`, `data_requests`, `retention_policies` |
 
 All 23 tables from the brief are present, plus 9 additions (7 justified in ADR 0002; `organisation_ai_consents` in ADR 0003; `change_history` in ADR 0004):
 `organisation_invitations`, `platform_admins`, `responsible_persons`, `stripe_events`, `jobs`,
 `ai_usage_events` and `rate_limit_buckets`. `extraction_jobs` from the first draft is **removed**
-and replaced by the generic `jobs` table.
+and replaced by the generic `jobs` table. Milestone 2 added `data_requests` (data exports and
+account-closure requests) and `retention_policies` (proposed retention, pending legal review; D18).
 
 ## 2. Relationships
 
@@ -76,8 +77,8 @@ stripe_events, platform_admins, rate_limit_buckets: global, service-only
 | `product_formulations` | `product_id`, `version_no`, `version_label`, `status` (`draft`,`locked`) | `unique(product_id, version_no)`. Locked once used in a generated version. |
 | `ingredients` | `formulation_id`, `position`, `trade_name`, `inci_name`, `cas_no`, `concentration_value numeric`, `concentration_unit`, `concentration_original text`, `function`, `supplier_name`, `source_extraction_id` | Original text kept beside the parsed value |
 | `pif_records` | `product_id`, `market` (`GB`,`NI`,`EU`), `regulatory_profile_id`, `formulation_id`, `responsible_person_id`, **`lifecycle_status` (`draft`,`generated`,`archived`)**, **`documentation_status` (`incomplete`,`documentation_supplied`)** (live, from the checker), **`cpsr_status` (`missing`,`uploaded_pending_declaration`,`uploaded_declared_signed`)**, `current_step`, `last_autosaved_at` | Partial `unique(product_id, market) where lifecycle_status <> 'archived'` |
-| `pif_sections` | `pif_record_id`, `step 1..7`, `data jsonb`, `schema_version`, `completed`, `updated_by` | `unique(pif_record_id, step)`. Autosave is an upsert. |
-| `pif_documents` | `pif_record_id` (null for organisation-level evidence), `kind` (`cpsr`,`stability`,`micro`,`packaging`,`gmp`,`claims_evidence`,`animal_testing`,`supplier_spec`,`sds`,`coa`,`other`,`generated_pif`), bucket/path, `original_filename`, `mime_type`, `size_bytes`, `sha256`, `status` (`quarantined`,`available`,`rejected`,`integrity_failed`), `scan_result`, `uploaded_by`, **`uploaded_at`** (server time), **`source_type`, `source_name`, `source_reference`**, **`signature_present`, `signature_info jsonb`, `signature_integrity`** (`not_signed`,`intact`,`broken`,`unknown`), **`confidentiality`** (`standard`,`confidential_formulation`), **`ai_excluded`** (default true for confidential), `supersedes_id`, `pif_version_id` + `rendition_no` (generated only), `cpsr_signed_declaration`, `cpsr_assessor_name`, `cpsr_declared_by`, `cpsr_declared_at` | **File bytes and hash are immutable.** A trigger allows updates only to status, AI and confidentiality flags, and declaration fields. Replacements are new rows. Rows referenced by a generated version cannot be deleted individually (`ai-data-processing.md` §7). |
+| `pif_sections` | `pif_record_id`, `step 1..7`, `data jsonb` (≤ 200 kB), `schema_version`, `completed`, `updated_by`, `revision` | `unique(pif_record_id, step)`. All seven rows are created with the record (step 1 pre-filled from the product). Customers may update only `data`, `completed` and `revision`. Autosave is a **revision-checked update** (see §11). Step 2 `responsible_person_id` and step 3 `formulation_id` are validated and mirrored onto `pif_records`. |
+| `pif_documents` | `pif_record_id` (null for organisation-level evidence), `kind` (`cpsr`,`stability`,`micro`,`packaging`,`gmp`,`claims_evidence`,`animal_testing`,`supplier_spec`,`sds`,`coa`,`other`,`generated_pif`), bucket/path, `original_filename`, `mime_type`, `size_bytes`, `sha256`, `status` (`quarantined`,`available`,`rejected`,`integrity_failed`), `scan_result`, `uploaded_by`, **`uploaded_at`** (server time), **`source_type`, `source_name`, `source_reference`**, **`signature_present`, `signature_info jsonb`, `signature_integrity`** (`not_signed`,`intact`,`broken`,`unknown`), **`confidentiality`** (`standard`,`confidential_formulation`), **`ai_excluded`** (default true for confidential), `supersedes_id`, `pif_version_id` + `rendition_no` (generated only), `cpsr_signed_declaration`, `cpsr_assessor_name`, `cpsr_declared_by`, `cpsr_declared_at` | **File bytes and hash are immutable.** A trigger allows updates only to status, AI and confidentiality flags, and declaration fields. Replacements are new rows. Rows referenced by a generated version cannot be deleted individually (`ai-data-processing.md` §7). **M2:** customers cannot delete rows at all and may update only `source_type`, `source_name`, `source_reference` and `ai_excluded`. Lifecycle columns `scan_completed_at`, `last_verified_at`, `deletion_requested_at`, `deletion_requested_by`, `deletion_reason`. At most one live replacement per document (partial unique index on `supersedes_id`). |
 | `document_extractions` | `document_id`, `engine`, `model`, `prompt_version`, `input_sha256`, `output jsonb`, `field_confidences jsonb`, `status` (`proposed`,`confirmed`,`rejected`,`superseded`), `confirmed_by`, `confirmed_at` | Cache key `(input_sha256, engine, prompt_version, model)` |
 | `pif_versions` | `pif_record_id`, **`major_no`, `minor_no`**, `snapshot jsonb`, **`content_hash`, `material_hash`, `materiality_rules_version`, `material_changes jsonb`**, **`charge_type`** (`credit`,`free_minor_revision`,`free_correction`), `base_version_id`, `reservation_id`, `regulatory_profile_id`, `documentation_status`, `cpsr_status` (frozen copies), `created_by` | `unique(pif_record_id, major_no, minor_no)`, `unique(pif_record_id, content_hash)`. **Fully immutable** (trigger). Renditions are `pif_documents` rows. |
 | `validation_results` | `pif_version_id` or `pif_record_id`, `rule_id`, `rule_code`, `severity` (`blocking`,`warning`,`info`), `outcome` (`pass`,`fail`,`not_applicable`), `message`, `evidence_refs` | Written only by the deterministic checker |
@@ -87,11 +88,11 @@ stripe_events, platform_admins, rate_limit_buckets: global, service-only
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `regulatory_profiles` | `market`, `version`, `legal_basis text[]`, `effective_from`, `status` (`draft`,`approved`,`retired`), `reviewed_by`, `reviewed_at`, `review_reference` | `unique(market, version)`. Production only selects `approved`. |
+| `regulatory_profiles` | `market`, `version`, `legal_basis text[]`, `effective_from`, `status` (`draft`,`approved`,`retired`), `reviewed_by`, `reviewed_at`, `review_reference` | `unique(market, version)`. Until a qualified reviewer approves them (D13), the GB, NI and EU v1 profiles are `draft` and are labelled as such in the wizard. Launch requires `approved`. A record cannot use a retired profile or one for another market (`INVALID_PROFILE`). |
 | `regulatory_rules` | `profile_id`, `code`, `section`, `severity`, `rule_type` (`document_present`,`field_present`,`field_matches`,`custom`), `params jsonb`, `guidance_md` | `unique(profile_id, code)`. `custom` maps to a named TypeScript function (no eval). |
 
-Profiles and rules are seeded from version-controlled files in
-`lib/regulatory/profiles/{gb,ni,eu}/vN.ts`.
+Profiles and the 18 draft presence-only rules per market are seeded by version-controlled
+migrations (`20261215001000`). The checker that evaluates them is `lib/regulatory/completeness/v1.ts`.
 
 ## 6. Billing, credits and tax
 
@@ -144,7 +145,10 @@ create policy x_update on x for update to authenticated using (…'editor') with
 Storage policies require the first path segment to be an organisation the user belongs to (viewer
 to read, editor to upload intent). All buckets are private. In the `documents` and `generated`
 buckets, **UPDATE (overwrite) is denied to every role**, including uploads with `upsert`. New
-content always goes to a new path.
+content always goes to a new path. Milestone 2 enforces this for API roles, including the service
+role, with the D20 trigger, and adds the private `exports` bucket (ZIP only, 50 MB). Customers have
+no direct Storage access: uploads use one-time signed upload URLs into `quarantine`, and downloads
+use 60-second signed URLs issued after a SHA-256 re-check.
 
 ## 9. SQL functions
 
@@ -156,18 +160,52 @@ content always goes to a new path.
 - Jobs: `enqueue_job`, `claim_jobs`, `complete_job`, `fail_job`, `requeue_job`, `cancel_job`.
 - Operations: `consume_rate_limit`, `verify_document_integrity` (periodic hash sweep).
 - AI: `record_ai_consent`, `withdraw_ai_consent`, `ai_processing_allowed(org, document, scope)`.
+- Milestone 2 (service role only; each checks the actor's role inside):
+  - formulations: `create_formulation`, `save_formulation_ingredients` (atomic, revision-checked);
+  - completeness: `record_completeness`. "Supplied" is impossible without a declared CPSR;
+  - documents: `create_upload_intent` (type, size, quota, `USE_REPLACE`), `record_upload_completed`
+    (queues the scan), `record_scan_outcome`, `declare_cpsr`, `authorise_document_download`,
+    `record_integrity_check`, `request_document_deletion`, `cancel_document_deletion`;
+  - data requests: `request_data_export`, `mark_export_processing`, `record_export_result`,
+    `authorise_export_download`, `request_account_closure`, `cancel_account_closure`;
+  - jobs: `claim_jobs` takes an optional `p_prefer_within_seconds` (migration 13). Jobs that fit
+    the remaining budget are claimed first.
 
 All are `SECURITY DEFINER`, use `set search_path = ''` and schema-qualified names, take an
 idempotency key where they mutate state, and return typed results.
 
-## 10. Retention and deletion
+## 10. Retention and deletion (D18, Milestone 2)
 
-- Soft delete for organisations and products. Generated PIFs and originals are never hard-deleted
-  by normal product flows.
-- An account deletion request forces an export, then starts a 30-day grace period, then a hard
-  delete of storage and rows. Payment and ledger rows are kept for the statutory accounting period
-  with personal data minimised. The deletion screen warns about the customer's 10-year PIF
-  retention duty. Needs legal review.
+Three things are kept separate:
+
+- **Document deletion request** (`request_document_deletion`): an editor gives a reason; the
+  document stops counting towards the PIF at once; **the bytes and row are kept**. A document in a
+  generated version cannot be requested for deletion (`RETAINED`). The request can be cancelled.
+- **Account closure request** (`request_account_closure`, owner only): recorded with status
+  `awaiting_legal_review`; **nothing is deleted**. One open request per organisation; cancellable.
+- **Legally required retention**: `retention_policies` holds the proposed handling for PIF
+  documentation (10 years after the last batch), billing records, audit logs, personal data and
+  rejected uploads. Every row is `pending_legal_review` and `automatic_action` is constrained to
+  `none`, so no code deletes anything. Approval needs a named reviewer.
+
+Data export (`request_data_export`, admin): a background job builds a ZIP with the organisation's
+data as JSON and every original byte-identical with its SHA-256, in the private `exports` bucket;
+download links are signed and short-lived, and every download is audited.
+
+No irreversible organisation-wide deletion and no permanent deletion of PIF documentation is
+implemented. That waits for the legal decision.
+
+## 11. Optimistic concurrency (Milestone 2)
+
+`organisations`, `responsible_persons`, `products`, `product_formulations` and `pif_sections`
+carry a `revision`. A customer write (`current_user = authenticated`) must set
+`revision = old + 1`, otherwise the trigger `app.enforce_revision` raises `CONFLICT` and nothing
+is written. Server functions bump the revision themselves. Autosave sends the revision it loaded,
+so a stale browser tab can never silently overwrite newer changes.
+
+Column-level grants (migration 12) stop customers changing `id`, `organisation_id` or timestamps
+of products and Responsible Persons, and remove their DELETE privilege (archive instead).
+Ingredients are written only through `save_formulation_ingredients`.
 
 ## Internal (schema `app`, not exposed to the Data API)
 
@@ -175,7 +213,9 @@ idempotency key where they mutate state, and return typed results.
 |---|---|
 | `app.clock_override` | Test clock for allowance-period tests. Writable only by the database owner. |
 | `app.feature_flags` | Owner-only platform switches. `pdf_generation = false` until a reviewed Milestone 5 migration enables final PDF generation (`request_generation`, `request_rerender` and generation requeues refuse with `GENERATION_UNAVAILABLE`). |
+| `app.feature_flags.storage_object_guard` | On by default. Enables the D20 guard trigger on `storage.objects` (`docs/reviews/d20-storage-trigger-assessment.md`). |
+| `app.storage_used_bytes(org)` | Sum of stored uploads excluding generated PIFs (quota check). |
 | `app.*_impl` functions | Internal implementations behind the gated public functions; executable by no role. |
 
-These are not counted in the 32 public tables.
+These are not counted in the 34 public tables.
 

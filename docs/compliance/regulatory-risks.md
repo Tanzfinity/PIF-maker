@@ -90,6 +90,13 @@ safe, compliant, approved or certified**.
    review**, not by automated bans. It goes through a regulatory copy checklist in pull requests,
    plus legal review before launch. The detector runs over template strings in CI as a
    **warning**, so reviewers see candidate issues without legitimate explanations being blocked.
+   **Milestone 2 implementation:** `findStatusAssertions` in `lib/regulatory/status.ts` (stage (a)).
+   CI **fails** if any fixed platform wording asserts status: the four status labels, CPSR
+   details, the "supplied" explanation, the disclaimer, the preview watermark, error messages and
+   the guidance of every seeded rule. Page and component text is scanned and candidates are
+   **reported as warnings** (control 4). Stage (b) and the 200-sentence corpus belong to
+   Milestone 3, when AI free text first appears; Milestone 2 has a small labelled set in
+   `tests/unit/status-wording.test.ts`.
 5. **Evaluation set.** A labelled corpus (≥ 200 sentences, allowed and disallowed, including
    negations, quotations, conditionals and legal explanations) runs in CI. Targets: ≥ 99 % of
    disallowed assertions blocked and ≤ 5 % of allowed sentences wrongly blocked. The thresholds
@@ -105,6 +112,16 @@ safe, compliant, approved or certified**.
 3. **No certificate or badge output** exists anywhere.
 4. **AI-derived values** are labelled in the UI and audit trail (supports EU AI Act transparency
    expectations).
+
+### Draft profiles and rules seeded in Milestone 2 (D13)
+
+GB, NI and EU profiles v1 are seeded with `status = 'draft'` and 18 rules each. The rules check
+**presence only**: blocking for product name, category and intended purpose, Responsible Person
+details, manufacturer, ingredients, manufacturing method, GMP statement, a declared CPSR and animal
+testing information; warnings for description, concentrations, GMP evidence, stability,
+microbiology, packaging and claims evidence (migration 14 aligned claims evidence with §2);
+information for the notification reference. The wizard labels every profile "draft, awaiting
+professional review". None of this has been reviewed by a qualified professional.
 
 ## 4a. CPSR and original-document preservation (ADR 0003)
 

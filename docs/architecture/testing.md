@@ -11,7 +11,11 @@ non-local connection string.
 | Generation switch (`generation-gate.test.ts`) | `tests/integration/db/` | Generation off by default: nothing created or charged; re-render and requeue refused; foreign or unscanned documents rejected |
 | Auth policy (`auth-policy.test.ts`) | `tests/integration/db/` | The Auth API itself rejects passwords under 12 characters |
 | Contract (`app-layer.test.ts`) | `tests/integration/db/` | The TypeScript job runner and materiality module against the real SQL functions through the Supabase API |
-| End-to-end (`npm run test:e2e`) | `tests/e2e/` | Register → organisation created → dashboard → sign out → sign in; unauthenticated redirect; signed job routes; security headers |
+| Records (`records.test.ts`, M2) | `tests/integration/db/` | Record set-up (seven sections, step 1 pre-filled), autosave conflicts, server revision bumps, wizard link validation, direct-write denial, viewer denial, change history, formulations and atomic ingredient saves, membership audit, completeness storage and the 18 draft rules per market, immutable ownership columns (migration 12), job claim ordering (migration 13) |
+| Documents (`documents.test.ts`, M2) | `tests/integration/db/` | Upload intents, type and size limits, quota, scan outcomes, CPSR declaration and replacement, rejected replacements, deletion requests and `RETAINED`, audited downloads and integrity failures, data export and closure requests, retention policies |
+| Storage (`tests/integration/storage/`, M2) | local Storage API and ClamAV | Promotion and byte-identical download, one-time upload URLs, EICAR rejected, type mismatch rejected, no scanner keeps files quarantined, signed CPSR bytes kept, the D20 guard (blocks overwrite, move and referenced delete even with the service key; normal operations still work), replacement keeps the original, tamper detection at download and export, export contents and authorisation |
+| Completeness and wording (`completeness.test.ts`, `status-wording.test.ts`, M2) | `tests/unit/` | Presence-only checker; "supplied" impossible without a declared CPSR; unknown rules never pass. The assertion detector on labelled examples, all fixed status, CPSR, error and rule-guidance texts, and the text of every page and component |
+| End-to-end (`npm run test:e2e`) | `tests/e2e/` | M1: register → organisation created → dashboard → sign out → sign in; unauthenticated redirect; signed job routes; security headers. **M2 (`pif.spec.ts`):** business and Responsible Person, product, formulation with ingredients (original text kept), GB PIF wizard through seven steps with autosave and resume, CPSR upload → scan → declaration, byte-identical download, review with all statuses and no generate button, watermarked preview, CPSR replacement keeping the original and requiring a new declaration, no credit movement, audit entries; stale autosave refused; viewer read-only; another organisation sees only the not-found page |
 
 Database tests impersonate roles the way PostgREST does: `set local role authenticated` with
 `request.jwt.claims`, or `service_role`. Time-dependent tests (allowance periods) use
@@ -19,6 +23,12 @@ Database tests impersonate roles the way PostgREST does: `set local role authent
 one at a time. Suites that exercise generation switch `app.feature_flags.pdf_generation` on for
 their run and off afterwards. pgTAP is not used: a single runner covers SQL, the TypeScript contracts and real
 concurrency (parallel connections).
+
+Storage and E2E tests need the local malware scanner (development and CI only, D4):
+
+```bash
+docker run -d --name pif-clamav -p 127.0.0.1:3310:3310 clamav/clamav:stable
+```
 
 Local setup:
 

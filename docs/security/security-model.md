@@ -105,4 +105,60 @@ before launch.
 
 `.env.example` lists names only. Secrets live in Vercel env per environment. There is a rotation
 runbook for the Stripe keys and webhook secret, the OpenAI key, Supabase keys, the job-runner HMAC
-secret and `CRON_SECRET`. GitHub secret scanning, push protection and branch protection must be enabled and confirmed by the repository owner (open decision D19); they cannot be verified from the development session.
+secret and `CRON_SECRET`. GitHub secret scanning, push protection and branch protection must be enabled and confirmed by the repository owner (open decision D19). What could and could not be verified is recorded in `repository-protection.md`.
+
+## 8. Milestone 2: what is implemented (and what is not yet)
+
+The table in §3 is the target design. This section records what exists after Milestone 2.
+
+**Implemented and tested**
+
+- **Uploads:** the server creates the document row and a one-time signed upload URL into the
+  private `quarantine` bucket (`upsert: false`). Type allow-list, 25 MiB cap (also the bucket
+  limit), configurable quota with a per-organisation advisory lock, 60 uploads/hour per
+  organisation (`consume_rate_limit`).
+- **Scanning (D4):** a `document_scan` job checks size, detects the type from magic bytes, requires
+  it to match the declared type, scans with ClamAV (development and CI only), records PDF signature
+  presence (**detection only**: a signed file gets `signature_integrity = 'unknown'`, never
+  `intact`), copies to `documents/{org}/{id}/{sha256}`, re-reads and re-hashes, and only then marks
+  the document `available`. Without a scanner (`MALWARE_SCANNER=none`, the only value allowed on
+  Vercel), files stay quarantined and are never marked clean. Rejected files stay in the private
+  quarantine bucket and are never served.
+- **Originals immutable:** ESLint bans `upsert: true` and any `.storage` access outside
+  `lib/storage`. The D20 trigger blocks overwrite, move and referenced delete, even with the
+  service key. Customers have no Storage policies at all.
+- **Downloads:** authorised and audited in SQL (`authorise_document_download`), bytes re-hashed
+  before a 60-second signed URL is issued (served as an attachment). A mismatch sets
+  `integrity_failed`, writes an administrator-visible audit entry and refuses the download.
+- **Data export:** admin only, background job, every original re-hashed (a mismatch stops the
+  export), ZIP in the private `exports` bucket, audited downloads.
+- **Authorisation:** every server action calls `requireOrgRole` (viewer, editor, admin or owner as
+  appropriate). Every service function checks the actor's role again. RLS applies to every read.
+  Organisation filters are repeated in queries. Column-level grants stop customers changing
+  ownership columns (migration 12). Customer writes to sections, documents, records, ingredients
+  and formulations are restricted to named columns or to service functions.
+- **Concurrency:** revision checks on organisations, Responsible Persons, products, formulations and
+  wizard sections. Stale writes fail with `CONFLICT` (DB tests and an E2E test).
+- **Audit:** upload requested, uploaded, promoted, rejected, awaiting scanner, integrity failure,
+  download, replacement, CPSR declaration, deletion requested and cancelled, data export
+  requested and downloaded, account closure requested and cancelled, membership changes.
+  Change history records every update to business, product, formulation, section and document rows.
+- **Errors:** customer messages come from a fixed list (`lib/documents/errors.ts`). Database text is
+  never shown. Server logs record only an error name, never document content.
+- **Preview:** rendered per request from escaped React output, not stored, `noindex`, 120 per hour
+  per organisation.
+
+**Not yet implemented (planned)**
+
+- A strict Content Security Policy with nonces. The current CSP sets `frame-ancestors`,
+  `base-uri`, `form-action` and `object-src` only.
+- A PDF page cap and a periodic integrity sweep. Integrity is checked at promotion, download and
+  export.
+- A hosted malware scanner (D4), CAPTCHA (D12), MFA for admins, Sentry.
+- Verification against hosted Supabase (D16, D20).
+
+**Known behaviour to note**
+
+- With streamed rendering, a page whose record belongs to another organisation shows the not-found
+  page with HTTP status 200 (the response has already started). No data from the record is sent;
+  the E2E test checks the content.

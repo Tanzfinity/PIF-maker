@@ -14,8 +14,7 @@ go-ahead to start Milestone 1.**
 
 **Status (2026-12-15):** implemented, all acceptance tests passing locally and in CI; final technical
 review in `docs/reviews/milestone-1-technical-review.md` (§6 holds the detailed Milestone 2 plan);
-awaiting owner review.
-Milestone 2 has not started.
+accepted by the owner on 2026-12-15.
 
 1. Scaffold Next.js 16 (App Router, TS strict, Tailwind, shadcn/ui), ESLint, Prettier, Vitest,
    Playwright, `lib/config.ts` (including validation that job timeouts fit route `maxDuration`),
@@ -55,6 +54,12 @@ Milestone 2 has not started.
 
 ## Milestone 2 — Product management
 
+**Status (2026-12-15):** implemented under the owner's decisions D3, D4, D13, D16, D18, D19 and D20;
+report in `docs/reviews/milestone-2-report.md`; awaiting owner review. Deferred from the list
+below, with reasons: billing country, customer type and VAT number on My Business (belong with
+checkout and tax, M4); the confidentiality and AI-exclusion switches in the UI (they only matter
+once AI processing exists, M3; the columns and grants are in place).
+
 - Dashboard overview (free vs subscription, balances).
 - My Business: organisation, billing country and type, VAT number, responsible persons.
 - Products and formulations; GB/NI/EU records.
@@ -92,6 +97,9 @@ used.
 ## Milestone 5 — PDF engine and complete example PIF test
 
 1. Worker-location spike: Chromium within Vercel limits. A fallback needs a new ADR and approval.
+   Resolve D21: generation jobs have a 120 s timeout but a worker run has a 50 s budget. Since
+   migration 13, jobs that fit the budget are claimed first, so a long job can no longer starve
+   short ones; the generation timeout and worker budget must still be reconciled.
 2. Templates: cover, sections, status watermarks, disclaimer, document index with hashes, sources
    and signature status.
 3. Originals embedded as unchanged file attachments. Reference pages are appended only for

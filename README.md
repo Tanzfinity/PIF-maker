@@ -2,7 +2,7 @@
 
 AI-assisted cosmetics Product Information File (PIF) preparation and storage for Great Britain, Northern Ireland and the EU.
 
-**Status:** Milestone 1 (Foundation) implemented and awaiting owner review (2026-12-15). Not deployed.
+**Status:** Milestone 1 accepted. Milestone 2 (product management, PIF wizard, secure uploads) implemented and awaiting owner review (2026-12-15). Final PDF generation is switched off, no payments are live, no AI processing of customer documents. Not deployed.
 
 ## Local development
 
@@ -12,6 +12,7 @@ Requires Node 22 and Docker. Everything runs against a local Supabase stack; no 
 npm ci
 npx supabase start          # applies supabase/migrations and supabase/seed.sql
 ./scripts/local-env.sh      # writes .env.local with local keys and random secrets
+docker run -d --name pif-clamav -p 127.0.0.1:3310:3310 clamav/clamav:stable   # local scanner (dev/CI only)
 npm run dev
 ```
 
@@ -26,6 +27,7 @@ See [`docs/architecture/testing.md`](docs/architecture/testing.md).
 - Regulatory model and risks: [`docs/compliance/regulatory-risks.md`](docs/compliance/regulatory-risks.md)
 - Plan: [`docs/architecture/implementation-plan.md`](docs/architecture/implementation-plan.md)
 - Testing: [`docs/architecture/testing.md`](docs/architecture/testing.md)
+- Milestone 2 report: [`docs/reviews/milestone-2-report.md`](docs/reviews/milestone-2-report.md); D20 storage guard assessment: [`docs/reviews/d20-storage-trigger-assessment.md`](docs/reviews/d20-storage-trigger-assessment.md); repository protection (D19): [`docs/security/repository-protection.md`](docs/security/repository-protection.md)
 - Milestone 1 technical review: [`docs/reviews/milestone-1-technical-review.md`](docs/reviews/milestone-1-technical-review.md)
 - Approved decisions: [ADR 0002](docs/decisions/0002-approved-architecture-decisions.md), [ADR 0003](docs/decisions/0003-generation-charging-privacy-and-preservation.md), [ADR 0004](docs/decisions/0004-corrections-versus-material-changes.md)
 - AI data processing: [`docs/security/ai-data-processing.md`](docs/security/ai-data-processing.md)

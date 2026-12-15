@@ -123,10 +123,11 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
         },
         {
           name: 'notification_reference',
+          // GB: SCPN. NI and EU: CPNP (docs/compliance/regulatory-risks.md §1; to be confirmed, D22).
           label:
-            record.market === 'EU'
-              ? 'CPNP notification reference (if notified)'
-              : 'SCPN notification reference (if notified)',
+            record.market === 'GB'
+              ? 'SCPN notification reference (if notified)'
+              : 'CPNP notification reference (if notified)',
           kind: 'text',
           maxLength: m('notification_reference'),
         },
