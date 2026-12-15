@@ -2,8 +2,9 @@
 
 **Date:** 2026-12-15
 **Branch:** `claude/trusting-newton-z6kose`
-**Status:** implemented in **Stripe test mode only**; awaiting the owner's review. Milestone 5 has
-not been started.
+**Status:** implemented in **Stripe test mode only**. The owner approved the billing architecture
+in principle and asked for follow-up items; these are done (§10). **Awaiting the owner's formal
+acceptance.** Milestone 5 has not been started.
 
 The details are in `docs/billing/stripe.md`. The credit rules themselves are unchanged
 (`docs/billing/credit-engine.md`).
@@ -18,12 +19,9 @@ The details are in `docs/billing/stripe.md`. The credit rules themselves are unc
 | Final PDF generation remains disabled | `pdf_generation` is still off in the database. |
 | No production deployment | Nothing was deployed. |
 | Pricing unchanged | £2 / £18 / £1.29 / £6.45 / £12.90 / £32.25, all tax-inclusive. The migration and `sync_stripe_prices` refuse any Stripe price that differs. |
-| No silent decisions | Refunds, disputes, billing roles, duplicate subscriptions, the checkout limits and the consumer-law items are implemented as **provisional defaults** or left open. All are listed in §8 for your decision. |
+| No silent decisions | The M4 review approved D6, D8, D27, D28 and D29 and set the direction for D30 and D31 (§10). D5, D7, D30 (legal review), the D31 live provider and T1–T10 stay open (§8). |
 
-**Stripe credential.** The test secret key is held as a network secret of this cloud environment
-for `api.stripe.com` and injected by the proxy. It never appears in the repository, env files,
-logs or chat. The code uses the placeholder `sk_test_proxyinjected`. Every session in this
-environment can use the key; you can remove it in the environment settings.
+**Stripe credential.** See §10, item 9.
 
 ## 2. Implementation summary
 
@@ -50,9 +48,10 @@ environment can use the key; you can remove it in the environment settings.
     (created, updated, deleted), invoices (paid, payment_succeeded, payment_failed), refunds and
     disputes;
   - ambiguous cases are recorded for review, never guessed.
-- **Refunds and disputes**: provisional rules (D6, D8): proportional and cumulative pack refunds
-  that never go negative; a full invoice refund voids the allowance; a partial invoice refund, a
-  dispute or an unknown payment goes to review; won restores the payment and lost acts as a refund.
+- **Refunds and disputes** (approved D6 and D8, §10): proportional and cumulative pack refunds
+  that remove only unused credits and never go negative; a full invoice refund voids the
+  allowance; a partial invoice refund or an unknown payment goes to review; an open dispute holds
+  the payment's unused credits, won releases them and lost removes them.
 - **Reconciliation** (daily job `billing_daily`):
   - re-applies paid sessions and invoices from the last 72 hours whose webhooks never arrived;
   - runs the allowance backstop for subscribed organisations;
@@ -108,9 +107,9 @@ There is one migration, `20261215001700_billing_stripe.sql`.
 
 - The review queue is visible only in the database until the admin area exists (Milestone 6 or
   7).
-- Consumer-law requirements are not implemented (D30).
-- No customer billing emails (D31).
-- Disputes do not freeze credits (D8).
+- Consumer-law requirements are not implemented (D30); live payments stay disabled until legal
+  review.
+- Billing emails are delivered only to a local test inbox (D31); no live provider.
 - Card-only checkout limits payment methods. This is deliberate in v1, so that "paid" is known at
   completion.
 
@@ -133,7 +132,7 @@ retrieving the real objects from Stripe.
 | Failed renewal (`pm_card_chargeCustomerFail`) | Failed payment recorded; subscription `past_due`; allowance 0; no credits |
 | Full refund of the paid renewal | Payment `refunded`, 200 pence refunded |
 | Cancel at period end, then cancel | `cancel_at_period_end` recorded; subscription `canceled`; organisation no longer subscribed |
-| Dispute (`pm_card_createDispute`) | Payment `disputed`, dispute `open`, review recorded |
+| Dispute (`pm_card_createDispute`) | Payment `disputed`, dispute `open`, review recorded. Re-run after the M4 review (§10): the period's 5 included credits are **on hold** (`allowance_restricted` 5, available 0). |
 | Reconciliation against real listing | 0 failed. Stripe leaves test-clock objects out of unfiltered lists, so 0 objects were in scope. |
 
 Event outcomes in the final run:
@@ -201,23 +200,20 @@ All of these were run locally in the cloud development container on 2026-12-15, 
 
 ## 8. Outstanding decisions
 
-None of these is decided on your behalf. The provisional behaviour is listed so you can confirm it
-or change it.
+None of these is decided on your behalf.
 
 | # | Question | Current state | Recommendation | Blocks |
 |---|---|---|---|---|
-| D6 | Refund policy for packs and subscription invoices | Provisional: proportional and cumulative pack refunds, rounded up, never negative; full invoice refund voids the allowance; partial invoice refund goes to review | Confirm, and publish matching wording after legal review | Live payments |
-| D8 | Do open disputes freeze credits? | Provisional: **no freeze** (this differs from the earlier recommendation). The payment is flagged; a lost dispute removes unused credits. | Keep no freeze while volumes are small; review disputes manually | Live payments |
-| D7 | Plan switching | Disabled in the portal; switching means cancel and re-subscribe | Keep for v1; build switching at renewal later if asked for | Live payments |
-| D5 | Purchased-credit dormancy and expiry wording | No expiry in code; wording not written | Lawyer to confirm the wording | Live payments |
-| D27 | Who may pay for an organisation | Owners and admins only | Confirm | Live payments |
-| D28 | Second live subscription for one organisation | Recorded for review; never auto-cancelled or merged | Confirm; staff refund the duplicate | Live payments |
-| D29 | Checkout expiry and rate limit | 30 minutes; 20 attempts per hour (placeholders) | Confirm or adjust | Live payments |
-| D30 | UK and EU consumer rules (14-day right and its waiver for immediate supply, pre-contract information, renewal reminders, easy cancellation, DMCC Act subscription rules) | **Not implemented.** No terms acceptance or waiver acknowledgement in Checkout. | Legal review, then add terms acceptance (Stripe `consent_collection`) and the required notices | **Live payments** |
-| D31 | Customer billing emails | None from the application | Use Stripe's receipts and reminders at launch, or Resend | Live payments |
-| T1–T10 | VAT treatment | Tax collection off; prices tax-inclusive; customer country, type and VAT number recorded | Accountant | Live payments |
-| D25 | AI cost ceiling vs subscriber allowance (100 runs ≈ £0.70 > £0.50 ceiling) | Unchanged from the pre-M4 report | Your decision before AI activation | AI activation |
+| D30 | UK and EU consumer rules | **Owner: live payments stay disabled until legal review.** Disclosures and consent records listed for the lawyer (L1–L19), `docs/compliance/billing-consumer-disclosures.md`. Nothing captured in Checkout yet. | Legal review; then build the consent capture and the `billing_consents` record | **Live payments** |
+| D31 | Live email provider and final wording | Templates and test delivery built (§10). No live provider. | Resend (named in the brief; paid above its free tier, needs approval) or Stripe's emails; wording with the D30 review | Live payments |
+| T1–T10 | VAT treatment | Tax collection off; prices tax-inclusive; customer country, type and VAT number recorded | Accountant: `docs/billing/tax-questions.md` | Live payments |
+| D5 | Purchased-credit dormancy and expiry wording | No expiry in code; wording not written | Lawyer, with D30 | Live payments |
+| D7 | Plan switching | Disabled in the portal; switching means cancel and re-subscribe | Keep for v1 | Live payments |
+| D29 (part) | Checkout rate limit | 20 attempts per organisation per hour (placeholder); the 30-minute expiry is approved | Confirm | Live payments |
+| D25 | AI cost ceiling vs subscriber allowance (100 runs ≈ £0.70 > £0.50 ceiling) | Unchanged | Your decision before AI activation | AI activation |
 | D11, D26 | AI contracts and model choice | Unchanged; AI disabled | As in `pre-milestone-4-decisions.md` | AI activation |
+
+Approved in the M4 review and implemented: D6, D8, D27, D28 and the 30-minute expiry of D29.
 
 **For information (no change made).** With UK card fees of about 20p + 1.5%, the £1.29 pack loses
 about 22p (17 %) to fees, and the £2 monthly plan about 23p (11.5 %). These are Stripe estimates
@@ -234,7 +230,123 @@ to confirm. Pricing is unchanged because this is not a technical or legal defect
 - emails;
 - monitoring of failed and review events.
 
-## 9. Stop
+## 9. CI evidence (review item 1)
 
-Milestone 4 stops here. Milestone 5 (PDF engine) has not been started. Live payments are not
+**Run for the reported commit `0efee79`:** GitHub Actions run
+[49622702727](https://github.com/Tanzfinity/PIF-maker/actions/runs/49622702727), workflow `CI`,
+job `quality`, commit `0efee7915b0ce95f3837bc6166e92a630bb3596b`, started 19:04:35Z, finished
+19:08:02Z on 2026-12-15. **Conclusion: success.**
+
+| # | Step | Result |
+|---:|---|---|
+| 1 | Set up job | success |
+| 2 | Checkout | success |
+| 3 | Start ClamAV (CI only) | success |
+| 4 | Start stripe-mock (CI only) | success |
+| 5 | Set up Node | success |
+| 6 | `npm ci` | success |
+| 7 | Lint, format, typecheck | success |
+| 8 | Unit tests | success (17 files, 137 tests) |
+| 9 | Start local Supabase (migrations and seed) | success |
+| 10 | Write local environment (AI mock only) | success |
+| 11 | Wait for ClamAV | success |
+| 12 | Database and storage tests | success (12 files, 192 tests) |
+| 13 | Production build | success |
+| 14 | Install Playwright Chromium | success |
+| 15 | End-to-end tests | success (10 tests) |
+| — | Post steps, complete job | success |
+
+The run for the report-only commit `e594571` (run 49623547992) also passed every step. The earlier
+runs on `1623fe4` and `f54b5c2` failed for the two reasons in §6 item 4, and the run on `4baa682`
+was cancelled by the next push.
+
+**Run for the follow-up commit:** see §10, "Final CI".
+
+## 10. Follow-up to the Milestone 4 review
+
+| # | Review item | Outcome | Where |
+|---:|---|---|---|
+| 1 | Final CI verification | Done: §9, and "Final CI" below | — |
+| 2 | D6 refunds (approved) | Already implemented as approved. Only unused credits are removed, in proportion and cumulatively. Consumed credits are recorded as a shortfall with a `credit.refund_shortfall` audit row, never reversed. Every removal is a `refund` ledger row. Balances cannot go negative (checks, tests, daily reconciliation). | `stripe.md` §6; billing tests "full refund…", "partial refunds…", "never makes the balance negative" |
+| 3 | D8 disputes (changed) | Implemented. Open → unused credits from that payment held (`dispute_hold` ledger row; restricted, unavailable for generation; shown as "on hold" in the dashboard). Consumed credits not reversed. Won → released (`dispute_release`). Lost → held credits removed (`refund` or `subscription_expiry` row), used credits recorded as an audited shortfall, invoice allowance voided. Works for packs and subscription invoices. States only move forward, so late or duplicate webhooks change nothing, and a late `invoice.paid` cannot reset a disputed payment. Each step writes ledger and audit rows. | migration 1800; `stripe.md` §6; 5 billing tests, E2E credits page |
+| 4 | D27 payment permissions (approved) | Already enforced server-side: owners and admins only, for checkout and the billing portal, in the server action and again in SQL. Tested for editors. | `stripe.md` §4 |
+| 5 | D28 duplicate subscriptions | Improved. A subscription checkout is refused if the organisation has a live subscription in the database, an open subscription checkout, or a live subscription **in Stripe** that is not yet recorded. If Stripe still creates a duplicate, it is flagged for review, and the platform administrators and the organisation's owners and admins are emailed. Nothing is cancelled automatically. | `stripe.md` §4; tests "duplicate subscription…", "checkout refused…" |
+| 6 | D29 checkout expiry | Approved 30 minutes; already the default | `.env.example` |
+| 7 | D30 consumer law | Live payments stay disabled. Required disclosures, the 14-day right and waiver, subscription rules, durable-medium confirmations and the consent record are listed for legal review (L1–L19). Nothing is built before that review. | `docs/compliance/billing-consumer-disclosures.md` |
+| 8 | D31 billing emails | Built with test delivery only. Nine templates: subscription started, renewed, pack purchased, renewal failed, cancellation scheduled, subscription ended, refund confirmed, duplicate subscription, staff review alert. Each is queued once per Stripe object, with no addresses in payloads, logs or audit rows; owners and admins only. Transport `none` by default, or local Mailpit (refused on Vercel and for non-local URLs). No paid service. | `stripe.md` §11; `lib/email/`; unit and billing tests |
+| 9 | Stripe credential | See below | `stripe.md` §12 |
+| 10 | Tax | T1–T10 unresolved, collection off. Accountant question list with what each answer changes. | `docs/billing/tax-questions.md` |
+| 11 | Restrictions | Kept: test mode only, no live payments, AI disabled, PDF generation disabled, no deployment, no paid services, prices unchanged. | §1 |
+
+### Defect found during the follow-up
+
+Re-running the real test-mode scenarios showed a second ordering case. Stripe **created**
+`charge.dispute.created` before `invoice.paid`, so the dispute found no recorded payment. It was
+recorded for review only, and the payment then stayed `paid`. Now a refund or dispute for a
+charge of one of our Stripe customers whose payment is not yet recorded fails with 500, so Stripe
+retries it after the payment is recorded. A new billing test reproduces this order, and the
+real-run harness now redelivers failed events as Stripe does.
+
+The first follow-up run also failed two scenarios for a different reason: I had run the database
+tests against the same local database at the same time, and they replace the catalogue. That was
+my mistake, not a product defect. It is now noted in `stripe.md` §9.
+
+### Real Stripe test-mode re-run
+
+2026-12-15, same test account (`livemode: false`, API `2026-11-18.endive`), after the fix:
+**5 of 5 passed.** Events: `invoice.paid` 3, `invoice.payment_succeeded` 3,
+`customer.subscription.created` / `updated` / `deleted` 2 / 4 / 1, `invoice.payment_failed` 1,
+`charge.refunded` 1, `charge.dispute.created` 1, `charge.dispute.funds_withdrawn` 1,
+`checkout.session.expired` 5. All returned 200 `processed`. In this run Stripe happened to create
+the dispute after the invoice, so the retry path was exercised by the integration test, not by
+this run. The dispute scenario now also asserts the hold: 5 included credits restricted, 0
+available.
+
+### Stripe credential (item 9)
+
+- **Still required?** Not for Milestone 4. It is needed only to repeat the opt-in real test-mode
+  run or `scripts/stripe-setup.mts`. CI does not use it (stripe-mock with a dummy key; the
+  workflow has no Stripe secret). No committed code, scheduled task or other session depends on
+  it.
+- **Where it is.** One network secret, `api.stripe.com`, on the cloud environment `PIF-maker`.
+  This is a **personal** environment, not an organisation one: every session you start on it can
+  use the key, and nobody else's can. The proxy injects the key; the value has never been in the
+  repository (history checked), env files, logs, chat or documentation.
+- **How to remove it.** Claude app → this environment's settings (environment menu in the
+  session title bar → **Edit**) → **Network secrets** → delete `api.stripe.com`. It stops being
+  sent within about an hour. To revoke it fully, also roll the key in the Stripe Dashboard (test
+  mode → Developers → API keys). Details in `stripe.md` §12. I have not removed it; that is your
+  choice.
+
+### Test evidence for the follow-up
+
+Run locally after `npx supabase db reset` (all migrations including 1800):
+
+| Check | Result |
+|---|---|
+| ESLint, Prettier, TypeScript | passed |
+| Unit | 18 files, **150 passed** (+13 email templates and config) |
+| Database, storage, billing, Stripe contract | 12 files, **200 passed** (billing 41) |
+| Production build | passed |
+| E2E | **10 passed** (the billing test now covers a dispute hold and its release) |
+| Real Stripe test mode | **5 passed** (above) |
+
+### Final CI
+
+Commit `64b79be` (implementation and docs): run [49628373551](https://github.com/Tanzfinity/PIF-maker/actions/runs/49628373551), in progress when this section was written; the result is added in the next commit.
+
+### Remaining issues
+
+- Live payments are blocked on D30 (legal review), T1–T10 (accountant), the D31 live provider,
+  D5 wording and your approval.
+- The review queue (`billing.review_required`, failed events) is visible only in the database
+  until the admin area exists. Staff alerts go to the local test inbox only.
+- A refund or dispute retried by Stripe until its payment is recorded depends on Stripe's retry
+  window (about three days in live mode). Daily reconciliation records missed payments well
+  within it; an event still failing after that shows as `failed` in `stripe_events`.
+- The checkout rate limit (20 per hour) is still a placeholder.
+
+## 11. Stop
+
+Milestone 4 stops here, awaiting your formal acceptance. Milestone 5 (PDF engine) has not been started. Live payments are not
 activated, and nothing is deployed.
