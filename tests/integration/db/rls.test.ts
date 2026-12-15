@@ -95,6 +95,11 @@ beforeAll(async () => {
   );
   await svc('record_ai_consent', [A.orgId, A.userId, 'general_documents', 'ai-notice-v1']);
   await pool.query(
+    `insert into public.ai_suggestions (organisation_id, pif_record_id, engine, target, target_step, target_field, label, proposed)
+     values ($1, $2, 'document_extraction', 'section_field', 1, 'brand', 'Brand', '"Fixture brand"')`,
+    [A.orgId, recordId],
+  );
+  await pool.query(
     `insert into public.ai_usage_events (organisation_id, engine, outcome) values ($1, 'document_extraction', 'ok')`,
     [A.orgId],
   );
@@ -115,12 +120,12 @@ describe('organisation isolation', () => {
   it('every public table has RLS enabled', async () => {
     const rows = await sql(`select tablename from pg_tables where schemaname = 'public' and not rowsecurity`);
     expect(rows).toEqual([]);
-    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(34);
+    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(35);
   });
 
   it('an outsider sees none of another organisation’s rows in any table', async () => {
     const tables = await orgScopedTables();
-    expect(tables.length).toBe(25);
+    expect(tables.length).toBe(26);
     for (const t of tables) {
       const out = await asUser(B.userId, async (c) => {
         try {
@@ -416,5 +421,72 @@ describe('storage', () => {
         ),
       ),
     ).toMatch(/row-level security|permission denied/);
+  });
+});
+
+describe('AI data (Milestone 3)', () => {
+  it('customers can read their AI suggestions but never write them or extraction results directly', async () => {
+    const s = await one<{ id: string }>(`select id from public.ai_suggestions where organisation_id = $1 limit 1`, [
+      A.orgId,
+    ]);
+    await asUser(A.userId, async (c) => {
+      expect((await c.query(`select 1 from public.ai_suggestions where id = $1`, [s.id])).rowCount).toBe(1);
+    });
+    expect(
+      await errorOf(
+        asUser(A.userId, (c) => c.query(`update public.ai_suggestions set status = 'accepted' where id = $1`, [s.id])),
+      ),
+    ).toMatch(/permission denied/);
+    expect(
+      await errorOf(
+        asUser(A.userId, (c) =>
+          c.query(
+            `insert into public.ai_suggestions (organisation_id, engine, target, label, proposed) values ($1, 'x', 'note', 'x', '{}')`,
+            [A.orgId],
+          ),
+        ),
+      ),
+    ).toMatch(/permission denied/);
+    expect(
+      await errorOf(
+        asUser(A.userId, (c) =>
+          c.query(`update public.document_extractions set status = 'confirmed' where organisation_id = $1`, [A.orgId]),
+        ),
+      ),
+    ).toMatch(/permission denied/);
+    expect(
+      await errorOf(
+        asUser(A.userId, (c) =>
+          c.query(`update public.ai_usage_events set cost_micro_gbp = 0 where organisation_id = $1`, [A.orgId]),
+        ),
+      ),
+    ).toMatch(/permission denied/);
+  });
+
+  it('AI functions are callable by the server only', async () => {
+    for (const call of [
+      `select public.ai_authorise($1, $2, 'general_documents', null, 'v')`,
+      `select public.decide_ai_suggestion($1, $2, gen_random_uuid(), true, false, null)`,
+      `select public.begin_ai_run($1, $2, 'x', 'general_documents', null, 'mock', 'm', 'v', null, null, '{}')`,
+      `select public.store_ai_result($1, $2, 'general_documents', 'v', null, null, null, null, '[]')`,
+      `select public.ai_usage_summary($1, $2)`,
+      `select public.record_ai_event($1, $2, 'x', null, 'ok')`,
+    ]) {
+      expect(await errorOf(asUser(A.userId, (c) => c.query(call, [A.orgId, A.userId]))), call).toMatch(
+        /permission denied/,
+      );
+    }
+  });
+
+  it('an AI suggestion can only target permitted wizard fields', async () => {
+    expect(
+      await errorOf(
+        pool.query(
+          `insert into public.ai_suggestions (organisation_id, pif_record_id, engine, target, target_step, target_field, label, proposed)
+           values ($1, $2, 'document_extraction', 'section_field', 5, 'safety_notes', 'x', '"x"')`,
+          [A.orgId, fx.recordId],
+        ),
+      ),
+    ).toMatch(/ai_suggestions_field_allowed/);
   });
 });
