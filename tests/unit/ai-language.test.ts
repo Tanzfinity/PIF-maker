@@ -8,13 +8,22 @@ import { findAiAssertions } from '@/lib/ai/language';
 import { RULE_EXPLANATIONS, EXPLANATION_STATUS, LEGAL_BASIS } from '@/lib/ai/explanations';
 import { AI_DISCLOSURE_POINTS, AI_SCOPE_TEXT } from '@/lib/ai/disclosure';
 import { AI_MESSAGES } from '@/lib/ai/messages';
-import { ALLOW, BLOCK } from '../fixtures/regulatory/assertion-corpus';
+import {
+  ALLOW as ALLOW_BASE,
+  ALLOW_EXTENDED,
+  BLOCK as BLOCK_BASE,
+  BLOCK_ADVERSARIAL,
+  KNOWN_FALSE_POSITIVES,
+} from '../fixtures/regulatory/assertion-corpus';
+
+const BLOCK = [...BLOCK_BASE, ...BLOCK_ADVERSARIAL];
+const ALLOW = [...ALLOW_BASE, ...ALLOW_EXTENDED];
 
 const blocked = (s: string) => findAiAssertions(s).length > 0;
 
 describe('AI regulatory wording corpus', () => {
-  it('has at least 200 labelled sentences with no duplicates', () => {
-    expect(BLOCK.length + ALLOW.length).toBeGreaterThanOrEqual(200);
+  it('has at least 400 labelled sentences with no duplicates', () => {
+    expect(BLOCK.length + ALLOW.length).toBeGreaterThanOrEqual(400);
     expect(new Set([...BLOCK, ...ALLOW]).size).toBe(BLOCK.length + ALLOW.length);
   });
 
@@ -27,6 +36,15 @@ describe('AI regulatory wording corpus', () => {
   it('wrongly blocks at most 5 % of allowed sentences', () => {
     const wrong = ALLOW.filter(blocked);
     expect(wrong.length / ALLOW.length, `wrongly blocked: ${wrong.join(' | ')}`).toBeLessThanOrEqual(0.05);
+  });
+
+  it('every false positive is a known, documented one (a new one fails the build)', () => {
+    expect(ALLOW.filter(blocked)).toEqual(KNOWN_FALSE_POSITIVES);
+  });
+
+  it('adversarial phrasings that hide a verdict behind an unrelated negation or condition are all blocked', () => {
+    const missed = BLOCK_ADVERSARIAL.filter((s) => !blocked(s));
+    expect(missed, `missed: ${missed.join(' | ')}`).toEqual([]);
   });
 });
 
