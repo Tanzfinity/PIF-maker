@@ -7,10 +7,10 @@ const date = (iso: string | null) =>
     : '—';
 
 /** Balances are always read from the server; nothing here is trusted from the browser. */
-export async function CreditSummaryCard() {
-  const [org] = await getMemberships();
-  if (!org) return null;
-  const s = await getCreditSummary(org.organisationId);
+export async function CreditSummaryCard({ organisationId }: { organisationId?: string } = {}) {
+  const orgId = organisationId ?? (await getMemberships())[0]?.organisationId;
+  if (!orgId) return null;
+  const s = await getCreditSummary(orgId);
   return (
     <dl className="grid grid-cols-2 gap-4 rounded-lg border border-ink/10 bg-white p-6 sm:grid-cols-4">
       <div>
@@ -32,8 +32,10 @@ export async function CreditSummaryCard() {
         </dd>
       </div>
       <div>
-        <dt className="text-xs text-ink/60">Next billing date</dt>
-        <dd className="font-medium">{date(s.next_billing_date)}</dd>
+        <dt className="text-xs text-ink/60">{s.cancel_at_period_end ? 'Subscription ends' : 'Next billing date'}</dt>
+        <dd data-testid="next-billing" className="font-medium">
+          {date(s.cancel_at_period_end ? s.subscription_period_end : s.next_billing_date)}
+        </dd>
       </div>
     </dl>
   );

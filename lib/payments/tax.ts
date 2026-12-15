@@ -52,3 +52,15 @@ export function buildTaxRecord(
     amount_total_minor: stripeAmounts.total,
   };
 }
+
+/**
+ * Tax parameters for a Checkout Session, from configuration only. With TAX_MODE=off Stripe
+ * calculates no tax and the list price is charged as it is.
+ */
+export function checkoutTaxParams(cfg: { mode: TaxMode; collectTaxId: boolean; requireBillingAddress: boolean }) {
+  return {
+    automatic_tax: { enabled: cfg.mode === 'stripe_tax' },
+    tax_id_collection: { enabled: cfg.collectTaxId },
+    billing_address_collection: cfg.requireBillingAddress ? ('required' as const) : ('auto' as const),
+  };
+}

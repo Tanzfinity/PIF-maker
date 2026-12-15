@@ -6,6 +6,7 @@
  */
 import { JobError, type ClaimedJob } from './errors';
 import { documentScanHandler, dataExportHandler } from '@/lib/documents/jobs';
+import { billingDailyHandler } from '@/lib/payments/jobs';
 
 export { JobError, type ClaimedJob };
 
@@ -15,6 +16,7 @@ export const handlers: Record<string, JobHandler> = {
   noop: async () => ({ ok: true }),
   document_scan: documentScanHandler,
   data_export: dataExportHandler,
+  billing_daily: billingDailyHandler,
 };
 
 export function handlerFor(kind: string): JobHandler {

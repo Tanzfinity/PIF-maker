@@ -18,6 +18,7 @@ export type CreditSummary = {
   interval: 'month' | 'year' | null;
   cancel_at_period_end: boolean | null;
   next_billing_date: string | null;
+  subscription_period_end: string | null;
   current_allowance_ends: string | null;
 };
 

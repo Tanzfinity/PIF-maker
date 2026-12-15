@@ -72,6 +72,16 @@ export const serverEnvSchema = z
     TAX_MODE: z.enum(['off', 'stripe_tax']).default('off'),
     STRIPE_SECRET_KEY: z.string().optional(),
     STRIPE_WEBHOOK_SECRET: z.string().optional(),
+    // Customer Portal configuration created by scripts/stripe-setup.mjs (cancel at period end,
+    // no plan switching). Optional: without it Stripe's default configuration is used.
+    STRIPE_PORTAL_CONFIGURATION: z.string().regex(/^bpc_[A-Za-z0-9]+$/).optional(),
+    // Stripe's minimum is 30 minutes. An open subscription checkout blocks a second one until then.
+    CHECKOUT_EXPIRY_MINUTES: int(30, 30, 24 * 60),
+    TAX_ID_COLLECTION: bool,
+    TAX_REQUIRE_BILLING_ADDRESS: z
+      .enum(['true', 'false', '1', '0'])
+      .default('true')
+      .transform((v) => v === 'true' || v === '1'),
   })
   .superRefine((env, ctx) => {
     if (env.JOB_DRAIN_BUDGET_SECONDS >= WORKER_ROUTE_MAX_DURATION) {
@@ -120,16 +130,31 @@ export const serverEnvSchema = z
         message: 'the local scanner is for development and CI only; hosted scanning needs owner approval (D4)',
       });
     }
-    if (env.STRIPE_SECRET_KEY?.startsWith('sk_live_') && process.env.ALLOW_LIVE_PAYMENTS !== 'true') {
+    // Milestone 4 is test mode only: anything that is not a test key is refused unless the owner
+    // has approved live payments (ALLOW_LIVE_PAYMENTS), which has not happened.
+    if (env.STRIPE_SECRET_KEY && !isStripeTestKey(env.STRIPE_SECRET_KEY) && process.env.ALLOW_LIVE_PAYMENTS !== 'true') {
       ctx.addIssue({
         code: 'custom',
         path: ['STRIPE_SECRET_KEY'],
-        message: 'live Stripe keys require ALLOW_LIVE_PAYMENTS=true (owner approval)',
+        message: 'only Stripe test-mode keys are accepted; live keys require owner approval (ALLOW_LIVE_PAYMENTS)',
       });
+    }
+    if (env.STRIPE_WEBHOOK_SECRET && !env.STRIPE_WEBHOOK_SECRET.startsWith('whsec_')) {
+      ctx.addIssue({ code: 'custom', path: ['STRIPE_WEBHOOK_SECRET'], message: 'must be a webhook signing secret' });
     }
   });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
+
+/** Stripe test-mode secret or restricted keys. */
+export function isStripeTestKey(key: string): boolean {
+  return /^(sk|rk)_test_[A-Za-z0-9]+$/.test(key);
+}
+
+/** Live payments are approved only by the owner, per environment. Not approved in Milestone 4. */
+export function livePaymentsAllowed(): boolean {
+  return process.env.ALLOW_LIVE_PAYMENTS === 'true';
+}
 
 let cached: ServerEnv | undefined;
 
