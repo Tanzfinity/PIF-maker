@@ -1,0 +1,259 @@
+/**
+ * Organisation isolation and access control. Every customer-owned table is populated for org A,
+ * then read and written as an outsider, as each role inside A, and as anonymous.
+ */
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  addMember, asAnon, asUser, buyPack, createPifRecord, createUser, errorOf, hash, one, pool, requestGen,
+  runGeneration, sql, subscribe, svc, type TestUser,
+} from './helpers';
+
+afterAll(() => pool.end());
+
+let A: TestUser; // owner of org A
+let B: TestUser; // owner of org B (outsider to A)
+let viewer: TestUser;
+let editor: TestUser;
+let admin: TestUser;
+let fx: { recordId: string; productId: string; docId: string; formulationId: string; versionId: string };
+
+beforeAll(async () => {
+  A = await createUser('Org A');
+  B = await createUser('Org B');
+  viewer = await createUser();
+  editor = await createUser();
+  admin = await createUser();
+  await addMember(A.orgId, viewer.userId, 'viewer');
+  await addMember(A.orgId, editor.userId, 'editor');
+  await addMember(A.orgId, admin.userId, 'admin');
+
+  // Populate every organisation-owned table for A.
+  await subscribe(A.orgId, 'plan_monthly', new Date(Date.now() - 3_600_000).toISOString());
+  await buyPack(A.orgId, 'credits_5', 645);
+  const { recordId, productId } = await createPifRecord(A.orgId);
+  const rp = await one<{ id: string }>(`insert into public.responsible_persons (organisation_id, name, country) values ($1, 'RP Ltd', 'GB') returning id`, [A.orgId]);
+  const f = await one<{ id: string }>(`insert into public.product_formulations (organisation_id, product_id, version_no) values ($1, $2, 1) returning id`, [A.orgId, productId]);
+  await pool.query(`insert into public.ingredients (organisation_id, formulation_id, position, inci_name, concentration_value) values ($1, $2, 1, 'AQUA', 70)`, [A.orgId, f.id]);
+  await pool.query(`update public.pif_records set formulation_id = $2, responsible_person_id = $3 where id = $1`, [recordId, f.id, rp.id]);
+  await pool.query(`insert into public.pif_sections (organisation_id, pif_record_id, step, data) values ($1, $2, 1, '{"name":"Cream"}')`, [A.orgId, recordId]);
+  const doc = await one<{ id: string }>(
+    `insert into public.pif_documents (organisation_id, pif_record_id, kind, storage_bucket, storage_path, original_filename, mime_type, size_bytes, sha256, status)
+     values ($1, $2, 'cpsr', 'documents', $3, 'cpsr.pdf', 'application/pdf', 100, $4, 'available') returning id`,
+    [A.orgId, recordId, `${A.orgId}/${randomUUID()}.pdf`, hash('cpsr-bytes')],
+  );
+  await pool.query(
+    `insert into public.document_extractions (organisation_id, document_id, engine, model, prompt_version, input_sha256, output)
+     values ($1, $2, 'document_extraction', 'test-model', 'v1', $3, '{}')`,
+    [A.orgId, doc.id, hash('in')],
+  );
+  const r = await requestGen(A, recordId, 'c1', 'm1', { docs: [doc.id] });
+  await runGeneration(r.generation_job_id as string);
+  await pool.query(`insert into public.validation_results (organisation_id, pif_version_id, rule_code, severity, outcome) values ($1, $2, 'GB-CPSR', 'blocking', 'pass')`, [A.orgId, r.version_id]);
+  await pool.query(`insert into public.organisation_invitations (organisation_id, email, role, token_hash, expires_at) values ($1, 'x@example.test', 'editor', $2, now() + interval '7 days')`, [A.orgId, hash(randomUUID())]);
+  await svc('record_ai_consent', [A.orgId, A.userId, 'general_documents', 'ai-notice-v1']);
+  await pool.query(`insert into public.ai_usage_events (organisation_id, engine, outcome) values ($1, 'document_extraction', 'ok')`, [A.orgId]);
+  await pool.query(`update public.products set name = 'Renamed cream' where id = $1`, [productId]);
+  fx = { recordId, productId, docId: doc.id, formulationId: f.id, versionId: r.version_id as string };
+});
+
+async function orgScopedTables() {
+  const rows = await sql<{ table_name: string }>(
+    `select table_name from information_schema.columns
+      where table_schema = 'public' and column_name = 'organisation_id' order by table_name`,
+  );
+  return rows.map((r) => r.table_name);
+}
+
+describe('organisation isolation', () => {
+  it('every public table has RLS enabled', async () => {
+    const rows = await sql(`select tablename from pg_tables where schemaname = 'public' and not rowsecurity`);
+    expect(rows).toEqual([]);
+    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(32);
+  });
+
+  it('an outsider sees none of another organisation’s rows in any table', async () => {
+    const tables = await orgScopedTables();
+    expect(tables.length).toBe(24);
+    for (const t of tables) {
+      const out = await asUser(B.userId, async (c) => {
+        try {
+          return (await c.query(`select count(*)::int as n from public.${t} where organisation_id = $1`, [A.orgId])).rows[0].n as number;
+        } catch (e) {
+          return (e as Error).message;
+        }
+      });
+      // Either no grant at all (server-only table) or zero visible rows.
+      if (typeof out === 'string') expect(out, t).toMatch(/permission denied/);
+      else expect(out, t).toBe(0);
+    }
+  });
+
+  it('the fixture populated every organisation-scoped table, and the owner can read them', async () => {
+    const tables = await orgScopedTables();
+    for (const t of tables) {
+      const n = (await one<{ n: number }>(`select count(*)::int as n from public.${t} where organisation_id = $1`, [A.orgId])).n;
+      expect(n, `fixture rows in ${t}`).toBeGreaterThan(0);
+      const visible = await asUser(A.userId, async (c) => {
+        try {
+          return (await c.query(`select count(*)::int as n from public.${t} where organisation_id = $1`, [A.orgId])).rows[0].n as number;
+        } catch {
+          return 'denied';
+        }
+      });
+      if (['jobs'].includes(t)) expect(visible, t).toBe('denied');
+      else expect(visible, t).toBe(n);
+    }
+  });
+
+  it('an outsider cannot see the other organisation or its members’ profiles', async () => {
+    await asUser(B.userId, async (c) => {
+      expect((await c.query(`select 1 from public.organisations where id = $1`, [A.orgId])).rowCount).toBe(0);
+      expect((await c.query(`select 1 from public.profiles where id = $1`, [A.userId])).rowCount).toBe(0);
+      expect((await c.query(`select 1 from public.profiles where id = $1`, [B.userId])).rowCount).toBe(1);
+    });
+    await asUser(viewer.userId, async (c) => {
+      expect((await c.query(`select 1 from public.profiles where id = $1`, [A.userId])).rowCount).toBe(1);
+    });
+  });
+
+  it('an outsider cannot write into, update or delete another organisation’s data', async () => {
+    expect(await errorOf(asUser(B.userId, (c) => c.query(`insert into public.products (organisation_id, name) values ($1, 'x')`, [A.orgId])))).toMatch(/row-level security/);
+    const upd = await asUser(B.userId, (c) => c.query(`update public.products set name = 'hacked' where id = $1`, [fx.productId]));
+    expect(upd.rowCount).toBe(0);
+    const del = await asUser(B.userId, (c) => c.query(`delete from public.pif_documents where id = $1`, [fx.docId]));
+    expect(del.rowCount).toBe(0);
+    // Cross-tenant references are impossible: B cannot attach A's product to B's record.
+    const profile = await one<{ id: string }>(`select id from public.regulatory_profiles where market = 'GB' limit 1`);
+    expect(await errorOf(asUser(B.userId, (c) => c.query(
+      `insert into public.pif_records (organisation_id, product_id, market, regulatory_profile_id) values ($1, $2, 'EU', $3)`,
+      [B.orgId, fx.productId, profile.id])))).toMatch(/foreign key|violates/);
+  });
+
+  it('anonymous users cannot read any table', async () => {
+    const tables = (await sql<{ tablename: string }>(`select tablename from pg_tables where schemaname = 'public'`)).map((r) => r.tablename);
+    for (const t of tables) {
+      expect(await errorOf(asAnon((c) => c.query(`select 1 from public.${t} limit 1`))), t).toMatch(/permission denied/);
+    }
+  });
+
+  it('customers cannot call any service-only function', async () => {
+    const fns = await sql<{ sig: string }>(
+      `select p.oid::regprocedure::text as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'public' and has_function_privilege('service_role', p.oid, 'execute')`,
+    );
+    expect(fns.length).toBeGreaterThan(20);
+    for (const f of fns) {
+      const auth = await one<{ ok: boolean }>(`select has_function_privilege('authenticated', $1::regprocedure, 'execute') as ok`, [f.sig]);
+      const anon = await one<{ ok: boolean }>(`select has_function_privilege('anon', $1::regprocedure, 'execute') as ok`, [f.sig]);
+      expect(auth.ok, f.sig).toBe(false);
+      expect(anon.ok, f.sig).toBe(false);
+    }
+    expect(await errorOf(asUser(A.userId, (c) => c.query(`select public.grant_purchased_credits($1, 'credits_25', 'cs_fake', '{}')`, [A.orgId])))).toMatch(/permission denied/);
+  });
+
+  it('customers can never write balances, ledger, payments, versions or subscriptions', async () => {
+    for (const q of [
+      `update public.credit_balances set purchased_available = 999`,
+      `insert into public.credit_transactions (organisation_id, type, source, quantity, available_before, available_after, held_before, held_after, idempotency_key) values ('${A.orgId}', 'admin_adjustment', 'purchased', 10, 0, 10, 0, 0, 'x')`,
+      `update public.payments set status = 'paid'`,
+      `update public.subscriptions set paid_through = now() + interval '10 years'`,
+      `update public.subscription_allowances set granted = 100`,
+      `delete from public.pif_versions`,
+      `update public.pif_records set cpsr_status = 'uploaded_declared_signed', documentation_status = 'documentation_supplied'`,
+      `update public.organisations set storage_quota_bytes = 999999999999`,
+      `insert into public.platform_admins (user_id) values ('${A.userId}')`,
+    ]) {
+      expect(await errorOf(asUser(A.userId, (c) => c.query(q))), q).toMatch(/permission denied/);
+    }
+  });
+});
+
+describe('roles inside an organisation', () => {
+  it('viewers read but cannot change data', async () => {
+    await asUser(viewer.userId, async (c) => {
+      expect((await c.query(`select 1 from public.products where id = $1`, [fx.productId])).rowCount).toBe(1);
+      expect((await c.query(`update public.products set name = 'v' where id = $1`, [fx.productId])).rowCount).toBe(0);
+    });
+    expect(await errorOf(asUser(viewer.userId, (c) => c.query(`insert into public.products (organisation_id, name) values ($1, 'x')`, [A.orgId])))).toMatch(/row-level security/);
+  });
+
+  it('editors change product data but not billing, members or organisation settings', async () => {
+    await asUser(editor.userId, async (c) => {
+      expect((await c.query(`update public.products set description = 'edited' where id = $1`, [fx.productId])).rowCount).toBe(1);
+      expect((await c.query(`select 1 from public.payments where organisation_id = $1`, [A.orgId])).rowCount).toBe(0);
+      expect((await c.query(`select 1 from public.audit_logs where organisation_id = $1`, [A.orgId])).rowCount).toBe(0);
+      expect((await c.query(`update public.organisations set name = 'x' where id = $1`, [A.orgId])).rowCount).toBe(0);
+      expect((await c.query(`update public.organisation_members set role = 'admin' where user_id = $1 and organisation_id = $2`, [editor.userId, A.orgId])).rowCount).toBe(0);
+    });
+  });
+
+  it('admins see payments and manage members, but cannot create or alter owners', async () => {
+    await asUser(admin.userId, async (c) => {
+      expect((await c.query(`select 1 from public.payments where organisation_id = $1`, [A.orgId])).rowCount).toBeGreaterThan(0);
+      expect((await c.query(`update public.organisation_members set role = 'owner' where user_id = $1 and organisation_id = $2`, [admin.userId, A.orgId])).rowCount).toBe(0);
+    }).catch((e) => expect(String(e)).toMatch(/row-level security/));
+    expect((await asUser(admin.userId, (c) => c.query(`delete from public.organisation_members where user_id = $1 and organisation_id = $2`, [A.userId, A.orgId]))).rowCount).toBe(0);
+  });
+
+  it('the last owner cannot be removed or demoted', async () => {
+    const solo = await createUser();
+    expect(await errorOf(pool.query(`update public.organisation_members set role = 'admin' where organisation_id = $1`, [solo.orgId]))).toMatch(/LAST_OWNER/);
+    expect(await errorOf(pool.query(`delete from public.organisation_members where organisation_id = $1`, [solo.orgId]))).toMatch(/LAST_OWNER/);
+  });
+});
+
+describe('immutability and history', () => {
+  it('PIF versions cannot be modified or deleted', async () => {
+    expect(await errorOf(pool.query(`update public.pif_versions set snapshot = '{}' where id = $1`, [fx.versionId]))).toMatch(/IMMUTABLE/);
+    expect(await errorOf(pool.query(`delete from public.pif_versions where id = $1`, [fx.versionId]))).toMatch(/IMMUTABLE/);
+  });
+
+  it('original documents keep their bytes identity; referenced and generated documents cannot be deleted', async () => {
+    expect(await errorOf(pool.query(`update public.pif_documents set sha256 = $2 where id = $1`, [fx.docId, hash('other')]))).toMatch(/IMMUTABLE/);
+    expect(await errorOf(pool.query(`update public.pif_documents set storage_path = 'elsewhere' where id = $1`, [fx.docId]))).toMatch(/IMMUTABLE/);
+    expect(await errorOf(asUser(A.userId, (c) => c.query(`delete from public.pif_documents where id = $1`, [fx.docId])))).toMatch(/DOCUMENT_REFERENCED/);
+    const gen = await one<{ id: string }>(`select id from public.pif_documents where pif_version_id = $1 limit 1`, [fx.versionId]);
+    expect(await errorOf(pool.query(`delete from public.pif_documents where id = $1`, [gen.id]))).toMatch(/IMMUTABLE/);
+  });
+
+  it('CPSR uploads are confidential and AI-excluded by default', async () => {
+    const d = await one(`select confidentiality, ai_excluded from public.pif_documents where id = $1`, [fx.docId]);
+    expect(d).toEqual({ confidentiality: 'confidential_formulation', ai_excluded: true });
+    expect(await svc('ai_processing_allowed', [A.orgId, 'general_documents', fx.docId])).toBeNull();
+  });
+
+  it('records who changed which fields, and the history is append-only', async () => {
+    const h = await sql<{ changed_fields: string[]; old_values: { name: string }; new_values: { name: string } }>(
+      `select changed_fields, old_values, new_values from public.change_history
+        where table_name = 'products' and row_id = $1 and operation = 'update' order by id`,
+      [fx.productId],
+    );
+    expect(h[0].changed_fields).toEqual(['name']);
+    expect(h[0].new_values).toEqual({ name: 'Renamed cream' });
+    expect(await errorOf(pool.query(`update public.change_history set new_values = '{}' where row_id = $1`, [fx.productId]))).toMatch(/IMMUTABLE/);
+    // The actor is recorded from the session.
+    await asUser(editor.userId, (c) => c.query(`update public.products set brand = 'B' where id = $1`, [fx.productId]));
+    const last = await one(`select actor_user_id from public.change_history where row_id = $1 order by id desc limit 1`, [fx.productId]);
+    expect(last.actor_user_id).toBe(editor.userId);
+  });
+
+  it('audit log rows cannot be edited', async () => {
+    expect(await errorOf(pool.query(`update public.audit_logs set action = 'x' where organisation_id = $1`, [A.orgId]))).toMatch(/IMMUTABLE/);
+  });
+});
+
+describe('storage', () => {
+  it('buckets are private and customers have no direct storage access', async () => {
+    const buckets = await sql(`select id, public from storage.buckets order by id`);
+    expect(buckets).toEqual([
+      { id: 'documents', public: false },
+      { id: 'generated', public: false },
+      { id: 'quarantine', public: false },
+    ]);
+    const policies = await sql(`select policyname from pg_policies where schemaname = 'storage' and tablename = 'objects'`);
+    expect(policies).toEqual([]);
+    expect(await errorOf(asUser(A.userId, (c) => c.query(
+      `insert into storage.objects (bucket_id, name, owner) values ('documents', $1, $2)`, [`${A.orgId}/x.pdf`, A.userId])))).toMatch(/row-level security|permission denied/);
+  });
+});
