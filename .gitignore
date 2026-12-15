@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# test output
+/test-results/
+/playwright-report/
+/coverage/
+
+# example env is committed (no secrets)
+!.env.example

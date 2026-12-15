@@ -1,0 +1,21 @@
+import { serverEnv } from '@/lib/config';
+import { serviceClient } from '@/lib/database/service';
+import { verifyBearer } from '@/lib/jobs/signing';
+import { drainJobs, maintenance } from '@/lib/jobs/runner';
+
+export const maxDuration = 60;
+
+/**
+ * Backstop (vercel.json, default every 5 minutes): reap expired leases, release expired
+ * reservations, drain due jobs (retries). Correctness never depends on how often this runs.
+ */
+export async function GET(request: Request) {
+  const env = serverEnv();
+  if (!verifyBearer(env.CRON_SECRET, request.headers.get('authorization'))) {
+    return new Response(null, { status: 401 });
+  }
+  const db = serviceClient();
+  const m = await maintenance(db);
+  const d = await drainJobs(db, { worker: `cron-${crypto.randomUUID()}`, budgetSeconds: env.JOB_DRAIN_BUDGET_SECONDS });
+  return Response.json({ ...m, ...d });
+}

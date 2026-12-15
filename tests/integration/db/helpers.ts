@@ -45,10 +45,11 @@ export async function createUser(orgName = 'Test business'): Promise<TestUser> {
 
 /** Adds an existing user to another organisation with a role (as the server would). */
 export async function addMember(orgId: string, userId: string, role: 'viewer' | 'editor' | 'admin' | 'owner') {
-  await pool.query(
-    `insert into public.organisation_members (organisation_id, user_id, role) values ($1, $2, $3)`,
-    [orgId, userId, role],
-  );
+  await pool.query(`insert into public.organisation_members (organisation_id, user_id, role) values ($1, $2, $3)`, [
+    orgId,
+    userId,
+    role,
+  ]);
 }
 
 async function withRole<T>(
@@ -166,7 +167,14 @@ export async function subscribe(orgId: string, plan: 'plan_monthly' | 'plan_annu
   return { subId, end };
 }
 
-export async function payInvoice(orgId: string, subId: string, startIso: string, endIso: string, amountMinor: number, invoiceId = `in_${randomUUID()}`) {
+export async function payInvoice(
+  orgId: string,
+  subId: string,
+  startIso: string,
+  endIso: string,
+  amountMinor: number,
+  invoiceId = `in_${randomUUID()}`,
+) {
   await svc('record_invoice_paid', [orgId, subId, invoiceId, startIso, endIso, paymentJson(amountMinor)]);
   return invoiceId;
 }
@@ -201,7 +209,13 @@ export type ChangeItem = {
   confirmed?: boolean;
 };
 
-export async function preview(u: TestUser, recordId: string, content: string, material: string, changes: ChangeItem[] = []) {
+export async function preview(
+  u: TestUser,
+  recordId: string,
+  content: string,
+  material: string,
+  changes: ChangeItem[] = [],
+) {
   return svc<Record<string, unknown> & { token: string; outcome: string; credit_required: boolean }>(
     'preview_generation',
     [u.orgId, u.userId, recordId, hash(content), hash(material), JSON.stringify(changes)],
@@ -245,7 +259,9 @@ export async function claimJob(jobId: string) {
       where id = $1 and status in ('queued','retry_scheduled')`,
     [jobId],
   );
-  const rows = await asService(async (c) => (await c.query(`select * from public.claim_jobs('test-worker', 1, null)`)).rows);
+  const rows = await asService(
+    async (c) => (await c.query(`select * from public.claim_jobs('test-worker', 1, null)`)).rows,
+  );
   const job = rows.find((r: { id: string }) => r.id === jobId) as { id: string; lease_token: string } | undefined;
   if (!job) throw new Error('job was not claimed');
   return job;
@@ -255,7 +271,13 @@ export async function runGeneration(generationJobId: string, outcome: 'success' 
   const g = await one<{ job_id: string }>(`select job_id from public.generation_jobs where id = $1`, [generationJobId]);
   const job = await claimJob(g.job_id);
   if (outcome === 'success') {
-    return svc<string>('commit_generation', [generationJobId, job.lease_token, `org/${randomUUID()}.pdf`, hash(randomUUID()), 1234]);
+    return svc<string>('commit_generation', [
+      generationJobId,
+      job.lease_token,
+      `org/${randomUUID()}.pdf`,
+      hash(randomUUID()),
+      1234,
+    ]);
   }
   return svc<string>('fail_job', [job.id, job.lease_token, 'RENDER_FAILED', 'renderer crashed', outcome === 'fail']);
 }

@@ -1,7 +1,11 @@
 import { defineConfig } from 'vitest/config';
 import path from 'node:path';
 
-const alias = { '@': path.resolve(import.meta.dirname, '.') };
+const alias = {
+  '@': path.resolve(import.meta.dirname, '.'),
+  // Server modules import 'server-only'; in tests they run in Node directly.
+  'server-only': path.resolve(import.meta.dirname, 'tests/support/server-only.ts'),
+};
 
 export default defineConfig({
   resolve: { alias },

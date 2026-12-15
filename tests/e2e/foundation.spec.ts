@@ -1,0 +1,57 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test } from '@playwright/test';
+
+test('register, see an empty free account, sign out and sign back in', async ({ page }) => {
+  const email = `e2e-${randomUUID()}@example.test`;
+  const password = 'correct horse battery staple';
+
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Create a free account' }).click();
+  await page.getByRole('textbox', { name: 'Business name' }).fill('E2E Botanicals');
+  await page.getByRole('textbox', { name: 'Email' }).fill(email);
+  await page
+    .getByLabel(/Password/)
+    .and(page.locator(':visible'))
+    .fill(password);
+  await page.getByRole('button', { name: 'Create account' }).click();
+
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByTestId('organisation-name')).toHaveText('E2E Botanicals');
+  await expect(page.getByTestId('plan')).toHaveText('Free account');
+  await expect(page.getByTestId('allowance')).toHaveText('0');
+  await expect(page.getByTestId('purchased')).toHaveText('0');
+
+  await page.getByRole('link', { name: 'Credits and Subscription' }).click();
+  await expect(page.getByText('£6.45')).toBeVisible();
+  await expect(page.getByText('£18.00/year')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+
+  await page.getByRole('textbox', { name: 'Email' }).fill(email);
+  await page.getByLabel('Password').and(page.locator(':visible')).fill('wrong password!!');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('Incorrect email or password.')).toBeVisible();
+
+  await page.getByLabel('Password').and(page.locator(':visible')).fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByTestId('organisation-name')).toHaveText('E2E Botanicals');
+});
+
+test('the dashboard requires a session', async ({ page }) => {
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test('internal job routes reject unsigned requests', async ({ request }) => {
+  expect((await request.post('/api/jobs/run', { data: {} })).status()).toBe(401);
+  expect((await request.get('/api/cron/tick')).status()).toBe(401);
+  expect((await request.get('/api/cron/tick', { headers: { authorization: 'Bearer nope' } })).status()).toBe(401);
+});
+
+test('security headers are set', async ({ request }) => {
+  const res = await request.get('/');
+  expect(res.headers()['x-frame-options']).toBe('DENY');
+  expect(res.headers()['x-content-type-options']).toBe('nosniff');
+  expect(res.headers()['x-powered-by']).toBeUndefined();
+});
