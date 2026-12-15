@@ -189,13 +189,23 @@ item has a stable key (`sha256(path | old | new)`), the old and new values, and 
 
 ### 5.2a Availability switch
 
-Until the Milestone 5 renderer exists, final generation is switched off in the database
-(`app.feature_flags.pdf_generation`). `request_generation` and `request_rerender` then refuse with
+Final generation is switched off in the database (`app.feature_flags.pdf_generation`). The
+Milestone 5 renderer exists and is tested, but switching it on is the owner's decision (D37). `request_generation` and `request_rerender` then refuse with
 `GENERATION_UNAVAILABLE` **before** creating a version, reservation or job, so no customer can be
 charged and no predictable failed jobs are created. `preview_generation` stays available and returns
 `generation_available`. A job that fails after the switch is on is a genuine failure: it ends dead
 and releases its credit. `request_generation` also rejects referenced documents that are not
 available documents of the same organisation and record (`INVALID_DOCUMENTS`).
+
+### 5.2b Eligibility (Milestone 5, ADR 0005)
+
+After the role, switch and document checks and before any charging decision, `request_generation`
+refuses with `NOT_ELIGIBLE: <reason>` unless all required documentation is supplied, the current
+CPSR is declared and included, the completeness check is newer than every change, and the snapshot
+matches the record's market, profile and documents (`docs/architecture/pdf-engine.md` §4). A
+refusal creates no version, reservation or job. An idempotent replay of an already accepted
+request is answered before the eligibility check, so a retried click never fails because the
+record has since changed.
 
 ### 5.3a Confirmation flow (no credit reserved until the customer confirms)
 
@@ -287,7 +297,7 @@ free. `pif_versions` has `UNIQUE (pif_record_id, content_hash)` and
    row and a `jobs` queue row (kind `pif_generation`) in the same transaction, and write a
    `reservation` ledger row.
 
-### `commit_generation(generation_job_id, lease_token, storage_path, sha256)`
+### `commit_generation(generation_job_id, lease_token, storage_path, sha256, size_bytes, render)`
 
 The worker calls this **only after the PDF is uploaded**. For free minor versions and re-renders,
 there is no reservation and only the document row is written. In one transaction it:
@@ -297,7 +307,8 @@ there is no reservation and only the document row is written. In one transaction
 - inserts the `pif_documents` row (`kind = generated_pif`);
 - links it to the `pif_version`;
 - marks the reservation `consumed` (allowance `held−1, consumed+1`, or `purchased_held−1`);
-- writes a `pif_generation` ledger row.
+- writes a `pif_generation` ledger row;
+- stores the render metadata (template, renderer, pages, duration) and audits `pif.generated`.
 
 If this transaction fails, the uploaded file is an orphan and the storage sweeper removes it. A
 customer is never charged for a PDF they can't see.

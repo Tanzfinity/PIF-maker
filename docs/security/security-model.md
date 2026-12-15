@@ -185,6 +185,28 @@ Implemented and tested (`docs/billing/stripe.md`, `docs/reviews/milestone-4-repo
   - The admin console view of these rows comes with the admin area (§16 of the brief); in
     Milestone 4 they are queryable in the database.
 
+## 8b. Milestone 5: PDF generation and export packages
+
+- **Server decides everything.** The browser sends only the record, the preview token, the item
+  keys it reviewed, any correction declarations and the charge confirmation. The snapshot, hashes,
+  documents and charge are rebuilt on the server and decided by `request_generation`.
+- **Renderer isolation.** Customer text is escaped by construction (`h` template); the page has a
+  CSP of `default-src 'none'`; Chromium runs with JavaScript disabled, offline, and every request
+  aborted. Chromium's own process sandbox is off (`--no-sandbox`, usual in containers and
+  serverless); the controls above are the reason that is acceptable, and the host spike (D36)
+  re-checks it.
+- **Originals are never altered.** They are read, hashed and copied byte-for-byte into the ZIP;
+  nothing is rewritten, merged or embedded. The PDF and every original are re-hashed before
+  packaging, and the package is unpacked and verified before storage. A mismatch is recorded as
+  an integrity failure.
+- **Storage.** PDFs and packages live in the private `generated` bucket, written without
+  overwrite and protected by the D20 guard. Downloads are 60-second signed URLs issued after
+  re-hashing, audited.
+- **Access.** Generation and re-render need editor or above; exports and downloads need viewer or
+  above; every function checks the organisation; exports are rate limited per organisation
+  (`PIF_EXPORTS_PER_HOUR`). `pif_exports` is readable by members and writable only by the worker.
+- **CSV injection.** The document index neutralises cells that start with `=`, `+`, `-` or `@`.
+
 ## 9. Milestone 2: what is implemented (and what is not yet)
 
 The table in §3 is the target design. This section records what exists after Milestone 2.

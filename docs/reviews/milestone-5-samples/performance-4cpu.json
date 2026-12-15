@@ -1,0 +1,45 @@
+{
+  "cpus": 4,
+  "node": "v22.23.5",
+  "limit_ms": 20000,
+  "results": [
+    {
+      "case": "typical (18 ingredients, 10 documents)",
+      "pages": 9,
+      "passes": 2,
+      "render_ms": 1355,
+      "wall_ms": 1452,
+      "bytes": 311448
+    },
+    {
+      "case": "long formula (160 ingredients)",
+      "pages": 18,
+      "passes": 2,
+      "render_ms": 1513,
+      "wall_ms": 1591,
+      "bytes": 688671
+    },
+    {
+      "case": "many documents (60)",
+      "pages": 16,
+      "passes": 2,
+      "render_ms": 1433,
+      "wall_ms": 1493,
+      "bytes": 563743
+    },
+    {
+      "case": "large (300 ingredients, 120 documents)",
+      "pages": 40,
+      "passes": 2,
+      "render_ms": 3120,
+      "wall_ms": 3200,
+      "bytes": 1611917
+    },
+    {
+      "case": "package 40 × 1 MiB originals",
+      "files": 46,
+      "wall_ms": 201,
+      "bytes": 42495684
+    }
+  ]
+}

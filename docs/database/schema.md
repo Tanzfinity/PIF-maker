@@ -11,13 +11,13 @@ Conventions:
   with an index. Child tables repeat `organisation_id`, so every RLS policy is the same simple
   check. A trigger verifies the child's `organisation_id` matches its parent's.
 
-## 1. Final table list (36 tables)
+## 1. Final table list (37 tables)
 
 | Area | Tables |
 |---|---|
 | Identity and tenancy (6) | `profiles`, `organisations`, `organisation_members`, `organisation_invitations`, `organisation_ai_consents`, `platform_admins` |
 | Business and product (4) | `responsible_persons`, `products`, `product_formulations`, `ingredients` |
-| PIF (8) | `pif_records`, `pif_sections`, `pif_documents`, `document_extractions`, `ai_suggestions`, `pif_versions`, `validation_results`, `generation_jobs` |
+| PIF (9) | `pif_records`, `pif_sections`, `pif_documents`, `document_extractions`, `ai_suggestions`, `pif_versions`, `validation_results`, `generation_jobs`, `pif_exports` |
 | Regulatory (2) | `regulatory_profiles`, `regulatory_rules` |
 | Billing and credits (9) | `credit_products`, `subscriptions`, `subscription_allowances`, `credit_balances`, `credit_reservations`, `credit_transactions`, `payments`, `stripe_events`, `checkout_sessions` |
 | Operations (7) | `jobs`, `audit_logs`, `change_history`, `ai_usage_events`, `rate_limit_buckets`, `data_requests`, `retention_policies` |
@@ -28,6 +28,10 @@ All 23 tables from the brief are present, plus 9 additions (7 justified in ADR 0
 and replaced by the generic `jobs` table. Milestone 2 added `data_requests` (data exports and
 account-closure requests) and `retention_policies` (proposed retention, pending legal review; D18).
 Milestone 3 added `ai_suggestions` (AI proposals awaiting human review; `docs/architecture/ai-core.md` §5).
+Milestone 5 (migration `20261215001900_pdf_engine.sql`) added `pif_exports` (export packages: queued,
+ready or failed; one live package per generated PDF; members read, only the worker writes),
+`pif_documents.render_metadata`, and the internal `app.completeness_checks` (when completeness was last
+recorded, used by the generation eligibility check; `docs/architecture/pdf-engine.md` §4).
 Migration `20261215001600_ai_safeguards.sql` adds no tables: it adds the D24 guards (triggers on `jobs`,
 `ai_usage_events`, `document_extractions`, `ai_suggestions`; a document's `kind` is immutable), cost
 reservation in `begin_ai_run`, and evidence-state tracking (`docs/architecture/ai-core.md` §7).
@@ -234,10 +238,11 @@ Ingredients are written only through `save_formulation_ingredients`.
 | Object | Purpose |
 |---|---|
 | `app.clock_override` | Test clock for allowance-period tests. Writable only by the database owner. |
-| `app.feature_flags` | Owner-only platform switches. `pdf_generation = false` until a reviewed Milestone 5 migration enables final PDF generation (`request_generation`, `request_rerender` and generation requeues refuse with `GENERATION_UNAVAILABLE`). |
+| `app.feature_flags` | Owner-only platform switches. `pdf_generation = false`: final PDF generation is built (Milestone 5) but stays off until the owner switches it on (D37) (`request_generation`, `request_rerender` and generation requeues refuse with `GENERATION_UNAVAILABLE`). |
 | `app.feature_flags.storage_object_guard` | On by default. Enables the D20 guard trigger on `storage.objects` (`docs/reviews/d20-storage-trigger-assessment.md`). |
+| `app.completeness_checks` | Time and result of the last completeness check per record (generation eligibility, ADR 0005). |
 | `app.storage_used_bytes(org)` | Sum of stored uploads excluding generated PIFs (quota check). |
 | `app.*_impl` functions | Internal implementations behind the gated public functions; executable by no role. |
 
-These are not counted in the 36 public tables.
+These are not counted in the 37 public tables.
 

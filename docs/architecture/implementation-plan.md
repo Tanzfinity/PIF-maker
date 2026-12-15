@@ -137,6 +137,23 @@ See `docs/architecture/ai-core.md` and `docs/reviews/milestone-3-report.md`.
 | PDF rendering | Pages rendered to PNG and compared against approved snapshots with tolerance. Fonts embedded. No blank pages. Watermark present only for the incomplete variant. Optional PDF/A validation. |
 | Download and export | Playwright E2E: library download via signed URL (and expiry), package download, zip contents, and manifest checksums verified |
 
+### Milestone 5 status (implemented, awaiting owner review)
+
+Delivered as `docs/architecture/pdf-engine.md`, ADR 0005 and `docs/reviews/milestone-5-report.md`.
+Differences from the plan above, each recorded as a decision:
+
+- Item 1: D21 resolved with two 45-second jobs and measured render times; the Vercel Chromium
+  spike needs a preview deployment and your approval (D36).
+- Item 3: originals are **not** embedded as PDF attachments and no reference pages are appended;
+  they travel byte-identical in the export package only (ADR 0005, D35).
+- Item 6: the admin view of failed and dead jobs moves to the Platform Admin Console milestone
+  below.
+- Item 7: the example PIF uses a **fictional** sample CPSR signed with a throwaway test
+  certificate (`tests/fixtures/pif/make-fixtures.mjs`), as you instructed for Milestone 5; a
+  professionally prepared, licensed sample (D15) is still open. Rendering is checked by text,
+  structure, page numbers and outline rather than PNG snapshot comparison; visual snapshot tests
+  and PDF/A validation move to Milestone 6.
+
 ## Milestone 6 — Quality assurance
 
 Regulatory rule tests after the qualified review, OWASP ASVS L2 review, RLS fuzzing, Stripe
@@ -144,11 +161,22 @@ test-mode E2E, credit and charging soak tests, job chaos tests (killed invocatio
 dispatch, tick overlap), AI evaluations, the claim-assertion evaluation, the golden PIF across all
 markets, and a backup restore drill.
 
+## Platform Admin Console — mandatory before launch
+
+A separate milestone, required before the commercial launch (owner instruction, Milestone 5
+approval). Strict platform-admin permissions (`platform_admins`), every action audited, no
+customer data shown beyond what the task needs. Scope from the brief §16 and later milestones:
+users and organisations; active and cancelled subscriptions; payments, refunds and disputes;
+purchased credits and audited credit adjustments with a mandatory reason; generation volume and
+failed or dead generation and export jobs with retry; integrity failures; AI usage and costs;
+storage consumption; billing review flags (duplicate subscriptions, reconciliation differences);
+data requests and account closures; application errors.
+
 ## Milestone 7 — Commercial launch
 
 Marketing and pricing pages (two customer routes; a clear "what's free" list), onboarding, emails,
-legal documents for review, SEO, consent-gated analytics, admin console, final data-transfer and AI
-processing register, and a production runbook. Tax collection and the production AI gate open
+legal documents for review, SEO, consent-gated analytics, final data-transfer and AI
+processing register, and a production runbook. Requires the Platform Admin Console above. Tax collection and the production AI gate open
 **only** with professional confirmation and owner approval. **Production deploy only with explicit
 approval.**
 

@@ -35,7 +35,7 @@ derived by deterministic code from `regulatory_rules`; AI never sets them.
 | State | Where | Meaning | Approved UI and PDF wording |
 |---|---|---|---|
 | **Draft** | `pif_records.lifecycle_status = draft` | Being prepared; nothing generated yet | "Draft — not generated" |
-| **Incomplete PIF** | `documentation_status = incomplete` | At least one blocking rule fails | "Incomplete PIF — required documentation missing" plus the list of missing items. The PDF watermark on every page reads **"INCOMPLETE — NOT SUITABLE FOR SUBMISSION OR INSPECTION"**. |
+| **Incomplete PIF** | `documentation_status = incomplete` | At least one blocking rule fails | "Incomplete PIF — required documentation missing" plus the list of missing items. No final PDF is generated (ADR 0005); only the watermarked, unstored draft preview is available. |
 | **All required documentation supplied** | `documentation_status = documentation_supplied` | Every blocking rule passes, meaning the required items are **present**. It does **not** mean their content is correct. | "All required documentation supplied — not a compliance or safety determination" |
 | **Professional CPSR missing** | `cpsr_status = missing` or `uploaded_pending_declaration` | No CPSR, or one uploaded without the user's declaration that it is a complete assessment signed by a qualified safety assessor | "Professional CPSR assessment missing", shown as a separate, prominent banner |
 

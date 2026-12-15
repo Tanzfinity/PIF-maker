@@ -9,9 +9,10 @@
 > Architecture decisions derived from this brief live in `docs/`. Approved decisions:
 > `docs/decisions/0002-approved-architecture-decisions.md` and
 > `docs/decisions/0003-generation-charging-privacy-and-preservation.md`,
-> `docs/decisions/0004-corrections-versus-material-changes.md` (these refine the brief
+> `docs/decisions/0004-corrections-versus-material-changes.md`,
+> `docs/decisions/0005-final-generation-eligibility.md` (these refine the brief
 > where they differ). AI data handling: `docs/security/ai-data-processing.md`. Then read `docs/architecture/overview.md`, `docs/billing/credit-engine.md`,
-> `docs/database/schema.md`, `docs/security/security-model.md`,
+> `docs/database/schema.md`, `docs/architecture/pdf-engine.md`, `docs/security/security-model.md`,
 > `docs/compliance/regulatory-risks.md`, `docs/architecture/implementation-plan.md`
 > and `docs/decisions/0001-open-decisions.md` (still-open questions). If code and docs
 > disagree, fix one of them in the same change.
@@ -180,3 +181,5 @@ Work incrementally; inspect before modifying; don't rewrite working systems; kee
 - 2026-12-15: **Milestone 3 implemented** (migration 1500, AI pipeline with mock provider, consent, explicit organisation selection, assistant UI, tests; see `docs/architecture/ai-core.md` and `docs/reviews/milestone-3-report.md`). Accepted by the owner.
 - 2026-12-15: pre-Milestone-4 items done (migration 1600: D24 CPSR guards, D25 cost reservation, evidence invalidation; wording detector corpus 429; D26 evaluation harness; `docs/reviews/pre-milestone-4-decisions.md`). **Milestone 4 approved with restrictions: Stripe test mode only; no live payments, subscriptions or real credit purchases; no paid services without approval; AI stays disabled and no real documents go to AI; final PDF generation stays disabled; no production deployment. Stop after Milestone 4 with the report; do not start Milestone 5 or activate live payments without approval. Regulatory profiles stay drafts.**
 - 2026-12-15: **Milestone 4 implemented in Stripe test mode only** (migration 1700, catalogue setup, verified webhooks, refunds, disputes, reconciliation, credits page; real test-mode run; see `docs/billing/stripe.md` and `docs/reviews/milestone-4-report.md`). Refund, dispute and billing-role rules are provisional (D6, D8, D27–D31). Awaiting owner review; Milestone 5 not started; no live payments.
+- 2026-12-15: Milestone 4 formally accepted; Milestone 5 approved (same restrictions; no production deployment, no paid services, AI disabled for real documents, prices and credit rules unchanged).
+- 2026-12-15: **Milestone 5 implemented** (migration 1900, Chromium renderer, eligibility per ADR 0005, export packages with byte-identical originals and SHA-256 manifest, D21 resolved with 45 s jobs, generate/confirm UI, versions page, E2E acceptance; see `docs/architecture/pdf-engine.md` and `docs/reviews/milestone-5-report.md`). Final generation remains switched off (D37). Awaiting owner review; do not start Milestone 6. The Platform Admin Console is a mandatory pre-launch milestone.

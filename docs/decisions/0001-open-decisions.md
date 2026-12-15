@@ -26,3 +26,14 @@ a recommendation and the milestone that needs it.
 | D27 | Who may pay for an organisation | **Approved:** owners and admins only, for subscriptions, packs and the billing portal; enforced in the server action and in SQL |
 | D28 | Duplicate subscriptions | **Approved direction, improved:** a live subscription in the database, an open subscription checkout, or a live subscription found in Stripe each blocks a new subscription checkout. A duplicate Stripe still creates is flagged for review, and staff and the organisation's owners and admins are emailed. Nothing is cancelled automatically; a customer or administrator decides. |
 | D29 | Checkout expiry | **Approved:** 30 minutes (`CHECKOUT_EXPIRY_MINUTES`). The rate limit (20 checkout attempts per organisation per hour) remains a placeholder. |
+
+## Milestone 5 (PDF engine)
+
+| # | Question | Current state | Recommendation | Blocks |
+|---|---|---|---|---|
+| D21 | Generation timeout (120 s) vs worker budget (50 s) | **Resolved, for your acceptance:** separate render and package jobs with 45 s leases; measured 2–4 s per render on one CPU (`docs/architecture/pdf-engine.md` §6) | Accept | — |
+| D33 | Claim categories (material under the materiality rules) | **Provisional list** of 10 categories in `lib/pif/claims.ts`; adding or removing one costs a credit as a material change | Confirm or edit the list; professional review of the wording | Launch |
+| D34 | Export package size limit | **Provisional:** 50 MiB (`PIF_PACKAGE_MAX_BYTES`), the Supabase per-object limit | Confirm; larger packages would need split packages | Launch |
+| D35 | PDF file attachments | Not done: originals travel only in the ZIP package (ADR 0005) | Keep the package only (simpler; no risk of altering signed files) | — |
+| D36 | Chromium on Vercel | Not measured: needs a preview-deployment spike (free, but a deployment) | Approve a preview spike with a serverless Chromium build; fallback `maxDuration` up to 300 s | Switching generation on in a hosted environment |
+| D37 | Switching final generation on | Off in every migration; tests switch it on locally only | Your decision, after D36, professional template and profile review, and the launch items | Launch |
