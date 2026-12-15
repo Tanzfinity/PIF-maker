@@ -189,7 +189,12 @@ Local, in the cloud development container, after `supabase db reset` from all mi
 | Production build | succeeded |
 | End to end (`npm run test:e2e`) | 8 tests passed (including `ai.spec.ts`) |
 
-GitHub CI: see the commit and run recorded at the end of this section once complete.
+GitHub CI: run [49595083893](https://github.com/Tanzfinity/PIF-maker/actions/runs/49595083893) on
+commit `f9b2637` (all Milestone 3 code and documentation): **success**. Every step passed: lint,
+format, typecheck, unit tests, local Supabase with all migrations, database and storage tests,
+production build and end-to-end tests (with the in-process mock provider). An earlier run on
+`2c9d95d` was cancelled by the CI concurrency rule when `f9b2637` was pushed. This report's own
+commit is recorded in the final message to the owner.
 
 ## 13. Outstanding decisions and risks
 
