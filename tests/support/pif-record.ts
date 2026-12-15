@@ -58,7 +58,6 @@ export const SAMPLE_SECTIONS: Record<number, Record<string, string>> = {
     manufacturer_name: 'Hedgerow & Thyme Botanicals Ltd (fictional)',
     manufacturer_address: 'Unit 4, Example Business Park, Exampleton EX1 2AB',
     manufacturer_country: 'GB',
-    notification_reference: 'SCPN-FICTIONAL-000123',
   },
   4: {
     method: '1. Melt butters, oils and beeswax at 70–75 °C.\n2. Cool to 45 °C and add the actives.\n3. Fill at 42 °C.',
@@ -72,6 +71,18 @@ export const SAMPLE_SECTIONS: Record<number, Record<string, string>> = {
     animal_testing_statement: 'No animal testing has been carried out on the finished product.',
   },
 };
+
+/** Fictional, clearly labelled notification references, confirmed for the record's own market. */
+export const SAMPLE_NOTIFICATION = {
+  GB: { notification_reference: 'SCPN-FICTIONAL-000123', notification_system: 'SCPN' },
+  NI: { notification_reference: 'CPNP-FICTIONAL-000456', notification_system: 'CPNP' },
+  EU: { notification_reference: 'CPNP-FICTIONAL-000789', notification_system: 'CPNP' },
+} as const;
+
+export const sampleSections = (market: 'GB' | 'NI' | 'EU'): Record<number, Record<string, string>> => ({
+  ...SAMPLE_SECTIONS,
+  2: { ...SAMPLE_SECTIONS[2], ...SAMPLE_NOTIFICATION[market] },
+});
 
 export const SAMPLE_FORMULA = [
   ['BUTYROSPERMUM PARKII (SHEA) BUTTER', 'Refined shea butter', '91080-23-8', 32.5, '32.5'],
@@ -136,7 +147,7 @@ export async function buildSampleRecord(
   opts: { market?: 'GB' | 'NI' | 'EU'; uploads?: typeof SAMPLE_UPLOADS } = {},
 ) {
   const { recordId, productId } = await createPifRecord(u.orgId, opts.market ?? 'GB');
-  for (const [step, data] of Object.entries(SAMPLE_SECTIONS)) {
+  for (const [step, data] of Object.entries(sampleSections(opts.market ?? 'GB'))) {
     await pool.query(`update public.pif_sections set data = $3 where pif_record_id = $1 and step = $2`, [
       recordId,
       Number(step),

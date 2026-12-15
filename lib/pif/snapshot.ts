@@ -11,6 +11,7 @@
 import type { PifSnapshot, SnapshotIngredient } from '@/lib/regulatory/materiality/v1';
 import type { RuleResult } from '@/lib/regulatory/completeness/v1';
 import type { CpsrStatus, DocumentationStatus } from '@/lib/regulatory/status';
+import { assessNotification, type NotificationAssessment } from '@/lib/regulatory/notification';
 import { safeFilename } from '@/lib/storage/inspect';
 import { CLAIM_LABEL, parseClaimCategories } from './claims';
 import { activeDocuments, evaluateBundle, type DocumentRow, type RecordBundle } from './records';
@@ -60,6 +61,11 @@ export type FinalSnapshot = Omit<PifSnapshot, 'documents' | 'claims' | 'product'
   organisationName: string;
   product: PifSnapshot['product'] & { brand: string | null; description: string | null };
   notificationReference: string | null;
+  /**
+   * The reference assessed against the market (added after the Milestone 5 review). Absent in
+   * snapshots taken earlier; those keep their original, generic presentation.
+   */
+  notification?: NotificationAssessment;
   formulation: { versionNo: number | null; versionLabel: string | null; notes: string | null };
   manufacturer: PifSnapshot['manufacturer'] & {
     address: string | null;
@@ -171,6 +177,11 @@ export function buildSnapshot(b: RecordBundle, organisationName: string): FinalS
       description: str(sec[1]?.description),
     },
     notificationReference: str(sec[2]?.notification_reference),
+    notification: assessNotification(
+      b.record.market,
+      str(sec[2]?.notification_reference),
+      str(sec[2]?.notification_system),
+    ),
     formulation: {
       versionNo: b.formulation?.version_no ?? null,
       versionLabel: b.formulation?.version_label ?? null,

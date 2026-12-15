@@ -7,10 +7,12 @@ import { parseClaimCategories } from '@/lib/pif/claims';
 export type FieldDef = {
   name: string;
   label: string;
-  kind: 'text' | 'textarea' | 'select' | 'checkboxes';
+  kind: 'text' | 'textarea' | 'select' | 'checkboxes' | 'confirm';
   maxLength: number;
   hint?: string;
   options?: { value: string; label: string }[];
+  /** For kind 'confirm': the value stored while the box is ticked ('' when not ticked). */
+  confirmValue?: string;
 };
 
 type SaveState =
@@ -114,7 +116,25 @@ export function StepForm({
   return (
     <div className="flex flex-col gap-4" data-testid={`step-form-${step}`}>
       {fields.map((f) =>
-        f.kind === 'checkboxes' ? (
+        f.kind === 'confirm' ? (
+          <div key={f.name} className="flex flex-col gap-1 text-sm" data-testid={`field-${f.name}`}>
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                name={f.name}
+                className="mt-1"
+                checked={!!f.confirmValue && data[f.name] === f.confirmValue}
+                disabled={!editable}
+                onChange={(e) => {
+                  onChange(f.name, e.target.checked ? (f.confirmValue ?? '') : '');
+                  void flush();
+                }}
+              />
+              <span>{f.label}</span>
+            </label>
+            {f.hint && <span className="text-xs text-ink/60">{f.hint}</span>}
+          </div>
+        ) : f.kind === 'checkboxes' ? (
           <fieldset key={f.name} className="flex flex-col gap-1 text-sm font-medium" data-testid={`field-${f.name}`}>
             <legend className="mb-1">{f.label}</legend>
             <div className="grid gap-1 sm:grid-cols-2">

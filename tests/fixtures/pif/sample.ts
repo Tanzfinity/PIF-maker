@@ -5,6 +5,7 @@
  */
 import type { FinalSnapshot, SnapshotDocument } from '@/lib/pif/snapshot';
 import { packagePath, SNAPSHOT_VERSION } from '@/lib/pif/snapshot';
+import { assessNotification } from '@/lib/regulatory/notification';
 import type { RenderMeta } from '@/lib/pdf/template';
 import { createHash } from 'node:crypto';
 
@@ -107,6 +108,13 @@ export function sampleDocuments(count = SAMPLE_DOCUMENTS.length): SnapshotDocume
   return out;
 }
 
+/** Fictional, clearly labelled references, each confirmed for its own market's system. */
+export const SAMPLE_REFERENCE = {
+  GB: { reference: 'SCPN-FICTIONAL-000123', system: 'SCPN' },
+  NI: { reference: 'CPNP-FICTIONAL-000456', system: 'CPNP' },
+  EU: { reference: 'CPNP-FICTIONAL-000789', system: 'CPNP' },
+} as const;
+
 export function sampleSnapshot(over: Partial<FinalSnapshot> = {}): FinalSnapshot {
   const market = over.market ?? 'GB';
   const profile = {
@@ -142,7 +150,8 @@ export function sampleSnapshot(over: Partial<FinalSnapshot> = {}): FinalSnapshot
       description:
         'An anhydrous balm of plant butters, oils and beeswax with calendula extract and oat kernel oil.\nSupplied in a 50 ml aluminium tin with a screw lid.',
     },
-    notificationReference: 'SCPN-FICTIONAL-000123',
+    notificationReference: SAMPLE_REFERENCE[market].reference,
+    notification: assessNotification(market, SAMPLE_REFERENCE[market].reference, SAMPLE_REFERENCE[market].system),
     formulation: {
       versionNo: 3,
       versionLabel: 'v3 — reduced lavender',
@@ -179,7 +188,7 @@ export function sampleSnapshot(over: Partial<FinalSnapshot> = {}): FinalSnapshot
     safetyNotes: null,
     documents: sampleDocuments(),
     completeness: {
-      rulesVersion: 'completeness-v1',
+      rulesVersion: 'completeness-v2',
       documentationStatus: 'documentation_supplied',
       cpsrStatus: 'uploaded_declared_signed',
       results: [

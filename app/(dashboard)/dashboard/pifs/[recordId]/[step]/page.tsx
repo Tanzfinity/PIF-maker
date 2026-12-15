@@ -17,6 +17,12 @@ import { evaluateBundle, loadRecordBundle } from '@/lib/pif/records';
 import { CLAIM_CATEGORIES } from '@/lib/pif/claims';
 import { STEP_DOCUMENTS, STEPS, STEP_SCHEMAS, isEditableStep } from '@/lib/pif/steps';
 import { plural } from '@/lib/regulatory/completeness/v1';
+import {
+  assessNotification,
+  NOTIFICATION_SYSTEM,
+  NOTIFICATION_SYSTEM_NAME,
+  notificationCheck,
+} from '@/lib/regulatory/notification';
 import { CPSR_DETAIL, SUPPLIED_EXPLANATION } from '@/lib/regulatory/status';
 import { rememberStep, recheckCompleteness } from '../../../_actions/pif';
 
@@ -126,13 +132,19 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
         },
         {
           name: 'notification_reference',
-          // GB: SCPN. NI and EU: CPNP (docs/compliance/regulatory-risks.md §1; to be confirmed, D22).
-          label:
-            record.market === 'GB'
-              ? 'SCPN notification reference (if notified)'
-              : 'CPNP notification reference (if notified)',
+          // GB: SCPN. NI and EU: CPNP (lib/regulatory/notification.ts; draft profiles, qualified review pending).
+          label: `${NOTIFICATION_SYSTEM[record.market]} notification reference (if notified)`,
           kind: 'text',
           maxLength: m('notification_reference'),
+          hint: `Enter the reference exactly as the ${NOTIFICATION_SYSTEM_NAME[NOTIFICATION_SYSTEM[record.market]]} gave it to you. PIF Studio does not submit or check notifications.`,
+        },
+        {
+          name: 'notification_system',
+          label: `This is my ${NOTIFICATION_SYSTEM[record.market]} reference for this product in ${record.market === 'EU' ? 'the European Union' : MARKET[record.market]}.`,
+          kind: 'confirm',
+          confirmValue: NOTIFICATION_SYSTEM[record.market],
+          maxLength: 4,
+          hint: 'Your PIF shows the reference under this market’s notification system only after you confirm it.',
         },
       ];
     }
@@ -261,6 +273,25 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
               editable={editable}
             />
           )}
+          {step === 2 &&
+            (() => {
+              const s2 = (section?.data ?? {}) as Record<string, unknown>;
+              const a = assessNotification(
+                record.market,
+                typeof s2.notification_reference === 'string' ? s2.notification_reference : null,
+                typeof s2.notification_system === 'string' ? s2.notification_system : null,
+              );
+              if (a.status !== 'unconfirmed' && a.status !== 'conflict') return null;
+              return (
+                <p
+                  role="status"
+                  data-testid="notification-flag"
+                  className="mt-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+                >
+                  {notificationCheck(record.market, a).message}
+                </p>
+              );
+            })()}
           {step === 3 && bundle.ingredients && (
             <p className="mt-3 text-sm text-ink/70">
               The selected version has {plural(bundle.ingredients.length, 'ingredient', 'ingredients')}.{' '}

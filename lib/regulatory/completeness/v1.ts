@@ -4,8 +4,14 @@
  * It checks PRESENCE only: never content, safety or legal compliance.
  */
 import type { CpsrStatus } from '@/lib/regulatory/status';
+import { classifyConcentration } from '@/lib/regulatory/concentration';
+import { assessNotification, notificationCheck, type Market } from '@/lib/regulatory/notification';
 
-export const COMPLETENESS_RULES_VERSION = 'completeness-v1';
+/**
+ * v2 (owner review of Milestone 5): D39 quantified concentrations and the market-aware
+ * notification reference check. Results recorded under v1 stay as they were.
+ */
+export const COMPLETENESS_RULES_VERSION = 'completeness-v2';
 
 export type Rule = {
   code: string;
@@ -23,14 +29,17 @@ export type CompletenessInput = {
     ingredients: {
       inci_name: string | null;
       concentration_value: number | string | null;
-      /** The concentration exactly as the customer entered it; used for message wording only. */
+      /** The concentration exactly as the customer entered it (D39 grammar; never changed). */
       concentration_original?: string | null;
+      concentration_unit?: string | null;
     }[];
   } | null;
   /** Active documents only: available and not requested for deletion. */
   documents: { kind: string }[];
   cpsrStatus: CpsrStatus;
   rules: Rule[];
+  /** The PIF's market; needed by market-specific checks. */
+  market?: Market;
 };
 
 export type Outcome = 'pass' | 'fail' | 'not_applicable';
@@ -96,19 +105,46 @@ function custom(check: string, input: CompletenessInput): { outcome: Outcome; me
     case 'ingredient_concentrations': {
       const list = input.formulation?.ingredients ?? [];
       if (!list.length) return { outcome: 'not_applicable' };
-      const noValue = list.filter((i) => i.concentration_value === null || i.concentration_value === '');
-      if (!noValue.length) return { outcome: 'pass' };
-      // Wording only: the outcome is the same for an empty concentration and for one entered as
-      // text that is not a single number (for example "<0.03 %"), whose original is kept as typed.
-      const asText = noValue.filter((i) => present(i.concentration_original)).length;
-      const empty = noValue.length - asText;
+      // D39: a numeric value, or the value as typed when it is a recognised quantified expression
+      // (lib/regulatory/concentration.ts). Presence only; the stored value is never changed.
+      const counts = { empty: 0, unquantified: 0, ambiguous: 0, invalid: 0 };
+      for (const i of list) {
+        if (i.concentration_value !== null && i.concentration_value !== '') continue;
+        const c = classifyConcentration(i.concentration_original, i.concentration_unit);
+        if (!c.supplied) counts[c.reason]++;
+      }
       const parts = [
-        empty ? `${plural(empty, 'ingredient has', 'ingredients have')} no concentration` : '',
-        asText
-          ? `${plural(asText, 'ingredient has', 'ingredients have')} a concentration entered as text rather than a single number (kept as entered)`
+        counts.empty ? `${plural(counts.empty, 'ingredient has', 'ingredients have')} no concentration` : '',
+        counts.unquantified
+          ? `${plural(counts.unquantified, 'ingredient has', 'ingredients have')} a concentration that is not a quantity (for example "trace")`
+          : '',
+        counts.ambiguous
+          ? `${plural(counts.ambiguous, 'ingredient has', 'ingredients have')} a concentration that can be read in more than one way (unit or separator unclear)`
+          : '',
+        counts.invalid
+          ? `${plural(counts.invalid, 'ingredient has', 'ingredients have')} a concentration outside the possible range`
           : '',
       ].filter(Boolean);
-      return { outcome: 'fail', message: `${parts.join('; ')}.`.replace(/^./, (c) => c.toUpperCase()) };
+      if (!parts.length) return { outcome: 'pass' };
+      return {
+        outcome: 'fail',
+        message:
+          `${parts.join('; ')}.${counts.unquantified + counts.ambiguous + counts.invalid ? ' Values are kept as entered.' : ''}`.replace(
+            /^./,
+            (c) => c.toUpperCase(),
+          ),
+      };
+    }
+    case 'notification_reference_market': {
+      if (!input.market) return { outcome: 'fail', message: 'This check is not available yet.' };
+      const s2 = input.sections[2] ?? {};
+      const a = assessNotification(
+        input.market,
+        typeof s2.notification_reference === 'string' ? s2.notification_reference : null,
+        typeof s2.notification_system === 'string' ? s2.notification_system : null,
+      );
+      const r = notificationCheck(input.market, a);
+      return r.pass ? { outcome: 'pass' } : { outcome: 'fail', message: r.message };
     }
     case 'cpsr_declared':
       if (input.cpsrStatus === 'uploaded_declared_signed') return { outcome: 'pass' };

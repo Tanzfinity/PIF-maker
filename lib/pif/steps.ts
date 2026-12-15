@@ -23,6 +23,9 @@ export const STEP_SCHEMAS = {
     manufacturer_address: t(500),
     manufacturer_country: t(2),
     notification_reference: t(100),
+    // The customer's explicit confirmation of the system the reference belongs to; must match the
+    // record's market (lib/regulatory/notification.ts; also enforced in the database).
+    notification_system: z.enum(['SCPN', 'CPNP', '']).optional(),
   }),
   3: z.object({ formulation_id: id, formula_notes: t(5000) }),
   4: z.object({

@@ -164,6 +164,7 @@ describe('final PIF PDF rendering', { timeout: 60_000 }, () => {
     const s = sampleSnapshot({
       product: { ...base.product, brand: null, description: null },
       notificationReference: null,
+      notification: { ...base.notification!, status: 'none', reference: null, system: null },
       manufacturer: { ...base.manufacturer, gmpStandard: null },
       claims: [],
       claimsText: null,
@@ -213,6 +214,14 @@ describe('final PIF PDF rendering', { timeout: 60_000 }, () => {
     expect(all).not.toContain('ppmppm');
     expect(all).toContain(squash('<0.03 %'));
     expect(s.ingredients.at(-1)!.concentration).toBe('<0.03 %');
+    // Market-specific notification terminology, whole words in the unsquashed text layer.
+    const sys = market === 'GB' ? 'SCPN' : 'CPNP';
+    const pdf = await getDocumentProxy(new Uint8Array(r.bytes));
+    const { extractText } = await import('unpdf');
+    const plain = (await extractText(pdf, { mergePages: true })).text;
+    await pdf.loadingTask.destroy();
+    expect(plain).toMatch(new RegExp(`${sys} notification reference\\s+${s.notificationReference}`));
+    expect(plain).not.toMatch(new RegExp(`\\b${sys === 'SCPN' ? 'CPNP' : 'SCPN'}\\b`, 'i'));
     // Statuses describe eligibility only.
     expect(pages[0]).toContain(squash('Final PIF generated — required blocking documentation supplied.'));
     expect(pages[0]).not.toContain(squash('Final PIF version'));

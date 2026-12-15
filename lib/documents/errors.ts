@@ -19,6 +19,8 @@ export const DOCUMENT_MESSAGES = {
   CONFLICT:
     'This was changed in another window or by a colleague since you opened it. Your changes were not saved. Reload to see the latest version.',
   INVALID_REFERENCE: 'That selection is not valid for this PIF.',
+  NOTIFICATION_MARKET_MISMATCH:
+    'This notification reference or confirmation does not match the market of this PIF (Great Britain: SCPN; Northern Ireland and the EU: CPNP). Nothing was saved.',
   INVALID_INPUT: 'Please check the information you entered.',
   INVALID_STATE: 'This action is not possible in the document’s current state.',
   ALREADY_REQUESTED: 'A request of this type is already open.',

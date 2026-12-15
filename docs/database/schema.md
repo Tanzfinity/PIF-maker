@@ -32,6 +32,13 @@ Milestone 5 (migration `20261215001900_pdf_engine.sql`) added `pif_exports` (exp
 ready or failed; one live package per generated PDF; members read, only the worker writes),
 `pif_documents.render_metadata`, and the internal `app.completeness_checks` (when completeness was last
 recorded, used by the generation eligibility check; `docs/architecture/pdf-engine.md` §4).
+Migration `20261215002000_market_notification_reference.sql` adds no tables: step 2 of
+`pif_sections.data` gains `notification_system` (the customer's explicit confirmation, `SCPN` or
+`CPNP`); `app.notification_system(market)` maps GB to SCPN and NI and EU to CPNP; the trigger
+`pif_sections_notification` (`app.check_notification_reference`) refuses a confirmation or a
+newly entered reference that names the other market's system (`NOTIFICATION_MARKET_MISMATCH`) and
+leaves unchanged existing data alone; the draft `BUSINESS.NOTIFICATION` rules become the custom,
+still non-blocking, `notification_reference_market` check (`docs/compliance/market-specific-data.md`).
 Migration `20261215001600_ai_safeguards.sql` adds no tables: it adds the D24 guards (triggers on `jobs`,
 `ai_usage_events`, `document_extractions`, `ai_suggestions`; a document's `kind` is immutable), cost
 reservation in `begin_ai_run`, and evidence-state tracking (`docs/architecture/ai-core.md` §7).

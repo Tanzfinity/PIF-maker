@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import type { FinalSnapshot, SnapshotDocument } from '@/lib/pif/snapshot';
 import { snapshotCpsr } from '@/lib/pif/snapshot';
 import { CPSR_DETAIL, PLATFORM_DISCLAIMER, STATUS_TEXT, SUPPLIED_EXPLANATION } from '@/lib/regulatory/status';
+import { notificationLabel, notificationNote } from '@/lib/regulatory/notification';
 import { esc, h, multiline, raw, type Raw } from './html';
 
 export const TEMPLATE_VERSION = 'pif-template-v1';
@@ -165,6 +166,14 @@ function rows(items: [string, Raw | string | null | undefined][]): Raw {
   return h`<table class="kv"><tbody>${items.map(
     ([k, v]) => h`<tr><th scope="row">${k}</th><td>${typeof v === 'string' || v == null ? value(v) : v}</td></tr>`,
   )}</tbody></table>`;
+}
+
+/** Market-specific label; snapshots taken before the Milestone 5 review keep the generic label. */
+function notificationRow(s: FinalSnapshot): [string, Raw | string | null] {
+  const a = s.notification;
+  if (!a) return ['Notification reference', s.notificationReference];
+  const note = h`<span class="note">${notificationNote(s.market, a)}</span>`;
+  return [notificationLabel(a), a.reference ? h`${a.reference}${note}` : h`${NOT_PROVIDED}${note}`];
 }
 
 function section(id: SectionId, n: number, body: Raw): Raw {
@@ -330,7 +339,7 @@ export function renderPifHtml(
       ['Product type', s.product.type],
       ['Intended purpose and use', s.product.intendedPurpose],
       ['Description', s.product.description],
-      ['Notification reference', s.notificationReference],
+      notificationRow(s),
     ]),
   );
 

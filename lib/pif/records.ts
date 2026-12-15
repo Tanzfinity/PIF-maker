@@ -191,6 +191,7 @@ export function evaluateBundle(b: RecordBundle) {
     documents: activeDocuments(b.documents),
     cpsrStatus: b.record.cpsr_status,
     rules: b.rules,
+    market: b.record.market,
   });
 }
 

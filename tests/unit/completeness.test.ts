@@ -105,7 +105,7 @@ describe('completeness checker v1 (presence only)', () => {
     expect(r.supplied).toBe(false);
   });
 
-  it('words counts in the singular and plural, and names concentrations entered as text', () => {
+  it('words counts in the singular and plural', () => {
     const msg = (ingredients: CompletenessInput['formulation']) =>
       evaluate({ ...complete, formulation: ingredients }).results.find((x) => x.code === 'FORMULATION.CONCENTRATIONS')!;
     const one = msg({ ingredients: [{ inci_name: 'AQUA', concentration_value: null }] });
@@ -123,9 +123,8 @@ describe('completeness checker v1 (presence only)', () => {
         { inci_name: 'LINALOOL', concentration_value: null, concentration_original: '<0.03 %' },
       ],
     });
-    expect(asText.message).toBe(
-      '1 ingredient has no concentration; 1 ingredient has a concentration entered as text rather than a single number (kept as entered).',
-    );
+    // D39: "<0.03 %" is a recognised quantified expression, so only the empty one is reported.
+    expect(asText.message).toBe('1 ingredient has no concentration.');
     // Wording only: the outcome is unchanged.
     expect([one.outcome, two.outcome, asText.outcome]).toEqual(['fail', 'fail', 'fail']);
     const claims = (n: number) =>

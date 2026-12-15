@@ -7,6 +7,7 @@ import { serviceClient } from '@/lib/database/service';
 import { currentOrg } from '@/lib/pif/context';
 import { activeDocuments, evaluateBundle, loadRecordBundle } from '@/lib/pif/records';
 import { DOCUMENT_KIND_LABEL } from '@/lib/pif/steps';
+import { assessNotification, notificationLabel, notificationNote } from '@/lib/regulatory/notification';
 import { CPSR_DETAIL, PLATFORM_DISCLAIMER, PREVIEW_WATERMARK, recordStatuses } from '@/lib/regulatory/status';
 
 // Never indexed or cached; generated per request and not stored.
@@ -126,7 +127,19 @@ export default async function PreviewPage({ params }: PageProps<'/dashboard/pifs
               />
               <Row label="Manufacturer" value={sec[2]?.manufacturer_name} />
               <Row label="Manufacturer address" value={sec[2]?.manufacturer_address} />
-              <Row label="Notification reference" value={sec[2]?.notification_reference} />
+              {(() => {
+                const a = assessNotification(
+                  b.record.market,
+                  sec[2]?.notification_reference as string | undefined,
+                  sec[2]?.notification_system as string | undefined,
+                );
+                return (
+                  <Row
+                    label={notificationLabel(a)}
+                    value={a.reference ? `${a.reference}\n${notificationNote(b.record.market, a)}` : null}
+                  />
+                );
+              })()}
             </dl>
           </section>
 

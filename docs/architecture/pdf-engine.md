@@ -75,8 +75,13 @@ unit tests.
   `<wbr>`, which adds nothing to the text layer), so they are not cut mid-word and stay
   searchable. SHA-256 fingerprints may still break anywhere. The completeness table has fixed
   column widths so the longest identifiers fit on one line.
+- **Notification reference** (section 1) is labelled with the market's system (SCPN for GB, CPNP
+  for NI and EU) only when the customer has confirmed it; otherwise it is shown as entered under a
+  neutral label. Snapshots taken earlier keep the generic label
+  (`docs/compliance/market-specific-data.md` §1).
 - **Completeness messages** use singular and plural correctly ("1 ingredient", "2 ingredients")
-  and name concentrations entered as text separately (wording only; see D39).
+  and, under D39, count recognised quantified concentrations such as "<0.03 %" as supplied
+  (`docs/compliance/market-specific-data.md` §2).
 
 Missing optional information is shown as "Not provided", never invented. Incomplete records
 cannot be generated at all (§4); the watermarked **draft preview** remains for them.
