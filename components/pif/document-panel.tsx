@@ -1,0 +1,331 @@
+'use client';
+
+import { useEffect, useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { ActionForm } from '@/components/forms/action-form';
+import {
+  beginUpload,
+  cancelDocumentDeletion,
+  completeUpload,
+  declareCpsr,
+  downloadDocument,
+  refreshCompleteness,
+  requestDocumentDeletion,
+} from '@/app/(dashboard)/dashboard/_actions/documents';
+import { uploadToQuarantine } from '@/lib/storage/browser';
+import type { DocumentRow } from '@/lib/pif/records';
+
+const SOURCES = [
+  ['safety_assessor', 'Safety assessor'],
+  ['manufacturer', 'Manufacturer'],
+  ['supplier', 'Supplier'],
+  ['laboratory', 'Laboratory'],
+  ['customer', 'My business'],
+  ['other', 'Other'],
+] as const;
+
+const REJECT_REASON: Record<string, string> = {
+  malware: 'Rejected: the malware scan flagged this file. It has not been made available.',
+  type_mismatch: 'Rejected: the file content does not match its type.',
+  type_not_allowed: 'Rejected: this file type is not accepted.',
+  too_large: 'Rejected: the file is larger than the upload limit.',
+  empty: 'Rejected: the file is empty.',
+};
+
+const ACCEPT = '.pdf,.png,.jpg,.jpeg,.csv,.docx,.xlsx';
+const date = (iso: string) =>
+  new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/London' }).format(
+    new Date(iso),
+  );
+
+export function statusLabel(d: DocumentRow): string {
+  if (d.status === 'available') return 'Available';
+  if (d.status === 'integrity_failed') return 'Withheld: failed an integrity check';
+  if (d.status === 'rejected') return REJECT_REASON[String(d.scan_result?.reason)] ?? 'Rejected';
+  return d.scan_result ? 'Held in quarantine: awaiting malware scanning (not yet available)' : 'Checking file…';
+}
+
+function UploadControl({
+  recordId,
+  kind,
+  supersedesId,
+  label,
+  defaultSource,
+}: {
+  recordId: string;
+  kind: string;
+  supersedesId?: string;
+  label: string;
+  defaultSource: string;
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  function submit(form: FormData) {
+    const file = fileRef.current?.files?.[0];
+    if (!file) return setError('Choose a file first.');
+    setError(null);
+    setDone(null);
+    start(async () => {
+      const intent = await beginUpload({
+        recordId,
+        kind,
+        filename: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        size: file.size,
+        sourceType: String(form.get('source_type')),
+        sourceName: String(form.get('source_name') ?? '') || undefined,
+        sourceReference: String(form.get('source_reference') ?? '') || undefined,
+        supersedesId,
+      });
+      if (!intent.ok) return setError(intent.error);
+      if (!(await uploadToQuarantine(intent.path, intent.token, file))) {
+        return setError('The upload did not finish. Please try again.');
+      }
+      const fin = await completeUpload(intent.documentId);
+      if (!fin.ok) return setError(fin.error ?? 'The upload did not finish.');
+      if (fileRef.current) fileRef.current.value = '';
+      setDone('Uploaded. The file is being checked before it becomes available.');
+      router.refresh();
+    });
+  }
+
+  return (
+    <form action={submit} className="flex flex-wrap items-end gap-2 text-sm" aria-label={label}>
+      <label className="flex flex-col gap-1">
+        <span className="text-xs text-ink/60">File (PDF, PNG, JPEG, CSV, DOCX or XLSX)</span>
+        <input
+          ref={fileRef}
+          type="file"
+          name="file"
+          accept={ACCEPT}
+          required
+          aria-label={`${label}: file`}
+          className="text-sm"
+        />
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="text-xs text-ink/60">Source</span>
+        <select
+          name="source_type"
+          defaultValue={defaultSource}
+          className="rounded border border-ink/20 bg-white px-2 py-1"
+        >
+          {SOURCES.map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="text-xs text-ink/60">Source name (optional)</span>
+        <input name="source_name" maxLength={200} className="rounded border border-ink/20 bg-white px-2 py-1" />
+      </label>
+      <button type="submit" disabled={pending} className="rounded-md bg-ink px-3 py-1.5 text-paper disabled:opacity-60">
+        {pending ? 'Uploading…' : label}
+      </button>
+      {error && (
+        <p role="alert" className="w-full text-red-700">
+          {error}
+        </p>
+      )}
+      {done && (
+        <p role="status" className="w-full text-moss">
+          {done}
+        </p>
+      )}
+    </form>
+  );
+}
+
+export function DocumentPanel({
+  recordId,
+  kind,
+  label,
+  documents,
+  currentCpsrId,
+  editable,
+}: {
+  recordId: string;
+  kind: string;
+  label: string;
+  documents: DocumentRow[];
+  currentCpsrId: string | null;
+  editable: boolean;
+}) {
+  const router = useRouter();
+  const checking = documents.some((d) => d.status === 'quarantined' && !d.scan_result);
+  // While a scan is running, refresh a few times so the result appears without a reload.
+  useEffect(() => {
+    if (!checking) return;
+    let n = 0;
+    const t = setInterval(async () => {
+      if (++n > 20) return clearInterval(t);
+      await refreshCompleteness(recordId);
+      router.refresh();
+    }, 3000);
+    return () => clearInterval(t);
+  }, [checking, recordId, router]);
+
+  const isCpsr = kind === 'cpsr';
+  const supersededIds = new Set(
+    documents
+      .filter((d) => d.supersedes_id && d.status === 'available' && !d.deletion_requested_at)
+      .map((d) => d.supersedes_id),
+  );
+  const pendingReplacement = new Set(
+    documents.filter((d) => d.supersedes_id && d.status === 'quarantined').map((d) => d.supersedes_id),
+  );
+  const activeCpsr =
+    isCpsr && documents.some((d) => d.status !== 'rejected' && !d.deletion_requested_at && !supersededIds.has(d.id));
+
+  return (
+    <section className="rounded-md border border-ink/10 p-4" aria-label={label} data-testid={`documents-${kind}`}>
+      <h3 className="mb-2 text-sm font-medium">{label}</h3>
+      {documents.length === 0 && <p className="text-sm text-ink/60">Nothing uploaded.</p>}
+      <ul className="flex flex-col gap-3">
+        {documents.map((d) => (
+          <li key={d.id} className="rounded border border-ink/10 bg-paper/50 p-3 text-sm" data-testid="document">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="font-medium break-all">{d.original_filename}</span>
+              <span className="text-xs text-ink/60">Uploaded {date(d.uploaded_at)}</span>
+            </div>
+            <p className="text-xs" data-testid="document-status">
+              {statusLabel(d)}
+              {supersededIds.has(d.id) && ' · Replaced by a newer upload (this original is kept unchanged)'}
+              {d.deletion_requested_at && ` · Deletion requested: ${d.deletion_reason ?? ''}`}
+            </p>
+            {d.sha256 && d.status === 'available' && (
+              <p className="font-mono text-[11px] text-ink/50">SHA-256 {d.sha256}</p>
+            )}
+            {d.signature_present && (
+              <p className="text-xs text-ink/70">
+                Contains a digital signature. PIF Studio keeps the file byte-for-byte; it has not validated the
+                signature.
+              </p>
+            )}
+            {isCpsr && d.cpsr_signed_declaration && (
+              <p className="text-xs text-ink/70">
+                Declared by you on {d.cpsr_declared_at ? date(d.cpsr_declared_at) : '—'} as a complete assessment signed
+                by {d.cpsr_assessor_name}.
+              </p>
+            )}
+            <div className="mt-2 flex flex-wrap gap-2">
+              {d.status === 'available' && (
+                <ActionForm action={downloadDocument} className="contents">
+                  <input type="hidden" name="document_id" value={d.id} />
+                  <button
+                    type="submit"
+                    className="rounded border border-ink/20 bg-white px-2 py-1 text-xs hover:bg-sage"
+                  >
+                    Download original
+                  </button>
+                </ActionForm>
+              )}
+              {editable && d.deletion_requested_at && (
+                <ActionForm action={cancelDocumentDeletion} className="contents">
+                  <input type="hidden" name="document_id" value={d.id} />
+                  <input type="hidden" name="record_id" value={recordId} />
+                  <button
+                    type="submit"
+                    className="rounded border border-ink/20 bg-white px-2 py-1 text-xs hover:bg-sage"
+                  >
+                    Cancel deletion request
+                  </button>
+                </ActionForm>
+              )}
+            </div>
+            {editable && isCpsr && d.id === currentCpsrId && d.status === 'available' && !d.cpsr_signed_declaration && (
+              <ActionForm
+                action={declareCpsr}
+                className="mt-3 flex flex-col gap-2 rounded border border-moss/30 bg-sage/50 p-3"
+                testId="cpsr-declaration"
+              >
+                <input type="hidden" name="document_id" value={d.id} />
+                <input type="hidden" name="record_id" value={recordId} />
+                <label className="flex flex-col gap-1 text-xs font-medium">
+                  Safety assessor’s name (as shown in the report)
+                  <input
+                    name="assessor_name"
+                    required
+                    minLength={2}
+                    maxLength={200}
+                    className="rounded border border-ink/20 bg-white px-2 py-1 text-sm font-normal"
+                  />
+                </label>
+                <label className="flex items-start gap-2 text-xs">
+                  <input type="checkbox" name="confirm" required className="mt-0.5" />
+                  <span>
+                    I declare that this file is a complete Cosmetic Product Safety Report (Parts A and B) for this
+                    product, completed and signed by a suitably qualified safety assessor. I understand that PIF Studio
+                    does not review or validate its content.
+                  </span>
+                </label>
+                <button type="submit" className="self-start rounded-md bg-ink px-3 py-1.5 text-xs text-paper">
+                  Confirm declaration
+                </button>
+              </ActionForm>
+            )}
+            {editable && !d.deletion_requested_at && d.status !== 'quarantined' && (
+              <details className="mt-2 text-xs">
+                <summary className="cursor-pointer text-ink/70">More actions</summary>
+                <div className="mt-2 flex flex-col gap-3">
+                  {d.status === 'available' && !supersededIds.has(d.id) && !pendingReplacement.has(d.id) && (
+                    <div>
+                      <p className="mb-1 text-ink/70">
+                        Replace with a new file. The original is kept unchanged in the document history.
+                        {isCpsr && ' A new CPSR needs a new declaration.'}
+                      </p>
+                      <UploadControl
+                        recordId={recordId}
+                        kind={kind}
+                        supersedesId={d.id}
+                        label="Upload replacement"
+                        defaultSource={d.source_type}
+                      />
+                    </div>
+                  )}
+                  <ActionForm action={requestDocumentDeletion} className="flex flex-wrap items-end gap-2">
+                    <input type="hidden" name="document_id" value={d.id} />
+                    <input type="hidden" name="record_id" value={recordId} />
+                    <label className="flex flex-col gap-1">
+                      Reason for deletion request
+                      <input
+                        name="reason"
+                        required
+                        minLength={3}
+                        maxLength={500}
+                        className="rounded border border-ink/20 bg-white px-2 py-1"
+                      />
+                    </label>
+                    <button type="submit" className="rounded border border-red-700/40 bg-white px-2 py-1 text-red-800">
+                      Request deletion
+                    </button>
+                  </ActionForm>
+                  <p className="text-ink/60">
+                    A deletion request removes the file from this PIF straight away. The stored original is kept until
+                    the retention policy has been decided (documents may have to be kept for ten years).
+                  </p>
+                </div>
+              </details>
+            )}
+          </li>
+        ))}
+      </ul>
+      {editable && !activeCpsr && (
+        <div className="mt-3">
+          <UploadControl
+            recordId={recordId}
+            kind={kind}
+            label={isCpsr ? 'Upload CPSR' : 'Upload'}
+            defaultSource={isCpsr ? 'safety_assessor' : 'customer'}
+          />
+        </div>
+      )}
+    </section>
+  );
+}

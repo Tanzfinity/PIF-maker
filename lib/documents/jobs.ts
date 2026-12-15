@@ -6,6 +6,7 @@ import { JobError, type ClaimedJob } from '@/lib/jobs/errors';
 import { clamavScanner, noScanner, type MalwareScanner } from '@/lib/storage/scanner';
 import { scanDocument } from './scan';
 import { buildExport } from './export';
+import { recomputeCompleteness } from '@/lib/pif/records';
 
 export function configuredScanner(): MalwareScanner {
   const env = serverEnv();
@@ -15,11 +16,20 @@ export function configuredScanner(): MalwareScanner {
 export async function documentScanHandler(job: ClaimedJob) {
   const id = job.payload.document_id;
   if (typeof id !== 'string') throw new JobError('BAD_PAYLOAD', 'document_id missing', false);
-  return scanDocument(id, {
-    db: serviceClient(),
+  const db = serviceClient();
+  const result = await scanDocument(id, {
+    db,
     scanner: configuredScanner(),
     maxBytes: serverEnv().UPLOAD_MAX_FILE_BYTES,
   });
+  // A promoted (or rejected) document changes what counts as supplied: recompute the record.
+  const { data: doc } = await db
+    .from('pif_documents')
+    .select('organisation_id, pif_record_id')
+    .eq('id', id)
+    .maybeSingle<{ organisation_id: string; pif_record_id: string | null }>();
+  if (doc?.pif_record_id) await recomputeCompleteness(db, doc.organisation_id, doc.pif_record_id);
+  return result;
 }
 
 export async function dataExportHandler(job: ClaimedJob) {

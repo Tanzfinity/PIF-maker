@@ -18,7 +18,10 @@ export default function DashboardLayout({ children }: LayoutProps<'/dashboard'>)
         <aside className="w-60 border-r border-ink/10 p-4">
           <DashboardNav />
         </aside>
-        <main className="flex-1 p-8">{children}</main>
+        <main className="flex-1 p-8">
+          {/* Pages read the session and organisation data at request time. */}
+          <Suspense fallback={<p className="text-sm text-ink/60">Loading…</p>}>{children}</Suspense>
+        </main>
       </div>
     </div>
   );

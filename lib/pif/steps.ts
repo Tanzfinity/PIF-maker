@@ -1,0 +1,74 @@
+/**
+ * The seven wizard steps (CLAUDE.md §5) and the schema of the data each step stores in
+ * pif_sections.data. Shared by the browser (form layout) and the server (validation).
+ */
+import { z } from 'zod';
+
+const t = (max: number) => z.string().max(max).optional();
+const id = z.union([z.uuid(), z.literal('')]).optional();
+
+export const STEP_SCHEMAS = {
+  1: z.object({
+    name: t(200),
+    brand: t(200),
+    category: t(100),
+    product_type: t(100),
+    intended_purpose: t(2000),
+    description: t(5000),
+  }),
+  2: z.object({
+    responsible_person_id: id,
+    manufacturer_name: t(200),
+    manufacturer_address: t(500),
+    manufacturer_country: t(2),
+    notification_reference: t(100),
+  }),
+  3: z.object({ formulation_id: id, formula_notes: t(5000) }),
+  4: z.object({
+    method: t(10000),
+    manufacturing_site: t(500),
+    gmp_statement: t(5000),
+    gmp_standard: t(200),
+  }),
+  5: z.object({ safety_notes: t(5000) }),
+  6: z.object({
+    claims: t(5000),
+    animal_testing_statement: t(2000),
+    declarations_notes: t(5000),
+  }),
+} as const;
+
+export type EditableStep = keyof typeof STEP_SCHEMAS;
+export const isEditableStep = (n: number): n is EditableStep => n >= 1 && n <= 6;
+
+export const STEPS = [
+  { step: 1, title: 'Product information' },
+  { step: 2, title: 'Business information' },
+  { step: 3, title: 'Formulation' },
+  { step: 4, title: 'Manufacturing' },
+  { step: 5, title: 'Safety documentation' },
+  { step: 6, title: 'Claims and declarations' },
+  { step: 7, title: 'Review' },
+] as const;
+
+/** Document kinds uploaded on each step. */
+export const STEP_DOCUMENTS: Record<number, { kind: string; label: string }[]> = {
+  4: [{ kind: 'gmp', label: 'GMP evidence' }],
+  5: [
+    { kind: 'cpsr', label: 'Cosmetic Product Safety Report (CPSR)' },
+    { kind: 'stability', label: 'Stability data' },
+    { kind: 'micro', label: 'Microbiological data' },
+    { kind: 'packaging', label: 'Packaging compatibility' },
+    { kind: 'other', label: 'Other safety documents' },
+  ],
+  6: [
+    { kind: 'claims_evidence', label: 'Claims evidence' },
+    { kind: 'animal_testing', label: 'Animal testing statements' },
+  ],
+};
+
+export const DOCUMENT_KIND_LABEL: Record<string, string> = Object.fromEntries(
+  Object.values(STEP_DOCUMENTS)
+    .flat()
+    .map((d) => [d.kind, d.label]),
+);

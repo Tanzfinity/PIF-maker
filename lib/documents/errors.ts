@@ -42,6 +42,8 @@ export function toDocumentError(dbMessage: string): DocumentError {
   if (prefix === 'IMMUTABLE') return new DocumentError('INVALID_STATE');
   if (prefix === 'INVALID_PROFILE') return new DocumentError('INVALID_INPUT');
   if (prefix in DOCUMENT_MESSAGES) return new DocumentError(prefix as DocumentErrorCode);
+  if (/row-level security|permission denied/.test(dbMessage)) return new DocumentError('FORBIDDEN');
+  if (/single JSON object|no rows/.test(dbMessage)) return new DocumentError('NOT_FOUND');
   if (/check constraint|invalid input syntax|violates/.test(dbMessage)) return new DocumentError('INVALID_INPUT');
   return new DocumentError('UNKNOWN');
 }

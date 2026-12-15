@@ -1,0 +1,195 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { saveSection } from '@/app/(dashboard)/dashboard/_actions/pif';
+
+export type FieldDef = {
+  name: string;
+  label: string;
+  kind: 'text' | 'textarea' | 'select';
+  maxLength: number;
+  hint?: string;
+  options?: { value: string; label: string }[];
+};
+
+type SaveState =
+  | { kind: 'idle' }
+  | { kind: 'dirty' }
+  | { kind: 'saving' }
+  | { kind: 'saved'; at: string }
+  | { kind: 'error'; text: string }
+  | { kind: 'conflict'; text: string };
+
+const AUTOSAVE_MS = 1200;
+const control =
+  'rounded-md border border-ink/20 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-moss focus:ring-2 focus:ring-moss/30 disabled:bg-paper disabled:text-ink/60';
+
+/**
+ * One wizard step with autosave. Saves are sequential and carry the revision this browser last
+ * saw; if anyone else saved meanwhile, the server refuses (CONFLICT) and autosave stops, keeping
+ * the typed text on screen so nothing is lost or silently overwritten.
+ */
+export function StepForm({
+  recordId,
+  step,
+  fields,
+  initialData,
+  initialRevision,
+  editable,
+}: {
+  recordId: string;
+  step: number;
+  fields: FieldDef[];
+  initialData: Record<string, string>;
+  initialRevision: number;
+  editable: boolean;
+}) {
+  const [data, setData] = useState(initialData);
+  const [state, setState] = useState<SaveState>({ kind: 'idle' });
+  const revision = useRef(initialRevision);
+  const latest = useRef(data);
+  const dirty = useRef(false);
+  const inFlight = useRef(false);
+  const blocked = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const flush = useCallback(async () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    if (!dirty.current || inFlight.current || blocked.current) return;
+    inFlight.current = true;
+    let savedAt: string | null = null;
+    // Sequential saves: keep going while the user typed during the previous save.
+    while (dirty.current && !blocked.current) {
+      dirty.current = false;
+      setState({ kind: 'saving' });
+      const payload = Object.fromEntries(Object.entries(latest.current).filter(([, v]) => v !== ''));
+      const res = await saveSection({ recordId, step, revision: revision.current, data: payload });
+      if (res.ok) {
+        revision.current = res.revision;
+        savedAt = res.savedAt;
+      } else if (res.conflict) {
+        blocked.current = true;
+        setState({ kind: 'conflict', text: res.error });
+        savedAt = null;
+      } else {
+        dirty.current = true;
+        setState({ kind: 'error', text: res.error });
+        savedAt = null;
+        break;
+      }
+    }
+    inFlight.current = false;
+    if (savedAt) {
+      setState({
+        kind: 'saved',
+        at: new Date(savedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      });
+    }
+  }, [recordId, step]);
+
+  const onChange = (name: string, value: string) => {
+    const next = { ...latest.current, [name]: value };
+    latest.current = next;
+    setData(next);
+    dirty.current = true;
+    if (!blocked.current) setState({ kind: 'dirty' });
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void flush(), AUTOSAVE_MS);
+  };
+
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (dirty.current || inFlight.current) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      // Leaving the step inside the app: save what is pending.
+      void flush();
+    };
+  }, [flush]);
+
+  return (
+    <div className="flex flex-col gap-4" data-testid={`step-form-${step}`}>
+      {fields.map((f) => (
+        <label key={f.name} className="flex flex-col gap-1 text-sm font-medium">
+          {f.label}
+          {f.kind === 'textarea' ? (
+            <textarea
+              name={f.name}
+              rows={f.maxLength > 2000 ? 6 : 3}
+              className={control}
+              value={data[f.name] ?? ''}
+              maxLength={f.maxLength}
+              disabled={!editable}
+              onChange={(e) => onChange(f.name, e.target.value)}
+              onBlur={() => void flush()}
+            />
+          ) : f.kind === 'select' ? (
+            <select
+              name={f.name}
+              className={control}
+              value={data[f.name] ?? ''}
+              disabled={!editable}
+              onChange={(e) => {
+                onChange(f.name, e.target.value);
+                void flush();
+              }}
+            >
+              <option value="">Not selected</option>
+              {f.options?.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              name={f.name}
+              className={control}
+              value={data[f.name] ?? ''}
+              maxLength={f.maxLength}
+              disabled={!editable}
+              onChange={(e) => onChange(f.name, e.target.value)}
+              onBlur={() => void flush()}
+            />
+          )}
+          {f.hint && <span className="text-xs font-normal text-ink/60">{f.hint}</span>}
+        </label>
+      ))}
+      {editable && (
+        <div aria-live="polite" className="min-h-5 text-xs" data-testid="autosave-status">
+          {state.kind === 'dirty' && <span className="text-ink/60">Unsaved changes…</span>}
+          {state.kind === 'saving' && <span className="text-ink/60">Saving…</span>}
+          {state.kind === 'saved' && <span className="text-moss">All changes saved at {state.at}</span>}
+          {state.kind === 'error' && (
+            <span role="alert" className="text-red-700">
+              {state.text}{' '}
+              <button type="button" className="underline" onClick={() => void flush()}>
+                Try again
+              </button>
+            </span>
+          )}
+        </div>
+      )}
+      {state.kind === 'conflict' && (
+        <div
+          role="alert"
+          className="rounded-md border border-red-700/30 bg-red-50 p-3 text-sm text-red-900"
+          data-testid="conflict"
+        >
+          <p>{state.text}</p>
+          <p className="mt-1">Autosave is paused. Copy anything you want to keep from the form, then reload.</p>
+          <button
+            type="button"
+            className="mt-2 rounded-md border border-red-700/40 bg-white px-3 py-1"
+            onClick={() => window.location.reload()}
+          >
+            Reload the latest version
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
