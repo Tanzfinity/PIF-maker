@@ -1,0 +1,16 @@
+# PIF Studio
+
+AI-assisted cosmetics Product Information File (PIF) preparation and storage for Great Britain, Northern Ireland and the EU.
+
+**Status:** architecture proposed, awaiting review. No application code yet.
+
+- Project instructions: [`CLAUDE.md`](CLAUDE.md)
+- Architecture: [`docs/architecture/overview.md`](docs/architecture/overview.md)
+- Credits, subscriptions and Stripe: [`docs/billing/credit-engine.md`](docs/billing/credit-engine.md)
+- Database: [`docs/database/schema.md`](docs/database/schema.md)
+- Security: [`docs/security/security-model.md`](docs/security/security-model.md)
+- Regulatory model and risks: [`docs/compliance/regulatory-risks.md`](docs/compliance/regulatory-risks.md)
+- Plan: [`docs/architecture/implementation-plan.md`](docs/architecture/implementation-plan.md)
+- Open decisions: [`docs/decisions/0001-open-decisions.md`](docs/decisions/0001-open-decisions.md)
+
+PIF Studio organises documentation. It does not produce safety assessments or compliance certificates, and does not replace a Responsible Person or qualified safety assessor.

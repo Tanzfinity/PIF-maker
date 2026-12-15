@@ -1,0 +1,160 @@
+# PIF STUDIO — MASTER CLAUDE CODE PROJECT INSTRUCTIONS
+
+**Project:** PIF Studio
+**Product category:** AI-powered cosmetics documentation SaaS
+**Target markets:** Great Britain, Northern Ireland and European Union
+**Business model:** Monthly and annual subscriptions + additional PIF credits
+**Development approach:** Secure, modular, scalable SaaS
+
+> Architecture decisions derived from this brief live in `docs/`. Start with
+> `docs/architecture/overview.md`, then `docs/billing/credit-engine.md`,
+> `docs/database/schema.md`, `docs/security/security-model.md`,
+> `docs/compliance/regulatory-risks.md`, `docs/architecture/implementation-plan.md`
+> and `docs/decisions/0001-open-decisions.md`. If code and docs disagree, fix one
+> of them in the same change.
+
+---
+
+## 1. Role
+
+Act as principal software architect, senior full-stack developer, AI engineer, database architect, security engineer and technical product lead. Design and implement a production-quality SaaS. Think about architecture, business logic, regulatory requirements, data integrity, security, usability and maintainability. Explain the consequences of significant decisions. Do not introduce unnecessary complexity. Do not deploy to production without explicit approval.
+
+## 2. Product vision
+
+A simple, affordable AI-assisted cosmetics documentation platform. Customers can: create a free account; create product records; enter ingredient and formulation data; upload supplier documents and evidence; use AI to extract and organise information; prepare structured PIF documentation; review missing information; purchase a subscription; generate professional PDFs using credits; store and manage PIF files online; download existing documents without extra charge; buy extra PIF generation credits.
+
+Audience: independent cosmetics businesses, handmade producers, skincare brands, manufacturers and private-label businesses.
+
+## 3. Commercial model (approved — implement exactly)
+
+**Monthly subscription — £2.00/month:** 5 PIF generation credits every billing month; free cloud storage; product management; formulation records; AI-assisted preparation (fair use); completeness checks; PDF downloads of previously generated PIFs; document history; dashboard.
+
+**Annual subscription — £18.00/year:** 5 credits every monthly allowance period (60 over 12 months, distributed monthly — never 60 up front); all monthly features; free storage; additional credit purchases.
+
+**Additional credits (one-time):**
+
+| Credits | Price |
+|---|---:|
+| 1 PIF | £1.29 |
+| 5 PIFs | £6.45 |
+| 10 PIFs | £12.90 |
+| 25 PIFs | £32.25 |
+
+All prices GBP, stored as integer minor units. No hardcoded prices: central pricing configuration, server-side validation, prices and Stripe identifiers configurable via environment variables or secure configuration.
+
+## 4. Subscription and credit engine (critical)
+
+Two completely separate balances.
+
+**A. Subscription credits.** 5 per monthly allowance period for every active subscriber. Monthly: granted at the start of each billing period, again after successful renewal; unused credits expire at period end; no accumulation. Annual: £18/year, 5 per month following the subscription billing schedule, 60 across the year, reliable allocation mechanism.
+
+**B. Purchased credits.** Added only after confirmed payment. Do not expire while the account is active (subject to a clearly disclosed lawful policy). Separate from allowances. Usable after subscription cancellation. Never deleted because a subscription ends. Refundable only per published refund policy and consumer law.
+
+**C. Consumption priority.** 1) check entitlement; 2) subscription credit first; 3) else purchased credit; 4) else offer credit purchase; 5) never deduct before generation is successfully committed; 6) prevent concurrent double consumption. On failure: restore reserved credit, record the failure, allow retry without charging again. Use transactions and idempotency. Never trust frontend balances.
+
+**D. Immutable ledger** recording organisation, user, type, source, quantity, balance before/after, Stripe reference, related PIF generation, timestamp, idempotency key. Types: subscription allocation, purchased allocation, PIF generation, reservation, release, refund, administrative adjustment. Users can never edit balances.
+
+## 5. Customer experience
+
+**Public pages:** Home, How It Works, Features, Pricing, UK Cosmetics PIF, EU Cosmetics PIF, FAQ, About, Contact, Sign In, Register, Terms, Privacy, Cookie Policy, Regulatory Disclaimer.
+
+**Dashboard navigation:** Overview, Create PIF, My PIF Library, My Products, Credits and Subscription, My Business, Settings. Shows current subscription, next billing date, included credits remaining, purchased credits remaining, generation history, saved documents, recent activity.
+
+**Seven-step PIF wizard:**
+1. Product Information — name, category, intended purpose, type, description.
+2. Business Information — manufacturer, brand, Responsible Person, address, country, market.
+3. Formulation — ingredient names, INCI, concentrations, functions, formula version, suppliers.
+4. Manufacturing — method, location, GMP information, evidence.
+5. Safety Documentation — CPSR, stability, microbiological, packaging compatibility, other.
+6. Claims and Declarations — claims, evidence, animal testing, declarations.
+7. Review and Generate — completeness, missing-document warnings, extracted-data review, preview, credit availability, payment/credit consumption, generate PDF.
+
+Supports save and resume, autosave, progress indicators, validation messages, secure uploads, human confirmation of AI-extracted data.
+
+## 6. Regulatory architecture
+
+Markets: Great Britain, Northern Ireland, European Union — separate, version-controlled regulatory profiles; never assume identical requirements. Legislation: UK Cosmetics Regulation (GB), Regulation (EC) No 1223/2009 (EU), applicable Northern Ireland arrangements.
+
+PIF supports: product description; CPSR; manufacturing method and GMP statement; proof of claimed effects; animal testing information; supporting evidence.
+
+CPSR has Part A (safety information) and Part B (safety assessment). The assessment must be completed and signed by a suitably qualified safety assessor. The platform must never: fabricate a CPSR; generate an AI safety approval; claim an unassessed product is safe; represent AI output as a professional assessment; alter a signed CPSR without explicit customer action and professional involvement. Customers upload their professional CPSR. Clearly identify missing mandatory documents. Never issue a compliance certificate. The application prepares and organises documentation; it does not replace a Responsible Person, safety assessor or authority. Support the customer's obligation to keep the PIF accessible at the Responsible Person address; include the 10-year retention requirement in guidance. All regulatory templates and rules need qualified professional review before commercial launch.
+
+## 7. AI architecture
+
+Modular AI Core: A) Document Extraction, B) Ingredient Extraction, C) Product Information Assistant, D) Document Drafting Assistant, E) PIF Completeness Checker, F) Document Classification. Use the OpenAI API.
+
+AI must extract structured information, return schema-validated responses, preserve original values and units, identify source documents, assign confidence, flag uncertainty, request human confirmation and never fabricate missing information. Regulatory validation is deterministic code. AI never decides legal compliance.
+
+Cost controls: cheap models for ordinary extraction, stronger models only when justified, cache approved results, avoid reprocessing, upload size limits, free-account AI limits, monitor and record token use and cost per completed PIF. Internal target £0.05–£0.08 per completed PIF. Never allow unlimited AI processing. Uploaded files are untrusted; defend against prompt injection.
+
+## 8. Technical stack
+
+Next.js 16 (App Router, TypeScript strict, React, Tailwind CSS, shadcn/ui); Supabase (PostgreSQL, Auth, Storage, RLS); OpenAI API; Stripe Checkout, Billing and webhooks; Playwright/Chromium PDF generation; Resend; Vitest and Playwright E2E; Vercel hosting; Sentry or equivalent. Use current stable compatible dependencies and keep the lockfile.
+
+## 9. Database
+
+Version-controlled Supabase migrations. Initial tables: profiles, organisations, organisation_members, products, product_formulations, ingredients, pif_records, pif_sections, pif_documents, document_extractions, regulatory_profiles, regulatory_rules, validation_results, pif_versions, subscriptions, subscription_allowances, credit_balances, credit_transactions, credit_reservations, payments, credit_products, generation_jobs, audit_logs. Additional tables when justified. Every customer-owned record has organisation ownership; UUID PKs, FKs, timestamps, constraints, indexes.
+
+Transactional functions for: subscription allocation, annual monthly allocation, credit purchase, reservation, consumption, restoration, refund, cancellation. Enforce idempotency, prevent duplicate webhook processing and concurrent consumption.
+
+Automated database tests for: duplicate payment events, duplicate allocations, failed PDF generation, concurrent generation, expired subscription credits, purchased credit retention, cancellation, organisation isolation.
+
+## 10. Stripe
+
+Products: monthly £2, annual £18, credits 1/5/10/25 at £1.29/£6.45/£12.90/£32.25. Stripe-hosted Checkout. Implement subscription creation, renewal, cancellation, status sync, payment failure handling, one-time purchases, signed webhooks, webhook idempotency, payment history. Never grant credits from the frontend success page; verify server-side. Cancel at period end where appropriate; documents stay accessible after cancellation; purchased credits survive expiry. All pricing and Stripe IDs configurable. Review UK consumer subscription and cancellation requirements before launch.
+
+## 11. Free storage
+
+Basic storage included for active or previously registered accounts: generated PIFs, supporting documents, formulations, previous versions, downloads, export. No subscription needed to download previously generated documents. Fair-use storage controls and retention policies. Private buckets, signed URLs, never public.
+
+## 12. PDF engine
+
+Each PIF contains: cover page; product identification; Responsible Person; product description; formula and ingredients; manufacturing method; GMP statement and evidence; CPSR attachment; claims evidence; animal testing information; supporting document index; version number; generation date; regulatory profile reference. Clear warnings for missing mandatory documentation; never present an incomplete file as legally complete. Preserve uploaded originals. Never silently overwrite previous versions. Background jobs for long tasks.
+
+## 13. Visual design
+
+Modern European SaaS. Palette: warm off-white #F7F6F2, soft sage #E9EDE6, muted green #728575, deep charcoal #303C35. Inter or Geist, clean layouts, professional forms, subtle borders, balanced spacing, responsive, accessible contrast. Avoid generic AI graphics, excessive gradients, unnecessary animation, oversized dashboard elements, complicated navigation. Trustworthy, professional, natural, easy.
+
+## 14. Security
+
+RLS on every customer-owned table; organisation-based access control; private buckets; secure auth; server-side validation; input sanitisation; secure file processing; malware scanning; signed URL expiry; secure key handling; Stripe signature verification; audit logging; rate limiting; IDOR, CSRF, XSS and SQL-injection protection; secure error handling; backup and recovery. Never expose Supabase service-role keys, OpenAI keys, Stripe secret keys or storage credentials. GDPR data handling, privacy controls, access requests and deletion.
+
+## 15. Project structure
+
+```
+app/ (marketing)/ (auth)/ (dashboard)/ api/
+components/ ui/ dashboard/ pif/ forms/ billing/
+lib/ ai/ auth/ database/ payments/ credits/ pdf/ regulatory/ storage/ validation/ security/
+supabase/ migrations/ tests/
+templates/ pif/
+tests/ unit/ integration/ e2e/
+docs/ architecture/ database/ security/ compliance/ billing/ decisions/
+```
+
+Maintain README.md, CLAUDE.md, .env.example, and architecture, database, API, deployment, security and regulatory documentation.
+
+## 16. Administration
+
+Internal admin area to review users, organisations, active and cancelled subscriptions, payments, purchased credits, generation volume, AI costs, storage consumption, failed jobs, application errors. Credit adjustments require a reason and create an audit record. Strict admin permissions; ordinary users never reach admin data.
+
+## 17. Milestones
+
+1. **Foundation** — repo inspection, architecture docs, Next.js, Supabase, auth, organisation model, migrations, RLS, security tests.
+2. **Product management** — dashboard, business profile, products, formulations, GB/EU/NI selection, seven-step wizard, uploads, autosave.
+3. **AI Core** — OpenAI integration, document and ingredient extraction, structured outputs, drafting, completeness checker, human confirmation.
+4. **Subscriptions and credits** — Stripe config, monthly and annual plans, monthly allocation, purchased credits, ledger, consumption, cancellation, webhooks, payment history, credit dashboard.
+5. **PDF engine** — templates, assembly, CPSR attachments, generation, storage, version history, downloads.
+6. **Quality assurance** — regulatory rules, security, RLS isolation, payments, credit concurrency, AI extraction, PDF validation, full E2E.
+7. **Commercial launch** — marketing site, pricing, onboarding, emails, terms and privacy for legal review, SEO, analytics, production preparation.
+
+## 18. Testing and quality control (after every milestone)
+
+ESLint; TypeScript checks; unit; integration; relevant E2E; production build; review migrations; review RLS; review security; report outstanding risks. Never claim tests passed unless executed. Never disable tests to pass a build. Never weaken security to fix errors. Never put fake data in production.
+
+## 19. Development rules
+
+Work incrementally; inspect before modifying; don't rewrite working systems; keep architecture docs current; small commits with meaningful messages; no secrets; no deploys or user-data deletion without permission; no undocumented schema changes; no unrequested features; explain major decisions; ask before irreversible changes.
+
+## 20. Status
+
+Initial architecture task completed 2026-12-15 (see `docs/`). Do not start Milestone 2 or later before the foundation has been reviewed. Do not deploy.
