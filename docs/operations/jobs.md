@@ -30,7 +30,7 @@ warning code for each non-empty section:
 |---|---|---|---|
 | `oldest_due` older than 600 s | `QUEUE_BACKLOG` | Due work is not being drained. | Check that the cron tick runs and that `/api/jobs/run` answers; drain once by calling the tick. |
 | `running_past_lease` | `LEASE_OVERDUE` | A lease expired and nothing has reaped it yet. | The next claim or tick reaps it; if it persists, check the tick. |
-| `dead_24h` | `JOBS_DEAD_24H` | Jobs that used up their attempts or failed permanently. | Read the error code; see §4. |
+| `dead_24h` | `JOBS_DEAD_24H` | Jobs that used up their attempts or failed permanently. | Read the error code; see §4. `INVALID_PAYLOAD` on a `pif_generation` job with no generation record means code enqueued it wrongly: fix the code; do not requeue. |
 | `held_reservations_over_30m` | `RESERVATIONS_HELD_30M` | A credit reservation is held longer than expected. | If its job is queued or running, wait (D56 refuses release); otherwise the reservation sweep releases it. |
 | `awaiting_scan_over_review` | `SCAN_REVIEW_DUE` | An upload has waited more than `SCAN_REVIEW_DAYS` (7) for a scanner (D57). | Check the scanner; the file stays in quarantine and the customer sees "waiting for a malware scan". |
 | `retried_24h` | none | Retry counts per kind and code, for trends. | None. |

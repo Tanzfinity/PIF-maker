@@ -178,7 +178,9 @@ job.
 `requeue_job` handle one job and may wait. Anything that loops over many jobs (the cron reaper,
 inline reaping in `claim_jobs`, the reservation sweep) never waits while holding locks: it skips a
 busy job and the next run takes it. `claim_jobs` takes the generation job with `SKIP LOCKED`, so it
-never waits for a commit in progress. Before this, the failure paths used the reverse order and
+never waits for a commit in progress; since migration 3000 a skipped generation does not use a slot
+of the claim (it looks up to 20 candidates further), and a `pif_generation` job without a
+generation record is dead-lettered as `INVALID_PAYLOAD` instead of blocking the head of the queue. Before this, the failure paths used the reverse order and
 deadlocked with `commit_generation` (65 deadlocks in 200 concurrent races; none after). Other job
 kinds keep job-only locking.
 
