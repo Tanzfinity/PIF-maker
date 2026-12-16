@@ -198,7 +198,10 @@ test.describe('changing the password needs a recovery session or the current pas
 
     // Removing the field in the browser does not get round the check: the server enforces it.
     await page.goto('/reset-password');
+    // Wait for hydration first: React would otherwise put the field back (empty and required).
+    await page.waitForLoadState('networkidle');
     await page.getByLabel('Current password').evaluate((el) => el.closest('label')!.remove());
+    await expect(page.getByLabel('Current password')).toHaveCount(0);
     await page.getByLabel('New password (at least 12 characters)').fill(NEW_PASSWORD);
     await page.getByLabel('Repeat the new password').fill(NEW_PASSWORD);
     await page.getByRole('button', { name: 'Change password' }).click();
