@@ -7,6 +7,7 @@ import { clamavScanner, noScanner, type MalwareScanner } from '@/lib/storage/sca
 import { scanDocument } from './scan';
 import { buildExport } from './export';
 import { recomputeCompleteness } from '@/lib/pif/records';
+import { runIntegritySweep } from './integrity';
 
 export function configuredScanner(): MalwareScanner {
   const env = serverEnv();
@@ -85,4 +86,25 @@ export async function requeueAwaitingScan(): Promise<number> {
     });
   }
   return data?.length ?? 0;
+}
+
+/** Daily integrity sweep (Stage 2): re-hash a batch, report orphans; never deletes. */
+export async function integritySweepHandler(job: ClaimedJob) {
+  // Leave time to record the run within the job's lease.
+  const deadline = Date.now() + Math.max(5, job.timeout_seconds - 10) * 1000;
+  const r = await runIntegritySweep(serviceClient(), { batch: serverEnv().INTEGRITY_SWEEP_BATCH, deadline });
+  return { checked: r.checked, failed: r.failed, missing: r.missing, unreadable: r.unreadable, report: r.report };
+}
+
+/** Queues today's integrity sweep (idempotent per UTC day). */
+export async function enqueueDailyIntegritySweep(now = new Date()) {
+  const day = now.toISOString().slice(0, 10);
+  const { error } = await serviceClient().rpc('enqueue_job', {
+    p_kind: 'integrity_sweep',
+    p_org: null,
+    p_payload: {},
+    p_key: `integrity_sweep:${day}`,
+    p_timeout_seconds: 45,
+  });
+  if (error) throw new Error(`enqueue_job: ${error.message}`);
 }

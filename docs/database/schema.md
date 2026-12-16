@@ -199,7 +199,13 @@ use 60-second signed URLs issued after a SHA-256 re-check.
   platform admins, resolved at send time) and `record_billing_email` (audit without addresses).
   Ledger types `dispute_hold` and `dispute_release` added.
 - Jobs: `enqueue_job`, `claim_jobs`, `complete_job`, `fail_job`, `requeue_job`, `cancel_job`.
-- Operations: `consume_rate_limit`, `verify_document_integrity` (periodic hash sweep).
+- Operations: `consume_rate_limit`.
+- Milestone 6 Stage 2 (migrations 2200, 2300; service role only): `integrity_sweep_batch` (documents
+  due for re-verification, oldest first), `integrity_orphan_report` (counts only; deletes nothing),
+  `record_integrity_sweep` (one audit row per run). Guards: `app.reject_truncate` statement triggers
+  on the ledger, audit, history, versions, payments and Stripe-event tables; TRUNCATE revoked from
+  the API roles; UPDATE/DELETE revoked on audit, history and ledger; `app.keep_one_owner` locks the
+  organisation row; no default EXECUTE for PUBLIC; an index for every foreign key.
 - AI: `record_ai_consent` (M3: renews consent given under an older notice), `withdraw_ai_consent`, `ai_processing_allowed(org, document, scope)`.
 - Milestone 3 (service role only): `ai_authorise`, `begin_ai_run` (budgets under a per-organisation lock), `finish_ai_run`, `record_ai_event`, `store_ai_result` (re-checks consent under a row lock), `decide_ai_suggestion` (stale and replace checks), `ai_usage_summary`.
 - Milestone 2 (service role only; each checks the actor's role inside):

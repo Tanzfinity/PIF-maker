@@ -115,6 +115,7 @@ open: the hook exists and is switched off. New decisions:
 | D51 | Hosted Supabase Auth settings | Tech, Com, Owner | **Approved: checklist preparation only** (closure report §7; checklist `docs/security/hosted-auth-checklist.md`). Hosted project unchanged; no production e-mail provider. Waits for separate authorisation and non-production hosted testing | Hosted testing, launch |
 | D52 | Values of the new limits | Com, Owner | **Accepted 2026-12-15 as provisional recommendations**, not production settings (closure report §7 table). Done: PIF package exports (`EXPORTS_PER_DAY`, 20/day) and GDPR data exports (`DATA_EXPORTS_PER_DAY`, 3/day) now use separate buckets (N6); fixed-window burst behaviour documented (security model §4). Completeness refresh limit stays provisional until measured. The other recommended values are not yet applied: they are set with the production configuration | Launch |
 | D53 | Node runtime pin and Dependabot major-version policy | Tech, Owner | **Approved and implemented 2026-12-15**: Node 22 pinned (`.nvmrc`, `engines`); Dependabot ignores semver-major `@types/node` and `typescript`; no automatic merges, one PR at a time with CI after each merge | — |
+| D54 | Integrity sweep cadence and batch size | Tech, Com, Owner | **Provisional (Stage 2)**: one run a day, `INTEGRITY_SWEEP_BATCH=50` documents (a full pass over N documents takes N/50 days). Each run downloads the batch from Storage (egress and function time on the hosted plan). Options: larger batch, several runs a day, or a full pass before each backup drill | Hosted deployment |
 
 ### Stage 1 closure findings N3–N10 (recorded 2026-12-15; owner decisions in the closure authorisation)
 
@@ -129,5 +130,5 @@ N1 (login CSRF through e-mail links) and N2 (password change from any session) a
 | N6 | Shared `export` bucket | Low | **Done** (D52): separate buckets | — |
 | N7 | `safeFilename` allows bidi/format characters | Low | Stage 3 (application hardening) | — |
 | N8 | Duplicate open invitations under concurrency | Info | With the invitation UI | — |
-| N9 | Rate-limit rows never purged | Info | Stage 2 (database integrity) housekeeping, or Stage 3 | — |
+| N9 | Rate-limit rows never purged | Info | Stage 6 (retention pruning of technical tables, PERF-L4); not done in Stage 2 because pruning deletes rows and needs the retention decision | — |
 | N10 | Admin database functions trust the caller's admin id and do not check `aal` | Info | Platform Admin Console | Must be resolved before the Admin Console becomes operational: every privileged database entry point enforces administrator identity and MFA |

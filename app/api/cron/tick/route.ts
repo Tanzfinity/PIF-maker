@@ -2,14 +2,14 @@ import { serverEnv } from '@/lib/config';
 import { serviceClient } from '@/lib/database/service';
 import { verifyBearer } from '@/lib/jobs/signing';
 import { drainJobs, maintenance } from '@/lib/jobs/runner';
-import { requeueAwaitingScan } from '@/lib/documents/jobs';
+import { enqueueDailyIntegritySweep, requeueAwaitingScan } from '@/lib/documents/jobs';
 import { enqueueDailyBilling } from '@/lib/payments/jobs';
 
 export const maxDuration = 60;
 
 /**
  * Backstop (vercel.json, default every 5 minutes): reap expired leases, release expired
- * reservations, queue the daily billing job, drain due jobs (retries). Correctness never depends on how often this runs.
+ * reservations, queue the daily billing and integrity-sweep jobs, drain due jobs (retries). Correctness never depends on how often this runs.
  */
 export async function GET(request: Request) {
   const env = serverEnv();
@@ -20,6 +20,7 @@ export async function GET(request: Request) {
   const m = await maintenance(db);
   const rescans = await requeueAwaitingScan();
   await enqueueDailyBilling();
+  await enqueueDailyIntegritySweep();
   const d = await drainJobs(db, { worker: `cron-${crypto.randomUUID()}`, budgetSeconds: env.JOB_DRAIN_BUDGET_SECONDS });
   return Response.json({ ...m, ...d, rescans });
 }

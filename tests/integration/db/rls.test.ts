@@ -511,3 +511,167 @@ describe('AI data (Milestone 3)', () => {
     ).toMatch(/ai_suggestions_field_allowed/);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Milestone 6 Stage 2B: permission matrix. Every table, every role (anonymous, an outsider, and each
+// role inside the organisation) and every command is probed against organisation A's rows, inside a
+// transaction that is always rolled back. UPDATE is tried on every column the role may update. The
+// observed matrix must equal the declared one, so any policy, grant or trigger change that widens
+// or narrows access fails here until the matrix is reviewed and updated on purpose.
+// Cell codes: r = rows readable; i = insert passes access control (it may still fail a constraint);
+// u / d = rows updated / deleted; ! = allowed by access control but refused by a trigger or a
+// constraint (e.g. a foreign key still referencing the row); - = refused by grants or RLS.
+// ---------------------------------------------------------------------------
+type Actor = 'anon' | 'outsider' | 'viewer' | 'editor' | 'admin' | 'owner';
+const ACTORS: Actor[] = ['anon', 'outsider', 'viewer', 'editor', 'admin', 'owner'];
+
+async function probe(actor: Actor, stmt: string, params: unknown[] = []) {
+  const c = await pool.connect();
+  try {
+    await c.query('begin');
+    if (actor === 'anon') {
+      await c.query(`select set_config('role', 'anon', true)`);
+      await c.query(`select set_config('request.jwt.claims', '{"role":"anon"}', true)`);
+    } else {
+      const user = { outsider: B, viewer, editor, admin, owner: A }[actor];
+      await c.query(`select set_config('role', 'authenticated', true)`);
+      await c.query(`select set_config('request.jwt.claims', $1, true)`, [
+        JSON.stringify({ sub: user.userId, role: 'authenticated' }),
+      ]);
+    }
+    const r = await c.query(stmt, params);
+    return { rows: r.rowCount ?? 0, value: r.rows[0], error: null as string | null };
+  } catch (e) {
+    return { rows: 0, value: undefined, error: (e as Error).message };
+  } finally {
+    await c.query('rollback').catch(() => {});
+    c.release();
+  }
+}
+
+const denied = (msg: string) => /permission denied|row-level security/.test(msg);
+
+async function scopeOf(t: string): Promise<{ where: string; params: unknown[] }> {
+  if (t === 'organisations') return { where: 'id = $1', params: [A.orgId] };
+  if (t === 'profiles') return { where: 'id = $1', params: [A.userId] };
+  const hasOrg = await sql(
+    `select 1 from information_schema.columns where table_schema = 'public' and table_name = $1 and column_name = 'organisation_id'`,
+    [t],
+  );
+  return hasOrg.length ? { where: 'organisation_id = $1', params: [A.orgId] } : { where: 'true', params: [] };
+}
+
+async function observe(t: string, actor: Actor): Promise<string> {
+  const { where, params } = await scopeOf(t);
+  const cell: string[] = [];
+  const s = await probe(actor, `select count(*)::int as n from public.${t} where ${where}`, params);
+  cell.push(!s.error && s.value.n > 0 ? 'r' : '-');
+
+  const role = actor === 'anon' ? 'anon' : 'authenticated';
+  const cols = (
+    await sql<{ column_name: string }>(
+      `select column_name from information_schema.columns where table_schema = 'public' and table_name = $1 order by ordinal_position`,
+      [t],
+    )
+  ).map((r) => r.column_name);
+  const allowed = async (col: string, cmd: 'INSERT' | 'UPDATE') =>
+    (await one<{ ok: boolean }>(`select has_column_privilege($1, $2, $3, $4) as ok`, [role, `public.${t}`, col, cmd]))
+      .ok;
+
+  // INSERT: a copy of one of A's rows (so validation triggers that run before RLS are satisfied),
+  // limited to the columns the role may insert. Constraint errors come after access control.
+  const sample = await sql<{ row: unknown }>(
+    `select to_jsonb(x) as row from public.${t} x where ${where} limit 1`,
+    params,
+  );
+  const insCols: string[] = [];
+  for (const col of cols) if (await allowed(col, 'INSERT')) insCols.push(col);
+  let ins = { error: 'permission denied (no insertable column)' as string | null };
+  if (insCols.length) {
+    const list = insCols.join(', ');
+    ins = await probe(
+      actor,
+      `insert into public.${t} (${list}) select ${list} from jsonb_populate_record(null::public.${t}, $1)`,
+      [sample[0]?.row ?? {}],
+    );
+  }
+  cell.push(ins.error && denied(ins.error) ? '-' : 'i');
+  if (process.env.PRINT_MATRIX && ins.error && !denied(ins.error)) console.log('WHY', t, actor, 'insert', ins.error);
+
+  const bump = cols.includes('revision') && (await allowed('revision', 'UPDATE'));
+  let u = '-';
+  for (const col of cols) {
+    if (!(await allowed(col, 'UPDATE'))) continue;
+    // Optimistic concurrency: the application always moves the revision on.
+    const set = bump
+      ? col === 'revision'
+        ? 'revision = revision + 1'
+        : `${col} = ${col}, revision = revision + 1`
+      : `${col} = ${col}`;
+    const r = await probe(actor, `update public.${t} set ${set} where ${where}`, params);
+    if (!r.error && r.rows > 0) u = 'u';
+    else if (r.error && !denied(r.error) && u === '-') u = '!';
+    if (process.env.PRINT_MATRIX && r.error && !denied(r.error)) console.log('WHY', t, actor, 'update', col, r.error);
+  }
+  cell.push(u);
+
+  const d = await probe(actor, `delete from public.${t} where ${where}`, params);
+  cell.push(!d.error && d.rows > 0 ? 'd' : d.error && !denied(d.error) ? '!' : '-');
+  if (process.env.PRINT_MATRIX && d.error && !denied(d.error)) console.log('WHY', t, actor, 'delete', d.error);
+  return cell.join('');
+}
+
+describe('permission matrix (Stage 2)', () => {
+  it('matches the declared matrix for every table, role and command', { timeout: 120_000 }, async () => {
+    const tables = (
+      await sql<{ tablename: string }>(`select tablename from pg_tables where schemaname = 'public' order by 1`)
+    ).map((r) => r.tablename);
+    const observed: Record<string, string> = {};
+    for (const t of tables) {
+      observed[t] = (await Promise.all(ACTORS.map((a) => observe(t, a)))).join(' ');
+    }
+    if (process.env.PRINT_MATRIX) console.log(JSON.stringify(observed, null, 2));
+    expect(observed).toEqual(MATRIX);
+  });
+});
+
+// Columns: anon, outsider, viewer, editor, admin, owner. Each cell: select, insert, update, delete.
+const MATRIX: Record<string, string> = {
+  ai_suggestions: '---- ---- r--- r--- r--- r---',
+  ai_usage_events: '---- ---- r--- r--- r--- r---',
+  audit_logs: '---- ---- ---- ---- r--- r---',
+  change_history: '---- ---- r--- r--- r--- r---',
+  checkout_sessions: '---- ---- ---- ---- r--- r---',
+  credit_balances: '---- ---- r--- r--- r--- r---',
+  credit_products: '---- r--- r--- r--- r--- r---',
+  credit_reservations: '---- ---- r--- r--- r--- r---',
+  credit_transactions: '---- ---- r--- r--- r--- r---',
+  data_requests: '---- ---- ---- ---- r--- r---',
+  document_extractions: '---- ---- r--- r--- r--- r---',
+  generation_jobs: '---- ---- r--- r--- r--- r---',
+  ingredients: '---- ---- r--- r--- r--- r---',
+  jobs: '---- ---- ---- ---- ---- ----',
+  organisation_ai_consents: '---- ---- r--- r--- r--- r---',
+  organisation_invitations: '---- ---- ---- ---- r--- r---',
+  organisation_members: '---- ---- r--- r--- r-ud r-ud',
+  organisations: '---- ---- r--- r--- r-u- r-u-',
+  payments: '---- ---- ---- ---- r--- r---',
+  pif_documents: '---- ---- r--- r-u- r-u- r-u-',
+  pif_exports: '---- ---- r--- r--- r--- r---',
+  pif_records: '---- ---- r--- riu- riu- riu-',
+  pif_sections: '---- ---- r--- r-u- r-u- r-u-',
+  pif_versions: '---- ---- r--- r--- r--- r---',
+  platform_admins: '---- ---- ---- ---- ---- ----',
+  product_formulations: '---- ---- r--- r-u! r-u! r-u!',
+  products: '---- ---- r--- riu- riu- riu-',
+  profiles: '---- ---- r--- r--- r--- r-u-',
+  rate_limit_buckets: '---- ---- ---- ---- ---- ----',
+  regulatory_profiles: '---- r--- r--- r--- r--- r---',
+  regulatory_rules: '---- r--- r--- r--- r--- r---',
+  responsible_persons: '---- ---- r--- riu- riu- riu-',
+  retention_policies: '---- r--- r--- r--- r--- r---',
+  stripe_events: '---- ---- ---- ---- ---- ----',
+  subscription_allowances: '---- ---- r--- r--- r--- r---',
+  subscriptions: '---- ---- r--- r--- r--- r---',
+  validation_results: '---- ---- r--- r--- r--- r---',
+};

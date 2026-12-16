@@ -73,7 +73,7 @@ the missing filter was fixed in Stage 1).
 | Malicious uploads | Quarantine bucket, 25 MB cap, magic-byte MIME check, allow-list (PDF, PNG, JPEG, DOCX, XLSX, CSV), malware scan before promotion, page cap, downloads as `attachment` only |
 | Prompt injection | No tools, data-delimited input, schema-constrained output, human confirmation, output escaped, red-team fixtures |
 | Confidential formulations leaving the platform | Platform AI gate (default off), per-organisation consent per scope, per-document AI exclusion (default on for confidential documents), stateless calls, no content in logs (`ai-data-processing.md`) |
-| Tampering with original documents or evidence | Bytes and hash immutable (trigger), no customer storage access at all (no `storage.objects` policies) and the server never upserts (replacement = new object and row), re-hash on promotion, download and export (a periodic integrity sweep is planned, not built), PDF signatures recorded and never re-saved |
+| Tampering with original documents or evidence | Bytes and hash immutable (trigger), no customer storage access at all (no `storage.objects` policies) and the server never upserts (replacement = new object and row), re-hash on promotion, download and export, and a daily integrity sweep that re-hashes a rotating batch (§11), PDF signatures recorded and never re-saved |
 | Unsupported safety or compliance claims in output | Structural schema controls plus a context-aware claim-assertion check (`regulatory-risks.md` §4) |
 | XSS | React escaping, no raw HTML from users. Enforced CSP baseline (`frame-ancestors`, `base-uri`, `form-action`, `object-src`). Nonce CSP **report-only** (§7); not yet enforced. PDF templates escape everything; Chromium renders with JS disabled and network blocked. |
 | SSRF via PDF rendering | Renderer loads only inline HTML and local assets; all network requests are blocked |
@@ -282,8 +282,7 @@ The table in §3 is the target design. This section records what exists after Mi
 
 - An enforced nonce Content Security Policy. The nonce policy is report-only (§7); the enforced
   CSP sets `frame-ancestors`, `base-uri`, `form-action` and `object-src` only.
-- A PDF page cap and a periodic integrity sweep. Integrity is checked at promotion, download and
-  export.
+- A PDF page cap. (The periodic integrity sweep exists since Milestone 6 Stage 2, §11.)
 - A hosted malware scanner (D4), an active CAPTCHA provider (D12; the hook exists, switched off),
   the admin console (admin MFA is enforced in `requirePlatformAdmin`), Sentry.
 - Verification against hosted Supabase (D16, D20).
@@ -342,3 +341,25 @@ claimed.
 - *Other Stage 1 closure findings* (abandoned quarantine uploads, shared `export` bucket,
   bidi characters in filenames, duplicate open invitations, unpurged rate-limit rows): see
   `docs/reviews/milestone-6-stage-1-closure.md`.
+
+## 11. Data integrity and database privileges (Milestone 6 Stage 2)
+
+Migrations 2200 and 2300. Each item is implemented **and** covered by the named test.
+
+| Control | Implementation | Test |
+|---|---|---|
+| No truncation (SEC-L3) | `BEFORE TRUNCATE` statement triggers (`app.reject_truncate`) on `audit_logs`, `change_history`, `credit_transactions`, `pif_versions`, `payments`, `stripe_events`; they also stop the table owner. TRUNCATE revoked from `anon`, `authenticated` and `service_role` on every table, and removed from the default privileges for new tables | DB `integrity-guards.test.ts` |
+| Audit, history and ledger rows unchangeable (SEC-L3) | UPDATE and DELETE revoked from the API roles on `audit_logs`, `change_history`, `credit_transactions`; DELETE on `pif_versions`. Rows are written only by SECURITY DEFINER functions and triggers. The existing row triggers stay. Retention, once decided (D18), needs its own function | DB `integrity-guards.test.ts`, `rls.test.ts` |
+| At least one owner under concurrency (SEC-L4) | `app.keep_one_owner` (deferred, at commit) locks the organisation row (`FOR NO KEY UPDATE`) before checking, so concurrent changes are checked one after the other. Without the lock the test reproduced an organisation with no owner | DB `integrity-guards.test.ts` (two sessions, demote and remove) |
+| No default EXECUTE for PUBLIC (SEC-L5) | `alter default privileges for role postgres revoke execute on functions from public` (role-wide: a schema-level default can only add privileges); the PUBLIC grant removed from the existing `app` functions. New functions are executable only by roles granted explicitly | DB `integrity-guards.test.ts` (probe function), `rls.test.ts` |
+| Permission matrix | Every table × anonymous, outsider, viewer, editor, admin, owner × SELECT, INSERT, UPDATE (each updatable column), DELETE, probed and rolled back; must equal the declared matrix, so any change of access fails until reviewed | DB `rls.test.ts` (mutation-checked: an extra policy is caught) |
+| Foreign-key indexes (PERF-L1) | An index whose leading columns are the key's columns for every foreign key (62 added) | DB `integrity-guards.test.ts` |
+| Integrity sweep (REC-M5) | Daily job `integrity_sweep` (queued by the cron tick, one per UTC day): re-hashes `INTEGRITY_SWEEP_BATCH` available documents, least recently verified first; mismatch or missing object → `integrity_failed` and an audit alert; unreadable (Storage error) → counted and retried later. One `integrity.sweep_completed` audit row per run with counts only | Storage `integrity-sweep.test.ts` (corrupted, missing, intact, rotation, scope) |
+| Orphan report (REL-L4, N5) | `integrity_orphan_report`: unreferenced objects in `documents`/`generated` and `exports`, quarantine objects older than 24 h by record state; counts plus a short sample of paths (ids only). **Nothing is deleted** | Storage `integrity-sweep.test.ts` |
+| Consolidated reconciliation | After a concurrent workload: balances equal the ledger, no reservation left held, one reservation and one matching settlement entry per reservation, a continuous purchased-credit chain, generation jobs agree with reservations and output documents | DB `reconciliation.test.ts` |
+
+**Limits.** At the default batch of 50 a day, a full pass over N documents takes N / 50 days
+(provisional, D54). The sweep checks `pif_documents` (originals and generated PIFs); export
+archives are rebuilt from originals (D38) and are not re-hashed. Rate-limit rows are still not
+purged (N9, with the retention work in Stage 6).
+

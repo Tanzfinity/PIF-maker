@@ -4,7 +4,7 @@
  * pif_generation job releases its reserved credit, a pif_export job marks its package failed.
  */
 import { JobError, type ClaimedJob } from './errors';
-import { documentScanHandler, dataExportHandler } from '@/lib/documents/jobs';
+import { documentScanHandler, dataExportHandler, integritySweepHandler } from '@/lib/documents/jobs';
 import { billingDailyHandler, billingEmailHandler } from '@/lib/payments/jobs';
 import { exportJobHandler, generationJobHandler } from '@/lib/pdf/jobs';
 
@@ -20,6 +20,7 @@ export const handlers: Record<string, JobHandler> = {
   billing_email: billingEmailHandler,
   pif_generation: generationJobHandler,
   pif_export: exportJobHandler,
+  integrity_sweep: integritySweepHandler,
 };
 
 export function handlerFor(kind: string): JobHandler {

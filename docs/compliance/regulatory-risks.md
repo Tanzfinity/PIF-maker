@@ -144,7 +144,7 @@ Uploaded professional CPSRs, and in fact all uploaded originals, are **immutable
 | Preserved | How |
 |---|---|
 | Original file | The exact bytes are stored once in the private `documents` bucket. The storage policy forbids update and overwrite, and no code path writes to an existing object. Quarantine promotion re-hashes the promoted object and rejects any mismatch. |
-| File hash | SHA-256 computed at the scan step, stored on `pif_documents.sha256`, and re-verified on every export and on a periodic integrity sweep (mismatch → alert, file marked `integrity_failed`). |
+| File hash | SHA-256 computed at the scan step, stored on `pif_documents.sha256`, and re-verified on every download and export and by the daily integrity sweep (a rotating batch, Milestone 6 Stage 2) (mismatch → alert, file marked `integrity_failed`). |
 | Upload date | `uploaded_at` set by the server (database time), never by the client |
 | Source information | `original_filename`, `uploaded_by`, `source_type` (`safety_assessor`, `manufacturer`, `supplier`, `laboratory`, `customer`, `other`), `source_name` (for example the assessor or lab), `source_reference` (report number), CPSR declaration fields |
 | Original digital signature | At upload, a **read-only** parser detects PDF signature fields and records `signature_present`, `signature_info` (signer certificate subject, signing time, covered byte range, whether the signature covers the whole file) and `signature_integrity` (`not_signed`, `intact`, `broken`, `unknown`). This is a technical integrity check, not legal validation of the signer. The file is never re-saved, so the original signature stays exactly as received. |
