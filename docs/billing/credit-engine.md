@@ -313,10 +313,26 @@ there is no reservation and only the document row is written. In one transaction
 If this transaction fails, the uploaded file is an orphan and the storage sweeper removes it. A
 customer is never charged for a PDF they can't see.
 
+Stage 4.4 (migration 2700) guards:
+
+- the lease must still be valid in time as well as by token: an expired lease that has not been
+  reaped yet is refused with `LEASE_EXPIRED` (retryable; the next attempt reuses the stored object);
+- a replay after a successful commit with the same storage path and SHA-256 returns the existing
+  document id and charges, inserts and audits nothing again; any other object is refused
+  (`STALE_LEASE`); the unique index on `(storage_bucket, storage_path)` stays;
+- when a retry commits the object an earlier attempt stored, `render_metadata` records
+  `reused_object: true` with the stored SHA-256 and size instead of the discarded render's details;
+- locks are always taken in the order **credit balance → generation job → job** (see
+  `docs/architecture/overview.md`, Locking).
+
 ### `release_reservation(reservation_id, reason, idempotency_key)`
 
 Called when a generation job moves to `dead` or `cancelled`. Also called by the sweeper when a
-reservation's `expires_at` has passed **and** its job holds no live lease. It moves the credit from
+reservation's `expires_at` has passed **and** its job holds no live lease. D56 (migration 2700): the
+public function and the sweeper refuse while the generation's queue job is `queued`, `running` or
+`retry_scheduled` (`RESERVATION_IN_USE`; the sweeper skips it); only the dead-letter path
+(`app.on_job_dead`) releases a credit a live job was using. A job that ended outside the queue does
+not keep its credit: the sweeper releases it and closes the stale generation row as failed. It moves the credit from
 held back to available and writes a `release` ledger row. The failed attempt stays on
 `generation_jobs` with its error code.
 

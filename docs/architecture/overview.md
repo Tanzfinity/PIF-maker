@@ -164,6 +164,15 @@ lifetime. The dispatcher therefore never holds a connection open waiting for the
 `fail_job` act only if the lease token matches, so two invocations can never both own or finish a
 job.
 
+**Lock order (Stage 4.4, migration 2700):** for PIF generation every path takes locks in one order,
+**credit balance → generation job → job** (`app.lock_job_ordered`). `fail_job`, `cancel_job` and
+`requeue_job` handle one job and may wait. Anything that loops over many jobs (the cron reaper,
+inline reaping in `claim_jobs`, the reservation sweep) never waits while holding locks: it skips a
+busy job and the next run takes it. `claim_jobs` takes the generation job with `SKIP LOCKED`, so it
+never waits for a commit in progress. Before this, the failure paths used the reverse order and
+deadlocked with `commit_generation` (65 deadlocks in 200 concurrent races; none after). Other job
+kinds keep job-only locking.
+
 **Liveness (Stage 4.3, migration 2600):** before claiming, `claim_jobs` reaps at most 10 expired
 leases (skip-locked, oldest first, flag `inline_reap`) and makes them due at once, so a job whose
 worker died is recovered by the next ordinary dispatch; the cron reaper remains the backstop.

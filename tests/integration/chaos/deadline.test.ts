@@ -197,6 +197,14 @@ describe('execution deadline (Stage 4.2, D55)', { timeout: 180_000 }, () => {
     expect(await jobRow(p.jobId)).toMatchObject({ status: 'succeeded', attempts: 2 });
     // Exactly one document (A's stored object, reused by B) and exactly one consumption.
     expect(await docsFor(p.genId)).toHaveLength(1);
+    // B's own render was discarded: the metadata describes the stored object (Stage 4.4).
+    const doc = await one<{ sha256: string; size_bytes: string; m: Record<string, unknown> }>(
+      `select d.sha256, d.size_bytes::text, d.render_metadata as m from public.pif_documents d
+         join public.generation_jobs g on g.output_document_id = d.id where g.id = $1`,
+      [p.genId],
+    );
+    expect(doc.m).toMatchObject({ reused_object: true, sha256: doc.sha256, size_bytes: Number(doc.size_bytes) });
+    expect(doc.m).not.toHaveProperty('pages');
     const consumed = await one<{ n: number }>(
       `select count(*)::int as n from public.credit_transactions t
          join public.generation_jobs g on g.reservation_id = t.reservation_id

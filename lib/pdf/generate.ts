@@ -174,6 +174,7 @@ export async function pifGenerationHandler(
   const path = `${g.organisation_id}/${v.pif_record_id}/${v.id}/${genId}.pdf`;
   let sha256 = sha256Hex(result.bytes);
   let size = result.bytes.length;
+  let reused = false;
   try {
     await writeGenerated(path, result.bytes, 'application/pdf', db);
   } catch (e) {
@@ -184,20 +185,33 @@ export async function pifGenerationHandler(
     const existing = await hashObject('generated', path, db);
     sha256 = existing.sha256;
     size = existing.size;
+    reused = true;
   }
   await fault('generation:after-upload');
 
-  const render = {
-    template: TEMPLATE_VERSION,
-    snapshot: s.snapshotVersion,
-    renderer: RENDERER,
-    renderer_version: result.chromiumVersion,
-    rendered_at: meta.generatedAt,
-    pages: result.pages,
-    passes: result.passes,
-    duration_ms: result.durationMs,
-    conformance: result.conformance.version,
-  };
+  // When the object of an earlier attempt is committed, this attempt's render was discarded: the
+  // metadata must describe the stored object, not the discarded render (Stage 4.4).
+  const render = reused
+    ? {
+        template: TEMPLATE_VERSION,
+        snapshot: s.snapshotVersion,
+        renderer: RENDERER,
+        reused_object: true,
+        sha256,
+        size_bytes: size,
+        committed_at: meta.generatedAt,
+      }
+    : {
+        template: TEMPLATE_VERSION,
+        snapshot: s.snapshotVersion,
+        renderer: RENDERER,
+        renderer_version: result.chromiumVersion,
+        rendered_at: meta.generatedAt,
+        pages: result.pages,
+        passes: result.passes,
+        duration_ms: result.durationMs,
+        conformance: result.conformance.version,
+      };
   await fault('generation:before-commit');
   // Never start the commit after the deadline: the lease may be about to expire.
   checkDeadline(signal);
@@ -211,6 +225,8 @@ export async function pifGenerationHandler(
   });
   if (commitError) {
     if (/STALE_LEASE/.test(commitError.message)) throw new JobError('STALE_LEASE', 'lease lost', false);
+    // The lease ran out before the commit (not yet reaped): retry; the next attempt reuses the object.
+    if (/LEASE_EXPIRED/.test(commitError.message)) throw new JobError('LEASE_EXPIRED', 'lease expired', true);
     throw new JobError('COMMIT_FAILED', 'could not commit the generated PIF');
   }
   await fault('generation:after-commit');
