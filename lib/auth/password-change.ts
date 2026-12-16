@@ -2,8 +2,8 @@
  * Server side of closure finding N2: decides whether the signed-in session may change the password
  * without the current one (a recent recovery session, see lib/auth/recovery.ts), and verifies the
  * current password otherwise. The check uses a separate client with no cookies, so the person's own
- * session is untouched; the session it creates is used only to set the new password and is then
- * signed out together with every other session.
+ * session is untouched until the check passes. The session it creates sets the new password and
+ * then becomes the browser's session (Supabase Auth ends all other sessions on a password change).
  */
 import 'server-only';
 import { cookies } from 'next/headers';

@@ -154,7 +154,21 @@ export async function updatePassword(_: AuthState, form: FormData): Promise<Auth
     return { error: 'We could not change the password. Ask for a new reset link and try again.' };
   }
   await clearRecoveryMarker();
-  // Signs out every session but this one (including the isolated one used for the check).
+  if (setter !== db) {
+    // Supabase Auth ends every other session when a password changes, including the browser's own
+    // one here. Continue on the fresh session proved by the current password instead.
+    const { data: fresh } = await setter.auth.getSession();
+    const moved =
+      fresh.session &&
+      !(
+        await db.auth.setSession({
+          access_token: fresh.session.access_token,
+          refresh_token: fresh.session.refresh_token,
+        })
+      ).error;
+    if (!moved) return { error: 'Your password was changed. Sign in again with the new password.' };
+  }
+  // Signs out every session but this one.
   const { error: revokeError } = await db.auth.signOut({ scope: 'others' });
   if (revokeError) {
     return { error: 'Your password was changed, but other sessions could not be signed out. Sign out and in again.' };

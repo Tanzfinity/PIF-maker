@@ -29,7 +29,10 @@ generation (D37), live payments, pricing, credit and regulatory rules are unchan
 - Any other session must give the current password. It is checked by `signInWithPassword` on an
   isolated, non-persisted client (`lib/auth/password-change.ts`), after the per-user throttle.
 - After the change, the marker is cleared and every other session is signed out
-  (`signOut({ scope: 'others' })`, which also ends the isolated check session).
+  (`signOut({ scope: 'others' })`). Supabase Auth itself ends every session except the one that
+  changed the password; when the isolated session made the change, the browser is moved onto it
+  first, so the person stays signed in. (CI run 49682112986 caught the browser being signed out
+  intermittently before this fix; the test now reloads a page after the change.)
 - Tests: unit (marker, method, age, clock skew); e2e for an ordinary session (wrong password,
   removed field, correct password; the other session is revoked; the new password works); a stolen
   session with a forged marker equal to its own id; a genuine marker copied from the owner's

@@ -207,6 +207,9 @@ test.describe('changing the password needs a recovery session or the current pas
     await page.goto('/reset-password');
     await fill(PASSWORD);
     await expect(page).toHaveURL(/\/dashboard$/);
+    // The person who changed the password stays signed in (Supabase Auth ends every other session).
+    await page.goto('/dashboard/settings');
+    await expect(page).toHaveURL(/\/dashboard\/settings$/);
     await other.goto('/dashboard');
     await expect(other).toHaveURL(/\/sign-in$/);
     const check = await (await browser.newContext()).newPage();
