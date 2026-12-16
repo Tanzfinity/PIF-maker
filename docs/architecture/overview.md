@@ -164,6 +164,15 @@ lifetime. The dispatcher therefore never holds a connection open waiting for the
 `fail_job` act only if the lease token matches, so two invocations can never both own or finish a
 job.
 
+**Liveness (Stage 4.3, migration 2600):** before claiming, `claim_jobs` reaps at most 10 expired
+leases (skip-locked, oldest first, flag `inline_reap`) and makes them due at once, so a job whose
+worker died is recovered by the next ordinary dispatch; the cron reaper remains the backstop.
+Each cron maintenance step is isolated and never skips the drain. The runner logs (ids and codes
+only) when `complete_job`, `fail_job` or `claim_jobs` fail, and sends at most one follow-up
+dispatch when a retry it scheduled becomes due inside its budget. `job_queue_health()` (service
+role, read-only) reports due-job age by kind, running jobs past their lease, retries and deaths in
+24 h, and reservations held over 30 minutes; the tick logs warning codes from it.
+
 **Automatic retries:** retryable failures go to `retry_scheduled` with exponential backoff and
 jitter. The next immediate dispatch, chained drain or backstop tick picks them up.
 

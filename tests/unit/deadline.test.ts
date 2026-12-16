@@ -56,6 +56,7 @@ describe('the runner enforces the deadline', () => {
           claimed = true;
           return { data: [{ id: 'j1', kind: 'x', lease_token: 'L', timeout_seconds: 6, attempts: 1 }], error: null };
         }
+        if (name === 'fail_job') return { data: 'retry_scheduled', error: null };
         return { data: name === 'claim_jobs' ? [] : null, error: null };
       }),
     };

@@ -11,9 +11,20 @@ import { fault } from './faults';
 import { executionDeadline, startDeadline, untilDeadline } from './deadline';
 import { handlerFor } from './handlers';
 import { JobError, type ClaimedJob } from './errors';
+import { jobLog } from './log';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export type DrainResult = { processed: number; succeeded: number; failed: number };
+export type DrainResult = {
+  processed: number;
+  succeeded: number;
+  failed: number;
+  /** Outcomes the database did not accept (RPC error or a lease that is no longer ours). */
+  unreported?: number;
+  /** claim_jobs failed: the drain ended early (code only). */
+  claimError?: string;
+  /** A retry scheduled by this drain became due inside the budget and one dispatch was sent. */
+  followUp?: boolean;
+};
 
 export async function drainJobs(
   db: SupabaseClient,
@@ -27,15 +38,24 @@ export async function drainJobs(
     marginSeconds?: number;
     /** Stop after this many jobs (manual recovery and tests run exactly one). */
     maxJobs?: number;
+    /**
+     * Called at most once per drain when a job this drain scheduled for retry becomes due before
+     * the budget ends (the routes pass dispatchWorker, so the retry starts in a fresh invocation
+     * with a full budget). Without it a retry waits for the next dispatch or cron tick.
+     */
+    followUp?: () => Promise<unknown>;
   },
 ): Promise<DrainResult> {
   const deadline = (opts.startedAt ?? Date.now()) + opts.budgetSeconds * 1000;
   const margin = opts.marginSeconds ?? DEFAULT_CLAIM_MARGIN_SECONDS;
   const result: DrainResult = { processed: 0, succeeded: 0, failed: 0 };
+  const retried: string[] = [];
   while (result.processed < (opts.maxJobs ?? Infinity)) {
     // Only jobs whose whole lease fits in what is left of the budget are claimed. When nothing
     // due fits, claim_jobs returns nothing and the loop ends; a longer job waits for the next
     // invocation, which starts with a full budget (every timeout is <= budget - margin).
+    // claim_jobs first reaps up to 10 expired leases (migration 2600), so a job whose worker died
+    // is recovered by the next ordinary dispatch.
     const within = withinSeconds(deadline, Date.now(), margin);
     if (within < 1) break;
     // Taken before the call: the lease began at most this late, so the deadline is conservative.
@@ -46,7 +66,12 @@ export async function drainJobs(
       p_kinds: opts.kinds ?? null,
       p_within_seconds: within,
     });
-    if (error) throw new Error(`claim_jobs failed: ${error.code ?? 'unknown'}`);
+    if (error) {
+      // End this drain cleanly (it may run inside after()); nothing was claimed by this call.
+      result.claimError = error.code ?? 'unknown';
+      jobLog('claim_failed', { worker: opts.worker, code: result.claimError });
+      break;
+    }
     const job = (data as ClaimedJob[] | null)?.[0];
     if (!job) break;
     result.processed++;
@@ -59,13 +84,22 @@ export async function drainJobs(
       const out = await untilDeadline(handlerFor(job.kind)(job, ctx), ctx.signal);
       ctx.dispose();
       await fault('job:before-complete');
-      await db.rpc('complete_job', { p_job_id: job.id, p_lease: job.lease_token, p_result: out ?? null });
-      result.succeeded++;
+      // false means the row was not updated: the handler already completed the job in the same
+      // transaction as its commit (pif_generation, pif_export), or the lease is no longer ours.
+      // Either way there is nothing more to do. An RPC error leaves the job running; the reaper
+      // re-runs it after its lease, and every handler is idempotent (B6).
+      const done = await db.rpc('complete_job', { p_job_id: job.id, p_lease: job.lease_token, p_result: out ?? null });
+      if (done.error) {
+        result.unreported = (result.unreported ?? 0) + 1;
+        jobLog('complete_failed', { job_id: job.id, kind: job.kind, code: done.error.code ?? 'unknown' });
+      } else {
+        result.succeeded++;
+      }
     } catch (e) {
       ctx.dispose();
       const err = e instanceof JobError ? e : new JobError('UNEXPECTED', 'handler error', true);
       // Error detail is a short code/message only: never document content.
-      await db.rpc('fail_job', {
+      const failed = await db.rpc('fail_job', {
         p_job_id: job.id,
         p_lease: job.lease_token,
         p_code: err.code,
@@ -73,9 +107,45 @@ export async function drainJobs(
         p_retryable: err.retryable,
       });
       result.failed++;
+      if (failed.error) {
+        result.unreported = (result.unreported ?? 0) + 1;
+        jobLog('fail_failed', { job_id: job.id, kind: job.kind, code: failed.error.code ?? 'unknown' });
+      } else if (failed.data === null) {
+        // Stale lease: the job was reaped and belongs to another attempt now.
+        result.unreported = (result.unreported ?? 0) + 1;
+        jobLog('fail_stale_lease', { job_id: job.id, kind: job.kind, code: err.code });
+      } else if (failed.data === 'retry_scheduled') {
+        retried.push(job.id);
+      }
     }
   }
+  if (opts.followUp && retried.length)
+    result.followUp = await followUpWhenDue(db, retried, deadline - margin * 1000, opts.followUp);
   return result;
+}
+
+/**
+ * Waits (within this invocation only) until the earliest retry scheduled by this drain is due,
+ * if that happens before `until`, then sends exactly one follow-up dispatch.
+ */
+async function followUpWhenDue(
+  db: SupabaseClient,
+  ids: string[],
+  until: number,
+  followUp: () => Promise<unknown>,
+): Promise<boolean> {
+  const { data, error } = await db.from('jobs').select('run_after').in('id', ids).eq('status', 'retry_scheduled');
+  if (error || !data?.length) return false;
+  const due = Math.min(...data.map((r) => new Date(r.run_after as string).getTime()));
+  if (!(due < until)) return false;
+  const wait = due - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  try {
+    await followUp();
+  } catch {
+    jobLog('follow_up_failed', {});
+  }
+  return true;
 }
 
 export const DEFAULT_CLAIM_MARGIN_SECONDS = 5;
@@ -85,10 +155,21 @@ export function withinSeconds(deadlineMs: number, nowMs: number, marginSeconds: 
   return Math.floor((deadlineMs - nowMs) / 1000) - marginSeconds;
 }
 
-/** Backstop maintenance run by the cron tick. */
+/** Cron reaper (all expired leases; claim_jobs also reaps up to 10 inline). */
+export async function reapExpiredLeases(db: SupabaseClient): Promise<number> {
+  const r = await db.rpc('reap_expired_leases');
+  if (r.error) throw new Error(`reap_expired_leases: ${r.error.code ?? 'unknown'}`);
+  return r.data as number;
+}
+
+/** Releases expired reservations (D56: never one whose generation is queued or running). */
+export async function sweepExpiredReservations(db: SupabaseClient): Promise<number> {
+  const r = await db.rpc('sweep_expired_reservations');
+  if (r.error) throw new Error(`sweep_expired_reservations: ${r.error.code ?? 'unknown'}`);
+  return r.data as number;
+}
+
+/** Both backstop maintenance steps (kept for callers and tests). */
 export async function maintenance(db: SupabaseClient) {
-  const reaped = await db.rpc('reap_expired_leases');
-  const swept = await db.rpc('sweep_expired_reservations');
-  if (reaped.error || swept.error) throw new Error('maintenance failed');
-  return { reaped: reaped.data as number, swept: swept.data as number };
+  return { reaped: await reapExpiredLeases(db), swept: await sweepExpiredReservations(db) };
 }

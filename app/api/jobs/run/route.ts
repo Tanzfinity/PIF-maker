@@ -3,6 +3,7 @@ import { serverEnv } from '@/lib/config';
 import { serviceClient } from '@/lib/database/service';
 import { verify, SIGNATURE_HEADER, TIMESTAMP_HEADER } from '@/lib/jobs/signing';
 import { drainJobs } from '@/lib/jobs/runner';
+import { dispatchWorker } from '@/lib/jobs/dispatch';
 
 // Must equal WORKER_ROUTE_MAX_DURATION in lib/config.ts (validated there).
 export const maxDuration = 60;
@@ -27,6 +28,7 @@ export async function POST(request: Request) {
       budgetSeconds: env.JOB_DRAIN_BUDGET_SECONDS,
       marginSeconds: env.JOB_CLAIM_MARGIN_SECONDS,
       startedAt,
+      followUp: dispatchWorker,
     });
   });
   return new Response(null, { status: 202 });
