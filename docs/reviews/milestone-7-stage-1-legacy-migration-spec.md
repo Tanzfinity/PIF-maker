@@ -22,6 +22,7 @@ ADR 0006 §4 is amended in the same change (M1 and M2), and the Stage 7.0 report
 - **Revision 2.2 (2026-12-16): P3c (iii) timestamp boundary only** **[C-9]**. The `l.created_at >= a.created_at` condition is replaced. Transaction-start timestamps cannot order these rows reliably in either direction (§8.1, "Timestamp boundary review"). The check now accepts either (α) the voiding function's own expiry ledger row for this allowance, which needs no timestamp ordering, or (β) when no such row exists, a **strictly** earlier allowance timestamp. Fixture N10f and runs L7 and L8 are added. Nothing else changes.
 - **Revision 2.3 (2026-12-16): condition (α) integrity review** **[C-10]**. Timestamp equality is reclassified as a consistency condition, **not** proof of transaction identity. The provenance of (α) rests on the UNIQUE idempotency key, the row type, the payment and the allowance. Both key expressions were verified character by character. One remaining false-positive path was found and narrowed: an allowance that was **expired, not voided** can still match the event evidence. An order-independent check (v) is added, and the rest is documented as U11. Fixtures N10g and N10h are added. Nothing else changes.
 - **Correction 2.3-A (2026-12-16, owner decision Option A, during Stage 7.1 R1c): §10.3 expected first-failing checks only.** The R1c dry-run showed that six refusal fixtures (N2, N3, N4, N8, N10c, N10f) are refused by an **earlier** check in execution order than the one the table named. The refusal behaviour, the SQL, the check order and the fixtures are unchanged; only the description of which check fails first is corrected (§10.3, "R1c results and correction"). §2.4 also records that the reservation backfill refreshes `credit_reservations.updated_at`. Nothing else changes.
+- **Revision 3 (2026-12-16): R5 concurrency finding, owner decision Option 2** **[C-11]**. Credit calls blocked by migration 3100 resumed after its commit with their 3000 bodies, and some left balances and lots inconsistent (`docs/reviews/milestone-7-stage-1-r5-finding.md`). Revision 3 makes four row triggers the only writers of `credit_grants`, and migration 3100 replaces no credit-writing function. The full revision, with the function inventory, the proof argument, the test matrix and the revised R5 criteria, is `docs/reviews/milestone-7-stage-1-spec-revision-3.md`. It supersedes §2.4 (mechanism), §5.2 steps 9–12, part of §6, §7, §10.4 R3 F4, R4 and R5, §11.1, §11.3, §12.1, §12.3 and §12.5. Each of these sections is marked below. The original R5 evidence, the finding report and the R1–R4 evidence are kept unchanged.
 
 **Owner position recorded (Stage 7.0, conditional approval):**
 
@@ -222,6 +223,8 @@ A pool lot's `granted` grows with each later pack purchase or positive adjustmen
 **Coverage.** 100% of existing rows map, proved by the precondition query P4 (§8.1).
 
 ### 2.4 Reservations
+
+> **Revision 3:** new reservations get their lot from trigger T-R (§4.2 there), not from a rewritten `app.hold_credit`. The backfill below is unchanged. See `docs/reviews/milestone-7-stage-1-spec-revision-3.md`.
 
 ```
 update credit_reservations r set grant_id =
@@ -432,6 +435,8 @@ If any of these differs from the source reading, 7.1 stops and the finding is re
 
 ### 5.2 Steps
 
+> **Revision 3:** steps 9–12 are replaced (§7 there). Step 9 creates four lot triggers and replaces no credit-writing function. See `docs/reviews/milestone-7-stage-1-spec-revision-3.md`.
+
 | # | Step | Purpose |
 |---|---|---|
 | 0 | Inside the leading `DO` block: `set_config('lock_timeout','5s',true)`, `set_config('statement_timeout','120s',true)`, `set_config('TimeZone','UTC',true)` | Fail fast instead of queueing behind live traffic. `statement_timeout` applies **per statement**, so the file's total duration is measured separately (R5) |
@@ -463,6 +468,8 @@ At current scale this runs in seconds. B12's 5,000 organisations are measured in
 
 ## 6. Idempotency and safe retry
 
+> **Revision 3:** the row "Concurrent credit operation during the migration" was incomplete: it held for data, not for code. R5 showed in-flight calls resuming with their 3000 bodies (§2 there). The corrected argument is §5 there, and the row "Rewritten runtime functions" no longer applies (§4.4 there). See `docs/reviews/milestone-7-stage-1-spec-revision-3.md`.
+
 | Situation | Behaviour |
 |---|---|
 | The migration tracker has already applied 3100 | Not run again (Supabase migration history) |
@@ -474,6 +481,8 @@ At current scale this runs in seconds. B12's 5,000 organisations are measured in
 ---
 
 ## 7. Rollback and recovery
+
+> **Revision 3:** steps 3–7 and "Why rollback is lossless" are replaced (§10 there). The rollback restores only the two reconciliation functions, because no credit-writing function is replaced. See `docs/reviews/milestone-7-stage-1-spec-revision-3.md`.
 
 **Rollback script** (`…3100_credit_lots.down.sql`, house rule since Stage 2), in one transaction. Under the house convention, a rollback script is **applied as a new forward migration** (see the header of `supabase/rollback/20261216003000_claim_head_of_line.down.sql`). So it goes through the same CLI path, and §5.1 applies to it in full:
 
@@ -1144,6 +1153,8 @@ N3, N4 and N8 have no ledger-consistent variant: they corrupt exactly the values
 
 ### 10.4 Runs and acceptance evidence
 
+> **Revision 3:** R3 F4, R4 and R5 are amended and R5a is added (§9 there). Every run is repeated under Revision 3, with evidence in new `-rev3` files. The results recorded below and the existing evidence files belong to Revision 2.3 and are kept as they are. See `docs/reviews/milestone-7-stage-1-spec-revision-3.md`.
+
 Revision 2 extends R3 and R5 and adds R3-0, R1b and R1c.
 
 | Run | Procedure | Acceptance evidence |
@@ -1165,6 +1176,8 @@ Revision 2 extends R3 and R5 and adds R3-0, R1b and R1c.
 ## 11. Compatibility
 
 ### 11.1 Functions
+
+> **Revision 3:** this table is superseded (§4.1 and §6 there). No function in it is replaced except `public.reconcile_balances` (v2). `app.hold_credit` keeps its M4–M6 selection order. See `docs/reviews/milestone-7-stage-1-spec-revision-3.md`.
 
 | Function [current migration] | 7.1 change | Signature / return / error codes |
 |---|---|---|
@@ -1191,6 +1204,8 @@ Revision 2 extends R3 and R5 and adds R3-0, R1b and R1c.
 
 ### 11.3 Lock order
 
+> **Revision 3:** restated in §4.4 there. The pool lot is taken under the balance row, and a subscription lot after its allowance row, under the same balance lock. See `docs/reviews/milestone-7-stage-1-spec-revision-3.md`.
+
 **Runtime order** (outer to inner):
 
 1. `credit_balances` (`app.lock_balance`)
@@ -1214,6 +1229,8 @@ No existing test changes its expected values. The `credit_balances` columns thos
 ## 12. Final revised Stage 7.1 scope and acceptance criteria
 
 ### 12.1 In scope
+
+> **Revision 3:** "rewritten primitives, dual-writing" is replaced by the four lot triggers (§4 there). See `docs/reviews/milestone-7-stage-1-spec-revision-3.md`.
 
 - The dry-run (§10) first, reported.
 - Migration 3100 and its rollback script, as specified.
@@ -1245,6 +1262,8 @@ No existing test changes its expected values. The `credit_balances` columns thos
 
 ### 12.3 Acceptance criteria
 
+> **Revision 3:** adds R5a and the re-runs of §9 there. Item 5 now reads: the rollback restores the 3000 reconciliation functions and leaves every credit-writing function at its 3000 definition. See `docs/reviews/milestone-7-stage-1-spec-revision-3.md`.
+
 1. Dry-run R1–R6 (including R1b, R1c and R3-0) pass with the evidence in §10.4.
 2. The full local gate passes:
    - lint, format, typecheck;
@@ -1271,6 +1290,8 @@ No existing test changes its expected values. The `credit_balances` columns thos
 | D77 (later): per-payment purchase lots with FIFO attribution for **new** purchases only | Decide before Stage 7.7 | Behaviour change to D6/D8 application; the M4 wording is ambiguous |
 
 ### 12.5 Remaining technical uncertainties (revision 2)
+
+> **Revision 3:** U12–U22 and owner decisions D-R3-1 and D-R3-2 are added (§12 there). See `docs/reviews/milestone-7-stage-1-spec-revision-3.md`.
 
 | # | Uncertainty | How it is resolved | If it fails |
 |---|---|---|---|

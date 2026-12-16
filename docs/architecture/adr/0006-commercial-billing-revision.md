@@ -333,6 +333,7 @@ The storage add-on is a **separate annual Stripe subscription**, not an item on 
   - every movement traceable to a lot.
 - **Negative:**
   - The core credit functions are rewritten. Mitigation: Stage 7.1 changes no behaviour, and the existing tests keep their expected values.
+    **Amended 2026-12-16 (Stage 7.1 specification Revision 3, proposed):** in Stage 7.1 the core credit functions are **not** rewritten. Four row triggers maintain the lots, so credit calls in progress during the migration stay consistent (`docs/reviews/milestone-7-stage-1-spec-revision-3.md`). Later stages that change credit function bodies follow that document's rule S4.
   - Two subscription families to reconcile.
   - Signup credits create an abuse surface (D63, D12).
   - More customer-facing disclosures (L-B, L-C, L-D).
