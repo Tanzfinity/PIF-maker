@@ -20,6 +20,7 @@ ADR 0006 §4 is amended in the same change (M1 and M2), and the Stage 7.0 report
 
 - **Revision 2.1 (2026-12-16): clarification of P3c (iii) only** **[C-8]**. The voided-allowance check is tightened so its audit evidence must match this allowance's own organisation, payment, subscription, period and timing (§8.1). A corroborating ledger check (iv) and a negative fixture N10 (§10.3) are added. Nothing else in the design changes.
 - **Revision 2.2 (2026-12-16): P3c (iii) timestamp boundary only** **[C-9]**. The `l.created_at >= a.created_at` condition is replaced. Transaction-start timestamps cannot order these rows reliably in either direction (§8.1, "Timestamp boundary review"). The check now accepts either (α) the voiding function's own expiry ledger row for this allowance, which needs no timestamp ordering, or (β) when no such row exists, a **strictly** earlier allowance timestamp. Fixture N10f and runs L7 and L8 are added. Nothing else changes.
+- **Revision 2.3 (2026-12-16): condition (α) integrity review** **[C-10]**. Timestamp equality is reclassified as a consistency condition, **not** proof of transaction identity. The provenance of (α) rests on the UNIQUE idempotency key, the row type, the payment and the allowance. Both key expressions were verified character by character. One remaining false-positive path was found and narrowed: an allowance that was **expired, not voided** can still match the event evidence. An order-independent check (v) is added, and the rest is documented as U11. Fixtures N10g and N10h are added. Nothing else changes.
 
 **Owner position recorded (Stage 7.0, conditional approval):**
 
@@ -594,8 +595,9 @@ where a.status = 'voided' and not exists (
     and a.period_start   >= p.period_start
     and a.period_start   <  p.period_end
     and (
-      -- (α) ledger-corroborated: the voiding function's own expiry row for THIS allowance, written in the
-      --     same transaction as the audit row (same now()); its FK proves the allowance already existed [C-9]
+      -- (α) ledger-corroborated: the expiry row the voiding function writes for THIS allowance and THIS event.
+      --     Provenance = UNIQUE idempotency_key + type + payment + allowance; the FK proves the allowance
+      --     existed. Timestamp equality is a consistency condition only, not proof of transaction identity [C-9, C-10]
       exists (
         select 1 from public.credit_transactions t
         where t.type            = 'subscription_expiry'
@@ -621,7 +623,15 @@ where t.type = 'subscription_expiry' and t.payment_id is not null
        or p.kind <> 'subscription_invoice'
        or p.organisation_id <> a.organisation_id
        or p.subscription_id is distinct from a.subscription_id
-       or not (a.period_start >= p.period_start and a.period_start < p.period_end));
+       or not (a.period_start >= p.period_start and a.period_start < p.period_end))
+union all
+--   (v) a voided allowance was never expired by app.expire_allowances: that function selects only 'active'
+--       allowances and makes them 'expired', and no code path sets a non-active allowance to 'voided' or back
+--       to 'active'. Its expiry row has the deterministic key 'expire:' || a.id. Order-independent [C-10]
+select a.id from public.subscription_allowances a
+where a.status = 'voided'
+  and exists (select 1 from public.credit_transactions t
+              where t.idempotency_key = 'expire:' || a.id::text);
 ```
 
 **P3c (iii): evidence and proof [C-8].** Revision 2.1 re-read every code path that can set `status = 'voided'`. A search of all migrations finds exactly two, and exactly one writer of each audit action:
@@ -677,9 +687,76 @@ where t.type = 'subscription_expiry' and t.payment_id is not null
 
 - Every legitimate void that expired at least one credit passes (α), whatever the clock and race order.
 - Legitimate voids with nothing available (S8) pass (β), because their allowance was allocated in an earlier, sequential transaction.
-- Equality is refused unless (α) holds. That requires the voiding function's own ledger row keyed to this allowance and this event, which only the voiding code writes.
+- Equality is refused unless (α) holds. That requires the ledger row with the UNIQUE key that only the voiding code computes for this allowance and this event. Revision 2.3: timestamp equality is a consistency condition, not proof of the same transaction, and for lost disputes (α) proves processing, not voiding (see the (α) integrity review and check (v)).
 
 **Dry-run fixtures must commit each step separately**, as the existing tests do (one RPC per step). A fixture script that wraps allocation and void in one transaction would create the very equality that (β) refuses.
+
+**Condition (α) integrity review (revision 2.3) [C-10].**
+
+*Definitions and code read:*
+
+- **Tables [0400]:**
+  - `credit_transactions`: `idempotency_key text not null unique` (line 227); `allowance_id` and `payment_id` with non-deferrable FKs (lines 222, 224); `created_at timestamptz not null default now()` (line 230); the trigger `credit_transactions_append_only` is `before update or delete` only (line 237);
+  - `audit_logs`: no unique constraint on `(action, target_id)`; the trigger `audit_logs_append_only` is `before update` only (line 256);
+  - all `created_at` columns are `timestamptz` with **no precision modifier**, so microsecond resolution (no `timestamptz(n)` exists in any migration).
+- **Grants:** `service_role` gets `grant all` on all tables [0500:14]. Migration 2200 revokes only `update`, `delete` and `truncate` [2200:53]. **`insert` remains**, and no trigger forces `created_at = now()` on insert.
+- **Every `subscription_expiry` writer and its key:**
+
+| Writer | Key | `payment_id` |
+|---|---|---|
+| `app.expire_allowances` [0600] | `'expire:' \|\| a.id` | none |
+| Release after expiry, `app.release_reservation_locked` [0600] | `p_key \|\| ':expire'` | none |
+| `public.void_allowance_for_refund` [0600:494] | `p_key \|\| ':' \|\| a.id` | `v.id` |
+| `app.dispute_release`, for both lost and won, at [1800:376] | `v_key \|\| ':expire:' \|\| a.id`, where `v_key = 'dispute_' \|\| (lost or won) \|\| ':' \|\| p_dispute` | `v.id` |
+
+**A. Transaction identity**
+
+| # | Question | Finding |
+|---|---|---|
+| A1 | Precision and type | `timestamptz`, microseconds, from `now()` = transaction start |
+| A2 | Can two independent transactions have the same `now()`? | **Yes.** Two backends can start in the same microsecond, and a clock step can repeat a value. PostgreSQL gives no uniqueness guarantee |
+| A3 | Does timestamp equality prove the same transaction? | **No.** It is a **necessary** condition for a legitimate pair: the function writes the expiry row inside its loop and the audit row after it, in one call and one transaction, so the values are always equal, and a dump/restore keeps them. It is **not sufficient**. The spec's earlier wording ("same transaction (same `now()`)") overstated this and is corrected here |
+| A4 | Is the full combination enough provenance? | **Yes, for "this function processed this allowance for this event", within the trust model.** The key is UNIQUE across the whole ledger, so at most one row can ever carry it. The only code that produces a key ending in `':' \|\| a.id` with type `subscription_expiry` and a `payment_id` is the voiding function itself (table above). The key embeds the event's own identifier: the refund key `l.target_id`, or the dispute id from `l.metadata`. The row also has to match `payment_id = p.id`, `allowance_id = a.id` and the organisation. The release-after-expiry key ends in `':expire'` with no payment; `'expire:'` keys have no payment; `dispute_won` keys cannot equal a `dispute_lost` key. None can collide |
+| A5 | Could an inserted or restored row satisfy (α) without the function? | **Restored:** a faithful restore copies the legitimate row with its values, so it is still genuine evidence. A partial restore can only remove evidence, which leads to a refusal. **Inserted:** yes, by a role with `insert` (service role or owner) writing a row with the exact key, matching ids and an explicit `created_at`. To pass P3 as a whole it must also keep the allowance counters (P3a), the row shape (P3b), the per-row arithmetic check and `reconcile_balances` consistent. That is deliberate forgery, which is the existing trust boundary (U9) |
+| A6 | Do constraints prevent that? | Partly. UNIQUE prevents a **second** row with the key, and the FKs prevent references to missing allowances or payments. Nothing prevents a first forged insert by a privileged role |
+| A7 | Is there a stronger proof independent of the transaction? | **The deterministic UNIQUE key is the strongest available.** No transaction id, commit timestamp or per-event sequence is stored (revision 2.2 review, Q5). Rejected: matching `payments.stripe_dispute_id` to the audit's dispute id. `record_dispute` **overwrites** that column when a later, new dispute opens on the same payment after an earlier one closed (`v_prev` is null for a new id, so the update runs), so a legitimate earlier lost dispute would fail |
+
+**B. Key expressions, verified character by character**
+
+| Path | Code writes | (α) compares | Match |
+|---|---|---|---|
+| Refund void | `app.write_ledger(…, 'subscription_expiry', 'subscription', -v_unused, …, p_key \|\| ':' \|\| a.id, a.id, p_payment => v.id, …)` [0600:494], with audit `app.audit(…, 'credit.allowance_voided', 'payments', p_key, jsonb_build_object('payment_id', v.id, …))` [0600:501] | `l.target_id \|\| ':' \|\| a.id::text`, with `t.payment_id = p.id` and `l.metadata ->> 'payment_id' = p.id::text` | ✔ `target_id` = `p_key`. `uuid → text` gives the same lowercase canonical form in PL/pgSQL concatenation and in `::text` |
+| Lost dispute | `v_key := 'dispute_' \|\| 'lost' \|\| ':' \|\| p_dispute`; expiry key `v_key \|\| ':expire:' \|\| a.id` with `p_payment => v.id` [1800:376]; audit `'credit.dispute_removed', 'payments', v.id::text, jsonb_build_object('stripe_dispute_id', p_dispute, …)` [1800:393–396] | `'dispute_lost:' \|\| (l.metadata ->> 'stripe_dispute_id') \|\| ':expire:' \|\| a.id::text` | ✔ |
+| B3: is `stripe_dispute_id` always present? | `jsonb_build_object` always writes the key. If `p_dispute` were null, the expiry key would be null and violate `idempotency_key not null`, so the transaction would fail and no row would persist. Every persisted lost-dispute expiry therefore has a non-null id equal to the metadata value | ✔ |
+| B4: lost without an earlier open | `record_dispute` [1800]: `v_prev` null and state `lost` → `dispute_hold`, then `dispute_release(…, true)` in the same call, with the same `v_key` and audit | ✔ (L4 and fixture D5) |
+| Superseded 1700 `record_dispute` (lost → `record_charge_refund` → refund void) | Refund-void key and `credit.allowance_voided` audit, as above | ✔ handled by the refund branch |
+| B5 and B6: payment and allowance references | Both writers pass `p_payment => v.id` (the event's payment) and `a.id` (the loop's allowance). (α) requires `t.payment_id = p.id`, `t.allowance_id = a.id`, and `p` correlated to `a` by the code's own selection rule. Another allowance's row carries a different `a.id` in both the key and the column. Another payment's row carries a different `payment_id`, and its dispute or refund key differs | ✔ |
+
+**C. Conclusion: Option 2, narrowly.**
+
+The provenance of (α) is sufficient to prove that **the function processed this allowance for this event**, within the trust model, and timestamp equality is only a consistency condition. But **for the lost-dispute branch, "processed" is not "voided"**:
+
+- `app.dispute_release` loops over the invoice's allowances **of any status**, and writes the `dispute_lost:…:expire:` row for any with `available > 0` after release.
+- It sets `voided` **only if the allowance was still `active`** (S5: an already-expired allowance stays `expired`).
+- So an allowance that was legitimately **expired**, then processed by a lost dispute, then had its status **written** to `voided` would pass (α). An expired allowance with a covering lost or refund event would likewise pass (β) after such a write.
+- The refund branch has no such gap: `void_allowance_for_refund` selects only `active` allowances and voids each one it writes a row for.
+
+**Correction (order-independent, existing data only): check (v).**
+
+- A voided allowance must have **no** `'expire:' || a.id` ledger row.
+- `app.expire_allowances` is the only writer of that key and the only code that sets `expired`.
+- It selects only `active` allowances, and no code ever sets a non-`active` allowance to `voided` or back to `active`. The only status updates are `expire_allowances` → `expired` [0600:128], the refund void → `voided` (active only) [0600:496], and the lost dispute → `voided` (active only) [1800:382].
+- So legitimate history can never violate (v), whatever the timestamps.
+
+**Remaining limitation (U11).**
+
+- If the allowance expired with **nothing available**, `expire_allowances` wrote no row (it writes only when unused > 0), so (v) cannot see it.
+- This is the S3/S5 shape: the dispute had already restricted the credits.
+- A later write of `expired` → `voided` then passes (α) or (β). The data holds no other trace of the earlier `expired` status: there is no expiry audit and no status history.
+- **Effect if it occurs: the label only.** Both statuses are inactive. `available = 0` is required by P3c (i), and the counters are reproduced from the ledger by P3a. No code path behaves differently for `expired` and `voided` once inactive: the release-after-expiry and dispute-release branches test only `status <> 'active'`.
+- So the migration cannot carry a wrong balance through this path, only a wrong status label. Detecting it would need the M4 functions to record more, which is out of scope and not proposed.
+
+The conservative L8 treatment is unchanged.
 
 **Reported, not required.** For each voided allowance the dry-run reports whether it is **ledger-corroborated** (a `subscription_expiry` row with key `l.target_id || ':' || a.id`, or `'dispute_lost:' || (l.metadata ->> 'stripe_dispute_id') || ':expire:' || a.id`) or **audit-only** (S8).
 
@@ -1004,7 +1081,9 @@ The lot gives `17 − 3 − 1 − 0 − 9 − 4 = 0`. ✔
 | N7 | Ledger row `('subscription','refund')` inserted | P3b |
 | N8 | Reservation `consumed` with its `pif_generation` row removed (replica mode) | P5c |
 | N9 | Extra column added to `credit_transactions` | C0 |
-| N10 (unrelated void evidence) [C-8] | Five variants, each in its own database. Each has one `voided` allowance `a` (subscription S, organisation X, available 0, so (i) passes), set by direct update, and one audit row that **passes the revision-2 query** but is not evidence that `a` was voided: **N10a** an invoice payment of organisation **Y** naming S, with a covering period, and a `credit.allowance_voided` row in Y; **N10b** a `credit_pack` payment of X with `subscription_id = S` and a covering period, and the `credit.dispute_removed` row a lost pack dispute writes; **N10c** a genuine full refund of a covering invoice through `record_charge_refund`, with `a` inserted (replica mode) **after** that event in the same period; **N10d** a `credit.allowance_voided` row with `metadata.payment_id` of a correct invoice, but `target_table = 'credit_balances'` and `actor_type = 'admin'`; **N10e** a correct covering invoice whose ledger row for `a` is `subscription_expiry` with `payment_id` of a **different** subscription's invoice; **N10f** (equality, revision 2.2) a correct covering invoice recorded in an earlier transaction, then **one** explicit transaction (`begin; … commit;` as the local superuser) that **first** inserts the `credit.allowance_voided` audit row (organisation X, `actor_type 'stripe'`, `target_table 'payments'`, `metadata.payment_id` = the invoice), **then** inserts allowance `a` for a covering period with `status 'voided'` and `expired = granted`, and writes no ledger row. So `l.created_at = a.created_at` | N10a–d and N10f: P3c (iii). N10e: P3c (iv). N10f: revision 2.1's `>=` accepts it and revision 2.2 refuses it, because (α) finds no ledger row and (β) needs strictly `>`; the dry-run records both results. For each variant, the dry-run also runs revision 2's (iii) on the same data and records that it would have passed, which proves the gap |
+| N10 (unrelated void evidence) [C-8] | Five variants, each in its own database. Each has one `voided` allowance `a` (subscription S, organisation X, available 0, so (i) passes), set by direct update, and one audit row that **passes the revision-2 query** but is not evidence that `a` was voided: **N10a** an invoice payment of organisation **Y** naming S, with a covering period, and a `credit.allowance_voided` row in Y; **N10b** a `credit_pack` payment of X with `subscription_id = S` and a covering period, and the `credit.dispute_removed` row a lost pack dispute writes; **N10c** a genuine full refund of a covering invoice through `record_charge_refund`, with `a` inserted (replica mode) **after** that event in the same period; **N10d** a `credit.allowance_voided` row with `metadata.payment_id` of a correct invoice, but `target_table = 'credit_balances'` and `actor_type = 'admin'`; **N10e** a correct covering invoice whose ledger row for `a` is `subscription_expiry` with `payment_id` of a **different** subscription's invoice; **N10f** (equality, revision 2.2) a correct covering invoice recorded in an earlier transaction, then **one** explicit transaction (`begin; … commit;` as the local superuser) that **first** inserts the `credit.allowance_voided` audit row (organisation X, `actor_type 'stripe'`, `target_table 'payments'`, `metadata.payment_id` = the invoice), **then** inserts allowance `a` for a covering period with `status 'voided'` and `expired = granted`, and writes no ledger row. So `l.created_at = a.created_at` | N10a–d and N10f: P3c (iii). N10e: P3c (iv). N10f: revision 2.1's `>=` accepts it and revision 2.2 refuses it, because (α) finds no ledger row and (β) needs strictly `>`; the dry-run records both results. |
+| N10g (expired, then relabelled) [C-10] | Built through existing functions, each step committed separately: an allowance with credits left reaches its period end, and `expire_allowances` runs (writes `'expire:' \|\| a.id`, status `expired`). Then a lost dispute on the covering invoice runs (`credit.dispute_removed`; nothing left to expire, so no `dispute_lost` row). Then, by direct update, the status is set to `voided` | Revision 2.2 accepts it by (β), the event being later than the allowance. Revision 2.3 **refuses it by P3c (v)**. The dry-run records both results |
+| N10h (documented limitation U11, expected **accepted**) [C-10] | As fixture J case S5: a dispute opened (all available restricted), the period ends (`expire_allowances` with nothing available, so **no** `expire:` row, status `expired`), the dispute is lost (`dispute_lost:…:expire:` row written, status stays `expired`). Then, by direct update, the status is set to `voided` | **Accepted** by (α), and (v) has nothing to see. Recorded as the known residual U11 with its label-only effect, so the limitation is shown by test and not only stated. The run fails if it is refused, so the documentation stays accurate | For each variant, the dry-run also runs revision 2's (iii) on the same data and records that it would have passed, which proves the gap |
 | H (revision 1) | `purchased_available` +1 | P1 |
 
 ### 10.4 Runs and acceptance evidence
@@ -1015,7 +1094,7 @@ Revision 2 extends R3 and R5 and adds R3-0, R1b and R1c.
 |---|---|---|
 | R1: forward | Fixtures A–G → apply 3100 | C0 and P1–P6 pass; Q1–Q8 and Q6b return 0 rows; lots exactly as in §10.3 (11 lots: A 3, B 1, C 0, D 4, E 1, F 1, G 1); ledger fingerprints identical per organisation and globally |
 | R1b: dispute matrix | Fixtures I and J → apply 3100 | As R1; every lot equals its §2.5 "after" column; every lot's `rem` equals `Σ quantity` of its ledger rows |
-| R1c: refusals | Fixtures N1–N10 (N10a–f) and H, each in its own database → apply 3100 | Each aborts with the check named in §10.3; verification as in R3 |
+| R1c: refusals | Fixtures N1–N10 (N10a–g; N10h is the expected-accepted residual) and H, each in its own database → apply 3100 | Each aborts with the check named in §10.3; verification as in R3 |
 | R1d: legitimate voids still pass [C-8] | Built only through existing functions, with synthetic ids: **L1** full refund via `record_charge_refund` with credits available (ledger row exists); **L2** the same with available 0 (audit only, S8); **L3** lost dispute after `open` on an active allowance (S4); **L4** lost dispute with no prior `open` and available 0; **L5** annual invoice covering several allocated allowances, refunded mid-year (all allocated ones voided by one event); **L6** a lost dispute on an already-expired allowance, which must stay `expired`, not `voided` (S5); **L7** (revision 2.2, race with credits available): two sessions. Session V runs `begin; select now();`. Session B then allocates the current allowance of an annual subscription (`ensure_current_allowance` with the test clock in a month not yet allocated) and commits. V then calls `record_charge_refund` for the annual invoice and commits. Result: `l.created_at < a.created_at`, with an expiry row. Each step is its own transaction (§8.1 note) → apply 3100 | P3c (i)–(iv) return 0 rows for L1–L7. L1, L3, L5 and L7 are accepted by (α) as ledger-corroborated; L2 and L4 by (β) as audit-only. **L7 would have been refused by revision 2.1's `>=`**, and the run records that. Migration completes as R1 |
 | R1e: known fail-safe refusal [C-9] | **L8**: as L7, but between B's commit and V's call, five held reservations, made through the same hold path the existing credit tests use, leave the new allowance with `available 0`. V then voids with no ledger row, and `l.created_at < a.created_at`. Run separately → apply 3100 | **Refused** by P3c (iii), naming the allowance, with the database unchanged (as R3). This documents U10: legitimate history that the recorded data cannot prove. It needs an owner decision and is never accepted silently |
 | R2: behaviour after | On the migrated data: commit A's held purchased reservation; release A's held P1 reservation; refund pack 10 with the dispute open; generate with D's k3; expire D's k3 by advancing the test clock | Each result equals the same operation on an **unmigrated** copy (run side by side): same return values, ledger rows (except `grant_id`), and balance columns |
@@ -1144,6 +1223,7 @@ No existing test changes its expected values. The `credit_balances` columns thos
 | U3 | Duration and lock-wait at scale are unknown | R5 | The owner's maintenance-window decision; batching would need a new specification, because the single-transaction guarantee would be lost |
 | U4 | `pg_stat_statements` availability and naming in the local Supabase image | Checked at the start of R5 | Per-step timing from harness-only `raise notice` lines with `clock_timestamp()` |
 | U5 | P3c (ii) depends on the test clock in test databases | Documented (§8.1) | The migration refuses; the cause is reported, and nothing is guessed |
+| U11 | An allowance legitimately `expired` with nothing available, then covered by a lost-dispute or refund event, whose status is later **written** to `voided`, passes P3c. No trace of the earlier `expired` status exists in the data (§8.1, (α) integrity review). Timestamp equality in (α) is a consistency condition, not proof of transaction identity | N10h shows it | Label-only effect: inactive either way, `available 0`, counters from the ledger. Accepted as a documented residual unless the owner wants M4 to record status history, which is outside 7.1 |
 | U10 | P3c (iii) (β) can refuse a legitimate audit-only void if the allocating transaction started at or after the voiding one (the race in the timestamp review) and nothing was available, or if the clock was equal or stepped back. The data holds no clock-independent order for that case | L8 shows the behaviour. On a real database the refusal names the allowance | The owner decides per case. Any correction is audited and outside the migration (§4). Nothing is guessed |
 | U9 | P3c (iii) proves that the recorded evidence is consistent, not that it is authentic. `service_role` can insert `audit_logs` rows directly. The audit row carries no allowance id, so the correlation is the code's own period rule (exact), plus (α) or (β) and (iv). A forger able to write both the audit row and an exact-key ledger row also passes (α) | Accepted under the existing trust model (service role is server-only, §14 of CLAUDE.md). A stronger link (an allowance id in the void audit metadata) would be a change to M4 functions, which is outside 7.1 and is not proposed here | – |
 | U6 | P3c (iii) relies on audit rows written since migration 0600. Audit rows are append-only, but a hosted database restored from a partial backup could lack them | Not applicable locally. Before any hosted apply, D42 and owner approval | The migration refuses rather than accepting an unexplained `voided` |
