@@ -1,12 +1,16 @@
 # PIF Studio: technical architecture
 
-Status: **approved direction** (ADR 0002, ADR 0003, 2026-12-15). No application code yet.
+Status: **approved direction** (ADR 0002, ADR 0003, 2026-12-15); implemented through Milestone 6
+Stage 4. Items marked *planned* do not exist yet. The job queue's operating procedures are in
+`docs/operations/jobs.md`.
 
 ## 1. Shape of the system
 
 One Next.js 16 application on **Vercel (commercial/Pro plan)** and one **Supabase project in
 Frankfurt (`eu-central-1`)**: Postgres, Auth and Storage. The external services are Stripe,
-OpenAI, Resend, Sentry and a malware-scanning provider (to be chosen). Long-running work runs
+OpenAI, Resend, Sentry and a malware-scanning provider (to be chosen). *Planned:* Resend and Sentry
+are not integrated yet (e-mail goes only to a local test mailbox; errors go to the function log;
+paid alerting is open, D47), and real AI calls stay disabled. Long-running work runs
 through a **Postgres job queue** (§4), so there is no separate queue vendor.
 
 ```
@@ -17,7 +21,7 @@ Browser ──► Next.js on Vercel (functions pinned to fra1)
                                       ──► Supabase Storage eu-central-1 (private buckets, signed URLs)
                                       ──► OpenAI (extraction only, no tools)
                                       ──► Stripe (Checkout, Billing, Portal, Tax — tax off until confirmed)
-                                      ──► Resend (email) · Sentry (errors)
+                                      ──► Resend (email) · Sentry (errors)   [planned]
 ```
 
 ### Two Supabase clients, strictly separated
@@ -25,7 +29,7 @@ Browser ──► Next.js on Vercel (functions pinned to fra1)
 | Client | Key | Used for | Where |
 |---|---|---|---|
 | User client | publishable key plus user JWT | All customer reads and writes; RLS decides access | Server Components, Server Actions |
-| Service client | service-role key | Webhooks, job worker, credit functions, admin console | `lib/database/service.ts`, marked `import 'server-only'`. Importing it from UI code is banned by a lint rule. |
+| Service client | service-role key | Webhooks, job worker, credit functions, the *planned* admin console | `lib/database/service.ts`, marked `import 'server-only'`. Importing it from UI code is banned by a lint rule. |
 
 ## 2. Domain modules (`lib/`)
 
@@ -69,59 +73,62 @@ Browser ──► Next.js on Vercel (functions pinned to fra1)
 
 | Column | Purpose |
 |---|---|
-| `kind` | `document_scan`, `document_extraction`, `pif_generation`, `email_send`, `stripe_reconcile`, `balance_reconcile`, `allowance_backstop`, `storage_sweep`, … |
+| `kind` | `document_scan`, `data_export`, `pif_generation`, `pif_export`, `billing_daily`, `billing_allowance_batch`, `billing_reconcile_batch`, `billing_ledger_check`, `billing_email`, `integrity_sweep`, `noop` (the handler registry is `lib/jobs/handlers.ts`) |
 | `payload jsonb`, `organisation_id` (nullable) | Input. Domain rows (e.g. `generation_jobs`) reference the job. |
 | `idempotency_key UNIQUE` | Enqueueing the same work twice returns the existing job |
 | `status` | `queued` → `running` → `succeeded` \| `retry_scheduled` → … \| `dead` \| `cancelled` |
-| `attempts`, `max_attempts` | Per-kind defaults (e.g. PDF 3, email 5) |
+| `attempts`, `max_attempts` | Default 3 per job |
 | `run_after` | Earliest start time; used for retries with backoff |
 | `lease_token uuid`, `locked_by`, `locked_until` | Lease-based locking |
-| `timeout_seconds` | Per-kind execution budget |
+| `timeout_seconds` | Lease length, 1–45 s (`app.job_max_timeout_seconds()`) |
 | `last_error_code`, `last_error_detail`, `dead_at` | Diagnostics and dead-letter record |
 
 SQL functions (service-only):
 
 - `enqueue_job(kind, payload, key, run_after)`: insert, or return the existing job for that key.
-- `claim_jobs(worker_id, kinds[], limit)`: selects due jobs (`queued` or `retry_scheduled` with
-  `run_after <= now()`, or `running` with an expired lease) using `FOR UPDATE SKIP LOCKED`. It sets
-  `status = running`, a new `lease_token`, `locked_until = now() + timeout_seconds + grace`, and
+- `claim_jobs(worker, limit, kinds[], within_seconds)`: first reaps at most 10 expired leases, then
+  selects due jobs (`queued` or `retry_scheduled` with `run_after <= now()`) whose lease fits the
+  caller's remaining budget, in lane order, using `FOR UPDATE SKIP LOCKED`. It sets
+  `status = running`, a new `lease_token`, `locked_until = now() + timeout_seconds`, and
   `attempts + 1`. Concurrent workers never claim the same job.
 - `complete_job(id, lease_token, result)` and `fail_job(id, lease_token, error, retryable)` act
   **only if the lease token still matches**. A worker that overran its lease cannot overwrite the
   outcome of a later attempt.
 - On failure with attempts remaining: `retry_scheduled`, with
-  `run_after = now() + base × 2^attempts + jitter`. On a non-retryable error or the last attempt:
+  `run_after = now() + 15 s × 2^(attempts − 1)`, at most 900 s (no jitter). On a non-retryable error or the last attempt:
   `dead`, which runs the kind's `on_dead` hook in the same transaction (for example
   `pif_generation` → `release_reservation`).
 - `requeue_job(id, admin_id, reason)` and `cancel_job(…)` are for administrators and write audit
   log entries.
 
 **Idempotent execution:** handlers are written so that running twice has the same effect as
-running once. Every side effect is keyed: `commit_generation` checks the reservation state, emails
-carry a Resend idempotency key, and storage paths are deterministic per version. A job that crashed
+running once. Every side effect is keyed: `commit_generation` checks the reservation state and the lease,
+billing e-mails keep a delivery record (`app.email_deliveries`; at-least-once, see
+`docs/billing/stripe.md`), and storage paths are deterministic per generation job. A job that crashed
 mid-way can therefore be re-claimed safely.
 
-**Timeouts:** each handler runs under an `AbortController` deadline equal to `timeout_seconds`,
-which is set below the route's Vercel `maxDuration`. A function killed by the platform simply
+**Timeouts (D55):** each handler runs under one deadline, the lease minus a safety margin, passed
+as an `AbortSignal` through the renderer and the export builder; the runner reports
+`DEADLINE_EXCEEDED` (retryable) while the lease is still valid. Every lease fits inside the route's
+`maxDuration` (60 s). A function killed by the platform simply
 never completes. Its lease expires, and the next claim retries it, or marks it dead once
 `max_attempts` is reached.
 
 ### Vercel worker implementation (ADR 0003)
 
 **No permanent server process exists or is assumed.** Every piece of background work runs inside
-an ordinary, short-lived Vercel Function invocation, triggered in one of four ways. The only
+an ordinary, short-lived Vercel Function invocation, triggered in one of three ways. The only
 infrastructure is Postgres (the `jobs` table) and Vercel Functions and Cron, both already part of
 the stack. No paid queue service is added.
 
 **Execution limits.** Each worker route declares its own `maxDuration` and memory in route
 config:
 
-- `/api/jobs/run`: light jobs (scan, extraction, email, reconciliation).
-- `/api/jobs/run-pdf`: Chromium. It gets more memory, a longer `maxDuration` and processes
-  **one** job per invocation.
+- `/api/jobs/run` (`maxDuration` 60 s) runs every job kind, Chromium included. A separate PDF route
+  with more memory is *planned* only if hosted measurements need it (D36).
 
-`lib/config.ts` validates at boot that every job kind's `timeout_seconds` plus a safety margin is
-**less than** the `maxDuration` of the route that runs it, so a mis-configured job fails the build
+`lib/config.ts` validates at boot that the drain budget minus the claim margin fits the longest job
+(45 s) plus start-up headroom, and stays below the route's `maxDuration`, so a mis-configured job fails the build
 rather than being killed in production. Long work is split into steps (for example
 render → upload → commit) that each fit the limit and are individually idempotent.
 
@@ -134,7 +141,7 @@ POST /api/jobs/run  (HMAC-signed)
         remaining = deadline − now − margin
         job = claim_jobs(kinds whose timeout ≤ remaining, limit 1)   -- FOR UPDATE SKIP LOCKED + lease
         if none: break
-        run handler under AbortController(timeout_seconds)
+        run handler under one deadline (lease − margin, AbortSignal)
         complete_job / fail_job (lease_token checked)
      }
   → if due jobs remain: dispatch one more signed POST (chained draining), then exit
@@ -158,7 +165,9 @@ lifetime. The dispatcher therefore never holds a connection open waiting for the
    The tick is idempotent, so overlapping or late ticks are harmless. Supabase `pg_cron` +
    `pg_net` calling the same endpoint is the documented alternative if the frequency must change
    without a redeploy.
-4. **On-view nudge.** When a user views an overdue job, the page triggers a dispatch.
+4. *Planned, not built:* an on-view nudge (a page showing an overdue job triggers a dispatch).
+   Recovery does not need it: the next ordinary dispatch reaps expired leases inline, and the
+   tick is the backstop.
 
 **Locking:** `claim_jobs` uses `FOR UPDATE SKIP LOCKED` and sets a lease. `complete_job` and
 `fail_job` act only if the lease token matches, so two invocations can never both own or finish a
@@ -204,18 +213,20 @@ an overlapping batch grants nothing twice. Stripe webhooks stay inline. Measured
 (`docs/reviews/milestone-6-stage-4-report.md`): 5,000 organisations plan in about 60 ms and each
 batch of 50 runs in about 0.3 s against its 45 s lease.
 
-**Automatic retries:** retryable failures go to `retry_scheduled` with exponential backoff and
-jitter. The next immediate dispatch, chained drain or backstop tick picks them up.
+**Automatic retries:** retryable failures go to `retry_scheduled` with exponential backoff
+(15 s doubling, at most 900 s). The next immediate dispatch, chained drain or backstop tick picks them up.
 
 **Permanent failure:** after `max_attempts`, or on a non-retryable error, the job becomes
 `dead`. Its `on_dead` hook runs in the same transaction. For `pif_generation` that calls
 `release_reservation`, so **the reserved credit is restored** atomically with the dead-letter
 transition. The reservation sweeper (run from the tick) is a second safety net.
 
-**Admin inspection and retry:** the admin console lists jobs by status, kind and organisation, with
-attempts, timestamps, last error, and links to the generation record and reservation. Admins can
-**retry** (`requeue_job`, which resets attempts and for PIF generation re-reserves under the normal
-rules) or **cancel**. Both require a reason and are audited. Dead jobs raise Sentry alerts.
+**Admin inspection and retry:** the Platform Admin Console is *planned* (a pre-launch milestone).
+Until then operators use the same database operations it will call: `job_queue_health` to inspect,
+`requeue_job` to retry (resets attempts; for PIF generation re-holds the one credit the customer
+already confirmed, under the normal rules) and `cancel_job`. Both require a platform admin, a
+reason, and write an audit row naming the job. Procedures: `docs/operations/jobs.md`. Dead jobs
+appear in `job_queue_health` and the tick's log warnings; no paid alerting yet (D47).
 
 So a slower tick only delays **retries** of failed work, never first execution or credit
 correctness. Credit allocation is lazy (`credit-engine.md` §3) and needs no cron.

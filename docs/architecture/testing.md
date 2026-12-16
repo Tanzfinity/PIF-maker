@@ -74,6 +74,35 @@ PDF tests render with Chromium: CI installs Playwright's Chromium before the dat
 In containers with a preinstalled Chromium that differs from the project's Playwright version, set
 `PW_CHROMIUM_PATH` to its executable. CI installs its own browser.
 
+## Job reliability scenarios (Milestone 6 Stage 4)
+
+The fault hooks in `lib/jobs/faults.ts` (`JOB_FAULTS`, refused at build time by
+`scripts/check-no-faults.mjs`) drive real handlers against the local stack. Every scenario ends with
+`assertJobInvariants()` (`tests/chaos/invariants.ts`): I1 no lost document, I2 no duplicate output,
+I3 correct credit balances. Storage that cannot be reached is reported as an error, never as a
+missing object.
+
+| Scenario | Where | Runs |
+|---|---|---|
+| B2 worker killed before upload, after upload, after commit; upload killed after copy | `tests/integration/chaos/recovery.test.ts` | CI |
+| B3 claim budget (30 s and 45 s jobs in a 50 s budget) | `tests/integration/jobs/claim-deadlines.test.ts` | CI |
+| B4 lease expiry during commit; lock order, 200 concurrent iterations | `tests/integration/jobs/lock-order.test.ts` | CI |
+| B5 Storage container stopped during generation, sweep and export | `tests/integration/chaos/recovery.test.ts` | CI |
+| B6 REST paused while the runner reports | `tests/integration/chaos/recovery.test.ts`, `tests/integration/jobs/liveness.test.ts` | CI |
+| B7 webhook storm, 50 events × 10 deliveries | `tests/integration/db/billing.test.ts` | CI |
+| B9 recovery through ordinary dispatch, no cron | `tests/integration/jobs/liveness.test.ts` | CI |
+| B10 hanging print, Chromium killed, `/tmp` full | `tests/integration/chaos/deadline.test.ts` | CI |
+| B1 30-minute soak with random retryable faults | `tests/soak/b1-soak.test.ts` | manual |
+| B8 generation storm, 100 organisations × 5 requests | `tests/soak/b8-generation-storm.test.ts` | manual |
+| B11 export at the size cap | `tests/soak/b11-export-cap.test.ts` | manual |
+| B12 billing at 5,000 organisations | `tests/soak/b12-billing-scale.test.ts` | manual |
+
+The manual scenarios form the `soak` Vitest project, which only runs with `SOAK=1`
+(`SOAK=1 npx vitest run --project soak tests/soak/<file>`). In GitHub they run only from the
+`Soak and scale (manual)` workflow (`.github/workflows/soak.yml`, `workflow_dispatch`, no schedule, D58);
+its header explains the expected Actions minutes. They switch final generation on in the local
+test database only and switch it off afterwards (D37).
+
 ## Model evaluation (D26, not part of CI)
 
 `tests/eval/model-eval.test.ts` scores providers on the synthetic documents in

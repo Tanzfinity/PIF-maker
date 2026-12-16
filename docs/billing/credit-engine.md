@@ -97,7 +97,8 @@ unique key `(subscription_id, period_index)` makes races between those callers h
 `reconcile_balances()` runs nightly as a scheduled job. It recomputes every balance from
 `SUM(credit_transactions)`, grouped by organisation, source and allowance, and compares the result
 with `credit_balances` and `subscription_allowances`. Any drift writes an `audit_logs` row
-(`credit.reconciliation_drift`), shows in the admin console and raises a Sentry alert. **It never
+(`credit.reconciliation_drift`); the *planned* admin console will show it (no Sentry or paid
+alerting yet, D47). **It never
 repairs anything automatically.** Corrections go through `admin_adjust_credits` with a reason.
 
 ## 5. What is free, what costs a credit, and how versions work (ADR 0003)
@@ -398,7 +399,7 @@ tests and the live-activation checklist: `docs/billing/stripe.md`.
    Stripe API instead of trusting the payload. This makes processing independent of event order.
 4. Dispatch to an idempotent handler, which writes through SQL functions keyed on Stripe object
    IDs. Mark the event `processed`. On error, mark it `failed`, return 500 so Stripe retries, and
-   show the event in the admin console.
+   keep the event for the *planned* admin console.
 5. Pin the Stripe API version in code and on the endpoint. Version-dependent fields (the
    invoice→subscription link, tax totals) are read through one helper module.
 
