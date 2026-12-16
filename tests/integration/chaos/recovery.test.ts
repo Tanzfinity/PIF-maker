@@ -106,6 +106,12 @@ const dueNow = (jobId: string) =>
     jobId,
   ]);
 
+/** Ahead of every other due job of its kind, including ones another test made due with dueNow. */
+const firstInLine = (jobId: string) =>
+  sql(`update public.jobs set run_after = '1970-01-01' where id = $1 and status in ('queued', 'retry_scheduled')`, [
+    jobId,
+  ]);
+
 async function pendingGeneration(name: string, timeout = 30) {
   const u: TestUser = await createUser(name);
   orgs.push(u.orgId);
@@ -133,9 +139,18 @@ describe('B2: a worker killed at each step of a generation', { timeout: 240_000 
       expect(await balance(p.u.orgId)).toMatchObject({ purchased_available: 0, purchased_held: 1 });
 
       await expireLease(p.jobId);
+      // Reap explicitly and put this job first in line: the worker claims the oldest due
+      // pif_generation job, and another file may have left one due (CI orders files differently).
+      expect(await svc<number>('reap_expired_leases', [])).toBeGreaterThanOrEqual(1);
+      await firstInLine(p.jobId);
       const next = await generate();
       expect(next.code, next.stderr.slice(-800)).toBe(0);
-      expect(drained(next)).toMatchObject({ processed: 1, succeeded: 1 });
+      expect(drained(next), JSON.stringify({ job: await jobRow(p.jobId), out: next.stdout.slice(-800) })).toMatchObject(
+        {
+          processed: 1,
+          succeeded: 1,
+        },
+      );
       expect(await jobRow(p.jobId)).toMatchObject({ status: 'succeeded', attempts: 2 });
       expect(await docsFor(p.genId)).toHaveLength(1);
       expect((await consumptions(p.genId)).n).toBe(1);
