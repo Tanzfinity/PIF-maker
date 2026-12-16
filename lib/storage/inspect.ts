@@ -92,6 +92,50 @@ export const storageKeys = {
   export: (org: string, requestId: string) => `${org}/${requestId}.zip`,
 };
 
+/** The extensions a download may end with, per verified content type (first = canonical). */
+const DOWNLOAD_EXTENSIONS: Record<AllowedMime | 'application/zip', readonly string[]> = {
+  'application/pdf': ['.pdf'],
+  'image/png': ['.png'],
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'text/csv': ['.csv'],
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
+  'application/zip': ['.zip'],
+};
+
+/**
+ * Invisible characters that can disguise a filename: every Unicode format character (Cf), which
+ * covers the bidirectional controls U+202A–U+202E, U+2066–U+2069, U+200E/U+200F, U+061C and the
+ * zero-width characters, plus line/paragraph separators and variation selectors.
+ */
+const INVISIBLE = /[\p{Cf}\p{Zl}\p{Zp}\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}\u115F\u1160\u3164\uFFA0]/gu;
+
+/**
+ * N7: the name a browser is told to save a download as (Content-Disposition). Only this
+ * externally presented name changes: the stored record, the file bytes, their SHA-256 and every
+ * path inside export archives (`safeFilename`) stay exactly as they are.
+ * - invisible and bidirectional control characters are removed, so "invoice\u202Efdp.exe"
+ *   cannot display as "invoiceexe.pdf";
+ * - the name always ends with an extension that matches the verified content type: a name
+ *   whose last extension does not match gets the right one appended ("report.exe" for a PDF is
+ *   offered as "report.exe.pdf"), so the operating system never opens it as something else;
+ * - trailing dots and spaces (which Windows drops) cannot hide the real extension.
+ */
+export function downloadFilename(name: string, mime: AllowedMime | 'application/zip'): string {
+  const allowed = DOWNLOAD_EXTENSIONS[mime];
+  const visible = name.normalize('NFKC').replace(INVISIBLE, '');
+  const base = safeFilename(visible).replace(/[.\s]+$/u, '');
+  const lower = base.toLowerCase();
+  const matches = allowed.some((e) => lower.endsWith(e) && lower.length > e.length);
+  if (matches) return base;
+  const ext = allowed[0];
+  return `${
+    Array.from(base)
+      .slice(0, 150 - ext.length)
+      .join('') || 'document'
+  }${ext}`;
+}
+
 /** A filename that is safe in a Content-Disposition header and inside a ZIP. */
 export function safeFilename(name: string): string {
   const cleaned = name

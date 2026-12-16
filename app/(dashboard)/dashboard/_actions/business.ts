@@ -6,6 +6,7 @@ import { userClient } from '@/lib/database/server';
 import { DocumentError } from '@/lib/documents/errors';
 import { actingAs } from '@/lib/pif/context';
 import { check, runAction } from '@/lib/pif/action';
+import { assertPifText } from '@/lib/validation/pif-text';
 
 const text = (max: number) =>
   z
@@ -46,6 +47,8 @@ export async function updateOrganisation(_: ActionState, form: FormData): Promis
   return runAction(async () => {
     const { organisationId } = await actingAs('admin');
     const { revision: rev, ...fields } = parse(organisationSchema, form);
+    // The organisation name is printed on every PIF (D44).
+    assertPifText({ name: fields.name }, { name: 'Business name' });
     const db = await userClient();
     check(
       await db
@@ -83,6 +86,10 @@ export async function saveResponsiblePerson(_: ActionState, form: FormData): Pro
     const r = rpSchema.safeParse({ ...Object.fromEntries(form), market_scope: form.getAll('market_scope') });
     if (!r.success) throw new DocumentError('INVALID_INPUT');
     const { id, revision: rev, ...fields } = r.data;
+    assertPifText(
+      { name: fields.name, address: fields.address, country: fields.country, email: fields.email, phone: fields.phone },
+      { name: 'Responsible Person name', address: 'Responsible Person address' },
+    );
     const db = await userClient();
     if (id) {
       check(

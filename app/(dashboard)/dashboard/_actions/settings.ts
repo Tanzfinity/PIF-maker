@@ -36,7 +36,7 @@ export async function downloadExport(_: ActionState, form: FormData): Promise<Ac
     };
     // The stored archive is re-hashed and re-checked before any link is issued.
     if (!(await dataExportIntact(db, r.path, r.sha256))) throw new DocumentError('INTEGRITY_FAILED');
-    url = await signedDownloadUrl('exports', r.path, 'pif-studio-export.zip', db);
+    url = await signedDownloadUrl('exports', r.path, 'pif-studio-export.zip', 'application/zip', db);
   });
   return url ? { download: url } : res;
 }

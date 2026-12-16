@@ -10,7 +10,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { serviceClient } from '@/lib/database/service';
-import { safeFilename, sha256Hex } from './inspect';
+import { downloadFilename, sha256Hex, type AllowedMime } from './inspect';
 
 export type Bucket = 'quarantine' | 'documents' | 'generated' | 'exports';
 export const DOWNLOAD_URL_SECONDS = 60;
@@ -108,10 +108,16 @@ export async function writeGenerated(
 }
 
 /** Short-lived download URL served as an attachment (never rendered inline). */
-export async function signedDownloadUrl(bucket: Bucket, path: string, filename: string, client?: SupabaseClient) {
+export async function signedDownloadUrl(
+  bucket: Bucket,
+  path: string,
+  filename: string,
+  mime: AllowedMime | 'application/zip',
+  client?: SupabaseClient,
+) {
   const { data, error } = await db(client)
     .storage.from(bucket)
-    .createSignedUrl(path, DOWNLOAD_URL_SECONDS, { download: safeFilename(filename) });
+    .createSignedUrl(path, DOWNLOAD_URL_SECONDS, { download: downloadFilename(filename, mime) });
   if (error || !data) throw mapError(error);
   return data.signedUrl;
 }

@@ -13,6 +13,7 @@ import { check, runAction } from '@/lib/pif/action';
 import { recomputeCompleteness } from '@/lib/pif/records';
 import { STEP_DOCUMENTS } from '@/lib/pif/steps';
 import { withinLimit } from '@/lib/security/action-limits';
+import { assertPifText } from '@/lib/validation/pif-text';
 
 // Uploadable kinds are exactly those offered by the wizard steps (never 'generated_pif').
 const KINDS = Object.values(STEP_DOCUMENTS)
@@ -55,6 +56,9 @@ export async function beginUpload(input: {
       })
       .safeParse(input);
     if (!r.success) throw new DocumentError('INVALID_INPUT');
+    // The source details are printed in the PIF's document index (D44). The file and its name are
+    // never refused for their content: an uploaded original is kept exactly as it is.
+    assertPifText({ sourceName: r.data.sourceName, sourceReference: r.data.sourceReference });
     const env = serverEnv();
     await rateLimit(`upload:${organisationId}`, env.UPLOADS_PER_HOUR);
     const db = serviceClient();
@@ -123,6 +127,7 @@ export async function declareCpsr(_: ActionState, form: FormData): Promise<Actio
       })
       .safeParse(Object.fromEntries(form));
     if (!r.success) throw new DocumentError('INVALID_INPUT');
+    assertPifText({ assessor_name: r.data.assessor_name });
     const db = serviceClient();
     const { error } = await db.rpc('declare_cpsr', {
       p_org: organisationId,

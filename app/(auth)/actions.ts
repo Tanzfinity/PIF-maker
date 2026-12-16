@@ -11,6 +11,7 @@ import { clearRecoveryMarker, inRecoverySession, verifyCurrentPassword } from '@
 import { userClient } from '@/lib/database/server';
 import { captchaOptions } from '@/lib/security/captcha';
 import { AUTH_LIMITS, allowAll, clientIp } from '@/lib/security/rate-limit';
+import { unsupportedCharacters, unsupportedMessage } from '@/lib/validation/writing-systems';
 
 export type AuthState = { error?: string; message?: string } | undefined;
 
@@ -26,7 +27,16 @@ const password = z.string().min(12, 'Use at least 12 characters.').max(128);
 const registerSchema = z.object({
   email,
   password,
-  organisationName: z.string().trim().min(1, 'Enter your business name.').max(200),
+  // Printed on every PIF (D44): Latin, Greek and Cyrillic text only in version 1.
+  organisationName: z
+    .string()
+    .trim()
+    .min(1, 'Enter your business name.')
+    .max(200)
+    .superRefine((v, ctx) => {
+      const list = unsupportedCharacters(v);
+      if (list.length) ctx.addIssue({ code: 'custom', message: unsupportedMessage('Business name', list) });
+    }),
 });
 const signInSchema = z.object({ email, password: z.string().min(1).max(128) });
 

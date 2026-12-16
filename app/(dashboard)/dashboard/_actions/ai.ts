@@ -17,6 +17,7 @@ import { aiActor } from '@/lib/pif/context';
 import { recomputeCompleteness } from '@/lib/pif/records';
 import { STEP_SCHEMAS, isEditableStep } from '@/lib/pif/steps';
 import { plural } from '@/lib/regulatory/completeness/v1';
+import { assertPifText } from '@/lib/validation/pif-text';
 
 const uuid = /^[0-9a-f-]{36}$/;
 const id = (form: FormData, name: string) => {
@@ -153,6 +154,17 @@ export async function decideSuggestion(_: ActionState, form: FormData): Promise<
         { safeParse: (v: unknown) => { success: boolean } }
       >;
       if (!shape[s.target_field]?.safeParse(value ?? s.proposed).success) throw new DocumentError('INVALID_INPUT');
+    }
+    // D44: an accepted value is checked like typed text before it is written.
+    if (accept) {
+      const v = value ?? s.proposed;
+      const fields =
+        typeof v === 'string'
+          ? { [s.target_field ?? 'value']: v }
+          : v && typeof v === 'object'
+            ? (v as Record<string, unknown>)
+            : {};
+      assertPifText(fields);
     }
     check(
       await db.rpc('decide_ai_suggestion', {

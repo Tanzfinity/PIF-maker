@@ -3,6 +3,8 @@
  * is explicitly marked as trusted markup with `raw()` (only used for markup this module builds).
  * Customer text never reaches the page unescaped, so a product called `<script>` prints as text.
  */
+import { printableName } from '@/lib/validation/writing-systems';
+
 export class Raw {
   constructor(readonly html: string) {}
   toString() {
@@ -12,8 +14,12 @@ export class Raw {
 
 export const raw = (html: string) => new Raw(html);
 
+/**
+ * Escapes for HTML. Characters the embedded font cannot draw (D44) are printed visibly as their code
+ * point, [U+5B57], so the PDF never falls back to a host font and never drops a character.
+ */
 export function esc(v: unknown): string {
-  return String(v ?? '')
+  return printableName(String(v ?? ''))
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')

@@ -12,7 +12,7 @@ import {
   storedSize,
   type Bucket,
 } from '@/lib/storage';
-import { isAllowedMime } from '@/lib/storage/inspect';
+import { isAllowedMime, type AllowedMime } from '@/lib/storage/inspect';
 import { DocumentError, toDocumentError } from './errors';
 
 export type UploadRequest = {
@@ -106,10 +106,10 @@ export async function verifiedDownloadUrl(
     p_document: documentId,
   });
   if (error) throw toDocumentError(error.message);
-  const d = data as { bucket: Bucket; path: string; sha256: string; filename: string };
+  const d = data as { bucket: Bucket; path: string; sha256: string; filename: string; mime_type: AllowedMime };
   const stored = await hashObject(d.bucket, d.path, db);
   const ok = stored.sha256 === d.sha256;
   await db.rpc('record_integrity_check', { p_document: documentId, p_ok: ok, p_context: 'download' });
   if (!ok) throw new DocumentError('INTEGRITY_FAILED');
-  return signedDownloadUrl(d.bucket, d.path, d.filename, db);
+  return signedDownloadUrl(d.bucket, d.path, d.filename, d.mime_type, db);
 }

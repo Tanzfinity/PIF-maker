@@ -11,6 +11,7 @@ import { check, runAction } from '@/lib/pif/action';
 import { recomputeCompleteness } from '@/lib/pif/records';
 import { isEditableStep, STEP_SCHEMAS } from '@/lib/pif/steps';
 import { plural } from '@/lib/regulatory/completeness/v1';
+import { assertPifText } from '@/lib/validation/pif-text';
 
 export async function createPifRecord(_: ActionState, form: FormData): Promise<ActionState> {
   let target = '';
@@ -79,6 +80,7 @@ export async function saveSection(input: {
     if (!base.success || !isEditableStep(base.data.step)) throw new DocumentError('INVALID_INPUT');
     const data = STEP_SCHEMAS[base.data.step].strict().safeParse(input.data);
     if (!data.success) throw new DocumentError('INVALID_INPUT');
+    assertPifText(data.data);
     const db = await userClient();
     const { data: row, error } = await db
       .from('pif_sections')

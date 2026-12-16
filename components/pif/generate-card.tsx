@@ -20,16 +20,49 @@ const OUTCOME_TEXT: Record<GenerationPlan['outcome'], string> = {
   identical: 'Nothing has changed since the last generated version. No credit is used.',
 };
 
-export async function GenerateCard({
-  orgId,
+/** D44: saved text the PDF cannot print as typed (values saved before the check). */
+function TextWarnings({ warnings }: { warnings: string[] }) {
+  if (!warnings.length) return null;
+  return (
+    <div
+      className="mt-4 rounded-md border border-amber-700/30 bg-amber-50 p-3 text-sm"
+      data-testid="generation-text-warnings"
+    >
+      <p className="font-medium">Some saved text contains characters a PIF cannot print.</p>
+      <p className="text-ink/70">
+        They would appear in the PDF as their code (for example [U+5B57]). Please edit the fields below.
+      </p>
+      <ul className="mt-1 list-disc pl-5">
+        {warnings.map((w) => (
+          <li key={w}>{w}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export async function GenerateCard(props: { orgId: string; recordId: string; canEdit: boolean }) {
+  if (!props.canEdit) return <GenerateCardBody {...props} plan={null} />;
+  const plan = await planGeneration(props.orgId, props.recordId);
+  return (
+    <>
+      <TextWarnings warnings={plan.textWarnings} />
+      <GenerateCardBody {...props} plan={plan} />
+    </>
+  );
+}
+
+function GenerateCardBody({
   recordId,
   canEdit,
+  plan,
 }: {
   orgId: string;
   recordId: string;
   canEdit: boolean;
+  plan: GenerationPlan | null;
 }) {
-  if (!canEdit) {
+  if (!canEdit || !plan) {
     return (
       <p className="text-sm text-ink/70" data-testid="generation-viewer">
         Only owners, admins and editors can generate a PIF. Generated versions are in{' '}
@@ -40,7 +73,6 @@ export async function GenerateCard({
       </p>
     );
   }
-  const plan = await planGeneration(orgId, recordId);
   if (!plan.generationAvailable) {
     return (
       <>

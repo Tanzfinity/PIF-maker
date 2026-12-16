@@ -47,6 +47,8 @@ export const DOCUMENT_MESSAGES = {
   SOURCE_UNAVAILABLE:
     'The source document of this suggestion has been replaced, has a removal request or is unavailable, so it cannot be accepted. Enter the value yourself or run the assistant on the current document.',
   AI_DOCUMENT_INELIGIBLE: 'This document can never be read by the assistant.',
+  UNSUPPORTED_CHARACTERS:
+    'Some of the text contains characters that cannot be printed in a PIF. Version 1 supports Latin, Greek and Cyrillic text. Nothing was saved.',
   UNKNOWN: 'Something went wrong. Nothing was changed. Please try again.',
 } as const;
 
@@ -56,8 +58,21 @@ export class DocumentError extends Error {
   constructor(public readonly code: DocumentErrorCode) {
     super(code);
   }
-  get userMessage() {
+  get userMessage(): string {
     return DOCUMENT_MESSAGES[this.code];
+  }
+}
+
+/** D44: names the field and the characters (no customer text beyond those characters is echoed). */
+export class UnsupportedTextError extends DocumentError {
+  constructor(
+    public readonly field: string,
+    private readonly detail: string,
+  ) {
+    super('UNSUPPORTED_CHARACTERS');
+  }
+  override get userMessage() {
+    return this.detail;
   }
 }
 

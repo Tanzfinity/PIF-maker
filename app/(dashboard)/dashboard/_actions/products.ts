@@ -9,6 +9,16 @@ import { serviceClient } from '@/lib/database/service';
 import { DocumentError, toDocumentError, userMessage } from '@/lib/documents/errors';
 import { actingAs } from '@/lib/pif/context';
 import { check, runAction } from '@/lib/pif/action';
+import { assertPifText } from '@/lib/validation/pif-text';
+import { fieldLabel } from '@/lib/validation/writing-systems';
+
+const ingredientLabels = (row: number) =>
+  Object.fromEntries(
+    ['trade_name', 'inci_name', 'cas_no', 'concentration_original', 'function', 'supplier_name'].map((k) => [
+      k,
+      `Ingredient ${row}, ${fieldLabel(k).toLowerCase()}`,
+    ]),
+  );
 
 const opt = (max: number) =>
   z
@@ -39,6 +49,7 @@ export async function createProduct(_: ActionState, form: FormData): Promise<Act
   const res = await runAction(async () => {
     const { organisationId } = await actingAs('editor');
     const fields = parse(productSchema, Object.fromEntries(form));
+    assertPifText(fields);
     const db = await userClient();
     id = check(
       await db
@@ -59,6 +70,7 @@ export async function updateProduct(_: ActionState, form: FormData): Promise<Act
       productSchema.extend({ id: z.uuid(), revision: z.coerce.number().int().min(0) }),
       Object.fromEntries(form),
     );
+    assertPifText(fields);
     const db = await userClient();
     check(
       await db
@@ -109,6 +121,7 @@ export async function createFormulation(_: ActionState, form: FormData): Promise
       }),
       Object.fromEntries(form),
     );
+    assertPifText({ version_label: r.label });
     const id = check(
       await serviceClient().rpc('create_formulation', {
         p_org: organisationId,
@@ -136,6 +149,7 @@ export async function updateFormulationDetails(_: ActionState, form: FormData): 
       }),
       Object.fromEntries(form),
     );
+    assertPifText({ version_label: r.version_label, notes: r.notes });
     const db = await userClient();
     check(
       await db
@@ -181,6 +195,11 @@ export async function saveIngredients(input: {
       }),
       input,
     );
+    r.items.forEach((item, n) => {
+      const { id: _id, ...text } = item;
+      void _id;
+      assertPifText(text, ingredientLabels(n + 1));
+    });
     const { data, error } = await serviceClient().rpc('save_formulation_ingredients', {
       p_org: organisationId,
       p_actor: user.id,

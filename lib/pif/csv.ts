@@ -2,6 +2,8 @@
  * Minimal CSV parsing for ingredient import (RFC 4180 quoting). Runs in the browser; the server
  * validates every row again. Values are kept exactly as typed in concentration_original.
  */
+import { truncateGraphemes } from '@/lib/text/graphemes';
+import { findUnsupportedField } from '@/lib/validation/writing-systems';
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -90,14 +92,28 @@ export function importIngredients(text: string): { rows: ImportedIngredient[]; e
       supplier_name: null,
     };
     cols.forEach((c, i) => {
-      const v = (r[i] ?? '').trim().slice(0, 300) || null;
+      const v = truncateGraphemes((r[i] ?? '').trim(), 300, '') || null;
       if (!c || v === null) return;
       if (c === 'concentration') {
-        out.concentration_original = v.slice(0, 100);
+        out.concentration_original = truncateGraphemes(v, 100, '');
         out.concentration_value = parsePercent(v);
       } else out[c] = v;
     });
     return out;
   });
+  // D44: imported text is checked like typed text; the first problem is reported by row and column.
+  for (const [n, row] of rows.entries()) {
+    const bad = findUnsupportedField(row, (k) => `Row ${n + 2}, ${CSV_LABEL[k] ?? k}`);
+    if (bad) return { rows: [], error: bad.message };
+  }
   return { rows };
 }
+
+const CSV_LABEL: Record<string, string> = {
+  inci_name: 'INCI name',
+  trade_name: 'trade name',
+  cas_no: 'CAS number',
+  concentration_original: 'concentration',
+  function: 'function',
+  supplier_name: 'supplier',
+};

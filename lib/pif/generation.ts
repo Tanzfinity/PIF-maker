@@ -34,6 +34,7 @@ import {
 } from '@/lib/regulatory/materiality/v1';
 import { recomputeCompleteness } from './records';
 import { buildSnapshot, snapshotCpsr, type FinalSnapshot } from './snapshot';
+import { snapshotTextIssues } from './text-check';
 
 export type GenerationOutcome = 'identical' | 'free_minor_revision' | 'free_correction' | 'credit';
 
@@ -51,6 +52,8 @@ export type GenerationPlan = {
   token: string;
   documentCount: number;
   cpsrFilename: string | null;
+  /** D44: saved text a PIF cannot print (from before the input check). Does not affect eligibility. */
+  textWarnings: string[];
 };
 
 async function organisationName(db: SupabaseClient, orgId: string) {
@@ -126,6 +129,7 @@ export async function planGeneration(orgId: string, recordId: string, declaratio
     token: p.token,
     documentCount: b.snapshot.documents.length,
     cpsrFilename: snapshotCpsr(b.snapshot)?.filename ?? null,
+    textWarnings: snapshotTextIssues(b.snapshot),
   };
   return plan;
 }
@@ -203,5 +207,5 @@ export async function pifExportDownloadUrl(orgId: string, exportId: string) {
   const stored = await hashObject('generated', d.path, db);
   if (stored.sha256 !== d.sha256) throw new CreditError('INTEGRITY_FAILED');
   if (!(await packageMatchesRecords(db, exportId, stored.bytes))) throw new CreditError('INTEGRITY_FAILED');
-  return signedDownloadUrl('generated', d.path, d.filename, db);
+  return signedDownloadUrl('generated', d.path, d.filename, 'application/zip', db);
 }
