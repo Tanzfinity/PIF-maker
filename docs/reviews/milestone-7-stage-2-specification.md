@@ -16,6 +16,8 @@
 | **D60** | **Option A.** Existing subscription lots keep their original expiry after cancellation, subscription expiry or downgrade. Expiry is never shortened, extended or reset | `expires_at` is fixed when the allowance is created and is immutable (§3.2). Turning the rollover switch off later does not change existing lots (§6) |
 | **D62** | Signup credits expire **12 months after grant**. The expiry is fixed at grant time. Legal review (L-F) is required before public launch | `expires_at = granted_at + interval '12 months'` (§3.3) |
 | **D63** | **Three** signup credits, **once per organisation**. The eligible recipient is the **organisation creator**. Granted on the **first eligible use after e-mail verification**. Duplicate confirmations, retries and concurrent requests never create a second grant. CAPTCHA (D12) is required before public launch but does not block development and test-mode validation | Lazy grant inside the existing credit-state step (§4.5), enforced by unique constraints (§3.3) |
+| **B1** | **Approved: yes.** Organisations created before signup credits are enabled are eligible, if the original creator can be reliably identified, the creator's e-mail is verified and the organisation has no previous grant. The grant is made on the first eligible use after verification, only while the switch is on. It is never made to a later owner or administrator because they now control the organisation. Where the original creator cannot be reliably identified, there is no automatic grant | Creator backfill rule (§3.3); eligibility (§4.2) |
+| **B2** | **Approved: all plans.** Signup credits apply to every organisation regardless of plan (Free and every paid plan). All other D63/D62 rules are unchanged | No plan condition in `app.signup_eligible` (§4.2) |
 
 Rollover itself (one extra billing period; no unlimited accumulation) is the approved model in ADR 0006 §6 and the owner's Stage 7.2 instruction. ADR 0006 as a whole stays **Proposed**: D61, D64–D77 and the storage, tier and catalogue items are not approved by this decision.
 
@@ -90,7 +92,10 @@ A new enum value cannot be used in the transaction that adds it. These values th
 
 - `organisations.created_by uuid` (nullable, no FK).
 - Set by `app.create_organisation_with_owner` (the only creation path; called by `app.handle_new_user`).
-- Backfill for existing organisations: the `user_id` of the organisation's earliest `owner` membership, only where that row was created in the organisation's creating transaction (same `created_at` as the organisation, which is how `create_organisation_with_owner` writes it). Otherwise left `null`, and a `null` creator is never eligible. See §9 B1.
+- Backfill for existing organisations (B1, approved): `created_by` is set only where the original creator can be reliably identified. That is the `user_id` of the **single** membership row created in the organisation's creating transaction (`created_at` equal to the organisation's, which is how `create_organisation_with_owner` writes both rows), whatever that member's current role.
+- It is left `null`, and the organisation gets no automatic grant, when no such row exists (for example, the creator left the organisation) or more than one does.
+- The current owner or administrator is never used as a substitute: a later owner's membership row is created after the organisation, so it can never match.
+- `created_by` is never changed after it is set: a new BEFORE UPDATE trigger on `organisations` rejects any change to a non-null `created_by` (`IMMUTABLE`, `P0001`).
 
 ### 3.4 Credit lots (migration `20261216003300`)
 
@@ -221,7 +226,7 @@ Each row was checked against the function's actual latest definition. Functions 
 
 | Function | Behaviour |
 |---|---|
-| `app.signup_eligible(org) returns boolean` | All of:<br>• `app.feature_enabled('signup_credits')`;<br>• `organisations.created_by` is not null;<br>• the creator's `auth.users.email_confirmed_at` is not null;<br>• the creator's profile is not deleted (`deleted_at is null`);<br>• no `signup_credit_grants` row exists for the organisation or for the creator.<br>Read-only |
+| `app.signup_eligible(org) returns boolean` | All of:<br>• `app.feature_enabled('signup_credits')`;<br>• `organisations.created_by` is not null;<br>• the creator's `auth.users.email_confirmed_at` is not null;<br>• the creator's profile is not deleted (`deleted_at is null`);<br>• no `signup_credit_grants` row exists for the organisation or for the creator.<br>No plan or subscription condition (B2). The recipient is always `created_by`, never the current owner (B1).<br>Read-only |
 | `app.grant_signup_credits_locked(org)` | Caller holds `app.lock_balance(org)`. If eligible:<br>• insert the `signup_credit_grants` row (`on conflict do nothing` on both unique keys);<br>• only if a row was inserted, write one `signup_grant` ledger row (`source='signup'`, +3, key `signup:{org}`) and an audit row `credit.signup_granted`.<br>Otherwise do nothing |
 | `app.expire_signup_grants(org)` | Like `expire_allowances`: for the active row with `expires_at <= now`:<br>• `expired += available`;<br>• `status='expired'`;<br>• one `grant_expiry` row (key `expire:signup:{id}`) when available > 0 |
 | `app.signup_lot(org)` | Returns the organisation's signup lot id, or raises `LOT_MISSING` (`P0001`) |
@@ -420,7 +425,7 @@ All tests use throwaway databases cloned from the local template (as in 7.1). No
 | T4 | Cancellation and downgrade (D60) | Rolled-over lot, then cancel (`sync_subscription` canceled): the lot stays usable until its original `expires_at`, no new allowance. Downgrade (fixture product with fewer credits): existing lots unchanged, the next allowance uses the new amount. Switch turned off with live rolled-over lots: their expiry unchanged |
 | T5 | Purchased credits unaffected | Purchased balance, pool lot and `LOT_DRIFT` behaviour identical before and after rollover and signup operations; purchased never consumed before an available expiring lot |
 | T6 | Reservations, commit and release | Hold from a rolled-over lot, then commit; hold, then release inside the rollover period (returns to the lot); hold, cross `expires_at`, then release (expires at once, `subscription_expiry`, or `grant_expiry` for signup). Same for a signup lot |
-| T7 | Signup after verified e-mail; none before | `signup_credits` on. A new user's organisation with `email_confirmed_at` null: summary and request give no grant. Set `email_confirmed_at`: the next summary call grants exactly 3 (one `signup_grant` row, one lot, `expires_at` = grant + 12 months) |
+| T7 | Signup after verified e-mail; none before | `signup_credits` on. A new user's organisation with `email_confirmed_at` null: summary and request give no grant. Set `email_confirmed_at`: the next summary call grants exactly 3 (one `signup_grant` row, one lot, `expires_at` = grant + 12 months). B1: a pre-existing organisation with a derivable creator is granted after the creator confirms; one whose creator cannot be identified, or whose current owner is not the creator, gets no grant even when the owner is confirmed. B2: a subscribed organisation is granted like a Free one |
 | T8 | No duplicate signup grants | 10 concurrent `get_credit_summary` / `request_generation` calls on a just-confirmed organisation, plus repeated calls and a replayed confirmation: exactly one row, one ledger row, one lot. A second organisation with the same creator (fixture): no grant |
 | T9 | Correct 12-month expiry and summaries | Signup lot at `granted_at + 12 months` − 1 µs usable, at it and + 1 µs expired with one `grant_expiry` row. `get_credit_summary` and `ensure_current_allowance` values match the lots in T1, T2 and T7 |
 | T10 | Switches off = 7.1 | Both off: no rollover (`expires_at = period_end`), no signup grant even for a confirmed creator, summaries unchanged apart from the additive keys at 0 and null |
@@ -448,8 +453,8 @@ All tests use throwaway databases cloned from the local template (as in 7.1). No
 
 | # | Item | Blocks |
 |---|---|---|
-| **B1** | **Organisations that exist before activation.** D63 does not say whether they are eligible. This specification derives `created_by` where the creating transaction is evident and otherwise leaves it null (ineligible). **Owner choice:** (a) eligible where a creator can be derived (recommended; only synthetic data exists today); (b) only organisations created after `signup_credits` is switched on | Implementation of T7/T8 fixtures; choose before implementation |
-| **B2** | **Plan independence.** D63 as written grants to every organisation once, whatever its plan, including organisations that subscribe immediately. This specification implements it that way. Confirm, or restrict to organisations without an entitled subscription at grant time | Confirmation at approval |
+| B1 | **Resolved 2026-12-16 (approved: yes).** Pre-existing organisations are eligible where the original creator is reliably identified (§3.3) | Nothing |
+| B2 | **Resolved 2026-12-16 (approved: all plans).** No plan condition | Nothing |
 | B3 | **Recovery after activation.** The rollback is pre-activation only (§7.2). After activation, recovery is a forward-fix migration with owner approval. D-R3-5 / M-R2 stay open and are a precondition for hosted use (S11) | Hosted use, not implementation |
 | B4 | **Before public launch, not before implementation or test mode:**<br>• CAPTCHA (D12);<br>• legal review of expiry and rollover wording (L-D, L-F) and of "no monetary value, not refundable";<br>• revenue recognition (T10, L-K);<br>• customer disclosure text (L3) | Launch |
 | B5 | **Downgrade amounts.** Only 5-credit products exist until Stage 7.3 (tiers, D64). T4 uses a test-only fixture product in the throwaway database, and no catalogue change is made | Nothing for 7.2 |
