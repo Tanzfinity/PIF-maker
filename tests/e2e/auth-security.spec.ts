@@ -469,7 +469,10 @@ test.describe('organisations and invitations', () => {
     await page.getByRole('button', { name: 'Accept invitation' }).click();
     await expect(page.locator('p[role="alert"]')).toContainText('already been used');
 
-    // Switching is explicit and changes what the dashboard shows.
+    // Switching is explicit and changes what the dashboard shows. The server action above re-renders
+    // the layout; while the new payload streams in, React can briefly hold the old and the new
+    // account badge (seen once in CI). Wait until exactly one link is left, then use it.
+    await expect(page.getByTestId('switch-organisation')).toHaveCount(1);
     await page.getByTestId('switch-organisation').click();
     await expect(page).toHaveURL(/\/dashboard\/organisation$/);
     // Exactly the user's own two memberships, with the user's own roles (SEC-H1b regression).
