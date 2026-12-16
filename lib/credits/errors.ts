@@ -19,11 +19,14 @@ export const CREDIT_ERROR_CODES = [
 ] as const;
 
 /**
+ * UNSUPPORTED_TEXT is not a database error either: the server refuses final generation before
+ * calling the database while printed fields hold text a PIF cannot print (D44, S3-U4).
  * GENERATION_FAILED is not a database error: it is shown for a generation job that ended dead
  * (a genuine technical failure, credit already returned). GENERATION_UNAVAILABLE means the feature
  * is not offered yet: nothing was created and nothing was charged.
  */
-export type CreditErrorCode = (typeof CREDIT_ERROR_CODES)[number] | 'GENERATION_FAILED' | 'UNEXPECTED';
+export type CreditErrorCode =
+  (typeof CREDIT_ERROR_CODES)[number] | 'GENERATION_FAILED' | 'UNSUPPORTED_TEXT' | 'UNEXPECTED';
 
 export class CreditError extends Error {
   constructor(public readonly code: CreditErrorCode) {
@@ -59,5 +62,7 @@ export const CREDIT_ERROR_MESSAGES: Record<CreditErrorCode, string> = {
   INTEGRITY_FAILED:
     'A stored file no longer matches its recorded fingerprint, so it was not provided. Our team has been alerted.',
   EXPORT_TOO_LARGE: 'This package is larger than the current package size limit. Please contact support.',
+  UNSUPPORTED_TEXT:
+    'Some saved text contains characters a PIF cannot print. Please correct the fields listed on the Review and Generate step. Nothing was charged.',
   UNEXPECTED: 'Something went wrong. Please try again.',
 };

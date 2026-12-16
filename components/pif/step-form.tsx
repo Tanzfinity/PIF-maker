@@ -39,6 +39,7 @@ export function StepForm({
   initialData,
   initialRevision,
   editable,
+  initialErrors = {},
 }: {
   recordId: string;
   step: number;
@@ -46,7 +47,10 @@ export function StepForm({
   initialData: Record<string, string>;
   initialRevision: number;
   editable: boolean;
+  /** D44 / S3-U4: saved values a PIF cannot print, by field (shown until the field is edited). */
+  initialErrors?: Record<string, string>;
 }) {
+  const [edited, setEdited] = useState<ReadonlySet<string>>(() => new Set());
   const [data, setData] = useState(initialData);
   const [state, setState] = useState<SaveState>({ kind: 'idle' });
   const revision = useRef(initialRevision);
@@ -95,6 +99,7 @@ export function StepForm({
     const next = { ...latest.current, [name]: value };
     latest.current = next;
     setData(next);
+    if (!edited.has(name)) setEdited((prev) => new Set(prev).add(name));
     dirty.current = true;
     if (!blocked.current) setState({ kind: 'dirty' });
     if (timer.current) clearTimeout(timer.current);
@@ -113,9 +118,16 @@ export function StepForm({
     };
   }, [flush]);
 
-  /** D44: the save error that belongs to one field, labelled as this form labels it. */
+  /**
+   * D44: the save error that belongs to one field, labelled as this form labels it; otherwise the
+   * S3-U4 notice for a saved value a PIF cannot print, until the customer edits that field.
+   */
   const fieldError = (name: string, label: string) =>
-    state.kind === 'error' && state.field === name ? state.text.replace(/^[^:]*:\s*/, `${label}: `) : null;
+    state.kind === 'error' && state.field === name
+      ? state.text.replace(/^[^:]*:\s*/, `${label}: `)
+      : initialErrors[name] && !edited.has(name)
+        ? initialErrors[name].replace(/^[^:]*:\s*/, `${label}: `)
+        : null;
 
   return (
     <div className="flex flex-col gap-4" data-testid={`step-form-${step}`}>

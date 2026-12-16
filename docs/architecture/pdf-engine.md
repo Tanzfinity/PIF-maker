@@ -166,9 +166,25 @@ Version 1 supports **Latin, Greek and Cyrillic** text. No other writing system i
 - **Not checked:** uploaded files, including CPSRs, and their file names. Originals are stored
   byte-identical whatever scripts they contain. In the PIF PDF, a file name character outside the
   set is printed as `[U+XXXX]`.
-- **Values saved before the check:** generation eligibility is unchanged. Step 7 lists any such
-  values (`generation-text-warnings`), so the customer can correct them, and the PDF shows the
-  characters visibly as code points.
+- **Values saved before the check (S3-U4, approved 2026-12-16):** a document-quality safeguard,
+  not a change to pricing, credits or billing. `lib/pif/text-check.ts` checks every field printed
+  in the PIF (business name, product information, manufacturer, notification reference,
+  Responsible Person, formulation label and notes, ingredients, manufacturing, safety notes,
+  claims and declarations, document source details and the CPSR assessor name).
+  - Nothing is changed or deleted: the values stay exactly as stored.
+  - While any such value remains, the record is not eligible for final generation:
+    `planGeneration` reports it, and `confirmGeneration` refuses with `UNSUPPORTED_TEXT` before
+    `request_generation` is called, so nothing is reserved, created or charged.
+  - The customer sees a field-level message at the field (wizard steps, with `aria-invalid`) and,
+    on Step 7, a list of every affected field with a link to where it is edited. Document source
+    details get a "Correct source details" form under the document. A recorded CPSR declaration is
+    not edited: the message says to upload the CPSR again (the original stays stored unchanged) and
+    declare it with the name in a supported script.
+  - Viewing records, the draft preview, downloads, re-renders of versions already generated, and
+    uploading originals are not blocked. D37 (final generation switched off) is unchanged.
+  - Tests: `tests/unit/text-check.test.ts`, `tests/integration/pdf/text-safeguard.test.ts`, and
+    the S3-U4 test in `tests/e2e/pif.spec.ts`.
+  - If such a value reached the renderer anyway, the PDF would show the character as `[U+XXXX]`.
 
 ## 4. Eligibility (server-side, ADR 0005)
 

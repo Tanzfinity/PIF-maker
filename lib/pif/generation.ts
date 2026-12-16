@@ -34,7 +34,7 @@ import {
 } from '@/lib/regulatory/materiality/v1';
 import { recomputeCompleteness } from './records';
 import { buildSnapshot, snapshotCpsr, type FinalSnapshot } from './snapshot';
-import { snapshotTextIssues } from './text-check';
+import { snapshotTextIssues, type TextIssue } from './text-check';
 
 export type GenerationOutcome = 'identical' | 'free_minor_revision' | 'free_correction' | 'credit';
 
@@ -52,8 +52,11 @@ export type GenerationPlan = {
   token: string;
   documentCount: number;
   cpsrFilename: string | null;
-  /** D44: saved text a PIF cannot print (from before the input check). Does not affect eligibility. */
-  textWarnings: string[];
+  /**
+   * D44 / S3-U4: saved text a PIF cannot print (values from before the input check). While any
+   * remains, the record is not eligible and confirmGeneration refuses (UNSUPPORTED_TEXT).
+   */
+  textIssues: TextIssue[];
 };
 
 async function organisationName(db: SupabaseClient, orgId: string) {
@@ -94,7 +97,20 @@ export async function buildGenerationInput(
       ? ['Confirm the CPSR declaration on the Safety documentation step.']
       : []),
   ];
-  return { snapshot, items, hashes: hashes(current), problems, documentationStatus: completeness.documentationStatus };
+  const { record } = completeness.bundle;
+  const textIssues = snapshotTextIssues(snapshot, {
+    recordId,
+    productId: record.product_id,
+    formulationId: record.formulation_id,
+  });
+  return {
+    snapshot,
+    items,
+    hashes: hashes(current),
+    problems,
+    textIssues,
+    documentationStatus: completeness.documentationStatus,
+  };
 }
 
 export async function planGeneration(orgId: string, recordId: string, declarations: Declaration[] = []) {
@@ -118,7 +134,8 @@ export async function planGeneration(orgId: string, recordId: string, declaratio
     existing_generated?: boolean;
   };
   const plan: GenerationPlan = {
-    eligible: b.problems.length === 0 && b.documentationStatus === 'documentation_supplied',
+    eligible:
+      b.problems.length === 0 && b.textIssues.length === 0 && b.documentationStatus === 'documentation_supplied',
     problems: b.problems,
     generationAvailable: p.generation_available,
     outcome: p.outcome,
@@ -129,7 +146,7 @@ export async function planGeneration(orgId: string, recordId: string, declaratio
     token: p.token,
     documentCount: b.snapshot.documents.length,
     cpsrFilename: snapshotCpsr(b.snapshot)?.filename ?? null,
-    textWarnings: snapshotTextIssues(b.snapshot),
+    textIssues: b.textIssues,
   };
   return plan;
 }
@@ -140,6 +157,9 @@ export async function confirmGeneration(
   input: { token: string; declarations: Declaration[]; confirmCharge: boolean; idempotencyKey: string },
 ) {
   const b = await buildGenerationInput(serviceClient(), orgId, recordId, input.declarations);
+  // S3-U4: never generate a final PIF while printed fields hold text it cannot print. Checked here,
+  // on the server, before anything is reserved or created; nothing is charged.
+  if (b.textIssues.length) throw new CreditError('UNSUPPORTED_TEXT');
   const snapshot: FinalSnapshot = b.snapshot;
   const result = await requestGeneration({
     organisationId: orgId,

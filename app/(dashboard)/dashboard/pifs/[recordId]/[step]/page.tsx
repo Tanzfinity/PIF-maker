@@ -14,6 +14,8 @@ import { userClient } from '@/lib/database/server';
 import { currentOrg } from '@/lib/pif/context';
 import { currentCpsrId } from '@/lib/pif/documents';
 import { evaluateBundle, loadRecordBundle } from '@/lib/pif/records';
+import { buildSnapshot } from '@/lib/pif/snapshot';
+import { documentIssues, snapshotTextIssues, stepFieldIssues } from '@/lib/pif/text-check';
 import { CLAIM_CATEGORIES } from '@/lib/pif/claims';
 import { STEP_DOCUMENTS, STEPS, STEP_SCHEMAS, isEditableStep } from '@/lib/pif/steps';
 import { plural } from '@/lib/regulatory/completeness/v1';
@@ -225,6 +227,14 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
     Object.entries(section?.data ?? {}).map(([k, v]) => [k, typeof v === 'string' ? v : '']),
   );
   const cpsrId = currentCpsrId(bundle.documents);
+  // D44 / S3-U4: saved values (from before the input check) a PIF cannot print. Shown at the field;
+  // nothing is changed. The business name is checked on My Business, not here.
+  const textIssues = snapshotTextIssues(buildSnapshot(bundle, ''), {
+    recordId,
+    productId: record.product_id,
+    formulationId: record.formulation_id,
+  });
+  const docIssues = documentIssues(textIssues);
 
   return (
     <div className="flex max-w-5xl flex-col gap-5">
@@ -271,6 +281,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
               initialData={initialData}
               initialRevision={section.revision}
               editable={editable}
+              initialErrors={stepFieldIssues(textIssues, step)}
             />
           )}
           {step === 2 &&
@@ -332,6 +343,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
                 documents={bundle.documents.filter((x) => x.kind === d.kind)}
                 currentCpsrId={cpsrId}
                 editable={editable}
+                textIssues={docIssues}
               />
             ))}
           </div>

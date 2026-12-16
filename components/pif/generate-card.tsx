@@ -9,6 +9,7 @@ import { generatePif } from '@/app/(dashboard)/dashboard/_actions/generation';
 import { ActionForm } from '@/components/forms/action-form';
 import { Button } from '@/components/ui/form';
 import { planGeneration, type GenerationPlan } from '@/lib/pif/generation';
+import type { TextIssue } from '@/lib/pif/text-check';
 import { DECLARATION_MIN_REASON } from '@/lib/regulatory/materiality/v1';
 import { PLATFORM_DISCLAIMER } from '@/lib/regulatory/status';
 import { plural } from '@/lib/regulatory/completeness/v1';
@@ -20,21 +21,31 @@ const OUTCOME_TEXT: Record<GenerationPlan['outcome'], string> = {
   identical: 'Nothing has changed since the last generated version. No credit is used.',
 };
 
-/** D44: saved text the PDF cannot print as typed (values saved before the check). */
-function TextWarnings({ warnings }: { warnings: string[] }) {
-  if (!warnings.length) return null;
+/**
+ * D44 / S3-U4: saved text a PIF cannot print (values saved before the input check). Final
+ * generation is blocked until each field is corrected; nothing is changed automatically.
+ */
+function TextIssues({ issues }: { issues: TextIssue[] }) {
+  if (!issues.length) return null;
   return (
     <div
-      className="mt-4 rounded-md border border-amber-700/30 bg-amber-50 p-3 text-sm"
-      data-testid="generation-text-warnings"
+      role="alert"
+      className="mt-4 rounded-md border border-red-700/30 bg-red-50 p-3 text-sm text-red-900"
+      data-testid="generation-text-issues"
     >
       <p className="font-medium">Some saved text contains characters a PIF cannot print.</p>
-      <p className="text-ink/70">
-        They would appear in the PDF as their code (for example [U+5B57]). Please edit the fields below.
+      <p>
+        The final PIF cannot be generated until these fields are corrected. Your saved text has not been changed. You
+        can still view your records, use the draft preview and upload documents.
       </p>
-      <ul className="mt-1 list-disc pl-5">
-        {warnings.map((w) => (
-          <li key={w}>{w}</li>
+      <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
+        {issues.map((i) => (
+          <li key={`${i.label}|${i.href}`} data-testid="generation-text-issue">
+            {i.message}{' '}
+            <Link className="underline" href={i.href}>
+              Correct it in {i.place}
+            </Link>
+          </li>
         ))}
       </ul>
     </div>
@@ -46,7 +57,7 @@ export async function GenerateCard(props: { orgId: string; recordId: string; can
   const plan = await planGeneration(props.orgId, props.recordId);
   return (
     <>
-      <TextWarnings warnings={plan.textWarnings} />
+      <TextIssues issues={plan.textIssues} />
       <GenerateCardBody {...props} plan={plan} />
     </>
   );
@@ -89,13 +100,14 @@ function GenerateCardBody({
         <p className="text-sm font-medium">This record cannot be generated as a final PIF yet.</p>
         <p className="text-sm text-ink/70">
           A final PIF is generated only when all required information and documents are present and a professional CPSR
-          is uploaded and its declaration confirmed. You can keep working on the draft and use the draft preview at any
-          time. Nothing is charged.
+          is uploaded and its declaration confirmed, and every printed field can be printed as typed. You can keep
+          working on the draft and use the draft preview at any time. Nothing is charged.
         </p>
         <ul className="list-disc pl-5 text-sm text-red-800">
           {plan.problems.map((p) => (
             <li key={p}>{p}</li>
           ))}
+          {plan.textIssues.length > 0 && <li>Correct the fields with characters a PIF cannot print (listed above).</li>}
         </ul>
       </div>
     );

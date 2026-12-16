@@ -7,6 +7,7 @@ import {
   beginUpload,
   cancelDocumentDeletion,
   completeUpload,
+  correctDocumentSource,
   declareCpsr,
   downloadDocument,
   refreshCompleteness,
@@ -149,6 +150,7 @@ export function DocumentPanel({
   documents,
   currentCpsrId,
   editable,
+  textIssues = {},
 }: {
   recordId: string;
   kind: string;
@@ -156,6 +158,8 @@ export function DocumentPanel({
   documents: DocumentRow[];
   currentCpsrId: string | null;
   editable: boolean;
+  /** D44 / S3-U4: per document, saved details a PIF cannot print (blocks final generation). */
+  textIssues?: Record<string, string[]>;
 }) {
   const router = useRouter();
   const checking = documents.some((d) => d.status === 'quarantined' && !d.scan_result);
@@ -213,6 +217,42 @@ export function DocumentPanel({
                 Declared by you on {d.cpsr_declared_at ? date(d.cpsr_declared_at) : '—'} as a complete assessment signed
                 by {d.cpsr_assessor_name}.
               </p>
+            )}
+            {textIssues[d.id] && (
+              <div className="mt-2 flex flex-col gap-2" data-testid="document-text-issues">
+                <ul role="alert" className="list-disc pl-5 text-xs text-red-700">
+                  {textIssues[d.id].map((m) => (
+                    <li key={m}>{m}</li>
+                  ))}
+                </ul>
+                {editable && (
+                  <ActionForm action={correctDocumentSource} className="flex flex-wrap items-end gap-2 text-xs">
+                    <input type="hidden" name="document_id" value={d.id} />
+                    <input type="hidden" name="record_id" value={recordId} />
+                    <label className="flex flex-col gap-1">
+                      <span className="text-ink/60">Source name</span>
+                      <input
+                        name="source_name"
+                        maxLength={200}
+                        defaultValue={d.source_name ?? ''}
+                        className="rounded border border-ink/20 bg-white px-2 py-1"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-ink/60">Source reference</span>
+                      <input
+                        name="source_reference"
+                        maxLength={200}
+                        defaultValue={d.source_reference ?? ''}
+                        className="rounded border border-ink/20 bg-white px-2 py-1"
+                      />
+                    </label>
+                    <button type="submit" className="rounded border border-ink/20 bg-white px-2 py-1 hover:bg-sage">
+                      Correct source details
+                    </button>
+                  </ActionForm>
+                )}
+              </div>
             )}
             <div className="mt-2 flex flex-wrap gap-2">
               {d.status === 'available' && (

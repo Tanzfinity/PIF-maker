@@ -4,6 +4,7 @@ import { refresh } from 'next/cache';
 import { z } from 'zod';
 import type { ActionState } from '@/components/forms/action-form';
 import { serverEnv } from '@/lib/config';
+import { userClient } from '@/lib/database/server';
 import { serviceClient } from '@/lib/database/service';
 import { DocumentError, toDocumentError, userMessage } from '@/lib/documents/errors';
 import { finishUpload, startUpload, verifiedDownloadUrl } from '@/lib/documents/service';
@@ -113,6 +114,48 @@ export async function downloadDocument(_: ActionState, form: FormData): Promise<
     url = await verifiedDownloadUrl(serviceClient(), organisationId, user.id, id.data);
   });
   return url ? { download: url } : res;
+}
+
+/**
+ * Corrects the source details of an uploaded document (the provenance the customer typed; printed in
+ * the PIF's document index). The stored original, its name and hash are never touched; the database
+ * allows editors to change only these provenance columns and records the change in the document's
+ * history. Offered for D44 / S3-U4 corrections of text saved before the input check.
+ */
+export async function correctDocumentSource(_: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const { organisationId } = await actingAs('editor');
+    const r = z
+      .object({
+        document_id: z.uuid(),
+        record_id: z.uuid(),
+        source_name: z.string().trim().max(200),
+        source_reference: z.string().trim().max(200),
+      })
+      .safeParse({
+        document_id: form.get('document_id'),
+        record_id: form.get('record_id'),
+        source_name: form.get('source_name') ?? '',
+        source_reference: form.get('source_reference') ?? '',
+      });
+    if (!r.success) throw new DocumentError('INVALID_INPUT');
+    assertPifText(
+      { source_name: r.data.source_name, source_reference: r.data.source_reference },
+      { source_name: 'Source name', source_reference: 'Source reference' },
+    );
+    const db = await userClient();
+    check(
+      await db
+        .from('pif_documents')
+        .update({ source_name: r.data.source_name || null, source_reference: r.data.source_reference || null })
+        .eq('id', r.data.document_id)
+        .eq('organisation_id', organisationId)
+        .eq('pif_record_id', r.data.record_id)
+        .select('id')
+        .single(),
+    );
+    return 'Source details saved.';
+  });
 }
 
 export async function declareCpsr(_: ActionState, form: FormData): Promise<ActionState> {

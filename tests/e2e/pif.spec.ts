@@ -292,3 +292,76 @@ test('D44: a character a PIF cannot print is refused at its field and nothing is
   await page.reload();
   await expect(page.getByTestId('step-form-1').getByLabel('Product description')).toHaveValue(text);
 });
+
+test('S3-U4: legacy text a PIF cannot print is flagged at its field, blocks final generation, and clears once corrected', async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await register(page, 'E2E Legacy Text');
+  const recordId = await setUpRecord(page);
+
+  // Step 4: a GMP document uploaded normally.
+  await page.goto(`/dashboard/pifs/${recordId}/4`);
+  const gmp = page.getByTestId('documents-gmp');
+  await gmp
+    .getByLabel('Upload: file')
+    .setInputFiles({ name: 'gmp.pdf', mimeType: 'application/pdf', buffer: pdf('gmp') });
+  await gmp.getByRole('button', { name: 'Upload', exact: true }).click();
+  await expect(gmp.getByTestId('document-status')).toHaveText(/^Available/, { timeout: 60_000 });
+
+  // Values saved before the D44 check existed (written directly, as legacy data would be).
+  const legacySite = 'Kyoto 京都 workshop';
+  await db.query(
+    `update pif_sections set data = data || jsonb_build_object('manufacturing_site', $2::text)
+      where pif_record_id = $1 and step = 4`,
+    [recordId, legacySite],
+  );
+  await db.query(`update pif_documents set source_name = 'Lab 字' where pif_record_id = $1 and kind = 'gmp'`, [
+    recordId,
+  ]);
+
+  // The record still opens; the field shows what is wrong, with its value kept exactly.
+  await page.goto(`/dashboard/pifs/${recordId}/4`);
+  const step4 = page.getByTestId('step-form-4');
+  const site = step4.getByLabel('Manufacturing site');
+  await expect(site).toHaveValue(legacySite);
+  await expect(site).toHaveAttribute('aria-invalid', 'true');
+  await expect(step4.getByTestId('field-error-manufacturing_site')).toHaveText(
+    'Manufacturing site: contains characters that cannot be printed in a PIF: “京” (U+4EAC), “都” (U+90FD). Version 1 supports Latin, Greek and Cyrillic text. Please correct it before generating the final PIF.',
+  );
+  const docIssue = page.getByTestId('documents-gmp').getByTestId('document-text-issues');
+  await expect(docIssue).toContainText('Source name of gmp.pdf: contains a character');
+
+  // Step 7 lists both, with where to correct them; generation is blocked (and D37 stays off).
+  await page.goto(`/dashboard/pifs/${recordId}/7`);
+  const issues = page.getByTestId('generation-text-issues');
+  await expect(issues.getByTestId('generation-text-issue')).toHaveCount(2);
+  await expect(issues).toContainText('The final PIF cannot be generated until these fields are corrected.');
+  await expect(issues.getByRole('link', { name: 'Correct it in Step 4, Manufacturing' })).toHaveAttribute(
+    'href',
+    `/dashboard/pifs/${recordId}/4`,
+  );
+  await expect(page.getByTestId('generation-unavailable')).toBeVisible();
+
+  // Correct the source details and the field; nothing else changes.
+  await page.goto(`/dashboard/pifs/${recordId}/4`);
+  const docs = page.getByTestId('documents-gmp');
+  await docs.getByLabel('Source name', { exact: true }).fill('Lab Kyoto');
+  await docs.getByRole('button', { name: 'Correct source details' }).click();
+  // Once saved, the page refreshes and the notice (with its form) is gone.
+  await expect(docs.getByTestId('document-text-issues')).toHaveCount(0);
+  const form4 = page.getByTestId('step-form-4');
+  await form4.getByLabel('Manufacturing site').fill('Kyoto workshop');
+  await expect(form4.getByTestId('field-error-manufacturing_site')).toHaveCount(0);
+  await saved(page, 4);
+
+  await page.goto(`/dashboard/pifs/${recordId}/7`);
+  await expect(page.getByTestId('generation-unavailable')).toBeVisible();
+  await expect(page.getByTestId('generation-text-issues')).toHaveCount(0);
+  const { rows } = await db.query(
+    `select (select data->>'manufacturing_site' from pif_sections where pif_record_id = $1 and step = 4) as site,
+            (select source_name from pif_documents where pif_record_id = $1 and kind = 'gmp') as source`,
+    [recordId],
+  );
+  expect(rows[0]).toEqual({ site: 'Kyoto workshop', source: 'Lab Kyoto' });
+});
