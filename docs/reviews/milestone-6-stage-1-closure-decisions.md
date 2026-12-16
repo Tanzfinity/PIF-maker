@@ -86,7 +86,7 @@ invitation UI, N9 Stage 2/3 housekeeping, and N10 before the Admin Console is op
 | tanzfinity/pif-maker#1 | actions/checkout 4 → 7 | Merged (squash `8ab1b4d`) | run 49676733699 — success |
 | tanzfinity/pif-maker#2 | actions/upload-artifact 4 → 7 | Merged (`fadef6b`) | run 49678414445 — success |
 | tanzfinity/pif-maker#3 | actions/setup-node 4 → 7 | Rerun of its failed check succeeded first; merged (`e6ef46d`) | run 49679504423 — success |
-| tanzfinity/pif-maker#4 | tailwindcss, @tailwindcss/turbopack 4.3.3 → 4.3.5 | Visual verification, then merged (`d89f513`) | run 49681158240 — see final report |
+| tanzfinity/pif-maker#4 | tailwindcss, @tailwindcss/turbopack 4.3.3 → 4.3.5 | Visual verification, then merged (`d89f513`) | run 49681158240 — success |
 | tanzfinity/pif-maker#5 | @types/node 22 → 26 | Closed (rejected; ignored by D53) | — |
 | tanzfinity/pif-maker#6 | typescript 5.9 → 7.0 | Closed (rejected; ignored by D53) | — |
 
