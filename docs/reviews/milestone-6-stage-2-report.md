@@ -191,3 +191,23 @@ changed. The package layout is unchanged (`pif-package-v1`).
   reported without any change or new alert; tier order and the half-batch cap; metrics in the result
   and the audit row; malformed metrics refused; deadline stop; function privileges updated for the
   new signatures.
+
+### 8.4 Results and references
+
+| Check (local, freshly reset database) | Result |
+|---|---|
+| Lint, Prettier, TypeScript | pass |
+| Unit | 305 passed (25 files) |
+| Database, storage and PDF | 304 passed |
+| Production build | pass |
+| E2E | 26 passed (includes a real package download through the new check) |
+| `npm audit --audit-level=high` | 0 vulnerabilities |
+
+**Commits (all of Stage 2):** `da2eb74` (2A–2C), `8fd4c26` (e2e hydration fix), `0dba91b` (report),
+`bf1af61` (D54, archive integrity, Stage 3 proposal), plus this report update.
+
+**CI:** 49687279420 failed (e2e race, §5); 49688317028 and 49689275537 passed; **49693578348 passed**
+on `bf1af61` (audit, lint, unit, database/storage/PDF, build, e2e).
+
+**Migrations:** `20261216002200_data_integrity_guards.sql`, `20261216002300_integrity_sweep.sql`,
+`20261216002400_integrity_sweep_priority.sql`. All apply cleanly with `supabase db reset`.
