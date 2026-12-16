@@ -21,6 +21,7 @@ ADR 0006 §4 is amended in the same change (M1 and M2), and the Stage 7.0 report
 - **Revision 2.1 (2026-12-16): clarification of P3c (iii) only** **[C-8]**. The voided-allowance check is tightened so its audit evidence must match this allowance's own organisation, payment, subscription, period and timing (§8.1). A corroborating ledger check (iv) and a negative fixture N10 (§10.3) are added. Nothing else in the design changes.
 - **Revision 2.2 (2026-12-16): P3c (iii) timestamp boundary only** **[C-9]**. The `l.created_at >= a.created_at` condition is replaced. Transaction-start timestamps cannot order these rows reliably in either direction (§8.1, "Timestamp boundary review"). The check now accepts either (α) the voiding function's own expiry ledger row for this allowance, which needs no timestamp ordering, or (β) when no such row exists, a **strictly** earlier allowance timestamp. Fixture N10f and runs L7 and L8 are added. Nothing else changes.
 - **Revision 2.3 (2026-12-16): condition (α) integrity review** **[C-10]**. Timestamp equality is reclassified as a consistency condition, **not** proof of transaction identity. The provenance of (α) rests on the UNIQUE idempotency key, the row type, the payment and the allowance. Both key expressions were verified character by character. One remaining false-positive path was found and narrowed: an allowance that was **expired, not voided** can still match the event evidence. An order-independent check (v) is added, and the rest is documented as U11. Fixtures N10g and N10h are added. Nothing else changes.
+- **Correction 2.3-A (2026-12-16, owner decision Option A, during Stage 7.1 R1c): §10.3 expected first-failing checks only.** The R1c dry-run showed that six refusal fixtures (N2, N3, N4, N8, N10c, N10f) are refused by an **earlier** check in execution order than the one the table named. The refusal behaviour, the SQL, the check order and the fixtures are unchanged; only the description of which check fails first is corrected (§10.3, "R1c results and correction"). §2.4 also records that the reservation backfill refreshes `credit_reservations.updated_at`. Nothing else changes.
 
 **Owner position recorded (Stage 7.0, conditional approval):**
 
@@ -233,6 +234,7 @@ where r.grant_id is null;
 - A purchased reservation has a pool lot only if its organisation has purchased ledger history (§1.2). Revision 1 asserted this. Revision 2 **proves it before any write** with precondition P5 (§8.1) **[C-3]**: every purchased reservation needs its own `reservation` ledger row with `source = 'purchased'`, and its organisation needs a `credit_balances` row. Exactly one pool lot then follows from the partial unique index and Q4. A missing balance row or missing history aborts the migration, and nothing is guessed.
 - Then `ALTER COLUMN grant_id SET NOT NULL`.
 - `credit_reservations` is not append-only (it has an `updated_at` trigger only), so this update is allowed and is part of the migration transaction.
+- **Expected side effect (recorded in Stage 7.1, Correction 2.3-A).** Because the backfill is an `UPDATE`, the existing `credit_reservations_updated_at` trigger (`app.set_updated_at`) sets `updated_at` to the migration's transaction time on **every** reservation row. The trigger is not disabled or bypassed. R1 verifies this: all 23 fixture reservations carry the migration timestamp, and a fingerprint of every other reservation column (excluding only `grant_id` and `updated_at`) is identical before and after. For the refusal and failure runs (R1c, R3), the full fingerprint including `updated_at` must be unchanged, because the backfill never commits.
 
 ### 2.5 Dispute, refund and adjustment accounting: traced against M4 [C-4]
 
@@ -1068,7 +1070,7 @@ The lot gives `17 − 3 − 1 − 0 − 9 − 4 = 0`. ✔
 
 - Each runs in its **own** throwaway database, rebuilt from 3000.
 - Each is corrupted by direct SQL as the local superuser. Where an append-only or guard trigger would block the corruption, `set session_replication_role = replica` is used, **in the throwaway database only**.
-- Each must abort with the named check and leave the database unchanged (verified as in R3).
+- Each must be refused and leave the database unchanged (verified as in R3). The named check must report the corruption; the first check to fail in execution order is recorded in "R1c results and correction" below (Correction 2.3-A).
 
 | Fixture | Corruption | Must abort at |
 |---|---|---|
@@ -1085,6 +1087,60 @@ The lot gives `17 − 3 − 1 − 0 − 9 − 4 = 0`. ✔
 | N10g (expired, then relabelled) [C-10] | Built through existing functions, each step committed separately: an allowance with credits left reaches its period end, and `expire_allowances` runs (writes `'expire:' \|\| a.id`, status `expired`). Then a lost dispute on the covering invoice runs (`credit.dispute_removed`; nothing left to expire, so no `dispute_lost` row). Then, by direct update, the status is set to `voided` | Revision 2.2 accepts it by (β), the event being later than the allowance. Revision 2.3 **refuses it by P3c (v)**. The dry-run records both results |
 | N10h (documented limitation U11, expected **accepted**) [C-10] | As fixture J case S5: a dispute opened (all available restricted), the period ends (`expire_allowances` with nothing available, so **no** `expire:` row, status `expired`), the dispute is lost (`dispute_lost:…:expire:` row written, status stays `expired`). Then, by direct update, the status is set to `voided` | **Accepted** by (α), and (v) has nothing to see. Recorded as the known residual U11 with its label-only effect, so the limitation is shown by test and not only stated. The run fails if it is refused, so the documentation stays accurate | For each variant, the dry-run also runs revision 2's (iii) on the same data and records that it would have passed, which proves the gap |
 | H (revision 1) | `purchased_available` +1 | P1 |
+
+**R1c results and correction (Correction 2.3-A, owner decision Option A).**
+
+The precondition checks run in file order (C0, P1, P2, P3a, P3b, P3c, P4, P4b, P5a–e, P6) inside one `DO` block, and the first check that reports rows aborts the migration. The "Must abort at" column above named the check each fixture was **designed** to exercise. For six fixtures, the corruption also breaks an invariant that an **earlier** check compares, so that earlier check aborts first. The fixtures are kept exactly as specified. Their corruptions, the SQL and the check order are not changed.
+
+For every fixture, the R1c dry-run records:
+
+- the check that aborted;
+- every check that reports rows when run on its own against the corrupted data;
+- whether the database was left unchanged after the refusal.
+
+Evidence: `docs/reviews/evidence/milestone-7-stage-1-r1c.json`, produced by `tests/migration/r1c.test.ts`.
+
+| Fixture | Named check (fires on its own) | **First failing check (actual)** | Why the earlier check correctly rejects it |
+|---|---|---|---|
+| N2 | P5e ✔ (P6 also fires) | **P1** `reconcile_balances` (scopes `purchased_available`, `purchased_held`) | The inserted `reservation` row has quantity −1 and held +1, but the organisation has no grant. The purchased ledger sums (−1 available, 1 held) no longer equal the stored balance (0, 0). P1 compares exactly these sums |
+| N3 | P3a ✔ and P6 ✔ | **P1** (scopes `allowance_available`, `allowance_held`) | Stored `held` +1 with no ledger row: the allowance's held sum and its available sum (`granted − consumed − held − expired − restricted`) both differ from the ledger |
+| N4 | P3a ✔ | **P1** (scope `allowance_restricted`) | Stored `restricted` +1 has no `dispute_hold` row, so the ledger's restricted sum differs. P1 checks `restricted` separately from `available`, which is unchanged because the total is unchanged |
+| N8 | P5c ✔ | **P1** (scope `purchased_held`) | The deleted `pif_generation` row carried `held −1`. Without it, the ledger's purchased held sum is 1 against a stored 0 |
+| N10c | P3c (iii) ✔ | **P3a** `allowance counters` | The allowance inserted after the refund has no `subscription_allocation` ledger row. P3a requires exactly one allocation row per allowance, matching its counters |
+| N10f | P3c (iii) ✔ | **P3a** | Same as N10c: the allowance written in the same transaction as the audit row has no allocation row |
+
+For all six fixtures:
+
+- the CLI exits non-zero with `M7_CHECK_FAILED <check>`;
+- the database is byte-identical before and after (as in R3): the schema dump of `public` and `app`, every function definition, the data fingerprints (ledger global and per organisation, balances, allowances, reservations including `updated_at`, payments, audit logs) and the migration history;
+- `credit_grants`, the enum, both `grant_id` columns and `app.ledger_grant_id` are absent;
+- no lock is left behind and no session is `idle in transaction`.
+
+All other fixtures abort at the check named in the table. Notes:
+
+- N1 aborts at P4, which the table names together with P5d, and P5d also fires on its own.
+- N5 aborts at P3c part (iii), N6 at part (ii), N10a–d at part (iii), N10e at part (iv) and N10g at part (v).
+- N10h is **accepted**, as U11 requires.
+
+**Comparison of the voided-allowance check revisions** (run on the same corrupted data, recorded by R1c):
+
+| Fixture | Rev 2 (iii) | Rev 2.1 (iii) `>=` | Rev 2.2 (iii) (α)/(β) | Rev 2.3 (iii)+(v) |
+|---|---|---|---|---|
+| N10a, N10b, N10c, N10d | accept | refuse | refuse | refuse |
+| N10e | caught by (iv), not by (iii) or (v) in any revision | | | |
+| N10f | accept | **accept** | **refuse** | refuse |
+| N10g | accept | accept | **accept** | **refuse** (v) |
+| N10h (U11) | accept | accept | accept | **accept** (expected) |
+
+**Additional ledger-consistent fixtures (not part of the specified set).** These are recorded separately, as evidence that the named check is the first to fail once the corruption keeps the ledger sums consistent. They do not replace N2, N10c or N10f.
+
+| Fixture | Difference from the specified fixture | First failing check |
+|---|---|---|
+| N2′ | The purchased reservation is `released`, with its `reservation` row (−1) and `release` row (+1), so the purchased sums still match the balance | **P5e** |
+| N10c′ | The inserted allowance also gets a `subscription_allocation` (+5) row and a `subscription_expiry` (−5) row, with a key that is not the voiding function's and no payment | **P3c (iii)**. Rev 2 accepts; revs 2.1–2.3 refuse |
+| N10f′ | As N10f, with the same two ledger rows written in the same transaction | **P3c (iii)**. Rev 2.1's `>=` accepts; revs 2.2–2.3 refuse |
+
+N3, N4 and N8 have no ledger-consistent variant: they corrupt exactly the values P1 compares.
 
 ### 10.4 Runs and acceptance evidence
 

@@ -1,0 +1,500 @@
+{
+  "N1": {
+    "exit": 1,
+    "aborted_at": "P4 purchased rows without balance",
+    "expected": [
+      "P5d purchased reservation without balance",
+      "P4 purchased rows without balance"
+    ],
+    "expected_first_failing": [
+      "P5d purchased reservation without balance",
+      "P4 purchased rows without balance"
+    ],
+    "firing_in_isolation": {
+      "P4 purchased rows without balance": [
+        {
+          "id": "86aee366-0bf7-4350-937b-867585b5371b"
+        },
+        {
+          "id": "45763cc4-5912-4529-b098-63de668c1d2e"
+        }
+      ],
+      "P5d purchased reservation without balance": [
+        {
+          "id": "690b0801-7608-4a7b-815b-50e67e7f6027"
+        }
+      ]
+    }
+  },
+  "N2": {
+    "exit": 1,
+    "aborted_at": "P1 reconcile_balances",
+    "expected": [
+      "P5e purchased reservation without granting history"
+    ],
+    "expected_first_failing": "P1 reconcile_balances",
+    "firing_in_isolation": {
+      "P1 reconcile_balances": [
+        {
+          "organisation_id": "2062bd54-9ee2-45d0-9a64-3741ec4fa0e2",
+          "scope": "purchased_available",
+          "ledger_value": "-1",
+          "stored_value": "0"
+        },
+        {
+          "organisation_id": "2062bd54-9ee2-45d0-9a64-3741ec4fa0e2",
+          "scope": "purchased_held",
+          "ledger_value": "1",
+          "stored_value": "0"
+        }
+      ],
+      "P5e purchased reservation without granting history": [
+        {
+          "id": "5ad7ff9f-3998-4b29-a638-e2daaa805c0a"
+        }
+      ],
+      "P6 held reservations": [
+        {
+          "organisation_id": "2062bd54-9ee2-45d0-9a64-3741ec4fa0e2"
+        }
+      ]
+    }
+  },
+  "N2′": {
+    "exit": 1,
+    "aborted_at": "P5e purchased reservation without granting history",
+    "expected": [
+      "P5e purchased reservation without granting history"
+    ],
+    "expected_first_failing": [
+      "P5e purchased reservation without granting history"
+    ],
+    "firing_in_isolation": {
+      "P5e purchased reservation without granting history": [
+        {
+          "id": "b526ce91-974b-46dd-8fea-af8efba172f4"
+        }
+      ]
+    }
+  },
+  "N3": {
+    "exit": 1,
+    "aborted_at": "P1 reconcile_balances",
+    "expected": [
+      "P3a allowance counters",
+      "P6 held reservations"
+    ],
+    "expected_first_failing": "P1 reconcile_balances",
+    "firing_in_isolation": {
+      "P1 reconcile_balances": [
+        {
+          "organisation_id": "75ee8d26-ae51-4952-8f69-6c104a1205b8",
+          "scope": "allowance_available:88884488-ea6c-4c98-ae13-352a9460546e",
+          "ledger_value": "4",
+          "stored_value": "3"
+        },
+        {
+          "organisation_id": "75ee8d26-ae51-4952-8f69-6c104a1205b8",
+          "scope": "allowance_held:88884488-ea6c-4c98-ae13-352a9460546e",
+          "ledger_value": "0",
+          "stored_value": "1"
+        }
+      ],
+      "P3a allowance counters": [
+        {
+          "id": "88884488-ea6c-4c98-ae13-352a9460546e",
+          "status": "active"
+        }
+      ],
+      "P6 held reservations": [
+        {
+          "organisation_id": "75ee8d26-ae51-4952-8f69-6c104a1205b8"
+        }
+      ]
+    }
+  },
+  "N4": {
+    "exit": 1,
+    "aborted_at": "P1 reconcile_balances",
+    "expected": [
+      "P3a allowance counters"
+    ],
+    "expected_first_failing": "P1 reconcile_balances",
+    "firing_in_isolation": {
+      "P1 reconcile_balances": [
+        {
+          "organisation_id": "348eb570-1951-4c79-9dbc-e407d2840b48",
+          "scope": "allowance_restricted:ca0f06d7-7ec8-4e5b-8f43-a071f0e7e4fe",
+          "ledger_value": "0",
+          "stored_value": "1"
+        }
+      ],
+      "P3a allowance counters": [
+        {
+          "id": "ca0f06d7-7ec8-4e5b-8f43-a071f0e7e4fe",
+          "status": "expired"
+        }
+      ]
+    }
+  },
+  "N5": {
+    "exit": 1,
+    "aborted_at": "P3c allowance status",
+    "expected": [
+      "P3c allowance status"
+    ],
+    "expected_first_failing": [
+      "P3c allowance status"
+    ],
+    "firing_in_isolation": {
+      "P3c allowance status": [
+        {
+          "id": "b2c29788-0ab8-4995-8dcd-39994bd74d26",
+          "part": "iii"
+        }
+      ]
+    }
+  },
+  "N6": {
+    "exit": 1,
+    "aborted_at": "P3c allowance status",
+    "expected": [
+      "P3c allowance status"
+    ],
+    "expected_first_failing": [
+      "P3c allowance status"
+    ],
+    "firing_in_isolation": {
+      "P3c allowance status": [
+        {
+          "id": "d26096bb-4bbb-472e-9128-c82a4e832e1c",
+          "part": "ii"
+        }
+      ]
+    }
+  },
+  "N7": {
+    "exit": 1,
+    "aborted_at": "P3b ledger row shapes",
+    "expected": [
+      "P3b ledger row shapes"
+    ],
+    "expected_first_failing": [
+      "P3b ledger row shapes"
+    ],
+    "firing_in_isolation": {
+      "P3b ledger row shapes": [
+        {
+          "id": "4da01e24-985b-43ef-96bc-abafd17b3b67"
+        }
+      ]
+    }
+  },
+  "N8": {
+    "exit": 1,
+    "aborted_at": "P1 reconcile_balances",
+    "expected": [
+      "P5c reservation settlement rows"
+    ],
+    "expected_first_failing": "P1 reconcile_balances",
+    "firing_in_isolation": {
+      "P1 reconcile_balances": [
+        {
+          "organisation_id": "24c00009-325e-40ef-af65-ebb01e51c7e7",
+          "scope": "purchased_held",
+          "ledger_value": "1",
+          "stored_value": "0"
+        }
+      ],
+      "P5c reservation settlement rows": [
+        {
+          "id": "f494dd48-9f33-4813-b3dc-c802c97fe880"
+        }
+      ]
+    }
+  },
+  "N9": {
+    "exit": 1,
+    "aborted_at": "C0 credit_transactions columns",
+    "expected": [
+      "C0 credit_transactions columns"
+    ],
+    "expected_first_failing": [
+      "C0 credit_transactions columns"
+    ],
+    "firing_in_isolation": {
+      "C0 credit_transactions columns": [
+        {
+          "unexpected_columns": 1
+        }
+      ]
+    }
+  },
+  "N10a": {
+    "exit": 1,
+    "aborted_at": "P3c allowance status",
+    "expected": [
+      "P3c allowance status"
+    ],
+    "expected_first_failing": [
+      "P3c allowance status"
+    ],
+    "firing_in_isolation": {
+      "P3c allowance status": [
+        {
+          "id": "d5ab8545-7600-47ff-b472-375363f29fd7",
+          "part": "iii"
+        }
+      ]
+    },
+    "revisions": {
+      "rev2 (iii)": "accept",
+      "rev2.1 (iii) >=": "refuse",
+      "rev2.2 (iii) α/β": "refuse",
+      "rev2.3 (iii)+(v)": "refuse",
+      "(v) alone": "accept"
+    }
+  },
+  "N10b": {
+    "exit": 1,
+    "aborted_at": "P3c allowance status",
+    "expected": [
+      "P3c allowance status"
+    ],
+    "expected_first_failing": [
+      "P3c allowance status"
+    ],
+    "firing_in_isolation": {
+      "P3c allowance status": [
+        {
+          "id": "67a08185-b812-4589-9518-f10f1f483e86",
+          "part": "iii"
+        }
+      ]
+    },
+    "revisions": {
+      "rev2 (iii)": "accept",
+      "rev2.1 (iii) >=": "refuse",
+      "rev2.2 (iii) α/β": "refuse",
+      "rev2.3 (iii)+(v)": "refuse",
+      "(v) alone": "accept"
+    }
+  },
+  "N10c": {
+    "exit": 1,
+    "aborted_at": "P3a allowance counters",
+    "expected": [
+      "P3c allowance status"
+    ],
+    "expected_first_failing": "P3a allowance counters",
+    "firing_in_isolation": {
+      "P3a allowance counters": [
+        {
+          "id": "8043fa90-291d-4f73-815b-690266ab5e23",
+          "status": "voided"
+        }
+      ],
+      "P3c allowance status": [
+        {
+          "id": "8043fa90-291d-4f73-815b-690266ab5e23",
+          "part": "iii"
+        }
+      ]
+    },
+    "revisions": {
+      "rev2 (iii)": "accept",
+      "rev2.1 (iii) >=": "refuse",
+      "rev2.2 (iii) α/β": "refuse",
+      "rev2.3 (iii)+(v)": "refuse",
+      "(v) alone": "accept"
+    }
+  },
+  "N10c′": {
+    "exit": 1,
+    "aborted_at": "P3c allowance status",
+    "expected": [
+      "P3c allowance status"
+    ],
+    "expected_first_failing": [
+      "P3c allowance status"
+    ],
+    "firing_in_isolation": {
+      "P3c allowance status": [
+        {
+          "id": "8da75d19-cdd1-4894-bacf-315753c18b92",
+          "part": "iii"
+        }
+      ]
+    },
+    "revisions": {
+      "rev2 (iii)": "accept",
+      "rev2.1 (iii) >=": "refuse",
+      "rev2.2 (iii) α/β": "refuse",
+      "rev2.3 (iii)+(v)": "refuse",
+      "(v) alone": "accept"
+    }
+  },
+  "N10d": {
+    "exit": 1,
+    "aborted_at": "P3c allowance status",
+    "expected": [
+      "P3c allowance status"
+    ],
+    "expected_first_failing": [
+      "P3c allowance status"
+    ],
+    "firing_in_isolation": {
+      "P3c allowance status": [
+        {
+          "id": "28375499-adde-460d-9ba8-63ce1d128dc4",
+          "part": "iii"
+        }
+      ]
+    },
+    "revisions": {
+      "rev2 (iii)": "accept",
+      "rev2.1 (iii) >=": "refuse",
+      "rev2.2 (iii) α/β": "refuse",
+      "rev2.3 (iii)+(v)": "refuse",
+      "(v) alone": "accept"
+    }
+  },
+  "N10e": {
+    "exit": 1,
+    "aborted_at": "P3c allowance status",
+    "expected": [
+      "P3c allowance status"
+    ],
+    "expected_first_failing": [
+      "P3c allowance status"
+    ],
+    "firing_in_isolation": {
+      "P3c allowance status": [
+        {
+          "id": "663956d4-179c-4e9a-9f69-c495743502c9",
+          "part": "iv"
+        }
+      ]
+    },
+    "revisions": {
+      "rev2 (iii)": "accept",
+      "rev2.1 (iii) >=": "accept",
+      "rev2.2 (iii) α/β": "accept",
+      "rev2.3 (iii)+(v)": "accept",
+      "(v) alone": "accept"
+    }
+  },
+  "N10f": {
+    "exit": 1,
+    "aborted_at": "P3a allowance counters",
+    "expected": [
+      "P3c allowance status"
+    ],
+    "expected_first_failing": "P3a allowance counters",
+    "firing_in_isolation": {
+      "P3a allowance counters": [
+        {
+          "id": "65bf8b1b-f1b1-4a36-ab95-133f908552c2",
+          "status": "voided"
+        }
+      ],
+      "P3c allowance status": [
+        {
+          "id": "65bf8b1b-f1b1-4a36-ab95-133f908552c2",
+          "part": "iii"
+        }
+      ]
+    },
+    "revisions": {
+      "rev2 (iii)": "accept",
+      "rev2.1 (iii) >=": "accept",
+      "rev2.2 (iii) α/β": "refuse",
+      "rev2.3 (iii)+(v)": "refuse",
+      "(v) alone": "accept"
+    }
+  },
+  "N10f′": {
+    "exit": 1,
+    "aborted_at": "P3c allowance status",
+    "expected": [
+      "P3c allowance status"
+    ],
+    "expected_first_failing": [
+      "P3c allowance status"
+    ],
+    "firing_in_isolation": {
+      "P3c allowance status": [
+        {
+          "id": "ba6501f9-8d12-4ddd-adaa-3e8aed1c6456",
+          "part": "iii"
+        }
+      ]
+    },
+    "revisions": {
+      "rev2 (iii)": "accept",
+      "rev2.1 (iii) >=": "accept",
+      "rev2.2 (iii) α/β": "refuse",
+      "rev2.3 (iii)+(v)": "refuse",
+      "(v) alone": "accept"
+    }
+  },
+  "N10g": {
+    "exit": 1,
+    "aborted_at": "P3c allowance status",
+    "expected": [
+      "P3c allowance status"
+    ],
+    "expected_first_failing": [
+      "P3c allowance status"
+    ],
+    "firing_in_isolation": {
+      "P3c allowance status": [
+        {
+          "id": "3cddfae2-5712-45a4-ac3c-6b57b9705ccd",
+          "part": "v"
+        }
+      ]
+    },
+    "revisions": {
+      "rev2 (iii)": "accept",
+      "rev2.1 (iii) >=": "accept",
+      "rev2.2 (iii) α/β": "accept",
+      "rev2.3 (iii)+(v)": "refuse",
+      "(v) alone": "refuse"
+    }
+  },
+  "N10h": {
+    "exit": 0,
+    "aborted_at": null,
+    "expected": "accepted",
+    "expected_first_failing": null,
+    "firing_in_isolation": {},
+    "revisions": {
+      "rev2 (iii)": "accept",
+      "rev2.1 (iii) >=": "accept",
+      "rev2.2 (iii) α/β": "accept",
+      "rev2.3 (iii)+(v)": "accept",
+      "(v) alone": "accept"
+    }
+  },
+  "H": {
+    "exit": 1,
+    "aborted_at": "P1 reconcile_balances",
+    "expected": [
+      "P1 reconcile_balances"
+    ],
+    "expected_first_failing": [
+      "P1 reconcile_balances"
+    ],
+    "firing_in_isolation": {
+      "P1 reconcile_balances": [
+        {
+          "organisation_id": "92e3ac83-af6e-4223-9dc1-b2dc440a32e9",
+          "scope": "purchased_available",
+          "ledger_value": "5",
+          "stored_value": "6"
+        }
+      ]
+    }
+  }
+}

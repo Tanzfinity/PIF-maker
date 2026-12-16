@@ -51,7 +51,12 @@ async function subscriber(db: Db, name: string, p0: string, consumed = 5) {
   return { u, s, a, S, p0, p1: addMonths(p0, 1) };
 }
 
-type Expect = { refused: true; checks: string[] } | { refused: false };
+/**
+ * checks: the check(s) §10.3 names for the fixture; each must fire when run on its own.
+ * firstFailing: for N2, N3, N4, N8, N10c and N10f, the earlier check that §10.3 (as corrected by
+ * the owner's Option A decision) records as the first to fail in execution order.
+ */
+type Expect = { refused: true; checks: string[]; firstFailing?: string } | { refused: false };
 
 async function runFixture(name: string, expected: Expect, build: (db: Db) => Promise<void>, n10 = false) {
   const db = await createDb(`r1c_${name.replace('′', 'x').toLowerCase()}`);
@@ -68,6 +73,7 @@ async function runFixture(name: string, expected: Expect, build: (db: Db) => Pro
       exit: r.code,
       aborted_at: aborted,
       expected: expected.refused ? expected.checks : 'accepted',
+      expected_first_failing: expected.refused ? (expected.firstFailing ?? expected.checks) : null,
       firing_in_isolation: Object.fromEntries(Object.entries(firing).map(([k, v]) => [k, v])),
       revisions,
     };
@@ -92,8 +98,9 @@ async function runFixture(name: string, expected: Expect, build: (db: Db) => Pro
     expect(await leftovers(db)).toEqual([]);
     // Each named check catches the corruption on its own.
     for (const c of expected.checks) expect(Object.keys(firing), `${name}: ${c} fires`).toContain(c);
-    // Spec §10.3: "Each aborts with the check named".
-    expect(expected.checks, `${name}: aborted at ${aborted}`).toContain(aborted);
+    // Spec §10.3 (Option A correction): the first failing check in execution order.
+    if (expected.firstFailing) expect(aborted, `${name}: first failing check`).toBe(expected.firstFailing);
+    else expect(expected.checks, `${name}: aborted at ${aborted}`).toContain(aborted);
     return record;
   } finally {
     if (process.env.M7_KEEP !== '1') await dropDb(db);
@@ -120,7 +127,11 @@ describe('R1c: refusal fixtures', () => {
   it('N2 missing history', async () => {
     await runFixture(
       'N2',
-      { refused: true, checks: ['P5e purchased reservation without granting history'] },
+      {
+        refused: true,
+        checks: ['P5e purchased reservation without granting history'],
+        firstFailing: 'P1 reconcile_balances',
+      },
       async (db) => {
         const x = await subscriber(db, 'N2', P0, 1);
         const v = await db.one<{ id: string }>(
@@ -168,7 +179,11 @@ describe('R1c: refusal fixtures', () => {
   it('N3 allowance held +1', async () => {
     await runFixture(
       'N3',
-      { refused: true, checks: ['P3a allowance counters', 'P6 held reservations'] },
+      {
+        refused: true,
+        checks: ['P3a allowance counters', 'P6 held reservations'],
+        firstFailing: 'P1 reconcile_balances',
+      },
       async (db) => {
         const x = await subscriber(db, 'N3', P0, 1);
         await db.asAdmin([`update public.subscription_allowances set held = held + 1 where id = '${x.a.id}'`]);
@@ -177,15 +192,19 @@ describe('R1c: refusal fixtures', () => {
   });
 
   it('N4 allowance restricted +1, expired -1', async () => {
-    await runFixture('N4', { refused: true, checks: ['P3a allowance counters'] }, async (db) => {
-      const x = await subscriber(db, 'N4', P0, 3);
-      await db.setClock(plusMs(x.p1, HOUR));
-      await db.ensure(x.u.orgId);
-      expect((await allowances(db, x.u.orgId))[0]).toMatchObject({ expired: 2, status: 'expired' });
-      await db.asAdmin([
-        `update public.subscription_allowances set restricted = restricted + 1, expired = expired - 1 where id = '${x.a.id}'`,
-      ]);
-    });
+    await runFixture(
+      'N4',
+      { refused: true, checks: ['P3a allowance counters'], firstFailing: 'P1 reconcile_balances' },
+      async (db) => {
+        const x = await subscriber(db, 'N4', P0, 3);
+        await db.setClock(plusMs(x.p1, HOUR));
+        await db.ensure(x.u.orgId);
+        expect((await allowances(db, x.u.orgId))[0]).toMatchObject({ expired: 2, status: 'expired' });
+        await db.asAdmin([
+          `update public.subscription_allowances set restricted = restricted + 1, expired = expired - 1 where id = '${x.a.id}'`,
+        ]);
+      },
+    );
   });
 
   it('N5 voided without audit', async () => {
@@ -219,15 +238,19 @@ describe('R1c: refusal fixtures', () => {
   });
 
   it('N8 consumed reservation without its pif_generation row', async () => {
-    await runFixture('N8', { refused: true, checks: ['P5c reservation settlement rows'] }, async (db) => {
-      const u = await db.createUser('N8');
-      await db.buyPack(u.orgId, 5);
-      await db.consume(u);
-      await db.asAdmin(
-        [`delete from public.credit_transactions where organisation_id = '${u.orgId}' and type = 'pif_generation'`],
-        true,
-      );
-    });
+    await runFixture(
+      'N8',
+      { refused: true, checks: ['P5c reservation settlement rows'], firstFailing: 'P1 reconcile_balances' },
+      async (db) => {
+        const u = await db.createUser('N8');
+        await db.buyPack(u.orgId, 5);
+        await db.consume(u);
+        await db.asAdmin(
+          [`delete from public.credit_transactions where organisation_id = '${u.orgId}' and type = 'pif_generation'`],
+          true,
+        );
+      },
+    );
   });
 
   it('N9 extra ledger column', async () => {
@@ -279,7 +302,7 @@ describe('R1c: refusal fixtures', () => {
   it('N10c allowance inserted after a genuine full refund', async () => {
     await runFixture(
       'N10c',
-      { refused: true, checks: [P3C] },
+      { refused: true, checks: [P3C], firstFailing: 'P3a allowance counters' },
       async (db) => {
         const x = await subscriber(db, 'N10c', P0);
         await db.chargeRefund(x.s, 200);
@@ -368,7 +391,7 @@ describe('R1c: refusal fixtures', () => {
   it('N10f audit row and allowance in one transaction (equal timestamps)', async () => {
     await runFixture(
       'N10f',
-      { refused: true, checks: [P3C] },
+      { refused: true, checks: [P3C], firstFailing: 'P3a allowance counters' },
       async (db) => {
         const x = await subscriber(db, 'N10f', P0);
         await db.asAdmin([
