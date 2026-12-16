@@ -1,6 +1,6 @@
 # Milestone 7, Stage 7.1: legacy credit data migration specification
 
-- **Status:** specification, awaiting owner approval. **Nothing here is implemented.**
+- **Status:** Specification — Awaiting Owner Approval. **Nothing here is implemented.**
 - **Date:** 2026-12-16
 - **Branch:** `claude/trusting-newton-z6kose`
 - **Base:** `612289e` (revision 1, `4a8eef3`)
@@ -17,6 +17,8 @@
 | C-7 | Scale evidence: duration, locks, counts, timeouts, before/after reconciliation | §10.4 R5 |
 
 ADR 0006 §4 is amended in the same change (M1 and M2), and the Stage 7.0 report has a second addendum.
+
+- **Revision 2.1 (2026-12-16): clarification of P3c (iii) only** **[C-8]**. The voided-allowance check is tightened so its audit evidence must match this allowance's own organisation, payment, subscription, period and timing (§8.1). A corroborating ledger check (iv) and a negative fixture N10 (§10.3) are added. Nothing else in the design changes.
 
 **Owner position recorded (Stage 7.0, conditional approval):**
 
@@ -574,27 +576,79 @@ union all
 select a.id from public.subscription_allowances a
 where a.status = 'expired' and a.period_end > app.now()
 union all
---   (iii) 'voided' is set only by void_allowance_for_refund or a lost dispute, for an invoice whose period
---         covers the allowance. Both always write an audit row, even when no ledger row is written (case S8)
+--   (iii) 'voided' needs a void event that the M4 code itself would have applied to THIS allowance [C-8]
 select a.id from public.subscription_allowances a
 where a.status = 'voided' and not exists (
-  select 1 from public.payments p
+  select 1
+  from public.payments p
   join public.audit_logs l
-    on (l.action = 'credit.allowance_voided' and l.metadata ->> 'payment_id' = p.id::text)
-    or (l.action = 'credit.dispute_removed'  and l.target_table = 'payments' and l.target_id = p.id::text)
-  where p.subscription_id = a.subscription_id
-    and a.period_start >= p.period_start and a.period_start < p.period_end);
+    on  l.organisation_id = a.organisation_id
+    and l.actor_type      = 'stripe'
+    and l.target_table    = 'payments'
+    and (   (l.action = 'credit.allowance_voided' and l.metadata ->> 'payment_id' = p.id::text)
+         or (l.action = 'credit.dispute_removed'  and l.target_id = p.id::text))
+  where p.kind            = 'subscription_invoice'
+    and p.organisation_id = a.organisation_id
+    and p.subscription_id = a.subscription_id
+    and a.period_start   >= p.period_start
+    and a.period_start   <  p.period_end
+    and l.created_at     >= a.created_at)
+union all
+--   (iv) corroboration: a subscription_expiry row that names a payment must name one the code could have
+--        used for that allowance (same organisation, invoice kind, same subscription, period covering it)
+select t.id from public.credit_transactions t
+join public.subscription_allowances a on a.id = t.allowance_id
+left join public.payments p on p.id = t.payment_id
+where t.type = 'subscription_expiry' and t.payment_id is not null
+  and (   p.id is null
+       or p.kind <> 'subscription_invoice'
+       or p.organisation_id <> a.organisation_id
+       or p.subscription_id is distinct from a.subscription_id
+       or not (a.period_start >= p.period_start and a.period_start < p.period_end));
 ```
+
+**P3c (iii): evidence and proof [C-8].** Revision 2.1 re-read every code path that can set `status = 'voided'`. A search of all migrations finds exactly two, and exactly one writer of each audit action:
+
+| Path | Voids | Audit row written (always, even when nothing was available) | Ledger row (only if available > 0) |
+|---|---|---|---|
+| `public.void_allowance_for_refund(p_payment_id, p_reason, p_key)` [0600, line 496]. In production it is called only by `public.record_charge_refund` [1700] for a **full** refund of a `subscription_invoice`, with `p_key = 'refund:' \|\| charge \|\| ':' \|\| amount_refunded_total`. Tests also call it directly | Every allowance with `subscription_id = v.subscription_id`, `status = 'active'` and `period_start ∈ [v.period_start, v.period_end)`. It raises `NOT_FOUND` unless `v.kind = 'subscription_invoice'` | `app.audit(v.organisation_id, null, 'stripe', 'credit.allowance_voided', 'payments', p_key, {payment_id: v.id, voided, reason})`. **`target_id` is the refund key, not the payment id**; the payment id is in `metadata.payment_id` | `subscription_expiry`, `payment_id = v.id`, key `p_key \|\| ':' \|\| a.id` |
+| `app.dispute_release(p_payment, p_dispute, p_remove = true)` [1800, line 382], called by `public.record_dispute` for a **lost** dispute (with or without an earlier `open`) | Subscription branch only (`v.kind` is not `credit_pack`, so it is `subscription_invoice`): every allowance with `subscription_id = v.subscription_id` and `period_start ∈ [v.period_start, v.period_end)` that is still `active` | `app.audit(v.organisation_id, null, 'stripe', 'credit.dispute_removed', 'payments', v.id::text, {stripe_dispute_id, released, removed, used_not_reversed})`. The **same action is also written for lost pack disputes**, with a `credit_pack` payment | `subscription_expiry`, `payment_id = v.id`, key `'dispute_lost:' \|\| p_dispute \|\| ':expire:' \|\| a.id` |
+
+**Revision 2's query was insufficient.** It accepted evidence that the code could not have produced for this allowance:
+
+- **G1, organisation.** It never compared the payment's or the audit row's organisation with the allowance's. `payments.subscription_id` has a single-column FK to `subscriptions(id)` [0400], so nothing in the schema stops a payment of another organisation from naming this subscription.
+- **G2, payment kind.** `credit.dispute_removed` is also written for lost **pack** disputes. Revision 2 relied only on `p.subscription_id` matching, and no constraint forces a pack payment's `subscription_id` to be null.
+- **G3, timing.** An event recorded **before** the allowance existed was accepted. The functions void only allowances that exist when they run. An allowance created later in the same period would have been `active` at the event and untouched by it. In normal operation this is unlikely, because invoice recording allocates the current allowance in the same transaction (`20261215001700_billing_stripe.sql:594`), but the data does not rule it out.
+- **G4, event shape.** `credit.allowance_voided` was matched on `metadata.payment_id` alone, with no `target_table` or actor check.
+
+**Why the revised check proves the allowance was legitimately voided** (the brief's points 1–7):
+
+1. **The audit event identifies the correct payment.** It uses the field each writer actually fills: `metadata ->> 'payment_id'` for refunds, because their `target_id` holds the refund key, and `target_id` for lost disputes. Both also require `target_table = 'payments'`, `actor_type = 'stripe'` (both writers pass `'stripe'`) and `l.organisation_id = a.organisation_id`.
+2. **The payment belongs to the allowance's subscription:** `p.subscription_id = a.subscription_id`, `p.organisation_id = a.organisation_id` and `p.kind = 'subscription_invoice'`. These are the same conditions the two functions use, the last being enforced by `NOT_FOUND` in one and the branch in the other.
+3. **The allowance belongs to that same subscription and organisation:** `a.subscription_id` is the join key, and the composite FK `(subscription_id, organisation_id) → subscriptions(id, organisation_id)` [0400] fixes the allowance's organisation to the subscription's.
+4. **The action matches the operation that voided it.** `credit.allowance_voided` has one writer (the refund void), and `credit.dispute_removed` restricted to invoice payments has one (the lost subscription dispute). `credit.dispute_released` (won) and `billing.review_required` (partial invoice refund, which voids nothing) are not accepted.
+5. **An unrelated event cannot satisfy it.**
+   - The period condition is **exactly** the selection clause the two functions loop over. So any event that passes is, by the code's own rule, an event that processed this allowance: not another allowance's, and not another payment period's.
+   - `l.created_at >= a.created_at` requires the allowance to have existed when the event ran. Both columns default to `now()`, the transaction start time, not the test clock. Neither void path allocates allowances (they call `app.lock_balance`, which only locks), so the allowance's creation is always in an earlier transaction.
+   - The audit has no allowance id, so the period rule is the strongest correlation the recorded data allows. Where a ledger row exists, (iv) adds a per-allowance link: its `payment_id` must satisfy the same correlation.
+6. **Both void routes are covered:** refund (`credit.allowance_voided`) and lost dispute (`credit.dispute_removed`), including a lost dispute with no earlier `open`.
+7. **Historical voids without a ledger row (S8) still pass.** Both writers create the audit row unconditionally. (iii) needs no ledger row, and (iv) constrains only rows that exist.
+
+**Not provable from the data:** that the allowance was `active` at the event. An allowance that was already `expired` would stay `expired`, not become `voided`, so an allowance that is now `voided` was active then. The negative fixture shows the remaining risk is only a deliberately written status.
+
+**Reported, not required.** For each voided allowance the dry-run reports whether it is **ledger-corroborated** (a `subscription_expiry` row with key `l.target_id || ':' || a.id`, or `'dispute_lost:' || (l.metadata ->> 'stripe_dispute_id') || ':expire:' || a.id`) or **audit-only** (S8).
+
+**Trust boundary.** `service_role` has `insert` on `audit_logs` (0500 grants all; 2200 revokes only `update`/`delete`/`truncate`). P3c checks that the recorded evidence is consistent. It cannot detect evidence forged by a compromised service-role key. That is outside this migration's threat model (U9).
 
 **Coverage of voided allowances and dispute outcomes.** In each case the allowance's counters are reproduced by the ledger sums above (§2.5):
 
 | Case | Ledger | What P3 checks |
 |---|---|---|
-| Voided by refund (S7) | `subscription_expiry` → `expired` | Status by (iii) |
-| Voided by a lost dispute (S4) | `dispute_hold`/`dispute_release` net 0 → `restricted 0`; `subscription_expiry` → `expired` | Status by (iii) |
+| Voided by refund (S7) | `subscription_expiry` → `expired` | Status by (iii); ledger row by (iv) |
+| Voided by a lost dispute (S4) | `dispute_hold`/`dispute_release` net 0 → `restricted 0`; `subscription_expiry` → `expired` | Status by (iii); ledger row by (iv) |
 | Won on an inactive allowance (S3) | Release, then expiry | `restricted 0`, `expired n`; status stays `expired` with `available 0` by (i) |
 | Dispute still open on an expired allowance | `restricted > 0`, `available 0` | Accepted by (i) |
-| Void or lost with nothing available (S8) | No ledger row | Status proved by the audit row in (iii) |
+| Void or lost with nothing available (S8) | No ledger row | Status proved by the audit row in (iii); (iv) does not apply |
 
 **Clock caveat (ii).** `app.now()` is the test clock in tests and `now()` otherwise. A test database whose clock was moved backwards after an expiry would fail (ii). That is the intended outcome: the migration refuses, and the cause is reported.
 
@@ -905,6 +959,7 @@ The lot gives `17 − 3 − 1 − 0 − 9 − 4 = 0`. ✔
 | N7 | Ledger row `('subscription','refund')` inserted | P3b |
 | N8 | Reservation `consumed` with its `pif_generation` row removed (replica mode) | P5c |
 | N9 | Extra column added to `credit_transactions` | C0 |
+| N10 (unrelated void evidence) [C-8] | Five variants, each in its own database. Each has one `voided` allowance `a` (subscription S, organisation X, available 0, so (i) passes), set by direct update, and one audit row that **passes the revision-2 query** but is not evidence that `a` was voided: **N10a** an invoice payment of organisation **Y** naming S, with a covering period, and a `credit.allowance_voided` row in Y; **N10b** a `credit_pack` payment of X with `subscription_id = S` and a covering period, and the `credit.dispute_removed` row a lost pack dispute writes; **N10c** a genuine full refund of a covering invoice through `record_charge_refund`, with `a` inserted (replica mode) **after** that event in the same period; **N10d** a `credit.allowance_voided` row with `metadata.payment_id` of a correct invoice, but `target_table = 'credit_balances'` and `actor_type = 'admin'`; **N10e** a correct covering invoice whose ledger row for `a` is `subscription_expiry` with `payment_id` of a **different** subscription's invoice | N10a–d: P3c (iii). N10e: P3c (iv). For each variant, the dry-run also runs revision 2's (iii) on the same data and records that it would have passed, which proves the gap |
 | H (revision 1) | `purchased_available` +1 | P1 |
 
 ### 10.4 Runs and acceptance evidence
@@ -915,7 +970,8 @@ Revision 2 extends R3 and R5 and adds R3-0, R1b and R1c.
 |---|---|---|
 | R1: forward | Fixtures A–G → apply 3100 | C0 and P1–P6 pass; Q1–Q8 and Q6b return 0 rows; lots exactly as in §10.3 (11 lots: A 3, B 1, C 0, D 4, E 1, F 1, G 1); ledger fingerprints identical per organisation and globally |
 | R1b: dispute matrix | Fixtures I and J → apply 3100 | As R1; every lot equals its §2.5 "after" column; every lot's `rem` equals `Σ quantity` of its ledger rows |
-| R1c: refusals | Fixtures N1–N9 and H, each in its own database → apply 3100 | Each aborts with the check named in §10.3; verification as in R3 |
+| R1c: refusals | Fixtures N1–N10 (N10a–e) and H, each in its own database → apply 3100 | Each aborts with the check named in §10.3; verification as in R3 |
+| R1d: legitimate voids still pass [C-8] | Built only through existing functions, with synthetic ids: **L1** full refund via `record_charge_refund` with credits available (ledger row exists); **L2** the same with available 0 (audit only, S8); **L3** lost dispute after `open` on an active allowance (S4); **L4** lost dispute with no prior `open` and available 0; **L5** annual invoice covering several allocated allowances, refunded mid-year (all allocated ones voided by one event); **L6** a lost dispute on an already-expired allowance, which must stay `expired`, not `voided` (S5) → apply 3100 | P3c (i)–(iv) return 0 rows. L1–L5 voided allowances are reported as ledger-corroborated (L1, L3, L5 where available) or audit-only (L2, L4). Migration completes as R1 |
 | R2: behaviour after | On the migrated data: commit A's held purchased reservation; release A's held P1 reservation; refund pack 10 with the dispute open; generate with D's k3; expire D's k3 by advancing the test clock | Each result equals the same operation on an **unmigrated** copy (run side by side): same return values, ledger rows (except `grant_id`), and balance columns |
 | R3-0: CLI behaviour [C-6] | Apply a dry-run-only file containing the §5.1 `DO` block, then `select pg_sleep(5)`, then a statement reading `current_setting('lock_timeout')` into a `raise notice`, then a forced failure. A second `psql` session polls `pg_locks` ⋈ `pg_stat_activity` every 100 ms | The five `ExclusiveLock` table locks are held by the migration backend, in the listed order, until it ends. `lock_timeout` reads `5s` in the later statement. After the failure: no locks remain, there is no history row, and a new session sees the default timeouts. **Any difference from §5.1 stops 7.1 and is reported** |
 | R3: atomicity [C-6] | On fixtures A–G at 3000, apply **dry-run copies** of 3100, each with one injected `do $$ begin raise exception 'M7_INJECTED_FAILURE_Fn'; end $$;`, through `npx supabase migration up --local`: **F1** after step 4 (enum, table, trigger and policy created); **F2** after steps 5–6 (lots inserted); **F3** after step 7 (reservation `grant_id` added, backfilled and `SET NOT NULL`); **F4** inside step 9, after the first rewritten function is replaced and before the last; **F5** after step 10 (`reconcile_balances` v2 created); **F6** a postcondition failure: before step 11, a lot counter is changed by +1 so that Q2 fails. Also fixture H (P1 failure). The production file contains no injection hook. A static test asserts that the string `M7_INJECTED` is absent from it | **Before and after each attempt, capture:** (a) `pg_dump --schema-only --schema=public --schema=app`; (b) `pg_get_functiondef` of every function in §11.1; (c) C0, the per-organisation and global ledger fingerprints, and the same SHA-256 over `to_jsonb` rows of `credit_balances`, `subscription_allowances`, `credit_reservations`, `payments` and `audit_logs`; (d) `select version from supabase_migrations.schema_migrations order by version`. **Required:** the CLI exits non-zero with `M7_INJECTED_FAILURE_Fn` (or the check name); (a)–(d) are byte-identical before and after; `to_regclass('public.credit_grants')` is null; type `credit_grant_source` is absent; neither `grant_id` column exists; no 3100 row exists; `pg_locks` shows no lock held by a migration backend; no session is `idle in transaction`. **Then** the unmodified 3100 is applied to the same database and R1's evidence must hold, which proves the retry is safe |
@@ -1042,6 +1098,7 @@ No existing test changes its expected values. The `credit_balances` columns thos
 | U3 | Duration and lock-wait at scale are unknown | R5 | The owner's maintenance-window decision; batching would need a new specification, because the single-transaction guarantee would be lost |
 | U4 | `pg_stat_statements` availability and naming in the local Supabase image | Checked at the start of R5 | Per-step timing from harness-only `raise notice` lines with `clock_timestamp()` |
 | U5 | P3c (ii) depends on the test clock in test databases | Documented (§8.1) | The migration refuses; the cause is reported, and nothing is guessed |
+| U9 | P3c (iii) proves that the recorded evidence is consistent, not that it is authentic. `service_role` can insert `audit_logs` rows directly. The audit row carries no allowance id, so the correlation is the code's own period rule (exact), plus the timing and (iv) | Accepted under the existing trust model (service role is server-only, §14 of CLAUDE.md). A stronger link (an allowance id in the void audit metadata) would be a change to M4 functions, which is outside 7.1 and is not proposed here | – |
 | U6 | P3c (iii) relies on audit rows written since migration 0600. Audit rows are append-only, but a hosted database restored from a partial backup could lack them | Not applicable locally. Before any hosted apply, D42 and owner approval | The migration refuses rather than accepting an unexplained `voided` |
 | U7 | `to_jsonb` text for `timestamptz` depends on `TimeZone`, which step 0 fixes to UTC inside the same transaction. Other settings (`DateStyle`, `extra_float_digits`) do not affect `jsonb` output for these column types (no float columns) | R1: before and after fingerprints equal; N9 and C0 | – |
 | U8 | Per-payment attribution (D77) is out of scope. The M4 wording "the rest is not taken from other packs" (`docs/billing/stripe.md` §6) stays ambiguous | Owner decision D77 before 7.7 | – |
