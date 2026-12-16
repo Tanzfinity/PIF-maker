@@ -11,7 +11,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { zipSync, type Zippable } from 'fflate';
 import { JobError } from '@/lib/jobs/errors';
 import { safeFilename, sha256Hex, storageKeys } from '@/lib/storage/inspect';
-import { readObject, writeExport } from '@/lib/storage';
+import { hashObject, readObject, writeExport } from '@/lib/storage';
+import { ArchiveIntegrityError, verifyArchive } from '@/lib/storage/archive';
 
 const TABLES = [
   'organisations',
@@ -101,6 +102,7 @@ export async function buildExport(
     .in('status', ['available'])
     .order('uploaded_at');
   if (docsError) throw new JobError('LOAD_FAILED', 'could not list documents');
+  const originals = new Map<string, string>();
   for (const d of (docs ?? []) as DocRow[]) {
     const bytes = await readObject(d.storage_bucket as 'documents', d.storage_path, db);
     if (sha256Hex(bytes) !== d.sha256) {
@@ -108,6 +110,7 @@ export async function buildExport(
       throw new JobError('INTEGRITY_FAILED', 'a stored original does not match its recorded hash', false);
     }
     await db.rpc('record_integrity_check', { p_document: d.id, p_ok: true, p_context: 'export' });
+    originals.set(d.id, d.sha256 as string);
     add(`documents/${d.id}/${safeFilename(d.original_filename)}`, bytes, {
       type: 'original',
       document_id: d.id,
@@ -134,6 +137,15 @@ export async function buildExport(
   );
 
   const zip = zipSync(files);
+  // Checked before it is stored: every listed file present and matching, nothing unlisted, and
+  // every original carrying exactly the SHA-256 of its record (verified above).
+  try {
+    verifyDataExport(zip, originals);
+  } catch (err) {
+    if (err instanceof ArchiveIntegrityError)
+      throw new JobError('INTEGRITY_FAILED', `the export failed its integrity check (${err.failure})`, false);
+    throw err;
+  }
   const path = storageKeys.export(org, requestId);
   await writeExport(path, zip, db);
   const sha256 = sha256Hex(zip);
@@ -149,4 +161,38 @@ export async function buildExport(
   });
   if (doneError) throw new JobError('RECORD_FAILED', 'could not record export');
   return { path, sha256, size: zip.length };
+}
+
+/** The data export's own layout: manifest.json lists every file but README.txt; no SHA256SUMS. */
+export function verifyDataExport(zip: Uint8Array, originals?: ReadonlyMap<string, string>) {
+  return verifyArchive(zip, { sums: false, unlisted: ['README.txt'], originals });
+}
+
+/**
+ * Before a data export download link is issued: the stored archive must match its recorded
+ * SHA-256 and pass verifyDataExport, and each original in it must still carry the SHA-256 of its
+ * document record. Returns false on any mismatch; nothing is changed.
+ */
+export async function dataExportIntact(db: SupabaseClient, path: string, sha256: string | null) {
+  if (!sha256) return false;
+  const stored = await hashObject('exports', path, db);
+  if (stored.sha256 !== sha256) return false;
+  try {
+    const { manifest } = verifyDataExport(stored.bytes);
+    const ids = manifest.filter((f) => f.type === 'original' && f.document_id).map((f) => f.document_id as string);
+    const expected = new Map<string, string>();
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data, error } = await db
+        .from('pif_documents')
+        .select('id, sha256')
+        .in('id', ids.slice(i, i + 200));
+      if (error) throw new JobError('LOAD_FAILED', 'could not load document records');
+      for (const r of data ?? []) if (r.sha256) expected.set(r.id as string, r.sha256 as string);
+    }
+    verifyDataExport(stored.bytes, expected);
+    return true;
+  } catch (err) {
+    if (err instanceof ArchiveIntegrityError) return false;
+    throw err;
+  }
 }

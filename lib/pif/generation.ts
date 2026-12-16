@@ -20,6 +20,7 @@ import { requestGeneration } from '@/lib/credits';
 import { CreditError, toCreditError } from '@/lib/credits/errors';
 import { dispatchWorker } from '@/lib/jobs/dispatch';
 import { hashObject, signedDownloadUrl } from '@/lib/storage';
+import { packageMatchesRecords } from './package-check';
 import {
   applyDeclarations,
   diffMaterial,
@@ -183,7 +184,12 @@ export async function requestPifExport(orgId: string, documentId: string) {
   return r;
 }
 
-/** A 60-second download link for a ready package, issued only after its bytes were re-hashed. */
+/**
+ * A 60-second download link for a ready package, issued only after the stored archive passed its
+ * integrity check: its bytes match the recorded SHA-256; it unpacks with every manifest file present
+ * and matching, nothing unlisted, SHA256SUMS consistent; and the PIF PDF and every original carry
+ * exactly the SHA-256 in the version snapshot, which must still equal each document's record.
+ */
 export async function pifExportDownloadUrl(orgId: string, exportId: string) {
   const { user } = await requireOrgRole(orgId, 'viewer');
   const db = serviceClient();
@@ -196,5 +202,6 @@ export async function pifExportDownloadUrl(orgId: string, exportId: string) {
   const d = data as { path: string; sha256: string; filename: string };
   const stored = await hashObject('generated', d.path, db);
   if (stored.sha256 !== d.sha256) throw new CreditError('INTEGRITY_FAILED');
+  if (!(await packageMatchesRecords(db, exportId, stored.bytes))) throw new CreditError('INTEGRITY_FAILED');
   return signedDownloadUrl('generated', d.path, d.filename, db);
 }

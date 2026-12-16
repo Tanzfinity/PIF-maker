@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { unzipSync } from 'fflate';
+import { unzipSync, zipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ClaimedJob } from '@/lib/jobs/errors';
 import { JobError } from '@/lib/jobs/errors';
@@ -20,6 +20,7 @@ import { pifGenerationHandler } from '@/lib/pdf/generate';
 import { pifExportHandler, verifyPackage } from '@/lib/pdf/package';
 import { pdfPageTexts } from '@/lib/pdf/render';
 import { buildGenerationInput } from '@/lib/pif/generation';
+import { packageMatchesRecords } from '@/lib/pif/package-check';
 import { toDbItems, MATERIALITY_RULES_VERSION } from '@/lib/regulatory/materiality/v1';
 import { readObject } from '@/lib/storage';
 import { sha256Hex } from '@/lib/storage/inspect';
@@ -289,6 +290,15 @@ describe('final PIF generation pipeline', { timeout: 120_000 }, () => {
       expect(entries[f], f).toBeDefined();
     }
     expect(verifyPackage(zip).files).toBe(e.file_count);
+    // The check run before every download link: the stored package against the version snapshot
+    // and the document records. An extra file, or a changed original, is refused.
+    expect(await packageMatchesRecords(db, r.export_id, zip)).toBe(true);
+    expect(
+      await packageMatchesRecords(db, r.export_id, zipSync({ ...entries, 'originals/extra.txt': new Uint8Array([1]) })),
+    ).toBe(false);
+    expect(await packageMatchesRecords(db, r.export_id, zipSync({ ...entries, [cpsrPath]: new Uint8Array([1]) }))).toBe(
+      false,
+    );
 
     // Independent check with the standard tool: `sha256sum -c SHA256SUMS` in the unpacked folder.
     const dir = mkdtempSync(join(tmpdir(), 'pif-pkg-'));

@@ -271,6 +271,6 @@ describe('export package', () => {
     const files = unzipSync(buildPackage(input).zip);
     const cpsr = snapshotCpsr(s)!;
     files[cpsr.packagePath] = new TextEncoder().encode('tampered');
-    expect(() => verifyPackage(zipSync(files))).toThrow(/does not match/);
+    expect(() => verifyPackage(zipSync(files))).toThrow(/file_mismatch/);
   });
 });

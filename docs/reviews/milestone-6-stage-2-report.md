@@ -107,14 +107,16 @@ New: `integrity-guards.test.ts` (10), the permission-matrix test in `rls.test.ts
 
 ## 6. Unresolved and carried forward
 
-- **D54 (new, provisional):** sweep cadence and batch size. At 50 a day a full pass over N
-  documents takes N/50 days; on a hosted plan each run costs Storage egress and function time.
-- **N9:** rate-limit rows are still not purged. This moves to Stage 6 (retention pruning) because
-  it deletes rows and needs the retention decision.
-- **Export archives** are not re-hashed by the sweep (rebuilt from originals, D38).
-- **Admin surfacing:** sweep failures and orphans appear in the audit log and the job result only,
-  until the Admin Console exists (A9, N10).
-- **Hosted verification:** none. All results are local (D16).
+| Item | State | Where it goes |
+|---|---|---|
+| D54 sweep batch and cadence | Provisional 50/day, implemented as §8; **hosted performance and cost unverified** | Measure on a hosted (non-production) environment before raising the limit |
+| N9 rate-limit rows never purged | Unchanged; pruning deletes rows and needs the retention decision | Stage 6 (retention pruning, PERF-L4) |
+| Sweep failures and orphan findings visible to administrators | Audit log (`document.integrity_failed`, `integrity.sweep_completed`) and job result only | Platform Admin Console (mandatory pre-launch; A9, N10) |
+| Orphaned or abandoned customer objects | Reported only; **no automatic deletion** of orphaned, abandoned or quarantined customer documents | Needs an explicit retention and clean-up policy approved by the owner (N5) |
+| Integrity failures on documents | Marked `integrity_failed` and alerted; never repaired, restored or deleted automatically | A person decides (Admin Console procedure) |
+| Archive download check memory | Each download reads the whole archive into the function's memory (as PIF downloads already did); bounded by the export size limits | Measure with D36 on the hosted runtime |
+| Hosted verification | None: all results are local (D16) | Hosted testing, when authorised |
+| N3, N4, N5, N7, N8, N10 | Unchanged; assigned in the register (N7 is in the Stage 3 proposal, item 3.8) | As assigned |
 
 ## 7. Deviations
 
@@ -122,3 +124,70 @@ New: `integrity-guards.test.ts` (10), the permission-matrix test in `rls.test.ts
 - SEC-L5 is role-wide rather than schema-only, for the PostgreSQL reason given in §2.3.
 - The truncation guard also covers `payments` and `stripe_events` (payment evidence), beyond the
   plan's "ledger, audit, history and versions".
+
+## 8. Stage 2 follow-up (after the owner's acceptance in principle, 2026-12-16)
+
+Authorised by "Stage 2 Acceptance and Stage 3 Preparation": D54 as a provisional decision and a
+focused export-archive integrity improvement. No change to the PIF export structure, pricing,
+credits, billing, regulatory rules or profiles; D37, AI and live payments stay off.
+
+### 8.1 D54: integrity sweep configuration (migration `20261216002400_integrity_sweep_priority.sql`)
+
+| Setting | Value |
+|---|---|
+| Cadence | Once per UTC day (`integrity_sweep:YYYY-MM-DD` idempotency key, queued by the cron tick) |
+| Batch | `INTEGRITY_SWEEP_BATCH`, default **50**, range 1–500 (`lib/config.ts`, `.env.example`) |
+| Scope | **Global**: one batch across all organisations per run, not per organisation |
+| Tier 1: flagged | Documents already `integrity_failed`: re-hashed and **reported only** (`flagged_checked`, `flagged_still_failing`, `flagged_now_matching`). Status, timestamps and objects are left exactly as they are; no repeated alert |
+| Tier 2: recent | Available documents uploaded in the last 7 days and not re-verified since the upload check, or whose record changed after their last verification in that window |
+| Tier 3: rotation | All other available documents, least recently verified first |
+| Fairness | Tiers 1 and 2 together take at most half the batch (rounded up); the rotation keeps the rest, so a burst of uploads or persistent failures cannot stop full coverage |
+| Recorded per run | `duration_ms`, `batch_limit`, documents checked (total and per tier), `bytes_checked`, new failures, missing, unreadable, `stopped_at_deadline`, orphan and stale-quarantine counts, and storage usage per bucket (objects and bytes) plus available and failed document counts; in the job result and in one `integrity.sweep_completed` audit row |
+| Deletion or modification | None. The sweep never deletes, repairs or rewrites a stored object or a customer document |
+
+**Global versus per organisation.** The 50-document limit is global. Documents are taken in order of
+last verification across all organisations, so each organisation's share of a run is proportional to
+how many of its documents are due, not fixed. Effects:
+
+- Every document is re-verified roughly every `ceil(available documents / rotation share)` days. With
+  50 per run and the rotation's guaranteed 25, that is between N/50 and N/25 days for N documents (for
+  example, 10,000 documents: 200 to 400 days).
+- A large organisation takes most of each batch in proportion to its size; a small organisation is
+  not starved, because ordering is by last verification, not by organisation.
+- A large organisation's upload burst can fill the recent tier (at most half the batch); the rest of
+  the batch keeps rotating through everyone.
+- Raising the batch, or running per organisation, increases Storage egress and function time; both are
+  unmeasured on the hosted plan. The limit stays at 50 until they are measured.
+
+### 8.2 Export archive integrity (`lib/storage/archive.ts`)
+
+One check for every ZIP given to a customer, run **after it is built, before it is stored**, and
+again **on the stored bytes before any download link** is issued:
+
+| Check | PIF export package | GDPR data export |
+|---|---|---|
+| Archive unpacks; no duplicate entry names; no absolute, `..` or backslash paths | yes | yes |
+| Every manifest file present with its size and SHA-256 | yes | yes |
+| No unexpected file (entry set = manifest files + control files) | yes (`manifest.json`, `SHA256SUMS`) | yes (`manifest.json`, `README.txt`) |
+| SHA256SUMS lists exactly every other entry with matching hashes | yes | — (format has none) |
+| Originals carry exactly the expected SHA-256, none missing or added | yes: the PIF PDF and every original against the version snapshot, and the snapshot against each document's current record (download) | yes: against each document's record (build and download) |
+| Whole archive matches its recorded SHA-256 (download) | yes (existing) | yes (new) |
+
+A failure stops the build (`PACKAGE_INVALID` / `INTEGRITY_FAILED`, permanent, nothing stored) or
+refuses the download (`INTEGRITY_FAILED`, no link issued). The archive and the originals are never
+changed. The package layout is unchanged (`pif-package-v1`).
+
+### 8.3 Tests added (executed locally on a freshly reset database)
+
+- `tests/unit/archive-integrity.test.ts` (12): accepted package; unexpected file; missing file;
+  changed file; a forged original with a consistently rewritten manifest and SHA256SUMS (caught only by
+  the expected hashes); missing or extra expected originals; incomplete SHA256SUMS; missing or
+  malformed manifest; unsafe path; truncated archive; duplicate entry names; the data-export layout.
+- `tests/integration/pdf/pipeline.test.ts`: the stored package passes the download check; an extra
+  file or a changed CPSR is refused.
+- `tests/integration/storage/storage.test.ts`: data export download check (good, wrong hash, no hash,
+  stored archive with an unlisted file, changed original).
+- `tests/integration/storage/integrity-sweep.test.ts` (10, was 7): flagged documents re-checked and
+  reported without any change or new alert; tier order and the half-batch cap; metrics in the result
+  and the audit row; malformed metrics refused; deadline stop; function privileges updated for the
+  new signatures.

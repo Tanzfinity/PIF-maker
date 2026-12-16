@@ -144,7 +144,10 @@ SHA256SUMS                                     `sha256sum -c SHA256SUMS` format
 - Before packaging, the job re-reads and re-hashes the PDF and **every** original and compares
   them with the database and the snapshot; any mismatch fails the export permanently, marks the
   document `integrity_failed` and records an integrity check. After building, the ZIP is unpacked
-  and checked against the manifest and SHA256SUMS before it is stored.
+  and checked (`lib/storage/archive.ts`) before it is stored: every manifest file present and
+  matching, nothing unlisted, no duplicate or unsafe paths, SHA256SUMS covering every other entry,
+  and the PDF and every original carrying exactly the snapshot's SHA-256. The same check runs on the
+  stored bytes, with the snapshot compared to each document record, before every download link.
 - The pipeline test proves byte identity with the uploaded fixture, runs `sha256sum -c`, and
   verifies the sample CPSR's CMS signature with `openssl cms -verify` inside the package.
 - Packages are stored in the private `generated` bucket (no overwrite or delete), downloaded only

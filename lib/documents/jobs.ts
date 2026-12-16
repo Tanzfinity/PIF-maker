@@ -88,12 +88,19 @@ export async function requeueAwaitingScan(): Promise<number> {
   return data?.length ?? 0;
 }
 
-/** Daily integrity sweep (Stage 2): re-hash a batch, report orphans; never deletes. */
+/** Daily integrity sweep (Stage 2, D54): re-hash a global batch, report orphans and metrics; never deletes. */
 export async function integritySweepHandler(job: ClaimedJob) {
   // Leave time to record the run within the job's lease.
   const deadline = Date.now() + Math.max(5, job.timeout_seconds - 10) * 1000;
   const r = await runIntegritySweep(serviceClient(), { batch: serverEnv().INTEGRITY_SWEEP_BATCH, deadline });
-  return { checked: r.checked, failed: r.failed, missing: r.missing, unreadable: r.unreadable, report: r.report };
+  return {
+    checked: r.checked,
+    failed: r.failed,
+    missing: r.missing,
+    unreadable: r.unreadable,
+    metrics: r.metrics,
+    report: r.report,
+  };
 }
 
 /** Queues today's integrity sweep (idempotent per UTC day). */

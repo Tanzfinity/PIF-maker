@@ -13,15 +13,16 @@
  * Integrity: the PDF and every original are re-read from storage and re-hashed against both the
  * version snapshot and the database record before they are added; any mismatch fails the export
  * permanently (INTEGRITY_FAILED) and is recorded. The finished ZIP is then unpacked in memory and
- * every entry is checked against the manifest before the package is stored. Files are stored
+ * checked (`verifyPackage`) before it is stored, and again before every download link is issued. Files are stored
  * without recompression (level 0), so each entry's bytes are the original bytes.
  */
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { unzipSync, zipSync, type Zippable } from 'fflate';
+import { zipSync, type Zippable } from 'fflate';
 import { JobError, type ClaimedJob } from '@/lib/jobs/errors';
 import { safeFilename, sha256Hex } from '@/lib/storage/inspect';
 import { hashObject, readObject, StorageError, writeGenerated } from '@/lib/storage';
+import { ArchiveIntegrityError, verifyArchive } from '@/lib/storage/archive';
 import { snapshotCpsr, type FinalSnapshot } from '@/lib/pif/snapshot';
 import { loadVersion, verifyOriginals } from './generate';
 import { MARKET_NAME, TEMPLATE_VERSION } from './template';
@@ -186,27 +187,31 @@ export function buildPackage(input: PackageInput) {
   return { zip, manifest, manifestSha256: sha256Hex(manifestBytes), fileCount: Object.keys(files).length };
 }
 
-/** Unpacks the ZIP and checks every entry against the manifest and SHA256SUMS. */
-export function verifyPackage(zip: Uint8Array) {
-  const entries = unzipSync(zip);
-  const manifestBytes = entries['manifest.json'];
-  const sums = entries['SHA256SUMS'];
-  if (!manifestBytes || !sums) throw new JobError('PACKAGE_INVALID', 'manifest missing', false);
-  const manifest = JSON.parse(new TextDecoder().decode(manifestBytes)) as { files: ManifestFile[] };
-  for (const f of manifest.files) {
-    const bytes = entries[f.path];
-    if (!bytes || bytes.length !== f.size || sha256Hex(bytes) !== f.sha256) {
-      throw new JobError('PACKAGE_INVALID', 'a packaged file does not match the manifest', false);
+/**
+ * Unpacks the ZIP and checks it against its manifest and SHA256SUMS: every listed file present and
+ * matching, nothing unlisted, no duplicate or unsafe paths (`lib/storage/archive.ts`). With
+ * `expected`, the PIF PDF and every original must also carry exactly the SHA-256 recorded for that
+ * document, and no document may be missing or added.
+ */
+export function verifyPackage(zip: Uint8Array, expected?: ReadonlyMap<string, string>) {
+  try {
+    const r = verifyArchive(zip, {
+      sums: true,
+      originals: expected,
+      isOriginal: (e) => e.role === 'original' || e.role === 'pif',
+    });
+    return { files: r.files, manifest: r.manifest as ManifestFile[], manifestSha256: r.manifestSha256 };
+  } catch (err) {
+    if (err instanceof ArchiveIntegrityError) {
+      throw new JobError('PACKAGE_INVALID', `the package failed its integrity check (${err.failure})`, false);
     }
+    throw err;
   }
-  for (const line of new TextDecoder().decode(sums).trim().split('\n')) {
-    const [hash, ...rest] = line.split('  ');
-    const path = rest.join('  ');
-    if (!entries[path] || sha256Hex(entries[path]) !== hash) {
-      throw new JobError('PACKAGE_INVALID', 'a packaged file does not match SHA256SUMS', false);
-    }
-  }
-  return { files: Object.keys(entries).length, manifest };
+}
+
+/** The SHA-256 each document in a package must carry: the PIF PDF and every snapshot original. */
+export function expectedPackageHashes(s: FinalSnapshot, pdf: { documentId: string; sha256: string }) {
+  return new Map<string, string>([[pdf.documentId, pdf.sha256], ...s.documents.map((d) => [d.id, d.sha256] as const)]);
 }
 
 export async function pifExportHandler(job: ClaimedJob, deps: { db: SupabaseClient; maxBytes: number }) {
@@ -274,7 +279,8 @@ export async function pifExportHandler(job: ClaimedJob, deps: { db: SupabaseClie
   });
   if (pkg.zip.length > deps.maxBytes)
     throw new JobError('EXPORT_TOO_LARGE', 'the package exceeds the configured size', false);
-  verifyPackage(pkg.zip);
+  const expected = expectedPackageHashes(s, { documentId: pdfDoc.id as string, sha256: pdfDoc.sha256 as string });
+  verifyPackage(pkg.zip, expected);
 
   const path = `${e.organisation_id}/${e.pif_record_id}/${e.pif_version_id}/package-${e.id}.zip`;
   let sha256 = sha256Hex(pkg.zip);
@@ -289,11 +295,11 @@ export async function pifExportHandler(job: ClaimedJob, deps: { db: SupabaseClie
     }
     // An earlier attempt stored the package but did not record it: verify and record that object.
     const existing = await hashObject('generated', path, db);
-    const checked = verifyPackage(existing.bytes);
+    const checked = verifyPackage(existing.bytes, expected);
     sha256 = existing.sha256;
     size = existing.size;
     fileCount = checked.files;
-    manifestSha = sha256Hex(unzipSync(existing.bytes)['manifest.json']);
+    manifestSha = checked.manifestSha256;
   }
   const { error: recError } = await db.rpc('record_pif_export', {
     p_export: e.id,

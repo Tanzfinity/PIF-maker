@@ -7,10 +7,11 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { unzipSync } from 'fflate';
+import { unzipSync, zipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { scanDocument } from '@/lib/documents/scan';
-import { buildExport } from '@/lib/documents/export';
+import { buildExport, dataExportIntact, verifyDataExport } from '@/lib/documents/export';
+import { writeExport } from '@/lib/storage';
 import { finishUpload, startUpload, verifiedDownloadUrl } from '@/lib/documents/service';
 import { sha256Hex } from '@/lib/storage/inspect';
 import { clamavScanner, noScanner } from '@/lib/storage/scanner';
@@ -454,5 +455,18 @@ describe('data export', () => {
     expect(req).toEqual({ status: 'completed', export_sha256: out.sha256 });
     expect(await errorOf(svc('authorise_export_download', [u.orgId, viewer.userId, id]))).toMatch(/FORBIDDEN/);
     expect(await svc('authorise_export_download', [u.orgId, u.userId, id])).toMatchObject({ path: out.path });
+
+    // The check run before every download link (Stage 2 follow-up).
+    expect(await dataExportIntact(db, out.path, out.sha256)).toBe(true);
+    expect(await dataExportIntact(db, out.path, 'f'.repeat(64))).toBe(false);
+    expect(await dataExportIntact(db, out.path, null)).toBe(false);
+    // A stored archive with a file the manifest does not list is refused even with a matching hash.
+    const extra = zipSync({ ...files, 'documents/smuggled.pdf': new Uint8Array([1, 2, 3]) });
+    const extraPath = `${u.orgId}/tampered-${randomUUID()}.zip`;
+    await writeExport(extraPath, extra, db);
+    expect(await dataExportIntact(db, extraPath, sha256Hex(extra))).toBe(false);
+    // So is one whose original no longer matches the document record.
+    const changed = zipSync({ ...files, [original.path]: new Uint8Array([9]) });
+    expect(() => verifyDataExport(changed)).toThrow(/file_mismatch/);
   });
 });

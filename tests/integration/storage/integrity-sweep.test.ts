@@ -105,11 +105,103 @@ describe('integrity sweep', () => {
     expect((await statusOf(corrupted.id)).status).toBe('integrity_failed');
   });
 
-  it('rotates: the next batch starts with documents not yet verified', async () => {
-    const fresh = await storedDocument('added later');
-    const r = await runIntegritySweep(db, { batch: 1, organisationId: A.orgId });
-    expect(r.checked).toBe(1);
-    expect(await statusOf(fresh.id)).toEqual({ status: 'available', verified: true });
+  it('re-checks previously flagged failures and reports them without changing them (D54)', async () => {
+    const before = await sql<{ id: string; status: string; updated_at: string; last_verified_at: string | null }>(
+      `select id, status, updated_at::text, last_verified_at::text from public.pif_documents where id = any($1) order by id`,
+      [[corrupted.id, missing.id]],
+    );
+    const alertsBefore = await one<{ n: number }>(
+      `select count(*)::int as n from public.audit_logs where organisation_id = $1 and action = 'document.integrity_failed'`,
+      [A.orgId],
+    );
+    const r = await runIntegritySweep(db, { batch: 4, organisationId: A.orgId });
+    expect(r.metrics).toMatchObject({ flagged_checked: 2, flagged_still_failing: 2, flagged_now_matching: 0 });
+    expect(r.failed).toBe(0);
+    // Status and timestamps exactly as they were; no repeated alert.
+    expect(
+      await sql(
+        `select id, status, updated_at::text, last_verified_at::text from public.pif_documents where id = any($1) order by id`,
+        [[corrupted.id, missing.id]],
+      ),
+    ).toEqual(before);
+    expect(
+      await one(
+        `select count(*)::int as n from public.audit_logs where organisation_id = $1 and action = 'document.integrity_failed'`,
+        [A.orgId],
+      ),
+    ).toEqual(alertsBefore);
+  });
+
+  it('prioritises recent uploads, keeps at least half the batch for the rotation (D54)', async () => {
+    // A recent upload already verified at promotion (last_verified_at = scan_completed_at), and a
+    // never-verified older document waiting in the rotation.
+    const recent = await storedDocument('just uploaded');
+    await pool.query(
+      `update public.pif_documents set scan_completed_at = now(), last_verified_at = now() where id = $1`,
+      [recent.id],
+    );
+    const waiting = await storedDocument('added later');
+    // Batch 4: priority gets ceil(4/2) = 2 slots (two flagged fill them first), rotation keeps 2.
+    const batch = await sql<{ id: string; reason: string }>(
+      `select id, reason from public.integrity_sweep_batch(4, $1)`,
+      [A.orgId],
+    );
+    expect(
+      batch
+        .filter((b) => b.reason === 'flagged')
+        .map((b) => b.id)
+        .sort(),
+    ).toEqual([corrupted.id, missing.id].sort());
+    expect(batch.filter((b) => b.reason === 'rotation').map((b) => b.id)).toContain(waiting.id);
+    expect(batch.find((b) => b.id === recent.id)).toBeUndefined();
+    // Batch 6: room for the recent tier too.
+    const wider = await sql<{ id: string; reason: string }>(
+      `select id, reason from public.integrity_sweep_batch(6, $1)`,
+      [A.orgId],
+    );
+    expect(wider.find((b) => b.id === recent.id)?.reason).toBe('recent');
+
+    const r = await runIntegritySweep(db, { batch: 6, organisationId: A.orgId });
+    expect(r.metrics.recent_checked).toBe(1);
+    expect(await statusOf(waiting.id)).toEqual({ status: 'available', verified: true });
+    // Once re-verified, the recent upload drops back into the rotation.
+    const after = await sql<{ id: string; reason: string }>(
+      `select id, reason from public.integrity_sweep_batch(6, $1)`,
+      [A.orgId],
+    );
+    expect(after.find((b) => b.id === recent.id)?.reason).not.toBe('recent');
+  });
+
+  it('records execution time, documents and bytes checked, failures and storage usage (D54)', async () => {
+    const r = await runIntegritySweep(db, { batch: 50, organisationId: A.orgId });
+    expect(r.metrics.batch_limit).toBe(50);
+    expect(r.metrics.duration_ms).toBeGreaterThanOrEqual(0);
+    expect(r.metrics.bytes_checked).toBeGreaterThan(0);
+    expect(r.metrics.stopped_at_deadline).toBe(false);
+    const stats = r.report.stats as { documents_available: number; storage: Record<string, { bytes: number }> };
+    expect(stats.documents_available).toBeGreaterThan(0);
+    expect(stats.storage.documents.bytes).toBeGreaterThan(0);
+    const row = await one<{ m: Record<string, unknown> }>(
+      `select metadata as m from public.audit_logs where action = 'integrity.sweep_completed' order by created_at desc limit 1`,
+    );
+    expect(row.m).toMatchObject({
+      checked: r.checked,
+      batch_limit: 50,
+      bytes_checked: r.metrics.bytes_checked,
+      duration_ms: r.metrics.duration_ms,
+      flagged_checked: 2,
+    });
+    expect((row.m.stats as { storage: unknown }).storage).toBeDefined();
+    // Malformed metrics are refused.
+    await expect(
+      pool.query(`select public.record_integrity_sweep(0, 0, 0, 0, '{}'::jsonb, '{"duration_ms": "x"}'::jsonb)`),
+    ).rejects.toThrow(/INVALID_INPUT/);
+  });
+
+  it('stops at the deadline and says so', async () => {
+    const r = await runIntegritySweep(db, { batch: 50, organisationId: A.orgId, deadline: Date.now() - 1 });
+    expect(r.checked).toBe(0);
+    expect(r.metrics.stopped_at_deadline).toBe(true);
   });
 
   it('counts stale quarantine uploads by the state of their record', async () => {
@@ -139,9 +231,10 @@ describe('integrity sweep', () => {
 
   it('only the server can run the sweep functions', async () => {
     for (const fn of [
-      'integrity_sweep_batch(integer, uuid)',
+      'integrity_sweep_batch(integer, uuid, integer)',
       'integrity_orphan_report(integer, uuid, integer)',
-      'record_integrity_sweep(integer, integer, integer, integer, jsonb)',
+      'integrity_sweep_stats(uuid)',
+      'record_integrity_sweep(integer, integer, integer, integer, jsonb, jsonb)',
     ]) {
       const r = await one<{ auth: boolean; anon: boolean; svc: boolean }>(
         `select has_function_privilege('authenticated', $1::regprocedure, 'execute') as auth,

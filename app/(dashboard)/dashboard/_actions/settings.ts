@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { ActionState } from '@/components/forms/action-form';
 import { serviceClient } from '@/lib/database/service';
 import { DocumentError } from '@/lib/documents/errors';
+import { dataExportIntact } from '@/lib/documents/export';
 import { dispatchWorker } from '@/lib/jobs/dispatch';
 import { actingAs } from '@/lib/pif/context';
 import { check, runAction } from '@/lib/pif/action';
@@ -31,7 +32,10 @@ export async function downloadExport(_: ActionState, form: FormData): Promise<Ac
       await db.rpc('authorise_export_download', { p_org: organisationId, p_actor: user.id, p_request: id.data }),
     ) as {
       path: string;
+      sha256: string | null;
     };
+    // The stored archive is re-hashed and re-checked before any link is issued.
+    if (!(await dataExportIntact(db, r.path, r.sha256))) throw new DocumentError('INTEGRITY_FAILED');
     url = await signedDownloadUrl('exports', r.path, 'pif-studio-export.zip', db);
   });
   return url ? { download: url } : res;

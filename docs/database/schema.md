@@ -206,6 +206,10 @@ use 60-second signed URLs issued after a SHA-256 re-check.
   on the ledger, audit, history, versions, payments and Stripe-event tables; TRUNCATE revoked from
   the API roles; UPDATE/DELETE revoked on audit, history and ledger; `app.keep_one_owner` locks the
   organisation row; no default EXECUTE for PUBLIC; an index for every foreign key.
+- Stage 2 follow-up, D54 (migration 2400; service role only): `integrity_sweep_batch(limit, org,
+  recent_days)` returns a global batch in three tiers (`flagged`, `recent`, `rotation`; the first two
+  capped at half the batch); `integrity_sweep_stats` (document counts and storage usage per bucket);
+  `record_integrity_sweep(..., p_metrics)` stores the run metrics in the audit row.
 - AI: `record_ai_consent` (M3: renews consent given under an older notice), `withdraw_ai_consent`, `ai_processing_allowed(org, document, scope)`.
 - Milestone 3 (service role only): `ai_authorise`, `begin_ai_run` (budgets under a per-organisation lock), `finish_ai_run`, `record_ai_event`, `store_ai_result` (re-checks consent under a row lock), `decide_ai_suggestion` (stale and replace checks), `ai_usage_summary`.
 - Milestone 2 (service role only; each checks the actor's role inside):
