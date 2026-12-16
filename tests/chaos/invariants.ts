@@ -154,6 +154,17 @@ export async function jobInvariantViolations(
     for (const d of docs) {
       const { data, error } = await opts.storage.storage.from(d.bucket).download(d.path);
       if (error || !data) {
+        // An unreachable store is not a missing object: check the storage
+        // catalogue before reporting I1, so an outage cannot be misread as
+        // corruption (the harness must make no false corruption reports).
+        const [row] = await q<{ n: number }>(
+          `select count(*)::int as n from storage.objects where bucket_id = $1 and name = $2`,
+          [d.bucket, d.path],
+        );
+        if (row?.n)
+          throw new Error(
+            `invariant check could not read stored objects (storage unreachable): ${error?.message ?? 'no data'}`,
+          );
         out.push(`I1 missing object: ${JSON.stringify({ id: d.id, status: d.status, bucket: d.bucket })}`);
         continue;
       }
