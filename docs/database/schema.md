@@ -226,7 +226,7 @@ use 60-second signed URLs issued after a SHA-256 re-check.
     `enqueue_job` refuses a timeout outside 1..45 s (`app.job_max_timeout_seconds()`), so every
     job fits a fresh invocation.
     Since migration 3000 a generation whose record is locked by a commit does not use a slot of
-    the limit (up to 20 candidates past it are considered), and a `pif_generation` job without a
+    the limit (up to 5 passes, each locking only the rows still needed), and a `pif_generation` job without a
     generation record (or with a malformed id) is dead-lettered as `INVALID_PAYLOAD`.
     Since migration 2900 (flag `job_lanes`) it orders by lane (`app.job_lane`: billing 0, documents
     and maintenance 1, rendering 2) with ageing after `app.lane_promote_seconds()` (120 s);
