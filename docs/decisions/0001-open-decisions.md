@@ -133,6 +133,15 @@ N1 (login CSRF through e-mail links) and N2 (password change from any session) a
 | N9 | Rate-limit rows never purged | Info | Stage 6 (retention pruning of technical tables, PERF-L4); not done in Stage 2 because pruning deletes rows and needs the retention decision | — |
 | N10 | Admin database functions trust the caller's admin id and do not check `aal` | Info | Platform Admin Console | Must be resolved before the Admin Console becomes operational: every privileged database entry point enforces administrator identity and MFA |
 
+### Stage 4 proposal decisions (raised 2026-12-16; `docs/reviews/milestone-6-stage-4-proposal.md` §5)
+
+| # | Question | Recommendation | Blocks |
+|---|---|---|---|
+| D55 | Job execution: overall deadline only, or also a heartbeat | Deadline only in Stage 4; revisit with D36 | Stage 4.2 |
+| D56 | Releasing a reservation while its generation job is live | Refuse (`RESERVATION_IN_USE`); the dead-letter path still releases | Stage 4.4 |
+| D57 | A malware-scan job that died on scanner errors | Re-queue with the daily rescan; never delete; report after 7 days | Stage 4.5 |
+| D58 | Soak, storm and scale tests (B1, B8, B11, B12) | Manual-trigger workflow only; nightly schedule only with approval (Actions minutes) | Stage 4.7 |
+
 ### Stage 3 findings S3-U1–S3-U7 (recorded 2026-12-16; owner decisions in the Stage 3 acceptance)
 
 | # | Finding | Status | Next step |
