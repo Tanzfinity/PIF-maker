@@ -15,6 +15,7 @@ import type { FinalSnapshot, SnapshotDocument } from '@/lib/pif/snapshot';
 import { snapshotCpsr } from '@/lib/pif/snapshot';
 import { CPSR_DETAIL, PLATFORM_DISCLAIMER, STATUS_TEXT, SUPPLIED_EXPLANATION } from '@/lib/regulatory/status';
 import { notificationLabel, notificationNote } from '@/lib/regulatory/notification';
+import { truncateGraphemes } from '@/lib/text/graphemes';
 import { esc, h, multiline, raw, type Raw } from './html';
 
 export const TEMPLATE_VERSION = 'pif-template-v1';
@@ -157,6 +158,12 @@ const CHARGE_LABEL: Record<string, string> = {
 };
 
 const NOT_PROVIDED = raw('<span class="missing">Not provided</span>');
+/**
+ * An optional table cell with no value prints a dash: an empty cell produces no table-cell tag in the
+ * PDF, which breaks the table structure for assistive technology (PDF/UA-1 7.2).
+ */
+const EMPTY = raw('<span class="none">–</span>');
+const cell = (v: string | null | undefined): Raw | string => (v && v.trim() ? v : EMPTY);
 
 function value(v: string | null | undefined): Raw | string {
   return v && v.trim() ? multiline(v) : NOT_PROVIDED;
@@ -195,20 +202,23 @@ function docsOfKind(s: FinalSnapshot, kinds: string[]): Raw {
   return h`<ul class="docs">${list.map(docLine)}</ul>`;
 }
 
-function fontFace(): string {
+const ALL_FACES: [string, number, string?][] = [
+  ['Inter-Regular.woff2', 400],
+  ['Inter-Italic.woff2', 400, 'italic'],
+  ['Inter-SemiBold.woff2', 600],
+  ['Inter-Bold.woff2', 700],
+];
+
+function fontFace(faces: [string, number, string?][] = ALL_FACES): string {
   const dir = join(process.cwd(), 'templates', 'pif', 'fonts');
   const face = (file: string, weight: number, style = 'normal') =>
     `@font-face{font-family:'Inter PIF';font-style:${style};font-weight:${weight};font-display:block;` +
     `src:url(data:font/woff2;base64,${readFileSync(join(dir, file)).toString('base64')}) format('woff2');}`;
-  return [
-    face('Inter-Regular.woff2', 400),
-    face('Inter-Italic.woff2', 400, 'italic'),
-    face('Inter-SemiBold.woff2', 600),
-    face('Inter-Bold.woff2', 700),
-  ].join('\n');
+  return faces.map(([file, weight, style]) => face(file, weight, style)).join('\n');
 }
 
 let fontCss: string | null = null;
+let footerFontCss: string | null = null;
 
 const CSS = `
 @page { size: A4; }
@@ -239,6 +249,7 @@ table.checks col.c-level { width: 10%; }
 table.checks col.c-result { width: 12%; }
 table.checks col.c-note { width: 31%; }
 .muted { color: #5d6a62; }
+.none { color: #8c968f; }
 .missing { color: #8a2c1d; font-style: italic; }
 .section { margin-bottom: 16pt; }
 .section + .section { break-before: auto; }
@@ -254,7 +265,7 @@ td.n, th.n { text-align: right; white-space: nowrap; }
 .nowrap { white-space: nowrap; }
 table.index tbody.doc { break-inside: avoid; page-break-inside: avoid; }
 table.index tr:not(.sub) td { border-bottom: none; padding-bottom: 1pt; }
-table.index tr.sub td { color: #4b5850; font-size: 8pt; padding-top: 0; }
+table.index tr.sub td { color: #4b5850; font-size: 8pt; padding-top: 0; padding-left: 7%; }
 .callout { border: 0.75pt solid #728575; background: #F7F6F2; padding: 8pt 10pt; margin: 8pt 0; break-inside: avoid; }
 .callout.warn { border-color: #b5703a; background: #fbf3ea; }
 .callout h3 { margin-top: 0; }
@@ -269,10 +280,15 @@ ul.docs li { margin-bottom: 3pt; }
 .cover .foot { margin-top: auto; font-size: 8pt; color: #5d6a62; }
 .toc { break-after: page; }
 .toc ol { list-style: none; padding: 0; margin: 0; }
-.toc li { display: flex; align-items: baseline; padding: 4pt 0; border-bottom: 0.5pt dotted #b8c2b9; }
+.toc li { padding: 4pt 0; border-bottom: 0.5pt solid #d6dbd3; }
+.toc li a { display: flex; align-items: baseline; color: inherit; text-decoration: none; }
 .toc li .t { flex: 1; }
 .toc li .p { width: 14mm; text-align: right; }
 `;
+
+/** The document title (HTML title, PDF Info Title and XMP dc:title). */
+export const pdfTitle = (s: FinalSnapshot, m: RenderMeta) =>
+  `${PIF_FIXED_TEXT.coverTitle} — ${s.product.name} — v${versionLabel(m)}`;
 
 export function renderPifHtml(
   s: FinalSnapshot,
@@ -319,7 +335,7 @@ export function renderPifHtml(
   <h2>Contents</h2>
   <ol>${SECTIONS.map(
     (x, i) =>
-      h`<li><span class="t">${i + 1}. ${x.title}</span><span class="p">${opts.tocPages?.[x.id] ?? '00'}</span></li>`,
+      h`<li><a href="#${x.id}"><span class="t">${i + 1}. ${x.title}</span><span class="p">${opts.tocPages?.[x.id] ?? '00'}</span></a></li>`,
   )}</ol>
   <div class="callout" style="margin-top:14pt">
     <h3>Files supplied with this PIF</h3>
@@ -404,8 +420,8 @@ export function renderPifHtml(
       (
         i,
         n,
-      ) => h`<tr><td class="n">${n + 1}</td><td>${i.inci}</td><td>${i.tradeName ?? ''}</td><td class="nowrap">${i.cas ?? ''}</td>
-        <td class="n">${formatConcentration(i.concentration, i.unit) || NOT_PROVIDED}</td><td>${i.function ?? ''}</td><td>${i.supplier ?? ''}</td></tr>`,
+      ) => h`<tr><td class="n">${n + 1}</td><td>${i.inci}</td><td>${cell(i.tradeName)}</td><td class="nowrap">${cell(i.cas)}</td>
+        <td class="n">${formatConcentration(i.concentration, i.unit) || NOT_PROVIDED}</td><td>${cell(i.function)}</td><td>${cell(i.supplier)}</td></tr>`,
     )}</tbody>
   </table>
   <p class="muted">Concentrations are printed exactly as entered, with their units.</p>
@@ -503,7 +519,7 @@ export function renderPifHtml(
         <td>${d.kindLabel}</td><td>${fmtDate(d.uploadedAt)}</td>
         <td>${d.sourceName ?? (d.sourceType === 'customer' ? 'Uploaded by the business' : d.sourceType)}${d.sourceReference ? h`<br>${d.sourceReference}` : ''}</td>
         <td class="n">${formatBytes(d.sizeBytes)}</td></tr>
-        <tr class="sub"><td></td><td colspan="5">Package file ${path(d.packagePath)}<br>SHA-256 <span class="hash">${d.sha256}</span></td></tr></tbody>`,
+        <tr class="sub"><td colspan="6">Package file ${path(d.packagePath)}<br>SHA-256 <span class="hash">${d.sha256}</span></td></tr></tbody>`,
     )}
   </table>`,
   );
@@ -525,7 +541,7 @@ export function renderPifHtml(
     <tbody>${s.completeness.results.map(
       (r) => h`<tr><td>${breakable(r.code, 'id')}</td><td>${r.section}</td><td>${r.severity}</td>
         <td>${r.outcome === 'pass' ? 'Present' : r.outcome === 'not_applicable' ? 'Not applicable' : raw('<span class="missing">Not supplied</span>')}</td>
-        <td>${r.outcome === 'pass' ? '' : r.message}</td></tr>`,
+        <td>${r.outcome === 'pass' ? EMPTY : r.message}</td></tr>`,
     )}</tbody>
   </table>
   <p class="muted">Completeness rules ${s.completeness.rulesVersion}; regulatory profile ${s.profile.name}, version ${s.profile.version} (${s.profile.status}).</p>`,
@@ -572,7 +588,7 @@ export function renderPifHtml(
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:">
-<title>${esc(`${PIF_FIXED_TEXT.coverTitle} — ${s.product.name} — v${versionLabel(m)}`)}</title>
+<title>${esc(pdfTitle(s, m))}</title>
 <meta name="author" content="${esc(s.organisationName)}">
 <style>${fontCss}${CSS}</style>
 </head>
@@ -584,10 +600,15 @@ ${[s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11].join('\n')}
 </html>`;
 }
 
-/** Footer printed on every page by Chromium (system font; page numbers filled in by Chromium). */
+/**
+ * Footer printed on every page by Chromium. It is a separate document, so it carries its own copy of
+ * the embedded Inter face (no host font is ever used). Page numbers are filled in by Chromium. The
+ * footer is page furniture: post-processing marks it as an artifact (lib/pdf/conformance.ts).
+ */
 export function footerTemplate(s: FinalSnapshot, m: RenderMeta): string {
-  const name = s.product.name.length > 60 ? `${s.product.name.slice(0, 57)}…` : s.product.name;
-  return `<div style="width:100%;font-family:sans-serif;font-size:7pt;color:#5d6a62;padding:0 18mm;display:flex;justify-content:space-between;">
+  footerFontCss ??= fontFace([['Inter-Regular.woff2', 400]]);
+  const name = truncateGraphemes(s.product.name, 60);
+  return `<style>${footerFontCss}</style><div style="width:100%;font-family:'Inter PIF';font-size:7pt;color:#5d6a62;padding:0 18mm;display:flex;justify-content:space-between;font-variant-ligatures:none;font-feature-settings:'calt' 0,'liga' 0;">
 <span>${esc(name)} · PIF v${versionLabel(m)} · ${esc(MARKET_NAME[s.market])} · generated ${esc(fmtDate(m.generatedAt))}</span>
 <span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div>`;
 }

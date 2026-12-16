@@ -177,6 +177,7 @@ export async function pifGenerationHandler(
     pages: result.pages,
     passes: result.passes,
     duration_ms: result.durationMs,
+    conformance: result.conformance.version,
   };
   const { data: docId, error: commitError } = await db.rpc('commit_generation', {
     p_generation_job_id: genId,

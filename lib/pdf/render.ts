@@ -3,8 +3,8 @@
  * request blocked: the page is self-contained (inline CSS, embedded fonts), and a Content Security
  * Policy forbids scripts, so customer text cannot load or run anything.
  *
- * Two passes: the first finds the page on which each section starts, the second prints those page
- * numbers on the contents page. The output is then read back (pdf.js via unpdf) and checked before
+ * Two passes: the first finds the page on which each section starts (from the PDF outline), the
+ * second prints those page numbers on the contents page. The output is then read back (pdf.js via unpdf) and checked before
  * it is stored: page count, cover, every section heading in order, and the PDF header.
  */
 import 'server-only';
@@ -12,7 +12,17 @@ import { chromium, type Browser } from 'playwright-core';
 import { extractText, getDocumentProxy } from 'unpdf';
 import type { FinalSnapshot } from '@/lib/pif/snapshot';
 import { JobError } from '@/lib/jobs/errors';
-import { footerTemplate, renderPifHtml, SECTIONS, sectionHeading, type RenderMeta, type SectionId } from './template';
+import { applyConformance, type ConformanceReport } from './conformance';
+import {
+  footerTemplate,
+  MARKET_NAME,
+  pdfTitle,
+  renderPifHtml,
+  SECTIONS,
+  sectionHeading,
+  type RenderMeta,
+  type SectionId,
+} from './template';
 
 export const PDF_MARGIN = { top: '20mm', bottom: '22mm', left: '18mm', right: '18mm' } as const;
 export const RENDERER = 'chromium';
@@ -24,6 +34,7 @@ export type RenderResult = {
   passes: number;
   tocPages: Partial<Record<SectionId, number>>;
   chromiumVersion: string;
+  conformance: ConformanceReport;
 };
 
 const squash = (s: string) => s.normalize('NFKC').replace(/­/g, '').replace(/\s+/g, '').toLowerCase();
@@ -38,24 +49,30 @@ export async function pdfPageTexts(bytes: Uint8Array): Promise<string[]> {
   }
 }
 
-/** Page (1-based) on which each section starts, searching in order after the contents page. */
-export function findSectionPages(pages: string[]): Partial<Record<SectionId, number>> {
-  const out: Partial<Record<SectionId, number>> = {};
-  // Search after the contents page, which lists every heading. It is page 2 unless a very long
-  // product name pushes the cover onto a second page.
-  const contents = pages.findIndex((t, i) => i > 0 && t.startsWith(squash('Contents')));
-  let from = contents > 0 ? contents + 1 : 2;
-  SECTIONS.forEach((sec, i) => {
-    const needle = squash(sectionHeading(i + 1));
-    for (let p = from; p < pages.length; p++) {
-      if (pages[p].includes(needle)) {
-        out[sec.id] = p + 1;
-        from = p;
-        return;
-      }
+/**
+ * Page (1-based) on which each section starts, read from the PDF outline (bookmarks) that Chromium
+ * builds from the section headings (PDF-L1). Customer text never becomes an outline entry, so text
+ * that repeats a heading cannot move a page number.
+ */
+export async function outlineSectionPages(bytes: Uint8Array): Promise<Partial<Record<SectionId, number>>> {
+  const pdf = await getDocumentProxy(new Uint8Array(bytes), { enableXfa: false });
+  try {
+    type Item = { title: string; dest: string | unknown[] | null; items?: Item[] };
+    const flat = (n: Item[]): Item[] => n.flatMap((x) => [x, ...flat(x.items ?? [])]);
+    const items = flat(((await pdf.getOutline()) ?? []) as Item[]);
+    const out: Partial<Record<SectionId, number>> = {};
+    for (const [i, sec] of SECTIONS.entries()) {
+      const needle = squash(sectionHeading(i + 1));
+      const item = items.find((x) => squash(x.title) === needle);
+      if (!item?.dest) continue;
+      const dest = typeof item.dest === 'string' ? await pdf.getDestination(item.dest) : item.dest;
+      const ref = dest?.[0];
+      if (ref && typeof ref === 'object') out[sec.id] = (await pdf.getPageIndex(ref as never)) + 1;
     }
-  });
-  return out;
+    return out;
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
 }
 
 async function launch(executablePath?: string): Promise<Browser> {
@@ -100,8 +117,14 @@ export async function verifyPdf(bytes: Uint8Array, s: FinalSnapshot) {
   if (!pages[0].includes(squash('Product Information File')) || !pages[0].includes(squash(s.product.name ?? ''))) {
     throw new JobError('PDF_INVALID', 'cover page is incomplete', false);
   }
-  const found = findSectionPages(pages);
-  const missing = SECTIONS.filter((x) => !found[x.id]);
+  const found = await outlineSectionPages(bytes);
+  // Every section has an outline entry, its heading text is on that page, and pages run in order.
+  const missing = SECTIONS.filter(
+    (x, i) =>
+      !found[x.id] ||
+      !pages[found[x.id]! - 1]?.includes(squash(sectionHeading(i + 1))) ||
+      (i > 0 && found[x.id]! < (found[SECTIONS[i - 1].id] ?? Infinity)),
+  );
   if (missing.length)
     throw new JobError('PDF_INVALID', `sections not found: ${missing.map((x) => x.id).join(',')}`, false);
   return { pages: pages.length, sectionPages: found };
@@ -118,18 +141,30 @@ export async function renderPif(
   const browser = await launch(opts.executablePath);
   try {
     const first = await printOnce(browser, renderPifHtml(s, m), footer, timeoutMs);
-    let tocPages = findSectionPages(await pdfPageTexts(first));
+    let tocPages = await outlineSectionPages(first);
     let bytes = await printOnce(browser, renderPifHtml(s, m, { tocPages }), footer, timeoutMs);
     let passes = 2;
     // The contents page uses fixed-width numbers, so pagination does not move; if it ever does,
     // one more pass settles it.
-    let check = await verifyPdf(bytes, s);
-    if (SECTIONS.some((x) => check.sectionPages[x.id] !== tocPages[x.id])) {
-      tocPages = check.sectionPages;
+    let pages = await outlineSectionPages(bytes);
+    if (SECTIONS.some((x) => pages[x.id] !== tocPages[x.id])) {
+      tocPages = pages;
       bytes = await printOnce(browser, renderPifHtml(s, m, { tocPages }), footer, timeoutMs);
-      check = await verifyPdf(bytes, s);
+      pages = await outlineSectionPages(bytes);
       passes = 3;
     }
+    // PDF/A-2b and PDF/UA-1 post-processing, before verification and before any hash is taken.
+    const conformed = await applyConformance(bytes, {
+      title: pdfTitle(s, m),
+      author: s.organisationName,
+      subject: `Product Information File, ${MARKET_NAME[s.market]}`,
+      createdAt: m.generatedAt,
+      lang: 'en-GB',
+    });
+    bytes = conformed.bytes;
+    const check = await verifyPdf(bytes, s);
+    if (SECTIONS.some((x) => check.sectionPages[x.id] !== tocPages[x.id]))
+      throw new JobError('PDF_INVALID', 'contents page numbers do not match the sections', false);
     return {
       bytes,
       pages: check.pages,
@@ -137,6 +172,7 @@ export async function renderPif(
       passes,
       tocPages,
       chromiumVersion: browser.version(),
+      conformance: conformed.report,
     };
   } finally {
     await browser.close();
