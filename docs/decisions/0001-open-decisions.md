@@ -167,3 +167,16 @@ Stage 7.1 remains a specification awaiting owner approval; none of these decisio
 | D-R3-5 | Incident recovery for persistent `LOT_DRIFT`: lot re-derivation (M-R2), and whether an incident-time rollback variant is needed | **Open (Revision 3.3).** M-R2 is deferred to a separately reviewed, owner-approved recovery specification meeting §11.1.6a. It is a precondition for hosted use (S11) | §11.1.6, §11.1.6a |
 
 Revision 3.3 (documentation corrections) also: C-h no longer infers order from `created_at` (§11.1.4a); alerting S10 is split into specification, implementation and verified delivery, and D47 remains **open** until the owner approves the alerting service and its cost.
+
+### Milestone 7 Stage 7.2 owner decisions (2026-12-16; `docs/reviews/milestone-7-stage-2-specification.md` §1)
+
+Recorded as **approved for Stage 7.2**. They resolve the items the Stage 7.0 report (`docs/reviews/milestone-7-stage-0-decision-report.md` §4) marked "blocks 7.2". ADR 0006 as a whole stays Proposed; D61, D64–D77 are unchanged. The Stage 7.2 specification is awaiting owner approval and authorises no implementation.
+
+| # | Question | Decision |
+|---|---|---|
+| D59 | Credit consumption order | **Approved, option A.** Soonest-expiring first; purchased credits (no expiry) are consumed after every lot with an earlier expiry |
+| D60 | Existing subscription lots on cancellation, subscription expiry or downgrade | **Approved, option A.** Lots keep their original expiry; it is never shortened, extended or reset |
+| D62 | Signup credit expiry | **Approved.** 12 months after grant, fixed at grant time. Legal review (L-F) before public launch |
+| D63 | Signup eligibility | **Approved.** Three credits, once per organisation, to the organisation created by the creator, on the first eligible use after e-mail verification; duplicates impossible; CAPTCHA (D12) before public launch, not a blocker for development or test mode |
+
+Open items raised by the specification (§9): **B1** eligibility of organisations created before activation; **B2** confirmation that the signup grant is independent of plan.

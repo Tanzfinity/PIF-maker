@@ -16,6 +16,7 @@
   - D37 (generation off);
   - the AI gate.
 - **Amended:** 2026-12-16, §4 (purchased lots and legacy migration), §7 and §13, to align with the Stage 7.1 legacy migration specification (`docs/reviews/milestone-7-stage-1-legacy-migration-spec.md`, findings M1 and M2). The amendment does not change the status.
+- **Owner decisions recorded 2026-12-16 (Stage 7.2):** D59 option A, D60 option A, D62 (12 months from grant) and D63 (three credits, once per organisation, creator verified, lazy grant; CAPTCHA before launch) are approved. See `docs/decisions/0001-open-decisions.md` and `docs/reviews/milestone-7-stage-2-specification.md`. The ADR's status does not change: its other items stay proposals.
 - **Location note:** ADRs 0001–0005 live in `docs/decisions/`. This file is placed where the Stage 7.0 brief asked for it. On acceptance it should move to `docs/decisions/0006-commercial-billing-revision.md` so all ADRs stay in one place (report §13).
 
 Nothing in this ADR is approved. Every rule below is a proposal or recommendation until the owner accepts it, item by item, in the report's approval checklist (§16). Until then the existing model stays authoritative and implemented:
@@ -187,7 +188,7 @@ The lot for subscription period k has `expires_at = end of period k+1 = anchor +
 |---|---|
 | Downgrade | Takes effect at the next period. Existing lots keep their amount and expiry |
 | Upgrade | Takes effect at once after the prorated invoice is paid. A top-up lot for the difference, with the same expiry as the current period's lot (§10) |
-| Cancellation (at period end) | No new lots. Existing lots keep their nominal expiry (D60 option a) |
+| Cancellation (at period end) | No new lots. Existing lots keep their nominal expiry (D60 option a, approved) |
 | Subscription expiry or deletion | As cancellation |
 | Failed renewal | No new lot until paid; existing lots keep their expiry |
 | Reactivation (new subscription) | New calendar from the new anchor; old lots unaffected |
@@ -196,7 +197,7 @@ The lot for subscription period k has `expires_at = end of period k+1 = anchor +
 | Billing-date (anchor) change | Not supported in v1: sent to review, no grant (§10) |
 | Partial first period | Full grant for period 0 (as today); no pro-rata credits |
 | Purchased lots | No time-based expiry (§7) |
-| Signup lot | Per D62 |
+| Signup lot | 12 months from grant, fixed at grant (D62, approved) |
 | Account closure | Per D18 and D66; nothing deleted by Milestone 7 |
 
 ## 7. Purchased-credit policy (proposed; owner and legal approval required)
@@ -359,7 +360,7 @@ The storage add-on is a **separate annual Stripe subscription**, not an item on 
 ## 14. Unresolved decisions
 
 - D7.
-- D59–D75 (D75 is added by Stage 7.0).
+- D61 and D64–D75 (D75 is added by Stage 7.0). D59, D60, D62 and D63 were approved on 2026-12-16 for Stage 7.2.
 - D77 (per-payment purchase lots; added by the Stage 7.1 specification).
 - D3 values (via D68).
 - D4 (for DOC/XLS).
