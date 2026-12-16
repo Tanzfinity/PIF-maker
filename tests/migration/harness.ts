@@ -23,6 +23,8 @@ if (!/^(127\.0\.0\.1|localhost):/.test(HOST))
   throw new Error('The migration harness only runs against a local database.');
 const ADMIN_URL = (db: string) => `postgresql://supabase_admin:postgres@${HOST}/${db}`;
 const OWNER_URL = (db: string) => `postgresql://postgres:postgres@${HOST}/${db}`;
+/** Connections per bound database (8 by default; the scale run (R5) raises it for its parallel generator). */
+const POOL_MAX = Number(process.env.M7_POOL_MAX ?? 8);
 
 export const ROOT = path.resolve(import.meta.dirname, '../..');
 export const MIGRATION_3100 = '20261216003100_credit_lots.sql';
@@ -117,7 +119,7 @@ export async function applyWithCli(db: Db, files: Record<string, string>): Promi
 export function bind(name: string) {
   // Idle connections are terminated when a throwaway database is dropped WITH (FORCE).
   const quiet = (p: Pool) => (p.on('error', () => {}), p);
-  let pool = quiet(new Pool({ connectionString: OWNER_URL(name), max: 8 }));
+  let pool = quiet(new Pool({ connectionString: OWNER_URL(name), max: POOL_MAX }));
   let admin = quiet(new Pool({ connectionString: ADMIN_URL(name), max: 2 }));
 
   async function sql<T = Record<string, unknown>>(text: string, params: unknown[] = []): Promise<T[]> {
@@ -292,8 +294,8 @@ export function bind(name: string) {
     await svc('record_completeness', [orgId, rec.id, 'completeness-v1', true, '[]']);
     return { recordId: rec.id, cpsrId: doc.id };
   }
-  /** Requests a final generation for a fresh record: holds exactly one credit (hold_credit). */
-  async function hold(u: { userId: string; orgId: string }, key = `gen_m7_${randomUUID()}`) {
+  /** The request_generation arguments for a fresh record, without the idempotency key. */
+  async function prepareGeneration(u: { userId: string; orgId: string }) {
     const { recordId, cpsrId } = await createPifRecord(u.orgId);
     const content = randomUUID();
     const material = randomUUID();
@@ -318,7 +320,7 @@ export function bind(name: string) {
       regulatoryProfileVersion: r.version,
       documents: [{ id: cpsrId }],
     };
-    const res = await svc<Record<string, string>>('request_generation', [
+    return [
       u.orgId,
       u.userId,
       recordId,
@@ -330,8 +332,11 @@ export function bind(name: string) {
       [cpsrId],
       prev.token,
       true,
-      key,
-    ]);
+    ] as unknown[];
+  }
+  /** Requests a final generation for a fresh record: holds exactly one credit (hold_credit). */
+  async function hold(u: { userId: string; orgId: string }, key = `gen_m7_${randomUUID()}`) {
+    const res = await svc<Record<string, string>>('request_generation', [...(await prepareGeneration(u)), key]);
     if (!res.generation_job_id) throw new Error(`no generation: ${JSON.stringify(res)}`);
     return res;
   }
@@ -389,7 +394,7 @@ export function bind(name: string) {
       await admin.end().catch(() => {});
     },
     reopen() {
-      pool = quiet(new Pool({ connectionString: OWNER_URL(name), max: 8 }));
+      pool = quiet(new Pool({ connectionString: OWNER_URL(name), max: POOL_MAX }));
       admin = quiet(new Pool({ connectionString: ADMIN_URL(name), max: 2 }));
     },
     sql,
@@ -410,6 +415,8 @@ export function bind(name: string) {
     chargeRefund,
     ensure,
     createPifRecord,
+    prepareGeneration,
+    paymentJson,
     hold,
     settle,
     consume,

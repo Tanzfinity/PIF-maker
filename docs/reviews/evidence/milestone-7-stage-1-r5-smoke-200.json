@@ -1,0 +1,426 @@
+{
+  "organisations": 200,
+  "generator": {
+    "organisations": 200,
+    "profiles": {
+      "monthly": 72,
+      "annual": 63,
+      "packs": 26,
+      "none": 39
+    },
+    "allowances": 1094,
+    "orgsWithPurchasedLedger": 73,
+    "reservations": {
+      "consumed": 1932,
+      "released": 180,
+      "held": 10
+    },
+    "packs": 113,
+    "refunds": 31,
+    "disputes": {
+      "needs_response": 6,
+      "won": 3,
+      "lost": 6
+    },
+    "invoiceDisputes": {
+      "needs_response": 0,
+      "won": 0,
+      "lost": 0
+    },
+    "adjustments": 36,
+    "skipped": {
+      "generation:no_credit": 326,
+      "adjust:INSUFFICIENT_CREDITS": 2,
+      "adjust:no_credit": 3,
+      "generation:INSUFFICIENT_CREDITS": 32,
+      "held:no_credit": 6
+    },
+    "timings": {
+      "create_s": 0.16810634400000002,
+      "month_0_s": 0.44298730100000006,
+      "month_1_s": 0.3887251859999999,
+      "month_2_s": 0.352000695,
+      "month_3_s": 0.30882073999999987,
+      "month_4_s": 0.46288306799999984,
+      "month_5_s": 0.45103245800000014,
+      "month_6_s": 0.48833513200000017,
+      "month_7_s": 0.4715748200000003,
+      "month_8_s": 0.5035168399999997,
+      "month_9_s": 0.6141752649999999,
+      "month_10_s": 0.5640940739999997,
+      "month_11_s": 0.46030042400000004,
+      "month_12_s": 0.5741130679999996,
+      "month_13_s": 0.6006128090000002,
+      "month_14_s": 0.6767253920000003,
+      "month_15_s": 0.6521999820000001,
+      "month_16_s": 0.6694013529999993,
+      "month_17_s": 0.605304075,
+      "month_18_s": 0.6495178400000005,
+      "month_19_s": 0.7394327570000004,
+      "month_20_s": 0.6135384720000002,
+      "month_21_s": 0.6813444660000004,
+      "month_22_s": 0.6996392259999993,
+      "month_23_s": 0.5554512219999996,
+      "total_s": 13.394717965
+    }
+  },
+  "load_prep_s": 6.114860494,
+  "before": {
+    "preconditions_firing": {},
+    "reconcile_balances_v1": 0
+  },
+  "counts_before": {
+    "organisations": 281,
+    "balances": 281,
+    "allowances": 1094,
+    "allowances_by_status": [
+      {
+        "status": "active",
+        "n": 91
+      },
+      {
+        "status": "expired",
+        "n": 1003
+      }
+    ],
+    "orgs_with_purchased_ledger": 153,
+    "reservations": [
+      {
+        "source": "purchased",
+        "status": "consumed",
+        "n": 355
+      },
+      {
+        "source": "purchased",
+        "status": "held",
+        "n": 4
+      },
+      {
+        "source": "purchased",
+        "status": "released",
+        "n": 68
+      },
+      {
+        "source": "subscription",
+        "status": "consumed",
+        "n": 1577
+      },
+      {
+        "source": "subscription",
+        "status": "held",
+        "n": 6
+      },
+      {
+        "source": "subscription",
+        "status": "released",
+        "n": 112
+      }
+    ],
+    "ledger_rows": 6736,
+    "payments": 862,
+    "disputes": [
+      {
+        "status": "lost",
+        "n": 6
+      },
+      {
+        "status": "open",
+        "n": 6
+      },
+      {
+        "status": "won",
+        "n": 3
+      }
+    ]
+  },
+  "apply": {
+    "exit": 0,
+    "cli_ms": 3266,
+    "apply_window_ms": [3001.0827050000007, 6322.522172000001],
+    "statements": {
+      "per_step": {
+        "2": {
+          "statements": 1,
+          "calls": 1,
+          "total_ms": 125.378332,
+          "max_ms": 125.378332,
+          "rows": 281
+        },
+        "3": {
+          "statements": 3,
+          "calls": 3,
+          "total_ms": 138.511974,
+          "max_ms": 129.180776,
+          "rows": 282
+        },
+        "4": {
+          "statements": 16,
+          "calls": 16,
+          "total_ms": 47.638344,
+          "max_ms": 41.146921,
+          "rows": 1094
+        },
+        "5": {
+          "statements": 1,
+          "calls": 1,
+          "total_ms": 11.824001,
+          "max_ms": 11.824001,
+          "rows": 280
+        },
+        "6": {
+          "statements": 1,
+          "calls": 1,
+          "total_ms": 0.21354,
+          "max_ms": 0.21354,
+          "rows": 0
+        },
+        "7": {
+          "statements": 5,
+          "calls": 5,
+          "total_ms": 115.715478,
+          "max_ms": 108.935941,
+          "rows": 3948
+        },
+        "8": {
+          "statements": 3,
+          "calls": 3,
+          "total_ms": 3.7511579999999998,
+          "max_ms": 3.498518,
+          "rows": 0
+        },
+        "9": {
+          "statements": 17,
+          "calls": 17,
+          "total_ms": 4.255584,
+          "max_ms": 0.44221,
+          "rows": 0
+        },
+        "10": {
+          "statements": 4,
+          "calls": 4,
+          "total_ms": 1529.034941,
+          "max_ms": 1528.028862,
+          "rows": 0
+        },
+        "11": {
+          "statements": 1,
+          "calls": 1,
+          "total_ms": 0.10937,
+          "max_ms": 0.10937,
+          "rows": 0
+        },
+        "12": {
+          "statements": 8,
+          "calls": 8,
+          "total_ms": 0.37413399999999997,
+          "max_ms": 0.062612,
+          "rows": 0
+        },
+        "header": {
+          "statements": 1,
+          "calls": 1,
+          "total_ms": 9.801206,
+          "max_ms": 9.801206,
+          "rows": 0
+        },
+        "0-1": {
+          "statements": 2,
+          "calls": 2,
+          "total_ms": 87.744894,
+          "max_ms": 86.564199,
+          "rows": 0
+        }
+      },
+      "top": [
+        {
+          "step": "10",
+          "ms": 1528.028862,
+          "max_ms": 1528.028862,
+          "rows": "0",
+          "query": "-- --------------------------------------------------------------------------- -- Step 11: postconditions Q1-Q8, Q6b and"
+        },
+        {
+          "step": "3",
+          "ms": 129.180776,
+          "max_ms": 129.180776,
+          "rows": "1",
+          "query": "create temp table m7_ledger_pre_global on commit drop as select count(*) as ledger_rows, encode(sha256(convert_to(coales"
+        },
+        {
+          "step": "2",
+          "ms": 125.378332,
+          "max_ms": 125.378332,
+          "rows": "281",
+          "query": "-- --------------------------------------------------------------------------- -- Step 3: snapshot S (spec §8.2) -- ----"
+        },
+        {
+          "step": "7",
+          "ms": 108.935941,
+          "max_ms": 108.935941,
+          "rows": "3948",
+          "query": "update public.credit_reservations r set grant_id = case when r.source = $1 then (select g.id from public.credit_grants g"
+        },
+        {
+          "step": "0-1",
+          "ms": 86.564199,
+          "max_ms": 86.564199,
+          "rows": "0",
+          "query": "-- --------------------------------------------------------------------------- -- Step 2: column guard C0 and preconditi"
+        },
+        {
+          "step": "4",
+          "ms": 41.146921,
+          "max_ms": 41.146921,
+          "rows": "1094",
+          "query": "-- --------------------------------------------------------------------------- -- Step 5: subscription lots (spec §2.2) "
+        },
+        {
+          "step": "5",
+          "ms": 11.824001,
+          "max_ms": 11.824001,
+          "rows": "280",
+          "query": "-- --------------------------------------------------------------------------- -- Step 6: pooled purchased lots (spec §2"
+        },
+        {
+          "step": "header",
+          "ms": 9.801206,
+          "max_ms": 9.801206,
+          "rows": "0",
+          "query": "-- Milestone 7, Stage 7.1: credit lots for legacy credit data. -- Specification: docs/reviews/milestone-7-stage-1-legacy"
+        },
+        {
+          "step": "3",
+          "ms": 8.99103,
+          "max_ms": 8.99103,
+          "rows": "281",
+          "query": "create temp table m7_pre on commit drop as select o.id as organisation_id, b.purchased_available, b.purchased_held, b.pu"
+        },
+        {
+          "step": "4",
+          "ms": 3.559915,
+          "max_ms": 3.559915,
+          "rows": "0",
+          "query": "create table public.credit_grants ( id uuid primary key default gen_random_uuid(), organisation_id uuid not null referen"
+        },
+        {
+          "step": "7",
+          "ms": 3.514063,
+          "max_ms": 3.514063,
+          "rows": "0",
+          "query": "create index credit_reservations_grant_id_idx on public.credit_reservations (grant_id)"
+        },
+        {
+          "step": "8",
+          "ms": 3.498518,
+          "max_ms": 3.498518,
+          "rows": "0",
+          "query": "create index credit_transactions_grant_id_idx on public.credit_transactions (grant_id)"
+        },
+        {
+          "step": "7",
+          "ms": 1.786388,
+          "max_ms": 1.786388,
+          "rows": "0",
+          "query": "alter table public.credit_reservations add constraint credit_reservations_grant_id_fkey foreign key (grant_id) reference"
+        },
+        {
+          "step": "0-1",
+          "ms": 1.180695,
+          "max_ms": 1.180695,
+          "rows": "0",
+          "query": "-- Check runner for this transaction only: raises with the check name and up to 20 offending rows. create function pg_te"
+        },
+        {
+          "step": "7",
+          "ms": 1.025108,
+          "max_ms": 1.025108,
+          "rows": "0",
+          "query": "alter table public.credit_reservations alter column grant_id set not null"
+        }
+      ],
+      "matched": 63,
+      "toplevel_rows": 77
+    }
+  },
+  "locks": {
+    "migration_pid_seen": 1831,
+    "first_seen_ms_after_cli_start": 1007.2027229999985,
+    "all_five_held_ms_after_cli_start": 1007.2027229999985,
+    "samples_migration_waiting": 0,
+    "migration_wait_ms_approx": 0,
+    "samples_with_a_load_session_waiting": 20,
+    "observer_samples": 88
+  },
+  "load": {
+    "sessions": 20,
+    "operations": 9879,
+    "by_kind": {
+      "request_generation": {
+        "ok": 2400,
+        "failed": 0
+      },
+      "grant_purchased_credits": {
+        "ok": 6479,
+        "failed": 0
+      },
+      "refund_purchase": {
+        "ok": 1000,
+        "failed": 0
+      }
+    },
+    "baseline_ms": {
+      "p50": 9.925632999998925,
+      "p99": 32.536299999999756
+    },
+    "overlapping_apply": 1202,
+    "blocked_by_apply": 20,
+    "longest_wait_ms": 2173.262551,
+    "completed_after_commit": 0,
+    "failures": [],
+    "failures_total": 0,
+    "lock_or_deadlock_failures": 0,
+    "retries": 0
+  },
+  "counts_processed": {
+    "subscription_lots": 1094,
+    "pool_lots": 280,
+    "expected_subscription_lots": 1094,
+    "purchased_orgs_before_load": 153,
+    "generator_orgs_with_purchased_ledger": 73,
+    "reservations_backfilled": [
+      {
+        "source": "purchased",
+        "status": "consumed",
+        "n": 355
+      },
+      {
+        "source": "purchased",
+        "status": "held",
+        "n": 4
+      },
+      {
+        "source": "purchased",
+        "status": "released",
+        "n": 68
+      },
+      {
+        "source": "subscription",
+        "status": "consumed",
+        "n": 1577
+      },
+      {
+        "source": "subscription",
+        "status": "held",
+        "n": 6
+      },
+      {
+        "source": "subscription",
+        "status": "released",
+        "n": 112
+      }
+    ],
+    "ledger_rows_fingerprinted": 6736,
+    "organisations_snapshotted": 281,
+    "orgs_with_purchased_ledger_at_apply": 280
+  }
+}

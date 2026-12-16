@@ -1,0 +1,94 @@
+{
+  "apply": {
+    "exit": 0,
+    "ms": 3811
+  },
+  "calls": {
+    "grant": {
+      "ok": true,
+      "ms": 2149.031821,
+      "v": {
+        "credits": 1,
+        "duplicate": false,
+        "payment_id": "d9396f90-3fc6-4654-a863-721adda77233"
+      }
+    },
+    "refund": {
+      "ok": true,
+      "ms": 2148.5615259999995,
+      "v": {
+        "removed": 1,
+        "duplicate": false,
+        "shortfall": 0
+      }
+    },
+    "generation": {
+      "ok": true,
+      "ms": 2157.163329,
+      "v": {
+        "charged": true,
+        "outcome": "credit",
+        "version_id": "38027051-9104-43b4-872c-2058266650c5",
+        "credit_source": "purchased",
+        "generation_job_id": "62b1e4ec-9c72-4051-8495-799fa29190d3"
+      }
+    }
+  },
+  "state": [
+    {
+      "label": "grant",
+      "purchased_available": 6,
+      "purchased_held": 0,
+      "lot_remaining": 5,
+      "lot_held": 0,
+      "ledger_rows_with_grant": 1,
+      "held_reservations": 0
+    },
+    {
+      "label": "refund",
+      "purchased_available": 24,
+      "purchased_held": 0,
+      "lot_remaining": 25,
+      "lot_held": 0,
+      "ledger_rows_with_grant": 1,
+      "held_reservations": 0
+    },
+    {
+      "label": "generation",
+      "purchased_available": 24,
+      "purchased_held": 1,
+      "lot_remaining": 24,
+      "lot_held": 1,
+      "ledger_rows_with_grant": 1,
+      "held_reservations": 1
+    }
+  ],
+  "reconcile_balances_v2": [
+    {
+      "organisation_id": "1f4c2e1e-fe08-4ad6-922c-a239df6e3a7e",
+      "scope": "lot_available:6645f5eb-c4c1-4afd-beb8-875311be7a66",
+      "ledger_value": "6",
+      "stored_value": "5"
+    },
+    {
+      "organisation_id": "997f089d-9189-47ff-b843-093ca864c850",
+      "scope": "lot_available:d6ffb1b3-5a3e-4685-bbab-b48738664f2c",
+      "ledger_value": "24",
+      "stored_value": "25"
+    }
+  ],
+  "reconcile_lots": [
+    {
+      "organisation_id": "997f089d-9189-47ff-b843-093ca864c850",
+      "scope": "lot_vs_cache:purchased_available",
+      "ledger_value": "25",
+      "stored_value": "24"
+    },
+    {
+      "organisation_id": "1f4c2e1e-fe08-4ad6-922c-a239df6e3a7e",
+      "scope": "lot_vs_cache:purchased_available",
+      "ledger_value": "5",
+      "stored_value": "6"
+    }
+  ]
+}

@@ -23,6 +23,7 @@ export async function balances(db: Db, orgId: string) {
 export async function allowances(db: Db, orgId: string) {
   return db.sql<{
     id: string;
+    period_index: number;
     period_start: Date;
     period_end: Date;
     granted: number;
@@ -32,7 +33,7 @@ export async function allowances(db: Db, orgId: string) {
     restricted: number;
     status: string;
   }>(
-    `select id, period_start, period_end, granted, consumed, held, expired, restricted, status::text
+    `select id, period_index, period_start, period_end, granted, consumed, held, expired, restricted, status::text
        from public.subscription_allowances where organisation_id = $1 order by period_start`,
     [orgId],
   );
