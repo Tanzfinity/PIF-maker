@@ -1,7 +1,9 @@
 # Milestone 6 Stage 4 — job reliability: implementation report
 
-Status: implemented locally and in CI; awaiting owner review. Stage 4 stops here. No later stage or
-milestone has been started.
+Status: implemented locally and in CI. The manual soak workflow (D58) has also run once on GitHub
+Actions, and all four soak scenarios passed there (§4a). Awaiting the owner's final acceptance
+review; Stage 4 has not been formally accepted. Stage 4 stops here. No later stage or milestone has
+been started.
 
 Scope: the owner's Stage 4 authorisation (decisions D55–D58, five mandatory conditions, invariants
 I1–I3), implemented as sub-stages 4.0–4.9 against the proposal
@@ -22,7 +24,8 @@ scenarios").
 | 4.6 | `7d2d300` | Migration 2900: billing fan-out in batches of 50, lanes with ageing, render cap 3 (condition 4) |
 | 4.7 | `513dd57`, `13f5b72`, `72ca6dd`, `0c1bad0` | B1–B12; manual soak workflow (D58); harness and test fixes found by CI and the soaks |
 | 4.8 | `bb21779` | Documentation reconciled with the code; job queue runbook |
-| 4.9 | `bf0e482`, `17253a8`, this commit | Migration 3000 (finding below: claim head-of-line block); full regression and this report |
+| 4.9 | `bf0e482`, `17253a8`, `d83bbad` | Migration 3000 (finding below: claim head-of-line block); full regression and this report |
+| After 4.9 | this commit | Documentation only: GitHub Actions soak results added to this report (§4a) |
 
 ## 2. CI runs
 
@@ -42,11 +45,12 @@ scenarios").
 | `0c1bad0` | 49772793533 | success |
 | `bf0e482` | 49780583399 | failure: first version of migration 3000 over-locked candidates (§7a) |
 | `17253a8` | 49782210932 | success (unit 371, database 444, e2e 28) |
-| this report | see the commit's CI run | |
+| `d83bbad` | 49784106672 | success (report commit) |
+| `d83bbad` | 49848933700 (manual soak workflow) | success: B1, B8, B11, B12; 4 test files, 5 tests (§4a) |
 
-Each sub-stage started only after the previous one was green. The manual soak workflow
-(`.github/workflows/soak.yml`) has **not** been run on GitHub: it consumes Actions minutes and D58
-leaves running it to the owner. B1, B8, B11 and B12 were run at full size locally (§4).
+Each sub-stage started only after the previous one was green. B1, B8, B11 and B12 ran at full size
+locally during 4.7, and once on GitHub Actions after the report was written. The owner asked for
+the GitHub run; it is manual-only under D58 (§4a).
 
 ## 3. Test counts
 
@@ -68,22 +72,81 @@ Growth over Stage 4 (CI run 49731562780 on `800bf51` as the baseline): unit 342 
 
 | | Scenario | Where | Result |
 |---|---|---|---|
-| B1 | 30-minute soak, 2,000 mixed jobs in waves, 8 drainers, random retryable faults at 5 points | manual (local, full size) | **pass**. 2,046 jobs, all succeeded once (attempts 1: 1,999; 2: 43; 3: 4); 51 injected failures recovered; 0 crashed runs, 0 unreported; no ledger drift; invariants hold; peak RSS 209 MB |
+| B1 | 30-minute soak, 2,000 mixed jobs in waves, 8 drainers, random retryable faults at 5 points | manual: local and GitHub Actions, full size (local figures here, GitHub in §4a) | **pass**. 2,046 jobs, all succeeded once (attempts 1: 1,999; 2: 43; 3: 4); 51 injected failures recovered; 0 crashed runs, 0 unreported; no ledger drift; invariants hold; peak RSS 209 MB |
 | B2 | Worker SIGKILLed after render, after upload, after commit; upload killed after copy | CI | pass. One document, one consumption each; after-upload reuses the stored object; promotion audited once |
 | B3 | 30 s and 45 s jobs in a 50 s budget | CI | pass. The 45 s job is not claimed with too little time left |
 | B4 | Lease expiry during commit; 200 concurrent reap/fail/commit races | CI | pass. 0 deadlocks (65 before the fix), exactly one outcome per job, balances exact |
 | B5 | Storage container stopped during generation, re-hash sweep and export | CI | pass. Retryable `STORAGE_FAILED`; sweep `unreadable 8, failed 0, missing 0`; no status change, no integrity audit; all complete once after restart |
 | B6 | REST paused while the runner reports completion or failure | CI | pass. Held report lands once; nothing runs twice |
 | B7 | Webhook storm, 50 events × 10 deliveries, first answered 500 | CI | pass. Statuses 450 × 200, 50 × 500; credits granted exactly once; 3.8 s |
-| B8 | Generation storm, 100 organisations × 5 concurrent requests | manual (local, full size) | **pass**. 100 charged once; 388 `CLASSIFICATION_CHANGED`, 12 `in_progress`; 100 jobs, 100 documents; request p50 7.9 s, p95 8.1 s; render 111 s; peak RSS 230 MB |
+| B8 | Generation storm, 100 organisations × 5 concurrent requests | manual: local and GitHub Actions, full size (local figures here, GitHub in §4a) | **pass**. 100 charged once; 388 `CLASSIFICATION_CHANGED`, 12 `in_progress`; 100 jobs, 100 documents; request p50 7.9 s, p95 8.1 s; render 111 s; peak RSS 230 MB |
 | B9 | No cron, killed worker: the next dispatch recovers | CI | pass |
 | B10 | Hanging print, Chromium killed mid-print, `/tmp` full | CI | pass. Each ends inside the lease, retryable; ENOSPC dead path releases the credit |
-| B11 | Export at the size cap | manual (local) | pass. 44.58 MiB package, 16 files, `sha256sum -c` OK, 2.4 s, worker peak 428 MiB; over-cap fails `EXPORT_TOO_LARGE` once |
-| B12 | Daily billing at 5,000 organisations | manual (local, stripe-mock) | pass. Plan 41 ms; 102 batches; batch p50 313 ms, p95 358 ms, max 628 ms (lease 45 s); every organisation topped up exactly once; second run grants nothing |
+| B11 | Export at the size cap | manual: local and GitHub Actions (local figures here, GitHub in §4a) | pass. 44.58 MiB package, 16 files, `sha256sum -c` OK, 2.4 s, worker peak 428 MiB; over-cap fails `EXPORT_TOO_LARGE` once |
+| B12 | Daily billing at 5,000 organisations | manual: local and GitHub Actions, stripe-mock (local figures here, GitHub in §4a) | pass. Plan 41 ms; 102 batches; batch p50 313 ms, p95 358 ms, max 628 ms (lease 45 s); every organisation topped up exactly once; second run grants nothing |
+
+## 4a. GitHub Actions soak run (D58)
+
+D58 makes B1, B8, B11 and B12 a manual-trigger workflow (`.github/workflows/soak.yml`,
+`workflow_dispatch` only, no schedule). At the owner's request it was run once:
+
+| | |
+|---|---|
+| Run | [49848933700](https://github.com/Tanzfinity/PIF-maker/actions/runs/49848933700) ("Soak and scale (manual)", event `workflow_dispatch`) |
+| Commit | `d83bbad` on `claude/trusting-newton-z6kose` |
+| Inputs | `tests=all`, `b1_minutes=30` |
+| Window | 16 December 2026, 16:39:49–17:16:10 UTC (about 36 minutes; the test step took 34 minutes) |
+| Result | success: 4 test files, 5 tests, all passed |
+| Environment | a GitHub-hosted runner with a throwaway local Supabase stack, ClamAV and stripe-mock in Docker; AI through the in-process mock provider. No hosted Supabase, Vercel or Stripe account was used. |
+
+| | Local (4.7, `--userland-proxy=false`) | GitHub Actions (run 49848933700) |
+|---|---|---|
+| **B1** jobs | 2,046 (2,000 enqueued by the test, 46 created during the run), all `succeeded` | 2,046 (2,000 + 46), all `succeeded` |
+| B1 attempts per job | 1: 1,999; 2: 43; 3: 4 | 1: 1,993; 2: 52; 3: 1 |
+| B1 handler runs | 2,097, of which 51 failed (injected retryable faults) | 2,100, of which 55 failed (injected retryable faults) |
+| B1 runs whose outcome the worker could not report | 0 | **1** (see below) |
+| B1 crashed workers, ledger drift, invariants | 0, none, hold | 0, none, hold |
+| B1 peak worker RSS | 209 MB | 234 MB |
+| **B8** charges | 100 organisations charged once each | 100 organisations charged once each |
+| B8 other requests | 388 `CLASSIFICATION_CHANGED`, 12 `in_progress` | 121 `CLASSIFICATION_CHANGED`, 279 `in_progress` |
+| B8 jobs and documents | 100 succeeded, 100 documents | 100 succeeded, 100 documents |
+| B8 request latency | p50 7.9 s, p95 8.1 s | p50 8.2 s, p95 9.4 s |
+| B8 rendering, peak RSS | 111 s, 230 MB | 138 s, 249 MB |
+| **B11** package | 44.58 MiB, 16 files, built in 2.4 s, `sha256sum -c` OK | 44.58 MiB, 16 files, built in 2.4 s, `sha256sum -c` OK |
+| B11 over-cap package | fails once with `EXPORT_TOO_LARGE`, not retried | fails once with `EXPORT_TOO_LARGE`, not retried |
+| B11 worker peak RSS | 428 MiB | 448 MiB |
+| **B12** organisations, batches | 5,000; 102 batches | 5,000; 101 batches |
+| B12 batch time | p50 313 ms, p95 358 ms, max 628 ms | p50 114 ms, p95 150 ms, max 290 ms |
+| B12 outcome | every organisation topped up exactly once; 0 balances off | every organisation topped up exactly once; 0 balances off |
+
+The two environments agree on every correctness outcome: each job ends once, one charge per
+version, one document per succeeded generation, verified packages, exact balances. Timings differ
+with the machine: GitHub was faster on billing (p50 114 ms against 313 ms) and slower on rendering
+(138 s against 111 s). B8's split between `in_progress` and `CLASSIFICATION_CHANGED` depends on how
+the 500 requests interleave, so it varies between runs; both answers refuse a second charge. The
+batch count includes the synthetic organisations of the other tests in the same database (102
+locally, 101 on GitHub).
+
+**The one unreported outcome in B1 (GitHub).** The runner counts a run as *unreported* when it
+finished the handler but could not record the outcome. There are three cases: the `complete_job`
+call failed, the `fail_job` call failed, or the lease had already passed to another attempt
+(`lib/jobs/runner.ts`). This is not a failed or lost job. The job row stays as it was, and the
+reaper or a later attempt finishes it. Every handler is idempotent, and the lease check stops a
+second completion (B6 covers the same window deliberately). In this run the job concerned still
+ended exactly once in state `succeeded`. All B1 assertions held: every job ended once, no ledger
+drift, no job enqueued twice (no repeated idempotency key), 0 crashed workers. The invariant checks passed, with no document
+lost or duplicated. The run's console output does not say which of the three cases occurred. The
+`soak-log` artifact of the run (1.5 KB) could not be downloaded from the environment that wrote this
+report, so the case is not recorded here. It does not change the outcome.
+
+What this run does not show: GitHub-hosted runners are not the production platform. The run proves
+the same behaviour on a second, independent machine. It says nothing about Vercel function memory,
+cold starts or hosted Chromium (D36), hosted Supabase limits, or production readiness.
 
 ## 5. Invariants
 
-`assertJobInvariants()` runs after every chaos and soak test.
+`assertJobInvariants()` runs after every chaos and soak test, locally, in CI and in the GitHub
+soak run (§4a).
 
 - **I1 (no lost document):** held in every run. One false I1 report occurred during the first B8
   attempt: the local gateway's port proxy died, so every download failed and was reported as
@@ -186,7 +249,8 @@ independent of either cause.
   promotion). Overall 90 billing and 30 rendering, 0 left. A new billing job is claimed next even
   with 200 renders queued.
 - Overlapping and repeated reconcile batches apply each payment once.
-- B12: 5,000 organisations in 102 batches, each well inside its lease.
+- B12: 5,000 organisations in 102 batches locally and 101 on GitHub Actions, each well inside its
+  lease (§4a).
 
 ## 10. Queue health
 
@@ -224,8 +288,9 @@ document changes. The future console must call the same functions.
 | Generation storm (500 requests) | request p50 7.9 s; 100 renders in 111 s; peak 230 MB |
 | Webhook storm (500 deliveries) | 3.8 s |
 
-These are local figures (16 GB container, local Supabase). Hosted Chromium memory and cold starts
-remain unmeasured (D36, out of scope).
+These are local figures (16 GB container, local Supabase). The GitHub Actions figures for B1, B8,
+B11 and B12 are in §4a. Hosted Chromium memory and cold starts remain unmeasured (D36, out of
+scope).
 
 ## 13. Limitations
 
@@ -242,7 +307,8 @@ remain unmeasured (D36, out of scope).
    several claims or by the tick.
 5. **Fairness is proven on a test clock**, not under real hosted timing.
 6. **B1's mix contains few generations** (3). Generation under load is covered by B8. The soak
-   workflow has not been run on GitHub.
+   workflow has run once on GitHub (§4a). It is not scheduled (D58), so later changes are not soaked
+   unless someone runs it.
 7. **No alerting or Admin Console.** Operators read queue health and call the recovery functions
    directly (runbook).
 8. **Local environment.** Docker's userland port proxy for the gateway exited under soak load. The
@@ -276,7 +342,8 @@ remain unmeasured (D36, out of scope).
   the local test database by tests and soaks, then off again.
 - **AI and payments:** no real AI calls. Stripe in test mode and stripe-mock only; no live keys.
 - **Infrastructure and services:** no hosted Supabase or Vercel change, no deployment or preview, no
-  paid service, no external queue, no permanent worker.
+  paid service, no external queue, no permanent worker. The GitHub soak run used only throwaway
+  containers on the runner. It consumed about 37 Actions minutes, at the owner's request.
 - **Business rules:** no change to pricing, credits, subscriptions, billing eligibility, regulatory
   rules or the CPSR workflow. No diff since `800bf51` in pricing, tax, regulatory, credit, AI or
   template code.
@@ -284,11 +351,34 @@ remain unmeasured (D36, out of scope).
   recovery.
 - **Scope:** Admin Console, landing page, mobile, D36 and D47 not started.
 
-CI for this report's commit runs on push; the last code commit (`17253a8`) is green in run 49782210932.
+CI: the last code commit (`17253a8`) is green in run 49782210932. The report commit (`d83bbad`) is
+green in run 49784106672, and its GitHub soak run 49848933700 passed (§4a).
 
-## Outstanding risks for the owner
+## Verification status
 
-- Run the manual soak workflow once on GitHub if CI-hosted evidence for B1, B8, B11 and B12 is
-  wanted (about 45–50 runner minutes for a full run).
-- Approve or decline a real e-mail provider (at-least-once remains until then).
-- D36 (hosted Chromium) and D47 (alerting) stay open; queue health is log-only until D47.
+| Evidence | Where | Status |
+|---|---|---|
+| Lint, typecheck, unit, database, e2e, build, audit | Local fresh reset and CI | done (§3) |
+| B2–B7, B9, B10 | Local and every CI run | done (§4) |
+| B1, B8, B11, B12 at full size | Local (4.7) | done (§4) |
+| B1, B8, B11, B12 at full size | GitHub Actions, manual workflow (D58) | done once, run 49848933700 (§4a) |
+| Hosted rendering, memory and cold starts | Vercel / hosted Chromium | not done (D36 open) |
+
+## Outstanding items for the owner
+
+The GitHub soak run closes the item "run the manual soak workflow on GitHub". It closes nothing
+else. Still open:
+
+- **D36:** hosted Chromium, rendering time and memory on the real platform. The local and GitHub
+  runs are not a substitute.
+- **D47:** paid alerting and operational monitoring. Until then queue health is log-only.
+- **Real e-mail provider:** approve or decline. Billing e-mail stays at-least-once (`possible_duplicate`)
+  until a provider with a verified idempotency guarantee is integrated.
+- **Platform Admin Console:** operational visibility and manual recovery through a UI. It is a
+  mandatory pre-launch milestone. Until then operators use the database functions in the runbook.
+- **Retry jitter:** backoff has none (limitation 3).
+- **Production readiness:** legal, privacy, infrastructure and launch requirements recorded
+  elsewhere remain open. D37 (final generation off), AI off and Stripe test mode stay in force.
+
+Assessment: Stage 4 is ready for the owner's final acceptance review. Acceptance is the owner's
+decision; this report does not record it.
