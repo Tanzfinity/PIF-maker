@@ -19,6 +19,7 @@ export type TickDeps = {
   followUp?: () => Promise<unknown>;
   /** D57 review threshold for uploads waiting for a scan (SCAN_REVIEW_DAYS, default 7). */
   scanReviewDays?: number;
+  renderCap?: number;
 };
 
 export type TickResult = DrainResult & {
@@ -43,6 +44,7 @@ export async function runTick(deps: TickDeps): Promise<TickResult> {
     worker: deps.worker,
     budgetSeconds: deps.budgetSeconds,
     marginSeconds: deps.marginSeconds,
+    renderCap: deps.renderCap,
     startedAt: deps.startedAt,
     followUp: deps.followUp,
   });

@@ -197,13 +197,21 @@ the published refund policy and consumer-law wording still need legal review (§
 ## 7. Reconciliation and backstops
 
 The daily job `billing_daily` (key `billing_daily:YYYY-MM-DD`, enqueued by the cron tick)
-performs three steps:
+plans three kinds of batch job (Stage 4.6, flag `billing_fanout`), so no single job has to fit the
+whole platform into one 45 s lease:
 
-1. It lists paid Checkout Sessions and paid Invoices from the last 72 hours and re-applies any
-   that have no `payments` row. Anything it cannot apply is recorded once for review. Webhook
-   outages therefore heal without manual work.
-2. It calls `ensure_current_allowance` for every subscribed organisation (allowance backstop).
-3. It records the ledger reconciliation (`record_reconciliation`).
+1. `billing_reconcile_batch` (at most 50 Stripe ids each): paid Checkout Sessions and paid
+   Invoices from the last 72 hours with no `payments` row are re-applied. Anything that cannot be
+   applied is recorded once for review. Webhook outages therefore heal without manual work.
+2. `billing_allowance_batch` (50 subscribed organisations each, sorted by id): calls
+   `ensure_current_allowance` for each (allowance backstop).
+3. `billing_ledger_check` (one per day): records the ledger reconciliation
+   (`record_reconciliation`); drift is audited, never repaired.
+
+Each step is idempotent: a batch that is retried, or that overlaps another because the set of
+subscribers changed during the day, grants nothing twice. Billing rules, prices and credit amounts
+are unchanged. With `billing_fanout` off, the one `billing_daily` job performs all three steps
+itself (the behaviour before Stage 4.6). Webhooks are still handled inline.
 
 Stripe leaves objects that belong to test clocks out of unfiltered list results. Subscription
 invoices created on a test clock are therefore not seen by reconciliation; this affects testing

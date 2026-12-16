@@ -190,6 +190,20 @@ rescan re-queues it with a fresh attempt budget (one job per document per day), 
 request failed so it can be requested again. `billing_email` keeps a delivery record so a retry
 after acceptance sends nothing (`docs/billing/stripe.md`, Delivery record).
 
+**Lanes and billing isolation (Stage 4.6, migration 2900):** `claim_jobs` orders due jobs by lane:
+billing and e-mail first (`billing_*`, lane 0), then scans and maintenance (lane 1), then rendering
+and packaging (`pif_generation`, `pif_export`, `data_export`, lane 2). A job that has waited more
+than 120 s (`app.lane_promote_seconds()`) is taken ahead of every lane in arrival order, so no lane
+can starve another; the flag `job_lanes` switches back to plain due order. The runner takes at
+most `JOB_RENDER_CAP` (default 3) rendering jobs per drain while other kinds are due, and keeps
+rendering when nothing else is waiting. `billing_daily` only plans (flag `billing_fanout`):
+`plan_billing_batches` queues `billing_allowance_batch` jobs of 50 subscribed organisations
+(sorted by id, key day + first id), one `billing_ledger_check`, and the Stripe step queues
+`billing_reconcile_batch` jobs of at most 50 Stripe ids. Every batch is idempotent, so a retry or
+an overlapping batch grants nothing twice. Stripe webhooks stay inline. Measured locally
+(`docs/reviews/milestone-6-stage-4-report.md`): 5,000 organisations plan in about 60 ms and each
+batch of 50 runs in about 0.3 s against its 45 s lease.
+
 **Automatic retries:** retryable failures go to `retry_scheduled` with exponential backoff and
 jitter. The next immediate dispatch, chained drain or backstop tick picks them up.
 

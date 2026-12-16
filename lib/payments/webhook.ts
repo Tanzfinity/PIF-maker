@@ -511,6 +511,16 @@ async function applyDispute(id: string, deps: WebhookDeps): Promise<Outcome> {
 // Safe because every handler is idempotent. Heals missed or failed webhook deliveries.
 // ---------------------------------------------------------------------------
 export async function reconcileRecentPayments(deps: WebhookDeps, sinceSeconds = 72 * 3600) {
+  const found = await findUnreconciledPayments(deps, sinceSeconds);
+  const r = await applyReconcileBatch(deps, found.sessions, found.invoices);
+  return { ...r, checked: found.checked };
+}
+
+/**
+ * Lists paid checkout sessions and subscription invoices of the window that have no recorded
+ * payment (missed or failed webhooks). Stripe ids only; sorted, so batches are deterministic.
+ */
+export async function findUnreconciledPayments(deps: WebhookDeps, sinceSeconds = 72 * 3600) {
   const createdAfter = Math.floor(Date.now() / 1000) - sinceSeconds;
   const [sessions, invoices] = await Promise.all([
     deps.api.listCompletedCheckoutSessions(createdAfter),
@@ -524,12 +534,27 @@ export async function reconcileRecentPayments(deps: WebhookDeps, sinceSeconds = 
       p_invoices: subscriptionInvoices.map((i) => i.id),
     }),
   );
-  const result = { checked: ours.length + subscriptionInvoices.length, applied: 0, review: 0, failed: 0 };
-  for (const s of ours.filter((x) => !known.has(x.id))) {
-    await tally(deps, result, s.id, () => applyCheckoutSession(s.id, deps, { asyncFailed: false }));
+  return {
+    checked: ours.length + subscriptionInvoices.length,
+    sessions: ours
+      .map((s) => s.id)
+      .filter((id) => !known.has(id))
+      .sort(),
+    invoices: subscriptionInvoices
+      .map((i) => i.id)
+      .filter((id) => !known.has(id))
+      .sort(),
+  };
+}
+
+/** Applies missed payments by id. Idempotent: an object applied meanwhile is recognised and skipped. */
+export async function applyReconcileBatch(deps: WebhookDeps, sessions: string[], invoices: string[]) {
+  const result = { checked: sessions.length + invoices.length, applied: 0, review: 0, failed: 0 };
+  for (const id of sessions) {
+    await tally(deps, result, id, () => applyCheckoutSession(id, deps, { asyncFailed: false }));
   }
-  for (const i of subscriptionInvoices.filter((x) => !known.has(x.id))) {
-    await tally(deps, result, i.id, () => applyInvoicePaid(i.id, deps));
+  for (const id of invoices) {
+    await tally(deps, result, id, () => applyInvoicePaid(id, deps));
   }
   return result;
 }

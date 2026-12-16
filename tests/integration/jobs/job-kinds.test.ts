@@ -348,6 +348,8 @@ describe('migration 2800: privileges and rollback', () => {
     const c = await pool.connect();
     try {
       await c.query('begin');
+      // Rollbacks apply newest first.
+      await c.query(readFileSync('supabase/rollback/20261216002900_billing_fanout_lanes.down.sql', 'utf8'));
       await c.query(down);
       expect(
         (await c.query(`select 1 from pg_tables where schemaname = 'app' and tablename = 'email_deliveries'`)).rowCount,

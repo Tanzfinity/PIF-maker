@@ -225,6 +225,9 @@ use 60-second signed URLs issued after a SHA-256 re-check.
     (migration 2500, flag `strict_claim_filter`; before that, migration 13 only ordered by fit).
     `enqueue_job` refuses a timeout outside 1..45 s (`app.job_max_timeout_seconds()`), so every
     job fits a fresh invocation.
+    Since migration 2900 (flag `job_lanes`) it orders by lane (`app.job_lane`: billing 0, documents
+    and maintenance 1, rendering 2) with ageing after `app.lane_promote_seconds()` (120 s);
+    `plan_billing_batches(day, batch)` queues the daily billing batch jobs (flag `billing_fanout`).
 
 All are `SECURITY DEFINER`, use `set search_path = ''` and schema-qualified names, take an
 idempotency key where they mutate state, and return typed results.

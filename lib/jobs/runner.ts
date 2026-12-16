@@ -9,7 +9,7 @@
 import 'server-only';
 import { fault } from './faults';
 import { executionDeadline, startDeadline, untilDeadline } from './deadline';
-import { handlerFor } from './handlers';
+import { handlerFor, handlers } from './handlers';
 import { JobError, type ClaimedJob } from './errors';
 import { jobLog } from './log';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -44,12 +44,21 @@ export async function drainJobs(
      * with a full budget). Without it a retry waits for the next dispatch or cron tick.
      */
     followUp?: () => Promise<unknown>;
+    /**
+     * Rendering jobs (lane 2) this drain may claim while other kinds are waiting (Stage 4.6,
+     * default 3). After the cap the drain asks for the other kinds first and falls back to any
+     * kind only when none is due, so rendering never stops while billing and scans still move.
+     * Ignored when `kinds` is given.
+     */
+    renderCap?: number;
   },
 ): Promise<DrainResult> {
   const deadline = (opts.startedAt ?? Date.now()) + opts.budgetSeconds * 1000;
   const margin = opts.marginSeconds ?? DEFAULT_CLAIM_MARGIN_SECONDS;
   const result: DrainResult = { processed: 0, succeeded: 0, failed: 0 };
   const retried: string[] = [];
+  const renderCap = opts.renderCap ?? DEFAULT_RENDER_CAP;
+  let rendered = 0;
   while (result.processed < (opts.maxJobs ?? Infinity)) {
     // Only jobs whose whole lease fits in what is left of the budget are claimed. When nothing
     // due fits, claim_jobs returns nothing and the loop ends; a longer job waits for the next
@@ -60,12 +69,13 @@ export async function drainJobs(
     if (within < 1) break;
     // Taken before the call: the lease began at most this late, so the deadline is conservative.
     const claimedAt = Date.now();
-    const { data, error } = await db.rpc('claim_jobs', {
-      p_worker: opts.worker,
-      p_limit: 1,
-      p_kinds: opts.kinds ?? null,
-      p_within_seconds: within,
-    });
+    const claim = (kinds: string[] | null) =>
+      db.rpc('claim_jobs', { p_worker: opts.worker, p_limit: 1, p_kinds: kinds, p_within_seconds: within });
+    let { data, error } = await claim(opts.kinds ?? (rendered >= renderCap ? nonRenderKinds() : null));
+    if (!error && !opts.kinds && rendered >= renderCap && !(data as ClaimedJob[] | null)?.length) {
+      // Nothing else is waiting: keep rendering.
+      ({ data, error } = await claim(null));
+    }
     if (error) {
       // End this drain cleanly (it may run inside after()); nothing was claimed by this call.
       result.claimError = error.code ?? 'unknown';
@@ -75,6 +85,7 @@ export async function drainJobs(
     const job = (data as ClaimedJob[] | null)?.[0];
     if (!job) break;
     result.processed++;
+    if (RENDER_KINDS.includes(job.kind)) rendered++;
     // One overall deadline per job (D55): the lease minus a safety margin. The handler watches the
     // signal; the runner stops waiting at the deadline either way and reports DEADLINE_EXCEEDED
     // (retryable) while the lease is still valid. A handler that ignores the signal and finishes
@@ -149,6 +160,11 @@ async function followUpWhenDue(
 }
 
 export const DEFAULT_CLAIM_MARGIN_SECONDS = 5;
+
+/** Lane 2 (app.job_lane, migration 2900): long rendering and packaging jobs. */
+export const RENDER_KINDS = ['pif_generation', 'pif_export', 'data_export'];
+export const DEFAULT_RENDER_CAP = 3;
+const nonRenderKinds = () => Object.keys(handlers).filter((k) => !RENDER_KINDS.includes(k));
 
 /** Whole seconds a newly claimed lease may last: time left to the deadline minus the margin. */
 export function withinSeconds(deadlineMs: number, nowMs: number, marginSeconds: number): number {

@@ -37,6 +37,7 @@ export const serverEnvSchema = z
     JOB_DRAIN_BUDGET_SECONDS: int(55, 5, 900),
     // Seconds of the drain budget never handed to a new lease (Stage 4.1).
     JOB_CLAIM_MARGIN_SECONDS: int(5, 1, 30),
+    JOB_RENDER_CAP: int(3, 1, 50),
 
     // Credit engine
     FREE_GENERATIONS_PER_RECORD_PER_DAY: int(10, 1, 1000),

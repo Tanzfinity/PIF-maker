@@ -10,7 +10,13 @@ import { CHECKOUT_ATTEMPTS_PER_HOUR, createCheckout, createPortal, type Checkout
 import { BillingError } from '@/lib/payments/errors';
 import { sendBillingEmail } from '@/lib/payments/emails';
 import { loadPricing } from '@/lib/payments/pricing';
-import { handleStripeWebhook, reconcileRecentPayments, type WebhookDeps } from '@/lib/payments/webhook';
+import {
+  applyReconcileBatch,
+  findUnreconciledPayments,
+  handleStripeWebhook,
+  reconcileRecentPayments,
+  type WebhookDeps,
+} from '@/lib/payments/webhook';
 import { FakeStripe, rid } from '../../support/fake-stripe';
 import { addMember, addMonths, balance, createUser, errorOf, one, pool, setClock, sql, svc } from './helpers';
 
@@ -915,6 +921,32 @@ describe('reconciliation', () => {
     expect(
       await sql(`select type from public.credit_transactions where organisation_id = $1`, [org.orgId]),
     ).toHaveLength(1);
+  });
+
+  it('in batches (Stage 4.6): sorted ids, each payment applied once even when batches overlap or repeat', async () => {
+    const orgs = [await customerOrg(), await customerOrg(), await customerOrg()];
+    for (const org of orgs) {
+      const s = stripe.packSession({ customer: org.customer, org: org.orgId, priceId: PRICE.credits_5, amount: 645 });
+      await recordSession(org, s.id, 'payment', 'credits_5');
+    }
+    const found = await findUnreconciledPayments(deps);
+    expect(found.sessions).toEqual([...found.sessions].sort());
+    expect(found.sessions.length).toBeGreaterThanOrEqual(3);
+    // Two batches, then the first again and an overlapping one (a retry and a re-plan).
+    const half = Math.ceil(found.sessions.length / 2);
+    await applyReconcileBatch(deps, found.sessions.slice(0, half), []);
+    await applyReconcileBatch(deps, found.sessions.slice(half), []);
+    await applyReconcileBatch(deps, found.sessions.slice(0, half), []);
+    await applyReconcileBatch(deps, found.sessions, found.invoices);
+    for (const org of orgs) {
+      expect((await balance(org.orgId)).purchased_available).toBe(5);
+      expect(
+        await sql(`select type from public.credit_transactions where organisation_id = $1`, [org.orgId]),
+      ).toHaveLength(1);
+    }
+    // A later full reconciliation (the old single-job path) changes nothing either.
+    await reconcileRecentPayments(deps);
+    for (const org of orgs) expect((await balance(org.orgId)).purchased_available).toBe(5);
   });
 
   it('records sessions it cannot apply for review once, without granting', async () => {

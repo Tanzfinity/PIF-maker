@@ -6,7 +6,13 @@
 import { JobError, type ClaimedJob } from './errors';
 import type { JobContext } from './deadline';
 import { documentScanHandler, dataExportHandler, integritySweepHandler } from '@/lib/documents/jobs';
-import { billingDailyHandler, billingEmailHandler } from '@/lib/payments/jobs';
+import {
+  billingAllowanceBatchHandler,
+  billingDailyHandler,
+  billingEmailHandler,
+  billingLedgerCheckHandler,
+  billingReconcileBatchHandler,
+} from '@/lib/payments/jobs';
 import { exportJobHandler, generationJobHandler } from '@/lib/pdf/jobs';
 
 export { JobError, type ClaimedJob };
@@ -18,6 +24,9 @@ export const handlers: Record<string, JobHandler> = {
   document_scan: documentScanHandler,
   data_export: dataExportHandler,
   billing_daily: billingDailyHandler,
+  billing_allowance_batch: billingAllowanceBatchHandler,
+  billing_reconcile_batch: billingReconcileBatchHandler,
+  billing_ledger_check: billingLedgerCheckHandler,
   billing_email: billingEmailHandler,
   pif_generation: generationJobHandler,
   pif_export: exportJobHandler,

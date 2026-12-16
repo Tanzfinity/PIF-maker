@@ -31,6 +31,7 @@ export async function GET(request: Request) {
     worker: `cron-${crypto.randomUUID()}`,
     followUp: dispatchWorker,
     scanReviewDays: env.SCAN_REVIEW_DAYS,
+    renderCap: env.JOB_RENDER_CAP,
     steps: {
       reaped: () => reapExpiredLeases(db),
       swept: () => sweepExpiredReservations(db),

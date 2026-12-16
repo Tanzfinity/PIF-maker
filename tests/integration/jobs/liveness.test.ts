@@ -294,6 +294,7 @@ describe('job_queue_health (service role only, read-only)', () => {
     try {
       await c.query('begin');
       // Rollbacks apply newest first: undo the later migrations that change these functions.
+      await c.query(readFileSync('supabase/rollback/20261216002900_billing_fanout_lanes.down.sql', 'utf8'));
       await c.query(readFileSync('supabase/rollback/20261216002800_job_kinds_recovery.down.sql', 'utf8'));
       await c.query(readFileSync('supabase/rollback/20261216002700_lock_order.down.sql', 'utf8'));
       await c.query(down);

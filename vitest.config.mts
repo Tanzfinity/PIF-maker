@@ -40,6 +40,23 @@ export default defineConfig({
             },
           ]
         : []),
+      // Stage 4 scale and soak tests (B1, B8, B11, B12): local stack and stripe-mock only; run by
+      // hand or by the manual workflow_dispatch workflow, never in `npm test` or the CI workflow.
+      ...(process.env.SOAK
+        ? [
+            {
+              resolve: { alias },
+              test: {
+                name: 'soak',
+                include: ['tests/soak/**/*.test.ts'],
+                environment: 'node' as const,
+                fileParallelism: false,
+                testTimeout: 1_800_000,
+                hookTimeout: 600_000,
+              },
+            },
+          ]
+        : []),
       // Stripe test-mode run (Milestone 4): needs a test key and network access; never in CI.
       ...(process.env.STRIPE_TEST_MODE_RUN
         ? [

@@ -27,6 +27,7 @@ export async function POST(request: Request) {
       worker: `run-${crypto.randomUUID()}`,
       budgetSeconds: env.JOB_DRAIN_BUDGET_SECONDS,
       marginSeconds: env.JOB_CLAIM_MARGIN_SECONDS,
+      renderCap: env.JOB_RENDER_CAP,
       startedAt,
       followUp: dispatchWorker,
     });

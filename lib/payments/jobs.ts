@@ -1,20 +1,70 @@
 /**
- * Daily billing job (`billing_daily`), queued once per day by the cron tick:
- *   1. Stripe reconciliation: re-applies paid sessions and invoices from the last 72 hours that
- *      have no recorded payment (missed or failed webhooks). Skipped when billing is not configured.
- *   2. Allowance backstop: tops up the current allowance period of every subscribed organisation,
- *      so the monthly allocation does not wait for a login or a webhook.
- *   3. Ledger reconciliation: compares stored balances with the ledger; drift is audited, never repaired.
+ * Daily billing (`billing_daily`), queued once per day by the cron tick. Stage 4.6 (flag
+ * `billing_fanout`, on by default): it only plans, so no single job has to fit the whole platform
+ * into one lease:
+ *   - `billing_reconcile_batch` jobs of at most BILLING_BATCH_SIZE Stripe ids: paid sessions and
+ *     invoices from the last 72 hours with no recorded payment (missed or failed webhooks);
+ *   - `billing_allowance_batch` jobs of BILLING_BATCH_SIZE subscribed organisations (sorted by id,
+ *     deterministic batches, `plan_billing_batches`): tops up the current allowance period;
+ *   - one `billing_ledger_check`: compares stored balances with the ledger; drift is audited, never
+ *     repaired.
+ * Every step is idempotent, so a batch that runs twice or overlaps another grants nothing twice.
+ * With the flag off, this one job does all three steps itself (the behaviour before Stage 4.6).
  */
 import 'server-only';
 import { serviceClient } from '@/lib/database/service';
 import { billingConfigured, webhookDeps } from './checkout';
-import { reconcileRecentPayments } from './webhook';
+import { applyReconcileBatch, findUnreconciledPayments, reconcileRecentPayments } from './webhook';
 import { sendBillingEmail } from './emails';
 import { isStripeTestKey, serverEnv } from '@/lib/config';
-import type { ClaimedJob } from '@/lib/jobs/errors';
+import { JobError, type ClaimedJob } from '@/lib/jobs/errors';
+import { checkDeadline, type JobContext } from '@/lib/jobs/deadline';
 
-export async function billingDailyHandler(): Promise<Record<string, unknown>> {
+export const BILLING_BATCH_SIZE = 50;
+
+export async function billingDailyHandler(job?: ClaimedJob): Promise<Record<string, unknown>> {
+  const db = serviceClient();
+  const day = (job?.payload?.day as string | undefined) ?? new Date().toISOString().slice(0, 10);
+  const plan = await db.rpc('plan_billing_batches', { p_day: day, p_batch: BILLING_BATCH_SIZE });
+  if (plan.error) throw new Error(`plan_billing_batches: ${plan.error.message}`);
+  const planned = plan.data as { fanout: boolean; allowance_batches?: number; organisations?: number };
+  if (!planned.fanout) return billingDailySingle();
+
+  let reconcileBatches = 0;
+  if (billingConfigured()) {
+    const found = await findUnreconciledPayments(webhookDeps());
+    const ids = [
+      ...found.sessions.map((id) => ({ t: 's' as const, id })),
+      ...found.invoices.map((id) => ({ t: 'i' as const, id })),
+    ];
+    for (let i = 0; i < ids.length; i += BILLING_BATCH_SIZE) {
+      const chunk = ids.slice(i, i + BILLING_BATCH_SIZE);
+      const { error } = await db.rpc('enqueue_job', {
+        p_kind: 'billing_reconcile_batch',
+        p_org: null,
+        p_payload: {
+          day,
+          sessions: chunk.filter((x) => x.t === 's').map((x) => x.id),
+          invoices: chunk.filter((x) => x.t === 'i').map((x) => x.id),
+        },
+        p_key: `billing_reconcile_batch:${day}:${chunk[0].id}`,
+        p_timeout_seconds: 45,
+      });
+      if (error) throw new Error(`enqueue_job: ${error.message}`);
+      reconcileBatches++;
+    }
+  }
+  return {
+    planned: true,
+    allowance_batches: planned.allowance_batches,
+    organisations: planned.organisations,
+    reconcile_batches: reconcileBatches,
+    stripe: billingConfigured() ? 'planned' : 'billing not configured',
+  };
+}
+
+/** The pre-Stage-4.6 behaviour, used when `billing_fanout` is off. */
+async function billingDailySingle(): Promise<Record<string, unknown>> {
   const db = serviceClient();
   const stripe = billingConfigured()
     ? await reconcileRecentPayments(webhookDeps())
@@ -33,13 +83,50 @@ export async function billingDailyHandler(): Promise<Record<string, unknown>> {
   return { stripe, allowances_checked: topped, ledger_drift: drift.data as number };
 }
 
+const ids = (v: unknown, max: number) => {
+  if (!Array.isArray(v) || v.length > max || !v.every((x) => typeof x === 'string' && x.length <= 255))
+    throw new JobError('INVALID_PAYLOAD', 'batch payload is invalid', false);
+  return v as string[];
+};
+
+/** Tops up the current allowance period of each organisation in the batch (idempotent). */
+export async function billingAllowanceBatchHandler(job: ClaimedJob, ctx?: JobContext) {
+  const db = serviceClient();
+  const orgs = ids(job.payload.organisation_ids, 500);
+  let checked = 0;
+  for (const org of orgs) {
+    // Stop before the deadline; the retry re-checks the whole batch (nothing is granted twice).
+    checkDeadline(ctx?.signal);
+    const r = await db.rpc('ensure_current_allowance', { p_org: org });
+    if (r.error) throw new JobError('ALLOWANCE_FAILED', 'ensure_current_allowance failed');
+    checked++;
+  }
+  return { allowances_checked: checked };
+}
+
+/** Applies missed Stripe payments by id (idempotent). */
+export async function billingReconcileBatchHandler(job: ClaimedJob, ctx?: JobContext) {
+  if (!billingConfigured()) return { skipped: 'billing not configured' };
+  const sessions = ids(job.payload.sessions ?? [], 500);
+  const invoices = ids(job.payload.invoices ?? [], 500);
+  checkDeadline(ctx?.signal);
+  return applyReconcileBatch(webhookDeps(), sessions, invoices);
+}
+
+/** Compares stored balances with the ledger; drift is audited, never repaired. */
+export async function billingLedgerCheckHandler() {
+  const drift = await serviceClient().rpc('record_reconciliation');
+  if (drift.error) throw new JobError('LEDGER_CHECK_FAILED', 'record_reconciliation failed');
+  return { ledger_drift: drift.data as number };
+}
+
 /** Queues today's billing job (idempotent per UTC day). */
 export async function enqueueDailyBilling(now = new Date()) {
   const day = now.toISOString().slice(0, 10);
   const { error } = await serviceClient().rpc('enqueue_job', {
     p_kind: 'billing_daily',
     p_org: null,
-    p_payload: {},
+    p_payload: { day },
     p_key: `billing_daily:${day}`,
     p_timeout_seconds: 45,
   });
