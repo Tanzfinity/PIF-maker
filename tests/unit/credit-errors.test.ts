@@ -29,3 +29,17 @@ describe('unavailable versus failed generation', () => {
     expect(CREDIT_ERROR_MESSAGES.GENERATION_UNAVAILABLE).not.toBe(CREDIT_ERROR_MESSAGES.GENERATION_FAILED);
   });
 });
+
+describe('Stage 7.1 lot trigger errors (Revision 3 §4.5.4, §8.6 item 7)', () => {
+  it('LOT_DRIFT and the other lot errors reach the customer only as the generic UNEXPECTED text', () => {
+    for (const message of [
+      'LOT_DRIFT: purchased credit lot does not match the credit balance',
+      'LOT_MISSING: allowance 00000000-0000-0000-0000-000000000000 has no credit lot',
+      'LOT_OWNERSHIP_MISMATCH: lot does not belong to this row',
+      'LOT_UNMAPPED_TYPE: purchased ledger row x has type subscription_expiry',
+    ]) {
+      expect(toCreditError(message).code).toBe('UNEXPECTED');
+    }
+    expect(CREDIT_ERROR_MESSAGES.UNEXPECTED).toBe('Something went wrong. Please try again.');
+  });
+});

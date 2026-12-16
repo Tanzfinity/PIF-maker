@@ -88,9 +88,12 @@ describe('the runner enforces the deadline', () => {
     };
     const t0 = Date.now();
     const r = await drainJobs(db as never, { worker: 'w', budgetSeconds: 55 });
+    const t1 = Date.now();
     expect(r.succeeded).toBe(1);
     expect(seen.signal).toBeInstanceOf(AbortSignal);
-    expect(seen.deadline! - t0).toBeLessThanOrEqual(40_000);
-    expect(seen.deadline! - t0).toBeGreaterThan(39_000);
+    // deadline = claim time + 45 s lease - 5 s margin, and the claim happens between t0 and t1
+    // (bounding by t0 alone failed in CI when the clock ticked between t0 and the claim).
+    expect(seen.deadline!).toBeGreaterThanOrEqual(t0 + 40_000);
+    expect(seen.deadline!).toBeLessThanOrEqual(t1 + 40_000);
   });
 });

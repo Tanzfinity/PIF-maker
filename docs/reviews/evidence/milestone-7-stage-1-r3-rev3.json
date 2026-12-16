@@ -1,0 +1,176 @@
+{
+  "F1": {
+    "point": "after step 4 (enum, table, triggers, policy)",
+    "exit": 1,
+    "ms": 640,
+    "tag_in_output": true,
+    "error_line": "{\"target\":{\"kind\":\"db-url\",\"host\":\"127.0.0.1\",\"port\":54322},\"_tag\":\"Error\",\"error\":{\"code\":\"MigrationApplyError\",\"message\":\"ERROR: M7_INJECTED_FAILURE_F1 (SQLSTATE P0001)\\nAt statement: 25\\n-- ---------------------------------------------------------------------------\\ndo $$ begin raise exception 'M7_INJECTED_FAILURE_F1'; end $$\"}}",
+    "identical": {
+      "schema": true,
+      "functions": true,
+      "data": true,
+      "versions": true
+    },
+    "schema_hash": "8c65da31d11a089b4a4cf89f4e0f19ee8765b4ecb6c8cde8bfcdb6f0d991d27d",
+    "functions_hash": "be64bcc5aadfc743c09f87dea66e8bf933ecca8110063f15b0bd1724b6b40e4d",
+    "lot_objects": {
+      "grants": null,
+      "enum": 0,
+      "res_col": 0,
+      "tx_col": 0,
+      "ledger_fn": 0
+    },
+    "leftovers": [],
+    "retry": {
+      "exit": 0,
+      "ms": 914,
+      "lots": 11,
+      "postconditions": "hold"
+    }
+  },
+  "F2": {
+    "point": "after steps 5-6 (lots inserted)",
+    "exit": 1,
+    "ms": 668,
+    "tag_in_output": true,
+    "error_line": "{\"target\":{\"kind\":\"db-url\",\"host\":\"127.0.0.1\",\"port\":54322},\"_tag\":\"Error\",\"error\":{\"code\":\"MigrationApplyError\",\"message\":\"ERROR: M7_INJECTED_FAILURE_F2 (SQLSTATE P0001)\\nAt statement: 27\\n-- ---------------------------------------------------------------------------\\ndo $$ begin raise exception 'M7_INJECTED_FAILURE_F2'; end $$\"}}",
+    "identical": {
+      "schema": true,
+      "functions": true,
+      "data": true,
+      "versions": true
+    },
+    "schema_hash": "8c65da31d11a089b4a4cf89f4e0f19ee8765b4ecb6c8cde8bfcdb6f0d991d27d",
+    "functions_hash": "be64bcc5aadfc743c09f87dea66e8bf933ecca8110063f15b0bd1724b6b40e4d",
+    "lot_objects": {
+      "grants": null,
+      "enum": 0,
+      "res_col": 0,
+      "tx_col": 0,
+      "ledger_fn": 0
+    },
+    "leftovers": [],
+    "retry": {
+      "exit": 0,
+      "ms": 938,
+      "lots": 11,
+      "postconditions": "hold"
+    }
+  },
+  "F3": {
+    "point": "after step 7 (reservation grant_id backfilled, not null)",
+    "exit": 1,
+    "ms": 671,
+    "tag_in_output": true,
+    "error_line": "{\"target\":{\"kind\":\"db-url\",\"host\":\"127.0.0.1\",\"port\":54322},\"_tag\":\"Error\",\"error\":{\"code\":\"MigrationApplyError\",\"message\":\"ERROR: M7_INJECTED_FAILURE_F3 (SQLSTATE P0001)\\nAt statement: 32\\n-- ---------------------------------------------------------------------------\\ndo $$ begin raise exception 'M7_INJECTED_FAILURE_F3'; end $$\"}}",
+    "identical": {
+      "schema": true,
+      "functions": true,
+      "data": true,
+      "versions": true
+    },
+    "schema_hash": "8c65da31d11a089b4a4cf89f4e0f19ee8765b4ecb6c8cde8bfcdb6f0d991d27d",
+    "functions_hash": "be64bcc5aadfc743c09f87dea66e8bf933ecca8110063f15b0bd1724b6b40e4d",
+    "lot_objects": {
+      "grants": null,
+      "enum": 0,
+      "res_col": 0,
+      "tx_col": 0,
+      "ledger_fn": 0
+    },
+    "leftovers": [],
+    "retry": {
+      "exit": 0,
+      "ms": 918,
+      "lots": 11,
+      "postconditions": "hold"
+    }
+  },
+  "F4": {
+    "point": "after step 9 (lot helpers and the four lot triggers created), before step 10",
+    "exit": 1,
+    "ms": 648,
+    "tag_in_output": true,
+    "error_line": "{\"target\":{\"kind\":\"db-url\",\"host\":\"127.0.0.1\",\"port\":54322},\"_tag\":\"Error\",\"error\":{\"code\":\"MigrationApplyError\",\"message\":\"ERROR: M7_INJECTED_FAILURE_F4 (SQLSTATE P0001)\\nAt statement: 48\\n-- ---------------------------------------------------------------------------\\ndo $$ begin raise exception 'M7_INJECTED_FAILURE_F4'; end $$\"}}",
+    "identical": {
+      "schema": true,
+      "functions": true,
+      "data": true,
+      "versions": true
+    },
+    "schema_hash": "8c65da31d11a089b4a4cf89f4e0f19ee8765b4ecb6c8cde8bfcdb6f0d991d27d",
+    "functions_hash": "be64bcc5aadfc743c09f87dea66e8bf933ecca8110063f15b0bd1724b6b40e4d",
+    "lot_objects": {
+      "grants": null,
+      "enum": 0,
+      "res_col": 0,
+      "tx_col": 0,
+      "ledger_fn": 0
+    },
+    "leftovers": [],
+    "retry": {
+      "exit": 0,
+      "ms": 913,
+      "lots": 11,
+      "postconditions": "hold"
+    }
+  },
+  "F5": {
+    "point": "after step 10 (reconcile_balances v2 created)",
+    "exit": 1,
+    "ms": 666,
+    "tag_in_output": true,
+    "error_line": "{\"target\":{\"kind\":\"db-url\",\"host\":\"127.0.0.1\",\"port\":54322},\"_tag\":\"Error\",\"error\":{\"code\":\"MigrationApplyError\",\"message\":\"ERROR: M7_INJECTED_FAILURE_F5 (SQLSTATE P0001)\\nAt statement: 52\\n-- ---------------------------------------------------------------------------\\ndo $$ begin raise exception 'M7_INJECTED_FAILURE_F5'; end $$\"}}",
+    "identical": {
+      "schema": true,
+      "functions": true,
+      "data": true,
+      "versions": true
+    },
+    "schema_hash": "8c65da31d11a089b4a4cf89f4e0f19ee8765b4ecb6c8cde8bfcdb6f0d991d27d",
+    "functions_hash": "be64bcc5aadfc743c09f87dea66e8bf933ecca8110063f15b0bd1724b6b40e4d",
+    "lot_objects": {
+      "grants": null,
+      "enum": 0,
+      "res_col": 0,
+      "tx_col": 0,
+      "ledger_fn": 0
+    },
+    "leftovers": [],
+    "retry": {
+      "exit": 0,
+      "ms": 876,
+      "lots": 11,
+      "postconditions": "hold"
+    }
+  },
+  "F6": {
+    "point": "before step 11: subscription lot consumed + 1 (Q2 must fail)",
+    "exit": 1,
+    "ms": 669,
+    "tag_in_output": true,
+    "error_line": "{\"target\":{\"kind\":\"db-url\",\"host\":\"127.0.0.1\",\"port\":54322},\"_tag\":\"Error\",\"error\":{\"code\":\"MigrationApplyError\",\"message\":\"ERROR: M7_CHECK_FAILED Q2 subscription lots equal allowances: [{\\\"id\\\": \\\"07345ec0-7357-4262-917e-ffab1d0fb197\\\"}] (SQLSTATE P0001)\\nAt statement: 53\\n-- Step 11: postconditions Q1-Q8, Q6b, global totals (Q8c), lot triggers (Q9) and unchanged\\n-- inventory definitions (Q10) (spec §8.3, §9; Revision 3 §7)\\n-- ---------------------------------------------------------------------------\\ndo $$\\nbegin\\n  perform pg_temp.m7_assert_empty('Q1 one lot per allowance', $q$\\n    select a.id from public.subscription_allowances a\\n    left join public.credit_grants g on g.allowance_id = a.id where g.id is null\\n    union all\\n    select g.id from public.credit_grants g where g.source = 'subscription'\\n      and not exists (select 1 from public.subscription_allowances a where a.id = g.allowance_id)\\n  $q$);\\n\\n  perform pg_temp.m7_assert_empty('Q2 subscription lots equal allowances', $q$\\n    select g.id from public.credit_grants g join public.subscription_allowances a on a.id = g.allowance_id\\n    where (g.granted, g.consumed, g.held, g.expired, g.restricted, g.revoked, g.expires_at,\\n           g.organisation_id, g.subscription_id, g.status::text)\\n       is distinct from (a.granted, a.consumed, a.held, a.expired, a.restricted, 0, a.period_end,\\n           a.organisation_id, a.subscription_id, a.status::text)\\n  $q$);\\n\\n  perform pg_temp.m7_assert_empty('Q3 pooled lots equal purchased columns', $q$\\n    select p.organisation_id from m7_pre p\\n    left join public.credit_grants g on g.organisation_id = p.organisation_id and g.source = 'purchased_pool'\\n    where coalesce(g.granted - g.consumed - g.held - g.expired - g.restricted - g.revoked, 0) <> p.purchased_available\\n       or coalesce(g.held, 0) <> p.purchased_held\\n       or coalesce(g.restricted, 0) <> p.purchased_restricted\\n  $q$);\\n\\n  perform pg_temp.m7_assert_empty('Q4 pooled lots', $q$\\n    select organisation_id from public.credit_grants where source = 'purchased_pool'\\n    group by organisation_id having count(*) > 1\\n    union all\\n    select g.organisation_id from public.credit_grants g where g.source = 'purchased_pool'\\n      and not exists (select 1 from public.credit_transactions t where t.organisation_id = g.organisation_id and t.source = 'purchased')\\n  $q$);\\n\\n  perform pg_temp.m7_assert_empty('Q5 allowance totals', $q$\\n    select p.organisation_id from m7_pre p\\n    where (p.alw_granted, p.alw_consumed, p.alw_held, p.alw_expired, p.alw_restricted, p.alw_rows) is distinct from (\\n      select row(coalesce(sum(granted),0), coalesce(sum(consumed),0), coalesce(sum(held),0),\\n             coalesce(sum(expired),0), coalesce(sum(restricted),0), count(*))\\n      from public.credit_grants g where g.organisation_id = p.organisation_id and g.source = 'subscription')\\n  $q$);\\n\\n  perform pg_temp.m7_assert_empty('Q6 ledger fingerprint', $q$\\n    select coalesce(p.organisation_id, n.organisation_id) as organisation_id from m7_ledger_pre p\\n    full join (select t.organisation_id, count(*) as ledger_rows,\\n                      encode(sha256(convert_to(string_agg((to_jsonb(t) - 'grant_id')::text, E'\\\\n' order by t.id), 'UTF8')), 'hex') as ledger_fp\\n               from public.credit_transactions t group by t.organisation_id) n\\n      on n.organisation_id = p.organisation_id\\n    where (p.ledger_rows, p.ledger_fp) is distinct from (n.ledger_rows, n.ledger_fp)\\n    union all\\n    select null from m7_ledger_pre_global g\\n    where (g.ledger_rows, g.ledger_fp) is distinct from (\\n      select row(count(*), encode(sha256(convert_to(coalesce(string_agg((to_jsonb(t) - 'grant_id')::text, E'\\\\n' order by t.id), ''), 'UTF8')), 'hex'))\\n      from public.credit_transactions t)\\n  $q$);\\n\\n  perform pg_temp.m7_assert_empty('Q6b ledger grant_id and columns', $q$\\n    select t.id from public.credit_transactions t where t.grant_id is not null\\n    union all\\n    select null where (select array_agg(column_name::text order by column_name::text collate \\\"C\\\") from information_schema.columns\\n                       where table_schema = 'public' and table_name = 'credit_transactions')\\n       is distinct from array['actor_user_id','allowance_id','available_after','available_before','created_at',\\n                              'grant_id','held_after','held_before','id','idempotency_key','metadata','organisation_id',\\n                              'payment_id','pif_version_id','quantity','reason','reservation_id','source',\\n                              'stripe_object_id','type']\\n  $q$);\\n\\n  perform pg_temp.m7_assert_empty('Q7 reservation lots', $q$\\n    select r.id from public.credit_reservations r left join public.credit_grants g on g.id = r.grant_id\\n    where g.id is null or g.organisation_id <> r.organisation_id\\n       or (r.source = 'subscription' and g.allowance_id is distinct from r.allowance_id)\\n       or (r.source = 'purchased' and g.source <> 'purchased_pool')\\n    union all\\n    select g.id::uuid from public.credit_grants g\\n    where g.held <> (select count(*) from public.credit_reservations r where r.grant_id = g.id and r.status = 'held')\\n  $q$);\\n\\n  perform pg_temp.m7_assert_empty('Q8 reconcile_balances v2', $q$\\n    select * from public.reconcile_balances()\\n  $q$);\\n\\n  perform pg_temp.m7_assert_empty('Q8b reconcile_lots', $q$\\n    select * from public.reconcile_lots()\\n  $q$);\\n\\n  perform pg_temp.m7_assert_empty('Q8c global totals', $q$\\n    select 1 where\\n      (select (coalesce(sum(purchased_available), 0)::numeric, coalesce(sum(purchased_held), 0)::numeric, coalesce(sum(purchased_restricted), 0)::numeric,\\n               coalesce(sum(alw_granted), 0)::numeric, coalesce(sum(alw_consumed), 0)::numeric, coalesce(sum(alw_held), 0)::numeric,\\n               coalesce(sum(alw_expired), 0)::numeric, coalesce(sum(alw_restricted), 0)::numeric, coalesce(sum(alw_rows), 0)::numeric,\\n               coalesce(sum(res_rows), 0)::numeric)\\n         from m7_pre)\\n      is distinct from\\n      (select (coalesce(sum(app.lot_remaining(g)) filter (where g.source = 'purchased_pool'), 0)::numeric,\\n               coalesce(sum(g.held) filter (where g.source = 'purchased_pool'), 0)::numeric,\\n               coalesce(sum(g.restricted) filter (where g.source = 'purchased_pool'), 0)::numeric,\\n               coalesce(sum(g.granted) filter (where g.source = 'subscription'), 0)::numeric,\\n               coalesce(sum(g.consumed) filter (where g.source = 'subscription'), 0)::numeric,\\n               coalesce(sum(g.held) filter (where g.source = 'subscription'), 0)::numeric,\\n               coalesce(sum(g.expired) filter (where g.source = 'subscription'), 0)::numeric,\\n               coalesce(sum(g.restricted) filter (where g.source = 'subscription'), 0)::numeric,\\n               count(*) filter (where g.source = 'subscription')::numeric,\\n               (select count(*) from public.credit_reservations)::numeric)\\n         from public.credit_grants g)\\n  $q$);\\n\\n  perform pg_temp.m7_assert_empty('Q9 lot triggers', $q$\\n    with actual as (\\n      select c.oid::regclass::text as tbl, p.proname::text as fn, t.tgtype::int as tgtype,\\n             t.tgenabled::text as enabled, t.tgattr::text as cols, pg_get_triggerdef(t.oid) as def\\n      from pg_trigger t\\n      join pg_class c on c.oid = t.tgrelid\\n      join pg_proc p on p.oid = t.tgfoid\\n      join pg_namespace n on n.oid = p.pronamespace\\n      where not t.tgisinternal and n.nspname = 'app'\\n        and p.proname in ('lot_sync_allowance', 'lot_stamp_ledger', 'lot_apply_ledger', 'lot_stamp_reservation')\\n    ), expected (tbl, fn, tgtype, qual) as (values\\n      -- tgtype bits: ROW 1, BEFORE 2, INSERT 4, UPDATE 16\\n      ('subscription_allowances', 'lot_sync_allowance',    21, false),\\n      ('credit_transactions',     'lot_stamp_ledger',       7, false),\\n      ('credit_transactions',     'lot_apply_ledger',       5, true),\\n      ('credit_reservations',     'lot_stamp_reservation',  7, false))\\n    select coalesce(a.fn, e.fn) as fn, a.def from actual a\\n    full join expected e on e.fn = a.fn and e.tbl = a.tbl and e.tgtype = a.tgtype\\n    where a.fn is null or e.fn is null or a.enabled <> 'O' or a.cols <> ''\\n       or (e.qual and position('WHEN ((new.source = ''purchased''' in a.def) = 0)\\n       or (not e.qual and position(' WHEN ' in a.def) > 0)\\n    union all\\n    select fn, null from actual group by fn having count(*) <> 1\\n  $q$);\\n\\n  perform pg_temp.m7_assert_empty('Q10 inventory definitions unchanged', $q$\\n    select coalesce(a.fn, b.fn) as fn from m7_fn_pre a full join pg_temp.m7_inventory() b on b.fn = a.fn\\n    where a.def_md5 is distinct from b.def_md5\\n  $q$);\\nend $$\"}}",
+    "identical": {
+      "schema": true,
+      "functions": true,
+      "data": true,
+      "versions": true
+    },
+    "schema_hash": "8c65da31d11a089b4a4cf89f4e0f19ee8765b4ecb6c8cde8bfcdb6f0d991d27d",
+    "functions_hash": "be64bcc5aadfc743c09f87dea66e8bf933ecca8110063f15b0bd1724b6b40e4d",
+    "lot_objects": {
+      "grants": null,
+      "enum": 0,
+      "res_col": 0,
+      "tx_col": 0,
+      "ledger_fn": 0
+    },
+    "leftovers": [],
+    "retry": {
+      "exit": 0,
+      "ms": 898,
+      "lots": 11,
+      "postconditions": "hold"
+    }
+  }
+}

@@ -1,13 +1,17 @@
 -- Milestone 7, Stage 7.1: credit lots for legacy credit data.
--- Specification: docs/reviews/milestone-7-stage-1-legacy-migration-spec.md (revision 2.3, approved).
+-- Specification: docs/reviews/milestone-7-stage-1-spec-revision-3.md (Revision 3.3, approved),
+-- which amends docs/reviews/milestone-7-stage-1-legacy-migration-spec.md (revision 2.3).
 --
 --   * One lot per subscription allowance and ONE pooled purchased lot per organisation with purchased
 --     history (M1, D77 deferred). No opening ledger rows (M2): this file writes no ledger row.
 --   * Historical ledger rows are never changed. They map to lots by a deterministic rule
---     (app.ledger_grant_id). Rows written after this migration carry grant_id directly.
+--     (app.ledger_grant_id). Rows written after this migration carry grant_id, set by a trigger.
 --   * Every reservation is assigned to its lot (credit_reservations.grant_id, NOT NULL).
---   * The credit primitives dual-write the lots and the existing columns, under the same locks,
---     with the same signatures, return values, error codes and ledger rows.
+--   * Revision 3: this file replaces NO credit-writing function. After the backfill, lots are written
+--     only by four triggers (T-A, T-L1, T-L2, T-R) on subscription_allowances, credit_transactions and
+--     credit_reservations. T-L2 rejects a purchased ledger row when the pooled lot disagrees with the
+--     purchased balance (LOT_DRIFT, SQLSTATE PL001); it never repairs. Q10 proves inside this
+--     transaction that no inventory function definition changed.
 --
 -- Transaction: the Supabase CLI (3.6.0) runs this file and its history row as one implicit
 -- transaction (spec §5.1, confirmed empirically by R3-0). The file therefore contains no
@@ -252,6 +256,37 @@ select o.id as organisation_id,
        (select count(*) from public.credit_reservations r where r.organisation_id = o.id) as res_rows
 from public.organisations o join public.credit_balances b on b.organisation_id = o.id;
 
+-- Q10 snapshot (Revision 3 §7 step 11b): definition fingerprint of every §3.2 inventory function,
+-- plus app.credit_available (replaced by Revision 2.3; Revision 3 keeps its 3000 definition).
+create function pg_temp.m7_inventory() returns table (fn text, def_md5 text)
+language sql stable
+as $$
+  select p.oid::regprocedure::text, md5(pg_get_functiondef(p.oid))
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where (n.nspname = 'app' and p.proname in (
+           'lock_balance', 'write_ledger', 'refresh_allowance_cache', 'allocate_current_allowance',
+           'expire_allowances', 'ensure_allowance_locked', 'hold_credit', 'consume_reservation_locked',
+           'release_reservation_locked', 'dispute_hold', 'dispute_release', 'upsert_payment', 'on_job_dead',
+           'fail_job_internal', 'reap_expired_leases_bounded', 'request_generation_impl', 'requeue_job_impl',
+           'preview_generation_impl', 'lock_job_ordered', 'create_credit_balance', 'credit_available'))
+     or (n.nspname = 'public' and p.proname in (
+           'grant_purchased_credits', 'refund_purchase', 'admin_adjust_credits', 'void_allowance_for_refund',
+           'record_charge_refund', 'record_dispute', 'record_invoice_paid', 'sync_subscription',
+           'ensure_current_allowance', 'get_credit_summary', 'preview_generation', 'request_generation',
+           'requeue_job', 'commit_generation', 'release_reservation', 'fail_job', 'cancel_job',
+           'reap_expired_leases', 'claim_jobs', 'sweep_expired_reservations', 'record_pack_payment_pending',
+           'record_pack_payment_failed', 'record_payment_failed', 'link_payment_charge'));
+$$;
+
+create temp table m7_fn_pre on commit drop as select * from pg_temp.m7_inventory();
+
+do $$
+begin
+  perform pg_temp.m7_assert_empty('Q10 inventory present', $q$
+    select count(*) as functions from m7_fn_pre having count(*) <> 45
+  $q$);
+end $$;
+
 -- ---------------------------------------------------------------------------
 -- Step 4: schema (spec §2.1)
 -- ---------------------------------------------------------------------------
@@ -418,7 +453,9 @@ comment on column public.credit_transactions.grant_id is
   'derived by app.ledger_grant_id.';
 
 -- ---------------------------------------------------------------------------
--- Step 9: credit primitives, dual-writing lots and the existing columns (spec §2.5, §11.1)
+-- Step 9: lot helpers and the four lot triggers (Revision 3 §4). No credit-writing function is
+-- replaced: every 3000 body stays in force, and its writes to the three tables fire these triggers.
+-- The triggers are created after the backfill (steps 5-7), so no historical row is applied twice.
 -- ---------------------------------------------------------------------------
 
 -- Remaining credits of a lot.
@@ -436,7 +473,7 @@ begin
    where organisation_id = p_org and source = 'purchased_pool' for update;
   if v_id is null then
     insert into public.credit_grants (organisation_id, source, granted_at, granted, status, metadata)
-    values (p_org, 'purchased_pool', now(), 0, 'exhausted', jsonb_build_object('created_by_function', true))
+    values (p_org, 'purchased_pool', now(), 0, 'exhausted', jsonb_build_object('created_by_trigger', true))
     returning id into v_id;
   end if;
   return v_id;
@@ -457,627 +494,200 @@ begin
 end;
 $$;
 
--- Apply counter deltas to one lot. A pooled lot's status is derived; a subscription lot's status
--- follows its allowance (p_status). Caller holds the balance lock.
-create function app.lot_apply(
-  p_grant uuid, p_granted integer default 0, p_consumed integer default 0, p_held integer default 0,
-  p_expired integer default 0, p_restricted integer default 0, p_revoked integer default 0,
-  p_status text default null
-) returns void
-language plpgsql security definer set search_path = ''
+-- Validates a lot supplied by the writer (no 3000 body supplies one): same organisation; a
+-- subscription row names the lot of its own allowance; a purchased row names the pooled lot.
+create function app.lot_check_supplied(p_grant uuid, p_org uuid, p_source public.credit_source,
+                                       p_allowance uuid) returns void
+language plpgsql stable security definer set search_path = ''
 as $$
-declare v_id uuid;
+declare g public.credit_grants;
 begin
-  update public.credit_grants set
-    granted = granted + p_granted, consumed = consumed + p_consumed, held = held + p_held,
-    expired = expired + p_expired, restricted = restricted + p_restricted, revoked = revoked + p_revoked,
-    status = case
-      when source = 'purchased_pool' then
-        case when (granted + p_granted) - (consumed + p_consumed) - (held + p_held) - (expired + p_expired)
-                  - (restricted + p_restricted) - (revoked + p_revoked) = 0
-                  and held + p_held = 0 and restricted + p_restricted = 0
-             then 'exhausted' else 'active' end
-      else coalesce(p_status, status) end
-  where id = p_grant
-  returning id into v_id;
-  if v_id is null then
-    raise exception 'LOT_MISSING: credit lot % not found', p_grant using errcode = 'P0001';
+  select * into g from public.credit_grants where id = p_grant;
+  if not found or g.organisation_id <> p_org
+     or (p_source = 'subscription' and (g.source <> 'subscription' or g.allowance_id is distinct from p_allowance))
+     or (p_source = 'purchased' and g.source <> 'purchased_pool') then
+    raise exception 'LOT_OWNERSHIP_MISMATCH: lot % does not belong to this row', p_grant using errcode = 'P0001';
   end if;
 end;
 $$;
 
--- Ledger rows carry their lot. Same signature; the lot follows the deterministic mapping rule.
-create or replace function app.write_ledger(
-  p_org uuid, p_actor uuid, p_type public.ledger_type, p_source public.credit_source,
-  p_quantity integer, p_available_before integer, p_held_before integer, p_held_after integer,
-  p_key text, p_allowance uuid default null, p_reservation uuid default null,
-  p_payment uuid default null, p_version uuid default null, p_stripe_object text default null,
-  p_reason text default null, p_metadata jsonb default '{}'
-) returns uuid
-language plpgsql security definer set search_path = ''
+-- LOT_DRIFT (Revision 3 §4.5.4): identifiers and counts only, never customer content.
+create function app.lot_drift(p_check text, p_org uuid, p_grant uuid, p_key text, p_type text,
+                              p_expected bigint, p_found bigint) returns void
+language plpgsql set search_path = ''
 as $$
-declare
-  v_id uuid;
-  v_grant uuid;
 begin
-  if p_source = 'subscription' then
-    select g.id into v_grant from public.credit_grants g where g.allowance_id = p_allowance;
-  else
-    select g.id into v_grant from public.credit_grants g
-     where g.organisation_id = p_org and g.source = 'purchased_pool';
-  end if;
-  if v_grant is null then
-    raise exception 'LOT_MISSING: no credit lot for ledger row %', p_key using errcode = 'P0001';
-  end if;
-  insert into public.credit_transactions (
-    organisation_id, actor_user_id, type, source, quantity, available_before, available_after,
-    held_before, held_after, allowance_id, reservation_id, payment_id, pif_version_id,
-    stripe_object_id, idempotency_key, reason, metadata, grant_id)
-  values (
-    p_org, p_actor, p_type, p_source, p_quantity, p_available_before, p_available_before + p_quantity,
-    p_held_before, p_held_after, p_allowance, p_reservation, p_payment, p_version,
-    p_stripe_object, p_key, p_reason, coalesce(p_metadata, '{}'), v_grant)
-  returning id into v_id;
-  return v_id;
+  raise exception using
+    errcode = 'PL001',
+    message = 'LOT_DRIFT: purchased credit lot does not match the credit balance',
+    detail  = format('check=%s organisation=%s grant=%s ledger_key=%s type=%s expected=%s found=%s',
+                     p_check, p_org, p_grant, p_key, p_type, coalesce(p_expected::text, 'null'),
+                     coalesce(p_found::text, 'null')),
+    hint    = 'Do not repair manually. Run public.reconcile_lots and report to the owner.';
 end;
 $$;
 
-create or replace function app.expire_allowances(p_org uuid, p_reason text default null) returns integer
+-- T-A: the subscription lot is an exact copy of its allowance (absolute copy, not deltas).
+create function app.lot_sync_allowance() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
-declare
-  a public.subscription_allowances;
-  v_unused integer;
-  v_count integer := 0;
 begin
-  for a in
-    select * from public.subscription_allowances
-    where organisation_id = p_org and status = 'active' and period_end <= app.now()
-    for update
-  loop
-    v_unused := app.allowance_available(a);
-    if v_unused > 0 then
-      perform app.write_ledger(p_org, null, 'subscription_expiry', 'subscription', -v_unused,
-        v_unused, a.held, a.held, 'expire:' || a.id, a.id, p_reason => p_reason);
-    end if;
-    update public.subscription_allowances
-       set expired = expired + v_unused, status = 'expired'
-     where id = a.id;
-    perform app.lot_apply(app.allowance_lot(a.id), p_expired => v_unused, p_status => 'expired');
-    v_count := v_count + 1;
-  end loop;
-  return v_count;
-end;
-$$;
-
-create or replace function app.allocate_current_allowance(p_org uuid) returns uuid
-language plpgsql security definer set search_path = ''
-as $$
-declare
-  s public.subscriptions;
-  k integer;
-  v_start timestamptz;
-  v_end timestamptz;
-  v_id uuid;
-begin
-  s := app.entitled_subscription(p_org);
-  if s.id is null then return null; end if;
-  k := app.period_index_at(s.billing_cycle_anchor, app.now());
-  if k < 0 then return null; end if;
-  select pb.period_start, pb.period_end into v_start, v_end from app.period_bounds(s.billing_cycle_anchor, k) pb;
-  if v_start < s.entitlement_start or v_start >= s.paid_through then
-    return null;
-  end if;
-  insert into public.subscription_allowances
-    (organisation_id, subscription_id, period_index, period_start, period_end, granted)
-  values (p_org, s.id, k, v_start, v_end, s.credits_per_period)
-  on conflict (subscription_id, period_index) do nothing
-  returning id into v_id;
-  if v_id is not null then
+  if tg_op = 'INSERT' then
     insert into public.credit_grants
-      (organisation_id, source, subscription_id, allowance_id, granted_at, expires_at, granted, status)
-    values (p_org, 'subscription', s.id, v_id, now(), v_end, s.credits_per_period, 'active');
-    perform app.write_ledger(p_org, null, 'subscription_allocation', 'subscription',
-      s.credits_per_period, 0, 0, 0, 'alloc:' || s.id || ':' || k, v_id,
-      p_stripe_object => s.stripe_subscription_id);
-  end if;
-  return v_id;
-end;
-$$;
-
-create or replace function public.grant_purchased_credits(
-  p_org uuid, p_product_key text, p_checkout_session_id text, p_payment jsonb
-) returns jsonb
-language plpgsql security definer set search_path = ''
-as $$
-declare
-  p public.credit_products;
-  v public.payments;
-  b public.credit_balances;
-  v_key text := 'purchase:' || p_checkout_session_id;
-begin
-  select * into p from public.credit_products where key = p_product_key and kind = 'credit_pack' and active;
-  if not found then
-    raise exception 'UNKNOWN_PRODUCT: %', p_product_key using errcode = 'P0002';
-  end if;
-  if coalesce(p_payment ->> 'currency', 'GBP') <> p.currency then
-    raise exception 'AMOUNT_MISMATCH: currency' using errcode = 'P0001';
-  end if;
-  if coalesce(p_payment ->> 'tax_mode', 'off') = 'off'
-     and coalesce((p_payment ->> 'amount_total_minor')::int, -1) <> p.amount_minor then
-    raise exception 'AMOUNT_MISMATCH: expected % minor units', p.amount_minor using errcode = 'P0001';
-  end if;
-
-  b := app.lock_balance(p_org);
-  if exists (select 1 from public.credit_transactions where idempotency_key = v_key) then
-    select * into v from public.payments where stripe_checkout_session_id = p_checkout_session_id;
-    return jsonb_build_object('payment_id', v.id, 'credits', v.credits_granted, 'duplicate', true);
-  end if;
-
-  v := app.upsert_payment(p_org, 'credit_pack', 'paid', p.id, null, p_checkout_session_id, null, p_payment);
-  update public.payments set status = 'paid', credits_granted = p.credits,
-         paid_at = coalesce(paid_at, app.now())
-   where id = v.id;
-  update public.credit_balances set purchased_available = purchased_available + p.credits
-   where organisation_id = p_org;
-  perform app.lot_apply(app.pool_lot(p_org), p_granted => p.credits);
-  perform app.write_ledger(p_org, null, 'purchase_allocation', 'purchased', p.credits,
-    b.purchased_available, b.purchased_held, b.purchased_held, v_key,
-    p_payment => v.id, p_stripe_object => p_checkout_session_id);
-  return jsonb_build_object('payment_id', v.id, 'credits', p.credits, 'duplicate', false);
-end;
-$$;
-
-create or replace function public.refund_purchase(p_payment_id uuid, p_credits integer, p_amount_refunded_minor integer, p_reason text, p_key text)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $$
-declare
-  v public.payments;
-  b public.credit_balances;
-  v_refundable integer;
-  v_remove integer;
-  v_shortfall integer;
-  v_release integer;
-  v_lot uuid;
-begin
-  select * into v from public.payments where id = p_payment_id;
-  if not found or v.kind <> 'credit_pack' then
-    raise exception 'NOT_FOUND: credit pack payment %', p_payment_id using errcode = 'P0002';
-  end if;
-  b := app.lock_balance(v.organisation_id);
-  if exists (select 1 from public.credit_transactions where idempotency_key = p_key) then
-    return jsonb_build_object('duplicate', true);
-  end if;
-  select * into v from public.payments where id = p_payment_id for update;
-  v_lot := app.pool_lot(v.organisation_id);
-
-  -- D8: this payment's credits held for a dispute are released first and then removed with the
-  -- rest, so a refund during a dispute never misses them.
-  v_release := least(greatest(p_credits, 0), v.credits_restricted);
-  if v_release > 0 then
-    update public.credit_balances
-       set purchased_restricted = purchased_restricted - v_release,
-           purchased_available = purchased_available + v_release
-     where organisation_id = v.organisation_id;
-    perform app.lot_apply(v_lot, p_restricted => -v_release);
-    perform app.write_ledger(v.organisation_id, null, 'dispute_release', 'purchased', v_release,
-      b.purchased_available, b.purchased_held, b.purchased_held, p_key || ':release',
-      p_payment => v.id, p_reason => 'Released for refund');
-    update public.payments set credits_restricted = credits_restricted - v_release where id = v.id;
-    select * into b from public.credit_balances where organisation_id = v.organisation_id;
-    select * into v from public.payments where id = v.id;
-  end if;
-
-  v_refundable := v.credits_granted - v.credits_clawed_back - v.refund_shortfall;
-  v_remove := least(greatest(p_credits, 0), v_refundable, b.purchased_available);
-  v_shortfall := least(greatest(p_credits, 0), v_refundable) - v_remove;
-
-  update public.credit_balances set purchased_available = purchased_available - v_remove
-   where organisation_id = v.organisation_id;
-  perform app.lot_apply(v_lot, p_revoked => v_remove);
-  update public.payments set
-    credits_clawed_back = credits_clawed_back + v_remove,
-    refund_shortfall = refund_shortfall + v_shortfall,
-    amount_refunded_minor = least(amount_total_minor, amount_refunded_minor + greatest(p_amount_refunded_minor, 0)),
-    status = case when least(amount_total_minor, amount_refunded_minor + greatest(p_amount_refunded_minor, 0)) >= amount_total_minor
-                  then 'refunded'::public.payment_status else 'partially_refunded'::public.payment_status end
-  where id = v.id;
-  perform app.write_ledger(v.organisation_id, null, 'refund', 'purchased', -v_remove,
-    b.purchased_available, b.purchased_held, b.purchased_held, p_key,
-    p_payment => v.id, p_reason => p_reason,
-    p_metadata => jsonb_build_object('requested', p_credits, 'shortfall', v_shortfall));
-  if v_shortfall > 0 then
-    perform app.audit(v.organisation_id, null, 'stripe', 'credit.refund_shortfall', 'payments', v.id::text,
-      jsonb_build_object('shortfall', v_shortfall, 'reason', p_reason));
-  end if;
-  return jsonb_build_object('removed', v_remove, 'shortfall', v_shortfall, 'duplicate', false);
-end;
-$$;
-
-create or replace function public.void_allowance_for_refund(
-  p_payment_id uuid, p_reason text, p_key text
-) returns jsonb
-language plpgsql security definer set search_path = ''
-as $$
-declare
-  v public.payments;
-  a public.subscription_allowances;
-  v_voided integer := 0;
-  v_unused integer;
-begin
-  select * into v from public.payments where id = p_payment_id;
-  if not found or v.kind <> 'subscription_invoice' then
-    raise exception 'NOT_FOUND: subscription invoice payment %', p_payment_id using errcode = 'P0002';
-  end if;
-  perform app.lock_balance(v.organisation_id);
-  if exists (select 1 from public.audit_logs where action = 'credit.allowance_voided' and target_id = p_key) then
-    return jsonb_build_object('duplicate', true);
-  end if;
-  update public.subscriptions set paid_through = least(paid_through, greatest(app.now(), v.period_start))
-   where id = v.subscription_id;
-  for a in
-    select * from public.subscription_allowances
-     where subscription_id = v.subscription_id and status = 'active'
-       and period_start >= v.period_start and period_start < v.period_end
-     for update
-  loop
-    v_unused := app.allowance_available(a);
-    if v_unused > 0 then
-      perform app.write_ledger(v.organisation_id, null, 'subscription_expiry', 'subscription', -v_unused,
-        v_unused, a.held, a.held, p_key || ':' || a.id, a.id, p_payment => v.id, p_reason => p_reason);
+      (organisation_id, source, subscription_id, allowance_id, granted_at, expires_at,
+       granted, consumed, held, expired, restricted, revoked, status)
+    values (new.organisation_id, 'subscription', new.subscription_id, new.id, new.created_at, new.period_end,
+            new.granted, new.consumed, new.held, new.expired, new.restricted, 0, new.status::text)
+    on conflict (allowance_id) do nothing;
+  else
+    update public.credit_grants
+       set consumed = new.consumed, held = new.held, expired = new.expired,
+           restricted = new.restricted, status = new.status::text
+     where allowance_id = new.id;
+    if not found then
+      raise exception 'LOT_MISSING: allowance % has no credit lot', new.id using errcode = 'P0001';
     end if;
-    update public.subscription_allowances set expired = expired + v_unused, status = 'voided' where id = a.id;
-    perform app.lot_apply(app.allowance_lot(a.id), p_expired => v_unused, p_status => 'voided');
-    v_voided := v_voided + v_unused;
-  end loop;
-  update public.payments set status = 'refunded', amount_refunded_minor = amount_total_minor where id = v.id;
-  perform app.refresh_allowance_cache(v.organisation_id);
-  perform app.audit(v.organisation_id, null, 'stripe', 'credit.allowance_voided', 'payments', p_key,
-    jsonb_build_object('payment_id', v.id, 'voided', v_voided, 'reason', p_reason));
-  return jsonb_build_object('voided', v_voided, 'duplicate', false);
-end;
-$$;
-
-create or replace function public.admin_adjust_credits(
-  p_org uuid, p_admin uuid, p_quantity integer, p_reason text, p_key text
-) returns jsonb
-language plpgsql security definer set search_path = ''
-as $$
-declare b public.credit_balances;
-begin
-  if not app.is_platform_admin(p_admin) then
-    raise exception 'FORBIDDEN: platform admin required' using errcode = '42501';
-  end if;
-  if char_length(coalesce(trim(p_reason), '')) < 3 then
-    raise exception 'REASON_REQUIRED' using errcode = 'P0001';
-  end if;
-  if p_quantity = 0 then
-    raise exception 'INVALID_QUANTITY' using errcode = 'P0001';
-  end if;
-  b := app.lock_balance(p_org);
-  if exists (select 1 from public.credit_transactions where idempotency_key = p_key) then
-    return jsonb_build_object('duplicate', true);
-  end if;
-  if b.purchased_available + p_quantity < 0 then
-    raise exception 'INSUFFICIENT_CREDITS: adjustment would make the balance negative' using errcode = 'P0001';
-  end if;
-  update public.credit_balances set purchased_available = purchased_available + p_quantity
-   where organisation_id = p_org;
-  perform app.lot_apply(app.pool_lot(p_org), p_granted => greatest(p_quantity, 0),
-                        p_revoked => greatest(-p_quantity, 0));
-  perform app.write_ledger(p_org, p_admin, 'admin_adjustment', 'purchased', p_quantity,
-    b.purchased_available, b.purchased_held, b.purchased_held, p_key, p_reason => p_reason);
-  perform app.audit(p_org, p_admin, 'admin', 'credit.admin_adjustment', 'credit_balances', p_org::text,
-    jsonb_build_object('quantity', p_quantity, 'reason', p_reason));
-  return jsonb_build_object('purchased_available', b.purchased_available + p_quantity, 'duplicate', false);
-end;
-$$;
-
--- Hold one credit: the current subscription lot first (earliest expiry), then the pooled lot.
--- Caller holds the balance lock and has run ensure_allowance_locked. Returns NULL when no credit
--- is available.
-create or replace function app.hold_credit(p_org uuid, p_actor uuid, p_version uuid, p_key text, p_expires_at timestamp with time zone)
- RETURNS credit_reservations
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $$
-declare
-  a public.subscription_allowances;
-  b public.credit_balances;
-  r public.credit_reservations;
-  g public.credit_grants;
-begin
-  select gl.* into g from public.credit_grants gl
-    join public.subscription_allowances al on al.id = gl.allowance_id
-   where gl.organisation_id = p_org and gl.source = 'subscription' and gl.status = 'active'
-     and al.period_start <= app.now() and gl.expires_at > app.now()
-     and app.lot_remaining(gl) > 0
-   order by gl.expires_at, gl.granted_at, gl.id limit 1 for update of gl;
-  if found then
-    select * into a from public.subscription_allowances where id = g.allowance_id for update;
-    insert into public.credit_reservations
-      (organisation_id, source, allowance_id, pif_version_id, expires_at, idempotency_key, created_by, grant_id)
-    values (p_org, 'subscription', a.id, p_version, p_expires_at, p_key, p_actor, g.id)
-    returning * into r;
-    update public.subscription_allowances set held = held + 1 where id = a.id;
-    perform app.lot_apply(g.id, p_held => 1);
-    perform app.write_ledger(p_org, p_actor, 'reservation', 'subscription', -1,
-      app.allowance_available(a), a.held, a.held + 1, 'reserve:' || p_key, a.id, r.id,
-      p_version => p_version);
-    perform app.refresh_allowance_cache(p_org);
-    return r;
-  end if;
-
-  select * into b from public.credit_balances where organisation_id = p_org;
-  select * into g from public.credit_grants
-   where organisation_id = p_org and source = 'purchased_pool' for update;
-  if found and app.lot_remaining(g) > 0 then
-    insert into public.credit_reservations
-      (organisation_id, source, pif_version_id, expires_at, idempotency_key, created_by, grant_id)
-    values (p_org, 'purchased', p_version, p_expires_at, p_key, p_actor, g.id)
-    returning * into r;
-    update public.credit_balances
-       set purchased_available = purchased_available - 1, purchased_held = purchased_held + 1
-     where organisation_id = p_org;
-    perform app.lot_apply(g.id, p_held => 1);
-    perform app.write_ledger(p_org, p_actor, 'reservation', 'purchased', -1,
-      b.purchased_available, b.purchased_held, b.purchased_held + 1, 'reserve:' || p_key,
-      p_reservation => r.id, p_version => p_version);
-    return r;
   end if;
   return null;
 end;
 $$;
 
--- True when a credit could be held right now (caller holds the lock). Reads the lots.
-create or replace function app.credit_available(p_org uuid)
- RETURNS boolean
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $$
-  select exists (select 1 from public.credit_grants g
-                   join public.subscription_allowances a on a.id = g.allowance_id
-                  where g.organisation_id = p_org and g.source = 'subscription' and g.status = 'active'
-                    and a.period_start <= app.now() and g.expires_at > app.now()
-                    and app.lot_remaining(g) > 0)
-      or exists (select 1 from public.credit_grants g
-                  where g.organisation_id = p_org and g.source = 'purchased_pool'
-                    and app.lot_remaining(g) > 0);
-$$;
-
--- Return a held credit to its lot. Caller holds the balance lock.
-create or replace function app.release_reservation_locked(p_reservation uuid, p_reason text, p_key text)
-returns boolean
+-- T-L1: every new ledger row names its lot (only NEW.grant_id is set, before the row exists).
+create function app.lot_stamp_ledger() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
-declare
-  r public.credit_reservations;
-  a public.subscription_allowances;
-  b public.credit_balances;
 begin
-  select * into r from public.credit_reservations where id = p_reservation for update;
-  if not found or r.status <> 'held' then
-    return false;
-  end if;
-  if r.source = 'subscription' then
-    select * into a from public.subscription_allowances where id = r.allowance_id for update;
-    update public.subscription_allowances set held = held - 1 where id = a.id;
-    perform app.lot_apply(r.grant_id, p_held => -1);
-    perform app.write_ledger(r.organisation_id, null, 'release', 'subscription', 1,
-      app.allowance_available(a), a.held, a.held - 1, p_key, a.id, r.id,
-      p_version => r.pif_version_id, p_reason => p_reason);
-    if a.status <> 'active' or a.period_end <= app.now() then
-      -- The period ended while the credit was held: it expires now (no accumulation).
-      update public.subscription_allowances set expired = expired + 1 where id = a.id;
-      perform app.lot_apply(r.grant_id, p_expired => 1);
-      perform app.write_ledger(r.organisation_id, null, 'subscription_expiry', 'subscription', -1,
-        1, a.held - 1, a.held - 1, p_key || ':expire', a.id, r.id, p_reason => 'period ended while held');
+  if new.grant_id is null then
+    if new.source = 'subscription' then
+      new.grant_id := app.allowance_lot(new.allowance_id);
+    else
+      new.grant_id := app.pool_lot(new.organisation_id);
     end if;
-    perform app.refresh_allowance_cache(r.organisation_id);
   else
-    select * into b from public.credit_balances where organisation_id = r.organisation_id;
-    update public.credit_balances
-       set purchased_available = purchased_available + 1, purchased_held = purchased_held - 1
-     where organisation_id = r.organisation_id;
-    perform app.lot_apply(r.grant_id, p_held => -1);
-    perform app.write_ledger(r.organisation_id, null, 'release', 'purchased', 1,
-      b.purchased_available, b.purchased_held, b.purchased_held - 1, p_key,
-      p_reservation => r.id, p_version => r.pif_version_id, p_reason => p_reason);
+    perform app.lot_check_supplied(new.grant_id, new.organisation_id, new.source, new.allowance_id);
   end if;
-  update public.credit_reservations set status = 'released', settled_at = app.now() where id = r.id;
-  return true;
+  return new;
 end;
 $$;
 
--- Consume a held credit (successful generation). Caller holds the balance lock.
-create or replace function app.consume_reservation_locked(p_reservation uuid, p_actor uuid) returns void
+-- T-L2: the pooled lot changes by exactly the purchased row's term of the step-6 aggregate, after
+-- the LOT_DRIFT checks (Revision 3 §4.5.3, in that order). Never repairs.
+create function app.lot_apply_ledger() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
 declare
-  r public.credit_reservations;
-  a public.subscription_allowances;
-  b public.credit_balances;
+  g public.credit_grants;
+  q integer := new.quantity;
+  dh integer := new.held_after - new.held_before;
+  v_granted integer;
+  v_consumed integer;
+  v_held integer;
+  v_restricted integer;
+  v_revoked integer;
+  v_remaining integer;
+  v_balance_restricted integer;
 begin
-  select * into r from public.credit_reservations where id = p_reservation for update;
-  if r.status <> 'held' then
-    raise exception 'RESERVATION_NOT_HELD' using errcode = 'P0001';
+  -- 2. Lot identity.
+  select * into g from public.credit_grants where id = new.grant_id for update;
+  if not found then
+    raise exception 'LOT_MISSING: purchased ledger row % names no credit lot', new.idempotency_key
+      using errcode = 'P0001';
   end if;
-  if r.source = 'subscription' then
-    select * into a from public.subscription_allowances where id = r.allowance_id for update;
-    update public.subscription_allowances set held = held - 1, consumed = consumed + 1 where id = a.id;
-    perform app.lot_apply(r.grant_id, p_held => -1, p_consumed => 1);
-    perform app.write_ledger(r.organisation_id, p_actor, 'pif_generation', 'subscription', 0,
-      app.allowance_available(a), a.held, a.held - 1, 'consume:' || r.id, a.id, r.id,
-      p_version => r.pif_version_id);
-    perform app.refresh_allowance_cache(r.organisation_id);
-  else
-    select * into b from public.credit_balances where organisation_id = r.organisation_id;
-    update public.credit_balances set purchased_held = purchased_held - 1
-     where organisation_id = r.organisation_id;
-    perform app.lot_apply(r.grant_id, p_held => -1, p_consumed => 1);
-    perform app.write_ledger(r.organisation_id, p_actor, 'pif_generation', 'purchased', 0,
-      b.purchased_available, b.purchased_held, b.purchased_held - 1, 'consume:' || r.id,
-      p_reservation => r.id, p_version => r.pif_version_id);
+  if g.source <> 'purchased_pool' or g.organisation_id <> new.organisation_id then
+    raise exception 'LOT_OWNERSHIP_MISMATCH: purchased ledger row % does not name its pooled lot',
+      new.idempotency_key using errcode = 'P0001';
   end if;
-  update public.credit_reservations set status = 'consumed', settled_at = app.now() where id = r.id;
+
+  -- 3. Row shape.
+  if not coalesce(case new.type::text
+           when 'purchase_allocation' then q > 0  and dh = 0
+           when 'admin_adjustment'    then q <> 0 and dh = 0
+           when 'refund'              then q <= 0 and dh = 0
+           when 'dispute_hold'        then q < 0  and dh = 0
+           when 'dispute_release'     then q > 0  and dh = 0
+           when 'reservation'         then q = -1 and dh = 1
+           when 'release'             then q = 1  and dh = -1
+           when 'pif_generation'      then q = 0  and dh = -1
+           else false end, false) then
+    raise exception 'LOT_UNMAPPED_TYPE: purchased ledger row % has type % with quantity % and held change %',
+      new.idempotency_key, new.type, q, dh using errcode = 'P0001';
+  end if;
+
+  -- 4-6. Pre-existing drift.
+  if g.expired <> 0 then
+    perform app.lot_drift('D1', new.organisation_id, g.id, new.idempotency_key, new.type::text, 0, g.expired);
+  end if;
+  if app.lot_remaining(g) <> new.available_before then
+    perform app.lot_drift('D2', new.organisation_id, g.id, new.idempotency_key, new.type::text,
+                          new.available_before, app.lot_remaining(g));
+  end if;
+  if g.held <> new.held_before then
+    perform app.lot_drift('D3', new.organisation_id, g.id, new.idempotency_key, new.type::text,
+                          new.held_before, g.held);
+  end if;
+
+  -- 7. New counters (§4.2 mapping) and status.
+  v_granted    := g.granted + case when new.type = 'purchase_allocation'
+                                     or (new.type = 'admin_adjustment' and q > 0) then q else 0 end;
+  v_revoked    := g.revoked + case when new.type = 'refund'
+                                     or (new.type = 'admin_adjustment' and q < 0) then -q else 0 end;
+  v_held       := g.held + dh;
+  v_consumed   := g.consumed + case when new.type = 'pif_generation' then -dh else 0 end;
+  v_restricted := g.restricted + case when new.type in ('dispute_hold', 'dispute_release') then -q else 0 end;
+  v_remaining  := v_granted - v_consumed - v_held - g.expired - v_restricted - v_revoked;
+
+  -- 8-10. The result must equal the balance after the row.
+  if v_remaining <> new.available_after then
+    perform app.lot_drift('D5', new.organisation_id, g.id, new.idempotency_key, new.type::text,
+                          new.available_after, v_remaining);
+  end if;
+  if v_held <> new.held_after then
+    perform app.lot_drift('D6', new.organisation_id, g.id, new.idempotency_key, new.type::text,
+                          new.held_after, v_held);
+  end if;
+  select b.purchased_restricted into v_balance_restricted
+    from public.credit_balances b where b.organisation_id = new.organisation_id;
+  if v_balance_restricted is distinct from v_restricted then
+    perform app.lot_drift('D7', new.organisation_id, g.id, new.idempotency_key, new.type::text,
+                          v_balance_restricted, v_restricted);
+  end if;
+
+  -- 11. Write the lot (CHECK constraints and credit_grants_guard still apply).
+  update public.credit_grants
+     set granted = v_granted, consumed = v_consumed, held = v_held, restricted = v_restricted,
+         revoked = v_revoked,
+         status = case when v_remaining = 0 and v_held = 0 and v_restricted = 0 then 'exhausted' else 'active' end
+   where id = g.id;
+  return null;
 end;
 $$;
 
-create or replace function app.dispute_hold(p_payment uuid, p_dispute text) returns jsonb
+-- T-R: every new reservation names its lot (step-7 formula).
+create function app.lot_stamp_reservation() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
-declare
-  v public.payments;
-  b public.credit_balances;
-  a public.subscription_allowances;
-  v_unused integer;
-  v_hold integer := 0;
-  v_not_held integer := 0;
-  v_u integer;
 begin
-  select * into v from public.payments where id = p_payment for update;
-  if v.kind = 'credit_pack' then
-    select * into b from public.credit_balances where organisation_id = v.organisation_id;
-    v_unused := greatest(v.credits_granted - v.credits_clawed_back - v.refund_shortfall - v.credits_restricted, 0);
-    v_hold := least(v_unused, b.purchased_available);
-    v_not_held := v_unused - v_hold;
-    if v_hold > 0 then
-      update public.credit_balances
-         set purchased_available = purchased_available - v_hold,
-             purchased_restricted = purchased_restricted + v_hold
-       where organisation_id = v.organisation_id;
-      perform app.lot_apply(app.pool_lot(v.organisation_id), p_restricted => v_hold);
-      perform app.write_ledger(v.organisation_id, null, 'dispute_hold', 'purchased', -v_hold,
-        b.purchased_available, b.purchased_held, b.purchased_held, 'dispute_hold:' || p_dispute || ':' || v.id,
-        p_payment => v.id, p_stripe_object => p_dispute, p_reason => 'Payment dispute opened');
+  if new.grant_id is null then
+    if new.source = 'subscription' then
+      new.grant_id := app.allowance_lot(new.allowance_id);
+    else
+      new.grant_id := app.pool_lot(new.organisation_id);
     end if;
   else
-    for a in
-      select * from public.subscription_allowances
-       where subscription_id = v.subscription_id and status = 'active'
-         and period_start >= v.period_start and period_start < v.period_end
-       for update
-    loop
-      v_u := app.allowance_available(a);
-      if v_u > 0 then
-        update public.subscription_allowances set restricted = restricted + v_u where id = a.id;
-        perform app.lot_apply(app.allowance_lot(a.id), p_restricted => v_u);
-        perform app.write_ledger(v.organisation_id, null, 'dispute_hold', 'subscription', -v_u,
-          v_u, a.held, a.held, 'dispute_hold:' || p_dispute || ':' || a.id, a.id,
-          p_payment => v.id, p_stripe_object => p_dispute, p_reason => 'Payment dispute opened');
-        v_hold := v_hold + v_u;
-      end if;
-    end loop;
-    perform app.refresh_allowance_cache(v.organisation_id);
+    perform app.lot_check_supplied(new.grant_id, new.organisation_id, new.source, new.allowance_id);
   end if;
-  update public.payments set credits_restricted = credits_restricted + v_hold where id = v.id;
-  perform app.audit(v.organisation_id, null, 'stripe', 'credit.dispute_hold', 'payments', v.id::text,
-    jsonb_build_object('stripe_dispute_id', p_dispute, 'held', v_hold, 'used_or_reserved_not_held', v_not_held));
-  return jsonb_build_object('held', v_hold, 'not_held', v_not_held);
+  return new;
 end;
 $$;
 
-create or replace function app.dispute_release(p_payment uuid, p_dispute text, p_remove boolean) returns jsonb
-language plpgsql security definer set search_path = ''
-as $$
-declare
-  v public.payments;
-  b public.credit_balances;
-  a public.subscription_allowances;
-  n integer;
-  v_released integer := 0;
-  v_removed integer := 0;
-  v_used integer := 0;
-  v_key text := 'dispute_' || case when p_remove then 'lost' else 'won' end || ':' || p_dispute;
-  v_reason text := case when p_remove then 'Payment dispute lost' else 'Payment dispute won' end;
-begin
-  select * into v from public.payments where id = p_payment for update;
-  if v.kind = 'credit_pack' then
-    n := v.credits_restricted;
-    select * into b from public.credit_balances where organisation_id = v.organisation_id;
-    if n > 0 then
-      update public.credit_balances
-         set purchased_restricted = purchased_restricted - n, purchased_available = purchased_available + n
-       where organisation_id = v.organisation_id;
-      perform app.lot_apply(app.pool_lot(v.organisation_id), p_restricted => -n);
-      perform app.write_ledger(v.organisation_id, null, 'dispute_release', 'purchased', n,
-        b.purchased_available, b.purchased_held, b.purchased_held, v_key || ':release:' || v.id,
-        p_payment => v.id, p_stripe_object => p_dispute, p_reason => v_reason);
-      v_released := n;
-    end if;
-    if p_remove then
-      if n > 0 then
-        perform app.lot_apply(app.pool_lot(v.organisation_id), p_revoked => n);
-        perform app.write_ledger(v.organisation_id, null, 'refund', 'purchased', -n,
-          b.purchased_available + n, b.purchased_held, b.purchased_held, v_key || ':remove:' || v.id,
-          p_payment => v.id, p_stripe_object => p_dispute, p_reason => v_reason);
-        update public.credit_balances set purchased_available = purchased_available - n
-         where organisation_id = v.organisation_id;
-        v_removed := n;
-      end if;
-      v_used := greatest(v.credits_granted - v.credits_clawed_back - v.refund_shortfall - n, 0);
-      update public.payments
-         set credits_clawed_back = credits_clawed_back + n, refund_shortfall = refund_shortfall + v_used
-       where id = v.id;
-      if v_used > 0 then
-        perform app.audit(v.organisation_id, null, 'stripe', 'credit.refund_shortfall', 'payments', v.id::text,
-          jsonb_build_object('shortfall', v_used, 'reason', v_reason, 'stripe_dispute_id', p_dispute));
-      end if;
-    end if;
-  else
-    for a in
-      select * from public.subscription_allowances
-       where subscription_id = v.subscription_id
-         and period_start >= v.period_start and period_start < v.period_end
-       for update
-    loop
-      n := a.restricted;
-      if n > 0 then
-        update public.subscription_allowances set restricted = 0 where id = a.id;
-        perform app.lot_apply(app.allowance_lot(a.id), p_restricted => -n);
-        perform app.write_ledger(v.organisation_id, null, 'dispute_release', 'subscription', n,
-          app.allowance_available(a), a.held, a.held, v_key || ':release:' || a.id, a.id,
-          p_payment => v.id, p_stripe_object => p_dispute, p_reason => v_reason);
-        v_released := v_released + n;
-      end if;
-      select * into a from public.subscription_allowances where id = a.id;
-      if p_remove or a.status <> 'active' then
-        n := app.allowance_available(a);
-        if n > 0 then
-          perform app.write_ledger(v.organisation_id, null, 'subscription_expiry', 'subscription', -n,
-            n, a.held, a.held, v_key || ':expire:' || a.id, a.id,
-            p_payment => v.id, p_stripe_object => p_dispute, p_reason => v_reason);
-          update public.subscription_allowances set expired = expired + n where id = a.id;
-          perform app.lot_apply(app.allowance_lot(a.id), p_expired => n);
-          v_removed := v_removed + n;
-        end if;
-        if p_remove and a.status = 'active' then
-          update public.subscription_allowances set status = 'voided' where id = a.id;
-          perform app.lot_apply(app.allowance_lot(a.id), p_status => 'voided');
-        end if;
-      end if;
-    end loop;
-    if p_remove then
-      update public.subscriptions set paid_through = least(paid_through, greatest(app.now(), v.period_start))
-       where id = v.subscription_id;
-    end if;
-    perform app.refresh_allowance_cache(v.organisation_id);
-  end if;
-  update public.payments set credits_restricted = 0 where id = v.id;
-  perform app.audit(v.organisation_id, null, 'stripe',
-    case when p_remove then 'credit.dispute_removed' else 'credit.dispute_released' end,
-    'payments', v.id::text,
-    jsonb_build_object('stripe_dispute_id', p_dispute, 'released', v_released, 'removed', v_removed,
-                       'used_not_reversed', v_used));
-  return jsonb_build_object('released', v_released, 'removed', v_removed, 'used_not_reversed', v_used);
-end;
-$$;
-
+create trigger credit_lot_sync_allowance after insert or update on public.subscription_allowances
+  for each row execute function app.lot_sync_allowance();
+create trigger credit_lot_stamp_ledger before insert on public.credit_transactions
+  for each row execute function app.lot_stamp_ledger();
+create trigger credit_lot_apply_ledger after insert on public.credit_transactions
+  for each row when (new.source = 'purchased') execute function app.lot_apply_ledger();
+create trigger credit_lot_stamp_reservation before insert on public.credit_reservations
+  for each row execute function app.lot_stamp_reservation();
 -- ---------------------------------------------------------------------------
 -- Step 10: ledger-to-lot mapping and reconciliation v2 (spec §2.3, §8.4)
 -- ---------------------------------------------------------------------------
@@ -1262,7 +872,8 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Step 11: postconditions Q1-Q8, Q6b and global totals (spec §8.3, §9)
+-- Step 11: postconditions Q1-Q8, Q6b, global totals (Q8c), lot triggers (Q9) and unchanged
+-- inventory definitions (Q10) (spec §8.3, §9; Revision 3 §7)
 -- ---------------------------------------------------------------------------
 do $$
 begin
@@ -1349,7 +960,7 @@ begin
     select * from public.reconcile_lots()
   $q$);
 
-  perform pg_temp.m7_assert_empty('Q9 global totals', $q$
+  perform pg_temp.m7_assert_empty('Q8c global totals', $q$
     select 1 where
       (select (coalesce(sum(purchased_available), 0)::numeric, coalesce(sum(purchased_held), 0)::numeric, coalesce(sum(purchased_restricted), 0)::numeric,
                coalesce(sum(alw_granted), 0)::numeric, coalesce(sum(alw_consumed), 0)::numeric, coalesce(sum(alw_held), 0)::numeric,
@@ -1369,15 +980,50 @@ begin
                (select count(*) from public.credit_reservations)::numeric)
          from public.credit_grants g)
   $q$);
+
+  perform pg_temp.m7_assert_empty('Q9 lot triggers', $q$
+    with actual as (
+      select c.oid::regclass::text as tbl, p.proname::text as fn, t.tgtype::int as tgtype,
+             t.tgenabled::text as enabled, t.tgattr::text as cols, pg_get_triggerdef(t.oid) as def
+      from pg_trigger t
+      join pg_class c on c.oid = t.tgrelid
+      join pg_proc p on p.oid = t.tgfoid
+      join pg_namespace n on n.oid = p.pronamespace
+      where not t.tgisinternal and n.nspname = 'app'
+        and p.proname in ('lot_sync_allowance', 'lot_stamp_ledger', 'lot_apply_ledger', 'lot_stamp_reservation')
+    ), expected (tbl, fn, tgtype, qual) as (values
+      -- tgtype bits: ROW 1, BEFORE 2, INSERT 4, UPDATE 16
+      ('subscription_allowances', 'lot_sync_allowance',    21, false),
+      ('credit_transactions',     'lot_stamp_ledger',       7, false),
+      ('credit_transactions',     'lot_apply_ledger',       5, true),
+      ('credit_reservations',     'lot_stamp_reservation',  7, false))
+    select coalesce(a.fn, e.fn) as fn, a.def from actual a
+    full join expected e on e.fn = a.fn and e.tbl = a.tbl and e.tgtype = a.tgtype
+    where a.fn is null or e.fn is null or a.enabled <> 'O' or a.cols <> ''
+       or (e.qual and position('WHEN ((new.source = ''purchased''' in a.def) = 0)
+       or (not e.qual and position(' WHEN ' in a.def) > 0)
+    union all
+    select fn, null from actual group by fn having count(*) <> 1
+  $q$);
+
+  perform pg_temp.m7_assert_empty('Q10 inventory definitions unchanged', $q$
+    select coalesce(a.fn, b.fn) as fn from m7_fn_pre a full join pg_temp.m7_inventory() b on b.fn = a.fn
+    where a.def_md5 is distinct from b.def_md5
+  $q$);
 end $$;
 
 -- ---------------------------------------------------------------------------
--- Step 12: privileges (SEC-L5: service role only)
+-- Step 12: privileges (SEC-L5: service role only; trigger functions cannot be called directly)
 -- ---------------------------------------------------------------------------
 revoke all on function app.lot_remaining(public.credit_grants) from public, anon, authenticated;
 revoke all on function app.pool_lot(uuid) from public, anon, authenticated;
 revoke all on function app.allowance_lot(uuid) from public, anon, authenticated;
-revoke all on function app.lot_apply(uuid, integer, integer, integer, integer, integer, integer, text) from public, anon, authenticated;
+revoke all on function app.lot_check_supplied(uuid, uuid, public.credit_source, uuid) from public, anon, authenticated;
+revoke all on function app.lot_drift(text, uuid, uuid, text, text, bigint, bigint) from public, anon, authenticated;
+revoke all on function app.lot_sync_allowance() from public, anon, authenticated;
+revoke all on function app.lot_stamp_ledger() from public, anon, authenticated;
+revoke all on function app.lot_apply_ledger() from public, anon, authenticated;
+revoke all on function app.lot_stamp_reservation() from public, anon, authenticated;
 revoke all on function app.ledger_grant_id(public.credit_transactions) from public, anon, authenticated;
 revoke all on function app.credit_grants_guard() from public, anon, authenticated;
 revoke all on function app.credit_grants_ownership() from public, anon, authenticated;

@@ -1,0 +1,345 @@
+{
+  "R1d_state": {
+    "L1": {
+      "allowances": [
+        [
+          5,
+          1,
+          0,
+          4,
+          0,
+          "voided"
+        ]
+      ],
+      "voided": [
+        {
+          "period_index": 0,
+          "status": "voided",
+          "alpha": true,
+          "beta": true,
+          "rev21": true
+        }
+      ]
+    },
+    "L2": {
+      "allowances": [
+        [
+          5,
+          5,
+          0,
+          0,
+          0,
+          "voided"
+        ]
+      ],
+      "voided": [
+        {
+          "period_index": 0,
+          "status": "voided",
+          "alpha": false,
+          "beta": true,
+          "rev21": true
+        }
+      ]
+    },
+    "L3": {
+      "allowances": [
+        [
+          5,
+          1,
+          1,
+          3,
+          0,
+          "voided"
+        ]
+      ],
+      "voided": [
+        {
+          "period_index": 0,
+          "status": "voided",
+          "alpha": true,
+          "beta": true,
+          "rev21": true
+        }
+      ]
+    },
+    "L4": {
+      "allowances": [
+        [
+          5,
+          5,
+          0,
+          0,
+          0,
+          "voided"
+        ]
+      ],
+      "voided": [
+        {
+          "period_index": 0,
+          "status": "voided",
+          "alpha": false,
+          "beta": true,
+          "rev21": true
+        }
+      ]
+    },
+    "L5": {
+      "allowances": [
+        [
+          5,
+          0,
+          0,
+          5,
+          0,
+          "expired"
+        ],
+        [
+          5,
+          0,
+          0,
+          5,
+          0,
+          "expired"
+        ],
+        [
+          5,
+          1,
+          0,
+          4,
+          0,
+          "voided"
+        ]
+      ],
+      "voided": [
+        {
+          "period_index": 2,
+          "status": "voided",
+          "alpha": true,
+          "beta": true,
+          "rev21": true
+        }
+      ]
+    },
+    "L6": {
+      "allowances": [
+        [
+          5,
+          2,
+          0,
+          3,
+          0,
+          "expired"
+        ]
+      ],
+      "voided": []
+    },
+    "L7": {
+      "allowances": [
+        [
+          5,
+          0,
+          0,
+          5,
+          0,
+          "expired"
+        ],
+        [
+          5,
+          0,
+          0,
+          5,
+          0,
+          "voided"
+        ]
+      ],
+      "voided": [
+        {
+          "period_index": 1,
+          "status": "voided",
+          "alpha": true,
+          "beta": false,
+          "rev21": false
+        }
+      ]
+    }
+  },
+  "L7_race": {
+    "v_transaction_start": "2026-12-16T22:12:03.107Z",
+    "refund": {
+      "status": "applied",
+      "voided": 5,
+      "duplicate": false,
+      "payment_id": "96aaabbe-0545-4d27-b15f-ec48b8cd3bfd",
+      "organisation_id": "202df59b-3e91-4d13-8aab-0f7a0e76689a"
+    }
+  },
+  "R1d_firing": {},
+  "R1d_lots": {
+    "L1": [
+      [
+        5,
+        1,
+        0,
+        4,
+        0,
+        0,
+        0,
+        "voided"
+      ]
+    ],
+    "L2": [
+      [
+        5,
+        5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        "voided"
+      ]
+    ],
+    "L3": [
+      [
+        5,
+        1,
+        1,
+        3,
+        0,
+        0,
+        0,
+        "voided"
+      ]
+    ],
+    "L4": [
+      [
+        5,
+        5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        "voided"
+      ]
+    ],
+    "L5": [
+      [
+        5,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        "expired"
+      ],
+      [
+        5,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        "expired"
+      ],
+      [
+        5,
+        1,
+        0,
+        4,
+        0,
+        0,
+        0,
+        "voided"
+      ]
+    ],
+    "L6": [
+      [
+        5,
+        2,
+        0,
+        3,
+        0,
+        0,
+        0,
+        "expired"
+      ]
+    ],
+    "L7": [
+      [
+        5,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        "expired"
+      ],
+      [
+        5,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        "voided"
+      ]
+    ]
+  },
+  "L8": {
+    "v_transaction_start": "2026-12-16T22:12:04.323Z",
+    "refund": {
+      "status": "applied",
+      "voided": 0,
+      "duplicate": false,
+      "payment_id": "2c86aece-c56b-44e8-85a6-699da03f4974",
+      "organisation_id": "2d619dd0-58b6-4c43-b2bc-3f818be8a91f"
+    },
+    "allowances": [
+      [
+        0,
+        5,
+        0,
+        0,
+        5,
+        0,
+        "expired"
+      ],
+      [
+        1,
+        5,
+        0,
+        5,
+        0,
+        0,
+        "voided"
+      ]
+    ],
+    "voided": [
+      {
+        "period_index": 1,
+        "status": "voided",
+        "alpha": false,
+        "beta": false,
+        "rev21": false
+      }
+    ],
+    "refund_expiry_rows": 0,
+    "firing_in_isolation": {
+      "P3c allowance status": [
+        {
+          "id": "bacd2e1a-d473-4853-9e2d-5d3bbe8cafa7",
+          "part": "iii"
+        }
+      ]
+    },
+    "exit": 1,
+    "aborted_at": "P3c allowance status",
+    "detail": "[{\\\"id\\\": \\\"bacd2e1a-d473-4853-9e2d-5d3bbe8cafa7\\\", \\\"part\\\": \\\"iii\\\"}]"
+  }
+}

@@ -1,0 +1,131 @@
+{
+  "purchasedPaths": {
+    "steps": [
+      "first purchase (pool lot created)",
+      "admin +2",
+      "admin -1",
+      "admin -100 refused (no row)",
+      "hold, consume",
+      "hold, dead job (release)",
+      "partial refund",
+      "dispute opened on a pack",
+      "refund during open dispute",
+      "dispute opened",
+      "dispute won",
+      "dispute opened (1)",
+      "dispute lost",
+      "refund with nothing left (shortfall, zero removal)"
+    ],
+    "purchased_ledger_rows": 22,
+    "pool": {
+      "id": "c9f39aa9-9363-4c51-9396-2fe94ab9e07c",
+      "granted": 44,
+      "consumed": 1,
+      "held": 0,
+      "expired": 0,
+      "restricted": 0,
+      "revoked": 43,
+      "status": "exhausted",
+      "remaining": 0
+    }
+  },
+  "exactlyOnce": {
+    "purchased_rows": 10,
+    "lot_updates": 10
+  },
+  "positive": {
+    "P-LD1": {
+      "code": "PL001",
+      "message": "LOT_DRIFT: purchased credit lot does not match the credit balance",
+      "detail": "check=D2 organisation=<uuid> grant=<uuid> ledger_key=purchase:cs_m7_drift_<uuid> type=purchase_allocation expected=6 found=5",
+      "hint": "Do not repair manually. Run public.reconcile_lots and report to the owner.",
+      "drift_reported": [
+        "purchased_available",
+        "lot_vs_cache:purchased_available"
+      ]
+    },
+    "P-LD2": {
+      "code": "PL001",
+      "message": "LOT_DRIFT: purchased credit lot does not match the credit balance",
+      "detail": "check=D3 organisation=<uuid> grant=<uuid> ledger_key=reserve:generation:gen_m7_drift_<uuid> type=reservation expected=0 found=1",
+      "hint": "Do not repair manually. Run public.reconcile_lots and report to the owner.",
+      "drift_reported": [
+        "lot_held:<uuid>",
+        "lot_held_reservations:<uuid>",
+        "lot_vs_cache:purchased_held"
+      ]
+    },
+    "P-LD2b": {
+      "code": "PL001",
+      "message": "LOT_DRIFT: purchased credit lot does not match the credit balance",
+      "detail": "check=D2 organisation=<uuid> grant=<uuid> ledger_key=reserve:generation:gen_m7_drift_<uuid> type=reservation expected=5 found=4",
+      "hint": "Do not repair manually. Run public.reconcile_lots and report to the owner.",
+      "drift_reported": [
+        "lot_available:<uuid>",
+        "lot_held:<uuid>",
+        "lot_held_reservations:<uuid>",
+        "lot_vs_cache:purchased_available",
+        "lot_vs_cache:purchased_held"
+      ]
+    },
+    "P-LD3": {
+      "code": "PL001",
+      "message": "LOT_DRIFT: purchased credit lot does not match the credit balance",
+      "detail": "check=D7 organisation=<uuid> grant=<uuid> ledger_key=purchase:cs_m7_drift_<uuid> type=purchase_allocation expected=1 found=0",
+      "hint": "Do not repair manually. Run public.reconcile_lots and report to the owner.",
+      "drift_reported": [
+        "purchased_restricted",
+        "lot_vs_cache:purchased_restricted"
+      ]
+    },
+    "P-LD4": {
+      "code": "PL001",
+      "message": "LOT_DRIFT: purchased credit lot does not match the credit balance",
+      "detail": "check=D1 organisation=<uuid> grant=<uuid> ledger_key=adj_m7_drift_<uuid> type=admin_adjustment expected=0 found=1",
+      "hint": "Do not repair manually. Run public.reconcile_lots and report to the owner.",
+      "drift_reported": [
+        "lot_available:<uuid>",
+        "lot_vs_cache:purchased_available"
+      ]
+    }
+  },
+  "mutation": {
+    "code": "PL001",
+    "detail": "check=D5 organisation=<uuid> grant=<uuid> ledger_key=refund_m7_mut_<uuid> type=refund expected=4 found=5"
+  },
+  "optionA": {
+    "code": "PL001",
+    "swept_after_undo": 2
+  },
+  "injected": {
+    "TA": {
+      "error": "M7_INJECTED_TRIGGER_FAILURE_TA",
+      "retried": true
+    },
+    "TL1": {
+      "error": "M7_INJECTED_TRIGGER_FAILURE_TL1",
+      "retried": true
+    },
+    "TL2": {
+      "error": "M7_INJECTED_TRIGGER_FAILURE_TL2",
+      "retried": true
+    },
+    "TR": {
+      "error": "M7_INJECTED_TRIGGER_FAILURE_TR",
+      "retried": true
+    }
+  },
+  "rollbackRefused": {
+    "exit": 1,
+    "message": "M7_ROLLBACK_CHECK_FAILED precondition reconcile"
+  },
+  "rollback": {
+    "exit": 0,
+    "ms": 842
+  },
+  "reapply": {
+    "exit": 0,
+    "ms": 906,
+    "lots": 14
+  }
+}

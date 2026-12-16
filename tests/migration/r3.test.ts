@@ -33,9 +33,10 @@ const POINTS: Record<string, { marker: string; what: string }> = {
   F1: { marker: STEP(5, 'subscription lots'), what: 'after step 4 (enum, table, triggers, policy)' },
   F2: { marker: STEP(7, 'reservations assigned'), what: 'after steps 5-6 (lots inserted)' },
   F3: { marker: STEP(8, 'ledger grant_id'), what: 'after step 7 (reservation grant_id backfilled, not null)' },
+  // Revision 3 §9.3: F4 is after the triggers are created (step 9), before step 10.
   F4: {
-    marker: 'create or replace function app.expire_allowances',
-    what: 'inside step 9: after app.write_ledger is replaced, before the remaining functions',
+    marker: STEP(10, 'ledger-to-lot mapping'),
+    what: 'after step 9 (lot helpers and the four lot triggers created), before step 10',
   },
   F5: { marker: STEP(11, 'postconditions'), what: 'after step 10 (reconcile_balances v2 created)' },
 };
@@ -148,13 +149,12 @@ describe('R3: injected late failures roll back completely and the retry is safe'
     const at = Object.values(POINTS).map((p) => sql.indexOf(p.marker));
     expect(at.every((i) => i > 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    // F4 lies strictly between the first and the last function replaced in step 9.
-    const step9 = sql.indexOf(STEP(9, 'credit primitives'));
-    const step10 = sql.indexOf(STEP(10, 'ledger-to-lot mapping'));
-    const firstFn = sql.indexOf('create or replace function app.write_ledger');
-    const lastFn = sql.lastIndexOf('create or replace function', step10);
-    expect(step9).toBeLessThan(firstFn);
-    expect(firstFn).toBeLessThan(at[3]);
-    expect(at[3]).toBeLessThan(lastFn);
+    // F4 lies after the last lot trigger created in step 9 and before step 10 (Revision 3 §9.3).
+    const step9 = sql.indexOf(STEP(9, 'lot helpers and the four lot triggers'));
+    const lastTrigger = sql.lastIndexOf('create trigger credit_lot_');
+    expect(step9).toBeGreaterThan(0);
+    expect(step9).toBeLessThan(lastTrigger);
+    expect(lastTrigger).toBeLessThan(at[3]);
+    expect(sql.indexOf(STEP(10, 'ledger-to-lot mapping'))).toBe(at[3]);
   });
 });

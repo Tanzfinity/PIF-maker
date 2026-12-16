@@ -1,0 +1,68 @@
+{
+  "apply": {
+    "exit": 0,
+    "ms": 3831
+  },
+  "calls": {
+    "grant": {
+      "ok": true,
+      "ms": 2165.9197349999995,
+      "v": {
+        "credits": 1,
+        "duplicate": false,
+        "payment_id": "ca61b246-baca-402c-a58c-66dd6e6791fa"
+      }
+    },
+    "refund": {
+      "ok": true,
+      "ms": 2166.4240569999997,
+      "v": {
+        "removed": 1,
+        "duplicate": false,
+        "shortfall": 0
+      }
+    },
+    "generation": {
+      "ok": true,
+      "ms": 2175.89667,
+      "v": {
+        "charged": true,
+        "outcome": "credit",
+        "version_id": "81d953f8-f734-4420-b259-4fb216b2dcc5",
+        "credit_source": "purchased",
+        "generation_job_id": "2833b06c-6a1e-4ffe-a693-410f72f7b1f3"
+      }
+    }
+  },
+  "state": [
+    {
+      "label": "grant",
+      "purchased_available": 6,
+      "purchased_held": 0,
+      "lot_remaining": 6,
+      "lot_held": 0,
+      "ledger_rows_with_grant": 1,
+      "held_reservations": 0
+    },
+    {
+      "label": "refund",
+      "purchased_available": 24,
+      "purchased_held": 0,
+      "lot_remaining": 24,
+      "lot_held": 0,
+      "ledger_rows_with_grant": 1,
+      "held_reservations": 0
+    },
+    {
+      "label": "generation",
+      "purchased_available": 24,
+      "purchased_held": 1,
+      "lot_remaining": 24,
+      "lot_held": 1,
+      "ledger_rows_with_grant": 1,
+      "held_reservations": 1
+    }
+  ],
+  "reconcile_balances_v2": [],
+  "reconcile_lots": []
+}
