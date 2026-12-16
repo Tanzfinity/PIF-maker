@@ -164,3 +164,6 @@ Stage 7.1 remains a specification awaiting owner approval; none of these decisio
 | D-R3-2 | Four row triggers as the only lot writers; migration 3100 replaces no credit-writing function | **Conditionally approved** (direction only; subject to final technical review and implementation authorisation) | §4, §5 |
 | D-R3-3 | Effect of a genuine drift on the multi-organisation batch functions | **Option A approved:** integrity incident; shared stop-the-line accepted; Option C not implemented; sweep and lease-reaper bodies unchanged; incident procedure required | §4.5.9, §11.1 |
 | D-R3-4 | Trigger performance thresholds | **Approved:** at p95, ≤ 25 % relative **and** ≤ 5 ms absolute additional latency; both must pass; p50/p95/p99 reported | §8.7, §9.4 |
+| D-R3-5 | Incident recovery for persistent `LOT_DRIFT`: lot re-derivation (M-R2), and whether an incident-time rollback variant is needed | **Open (Revision 3.3).** M-R2 is deferred to a separately reviewed, owner-approved recovery specification meeting §11.1.6a. It is a precondition for hosted use (S11) | §11.1.6, §11.1.6a |
+
+Revision 3.3 (documentation corrections) also: C-h no longer infers order from `created_at` (§11.1.4a); alerting S10 is split into specification, implementation and verified delivery, and D47 remains **open** until the owner approves the alerting service and its cost.
