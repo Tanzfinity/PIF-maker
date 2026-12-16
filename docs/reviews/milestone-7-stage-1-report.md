@@ -277,11 +277,13 @@ Evidence: `milestone-7-stage-1-perf-rev3.json`.
 
 **Correction:** the assertion is now bounded by the call window, `t0 + 40 000 ≤ deadline ≤ t1 + 40 000`. Its lower bound is tighter than before (39 000), so the test is not weakened.
 
-**For this commit:** the result is recorded in the completion message. Blocked or failed is reported as such, never as passed. ClamAV's Docker Hub pull failed on `9dfe336` (429 / authentication). If it fails again, CI is **blocked**: ClamAV is not disabled or bypassed, and the run is not retried repeatedly.
+**`efef5ce` (run 49920773274): failed** at "Lint, format, typecheck". `prettier --check` reported the six new `*-rev3` evidence JSON files as not formatted (they were written by the tests, not by Prettier). All later steps were skipped, so this run does not count as evidence for unit, database or end-to-end tests. Correction: the six files were reformatted with Prettier. A sorted `jq` comparison before and after shows the data is identical; only whitespace changed.
+
+**The follow-up commit:** the result is recorded in the completion message. Blocked or failed is reported as such, never as passed. ClamAV's Docker Hub pull failed on `9dfe336` (429 / authentication). If it fails again, CI is **blocked**: ClamAV is not disabled or bypassed, and the run is not retried repeatedly.
 
 ## 9. Commit
 
-Recorded in the completion message, together with the CI run for it.
+Implementation: `efef5ce`. Evidence-formatting fix: the follow-up commit, recorded in the completion message.
 
 ## 10. Blockers, limitations and spec criteria not run
 

@@ -39,21 +39,14 @@
       "message": "LOT_DRIFT: purchased credit lot does not match the credit balance",
       "detail": "check=D2 organisation=<uuid> grant=<uuid> ledger_key=purchase:cs_m7_drift_<uuid> type=purchase_allocation expected=6 found=5",
       "hint": "Do not repair manually. Run public.reconcile_lots and report to the owner.",
-      "drift_reported": [
-        "purchased_available",
-        "lot_vs_cache:purchased_available"
-      ]
+      "drift_reported": ["purchased_available", "lot_vs_cache:purchased_available"]
     },
     "P-LD2": {
       "code": "PL001",
       "message": "LOT_DRIFT: purchased credit lot does not match the credit balance",
       "detail": "check=D3 organisation=<uuid> grant=<uuid> ledger_key=reserve:generation:gen_m7_drift_<uuid> type=reservation expected=0 found=1",
       "hint": "Do not repair manually. Run public.reconcile_lots and report to the owner.",
-      "drift_reported": [
-        "lot_held:<uuid>",
-        "lot_held_reservations:<uuid>",
-        "lot_vs_cache:purchased_held"
-      ]
+      "drift_reported": ["lot_held:<uuid>", "lot_held_reservations:<uuid>", "lot_vs_cache:purchased_held"]
     },
     "P-LD2b": {
       "code": "PL001",
@@ -73,20 +66,14 @@
       "message": "LOT_DRIFT: purchased credit lot does not match the credit balance",
       "detail": "check=D7 organisation=<uuid> grant=<uuid> ledger_key=purchase:cs_m7_drift_<uuid> type=purchase_allocation expected=1 found=0",
       "hint": "Do not repair manually. Run public.reconcile_lots and report to the owner.",
-      "drift_reported": [
-        "purchased_restricted",
-        "lot_vs_cache:purchased_restricted"
-      ]
+      "drift_reported": ["purchased_restricted", "lot_vs_cache:purchased_restricted"]
     },
     "P-LD4": {
       "code": "PL001",
       "message": "LOT_DRIFT: purchased credit lot does not match the credit balance",
       "detail": "check=D1 organisation=<uuid> grant=<uuid> ledger_key=adj_m7_drift_<uuid> type=admin_adjustment expected=0 found=1",
       "hint": "Do not repair manually. Run public.reconcile_lots and report to the owner.",
-      "drift_reported": [
-        "lot_available:<uuid>",
-        "lot_vs_cache:purchased_available"
-      ]
+      "drift_reported": ["lot_available:<uuid>", "lot_vs_cache:purchased_available"]
     }
   },
   "mutation": {

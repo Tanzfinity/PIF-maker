@@ -2,14 +2,8 @@
   "N1": {
     "exit": 1,
     "aborted_at": "P4 purchased rows without balance",
-    "expected": [
-      "P5d purchased reservation without balance",
-      "P4 purchased rows without balance"
-    ],
-    "expected_first_failing": [
-      "P5d purchased reservation without balance",
-      "P4 purchased rows without balance"
-    ],
+    "expected": ["P5d purchased reservation without balance", "P4 purchased rows without balance"],
+    "expected_first_failing": ["P5d purchased reservation without balance", "P4 purchased rows without balance"],
     "firing_in_isolation": {
       "P4 purchased rows without balance": [
         {
@@ -29,9 +23,7 @@
   "N2": {
     "exit": 1,
     "aborted_at": "P1 reconcile_balances",
-    "expected": [
-      "P5e purchased reservation without granting history"
-    ],
+    "expected": ["P5e purchased reservation without granting history"],
     "expected_first_failing": "P1 reconcile_balances",
     "firing_in_isolation": {
       "P1 reconcile_balances": [
@@ -63,12 +55,8 @@
   "N2′": {
     "exit": 1,
     "aborted_at": "P5e purchased reservation without granting history",
-    "expected": [
-      "P5e purchased reservation without granting history"
-    ],
-    "expected_first_failing": [
-      "P5e purchased reservation without granting history"
-    ],
+    "expected": ["P5e purchased reservation without granting history"],
+    "expected_first_failing": ["P5e purchased reservation without granting history"],
     "firing_in_isolation": {
       "P5e purchased reservation without granting history": [
         {
@@ -80,10 +68,7 @@
   "N3": {
     "exit": 1,
     "aborted_at": "P1 reconcile_balances",
-    "expected": [
-      "P3a allowance counters",
-      "P6 held reservations"
-    ],
+    "expected": ["P3a allowance counters", "P6 held reservations"],
     "expected_first_failing": "P1 reconcile_balances",
     "firing_in_isolation": {
       "P1 reconcile_balances": [
@@ -116,9 +101,7 @@
   "N4": {
     "exit": 1,
     "aborted_at": "P1 reconcile_balances",
-    "expected": [
-      "P3a allowance counters"
-    ],
+    "expected": ["P3a allowance counters"],
     "expected_first_failing": "P1 reconcile_balances",
     "firing_in_isolation": {
       "P1 reconcile_balances": [
@@ -140,12 +123,8 @@
   "N5": {
     "exit": 1,
     "aborted_at": "P3c allowance status",
-    "expected": [
-      "P3c allowance status"
-    ],
-    "expected_first_failing": [
-      "P3c allowance status"
-    ],
+    "expected": ["P3c allowance status"],
+    "expected_first_failing": ["P3c allowance status"],
     "firing_in_isolation": {
       "P3c allowance status": [
         {
@@ -158,12 +137,8 @@
   "N6": {
     "exit": 1,
     "aborted_at": "P3c allowance status",
-    "expected": [
-      "P3c allowance status"
-    ],
-    "expected_first_failing": [
-      "P3c allowance status"
-    ],
+    "expected": ["P3c allowance status"],
+    "expected_first_failing": ["P3c allowance status"],
     "firing_in_isolation": {
       "P3c allowance status": [
         {
@@ -176,12 +151,8 @@
   "N7": {
     "exit": 1,
     "aborted_at": "P3b ledger row shapes",
-    "expected": [
-      "P3b ledger row shapes"
-    ],
-    "expected_first_failing": [
-      "P3b ledger row shapes"
-    ],
+    "expected": ["P3b ledger row shapes"],
+    "expected_first_failing": ["P3b ledger row shapes"],
     "firing_in_isolation": {
       "P3b ledger row shapes": [
         {
@@ -193,9 +164,7 @@
   "N8": {
     "exit": 1,
     "aborted_at": "P1 reconcile_balances",
-    "expected": [
-      "P5c reservation settlement rows"
-    ],
+    "expected": ["P5c reservation settlement rows"],
     "expected_first_failing": "P1 reconcile_balances",
     "firing_in_isolation": {
       "P1 reconcile_balances": [
@@ -216,12 +185,8 @@
   "N9": {
     "exit": 1,
     "aborted_at": "C0 credit_transactions columns",
-    "expected": [
-      "C0 credit_transactions columns"
-    ],
-    "expected_first_failing": [
-      "C0 credit_transactions columns"
-    ],
+    "expected": ["C0 credit_transactions columns"],
+    "expected_first_failing": ["C0 credit_transactions columns"],
     "firing_in_isolation": {
       "C0 credit_transactions columns": [
         {
@@ -233,12 +198,8 @@
   "N10a": {
     "exit": 1,
     "aborted_at": "P3c allowance status",
-    "expected": [
-      "P3c allowance status"
-    ],
-    "expected_first_failing": [
-      "P3c allowance status"
-    ],
+    "expected": ["P3c allowance status"],
+    "expected_first_failing": ["P3c allowance status"],
     "firing_in_isolation": {
       "P3c allowance status": [
         {
@@ -258,12 +219,8 @@
   "N10b": {
     "exit": 1,
     "aborted_at": "P3c allowance status",
-    "expected": [
-      "P3c allowance status"
-    ],
-    "expected_first_failing": [
-      "P3c allowance status"
-    ],
+    "expected": ["P3c allowance status"],
+    "expected_first_failing": ["P3c allowance status"],
     "firing_in_isolation": {
       "P3c allowance status": [
         {
@@ -283,9 +240,7 @@
   "N10c": {
     "exit": 1,
     "aborted_at": "P3a allowance counters",
-    "expected": [
-      "P3c allowance status"
-    ],
+    "expected": ["P3c allowance status"],
     "expected_first_failing": "P3a allowance counters",
     "firing_in_isolation": {
       "P3a allowance counters": [
@@ -312,12 +267,8 @@
   "N10c′": {
     "exit": 1,
     "aborted_at": "P3c allowance status",
-    "expected": [
-      "P3c allowance status"
-    ],
-    "expected_first_failing": [
-      "P3c allowance status"
-    ],
+    "expected": ["P3c allowance status"],
+    "expected_first_failing": ["P3c allowance status"],
     "firing_in_isolation": {
       "P3c allowance status": [
         {
@@ -337,12 +288,8 @@
   "N10d": {
     "exit": 1,
     "aborted_at": "P3c allowance status",
-    "expected": [
-      "P3c allowance status"
-    ],
-    "expected_first_failing": [
-      "P3c allowance status"
-    ],
+    "expected": ["P3c allowance status"],
+    "expected_first_failing": ["P3c allowance status"],
     "firing_in_isolation": {
       "P3c allowance status": [
         {
@@ -362,12 +309,8 @@
   "N10e": {
     "exit": 1,
     "aborted_at": "P3c allowance status",
-    "expected": [
-      "P3c allowance status"
-    ],
-    "expected_first_failing": [
-      "P3c allowance status"
-    ],
+    "expected": ["P3c allowance status"],
+    "expected_first_failing": ["P3c allowance status"],
     "firing_in_isolation": {
       "P3c allowance status": [
         {
@@ -387,9 +330,7 @@
   "N10f": {
     "exit": 1,
     "aborted_at": "P3a allowance counters",
-    "expected": [
-      "P3c allowance status"
-    ],
+    "expected": ["P3c allowance status"],
     "expected_first_failing": "P3a allowance counters",
     "firing_in_isolation": {
       "P3a allowance counters": [
@@ -416,12 +357,8 @@
   "N10f′": {
     "exit": 1,
     "aborted_at": "P3c allowance status",
-    "expected": [
-      "P3c allowance status"
-    ],
-    "expected_first_failing": [
-      "P3c allowance status"
-    ],
+    "expected": ["P3c allowance status"],
+    "expected_first_failing": ["P3c allowance status"],
     "firing_in_isolation": {
       "P3c allowance status": [
         {
@@ -441,12 +378,8 @@
   "N10g": {
     "exit": 1,
     "aborted_at": "P3c allowance status",
-    "expected": [
-      "P3c allowance status"
-    ],
-    "expected_first_failing": [
-      "P3c allowance status"
-    ],
+    "expected": ["P3c allowance status"],
+    "expected_first_failing": ["P3c allowance status"],
     "firing_in_isolation": {
       "P3c allowance status": [
         {
@@ -480,12 +413,8 @@
   "H": {
     "exit": 1,
     "aborted_at": "P1 reconcile_balances",
-    "expected": [
-      "P1 reconcile_balances"
-    ],
-    "expected_first_failing": [
-      "P1 reconcile_balances"
-    ],
+    "expected": ["P1 reconcile_balances"],
+    "expected_first_failing": ["P1 reconcile_balances"],
     "firing_in_isolation": {
       "P1 reconcile_balances": [
         {
