@@ -95,7 +95,15 @@ failed the test as expected and was removed.
 | `npm audit --audit-level=high` | 0 vulnerabilities |
 
 New: `integrity-guards.test.ts` (10), the permission-matrix test in `rls.test.ts` (1),
-`reconciliation.test.ts` (6) and `integrity-sweep.test.ts` (7). CI result: see the commit report.
+`reconciliation.test.ts` (6) and `integrity-sweep.test.ts` (7).
+
+**CI:**
+
+- Run 49687279420 on `da2eb74` **failed** in one e2e test: it removed the current-password field
+  before React hydrated the page, so the field came back and the browser blocked the submit. The
+  server-side check was not involved.
+- After the test fix (`8fd4c26`, wait for hydration), run 49688317028 **passed** every step:
+  audit, lint, unit, 301 database, storage and PDF tests, build, and 26 e2e tests.
 
 ## 6. Unresolved and carried forward
 
