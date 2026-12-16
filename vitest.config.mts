@@ -57,6 +57,23 @@ export default defineConfig({
             },
           ]
         : []),
+      // Stage 7.1 migration dry run (spec §10, R1–R5): local stack only, synthetic data only, each
+      // scenario in its own throwaway database cloned from m7_base (scripts/m7-template.sh).
+      ...(process.env.M7_MIGRATION
+        ? [
+            {
+              resolve: { alias },
+              test: {
+                name: 'migration',
+                include: ['tests/migration/**/*.test.ts'],
+                environment: 'node' as const,
+                fileParallelism: false,
+                testTimeout: 1_800_000,
+                hookTimeout: 600_000,
+              },
+            },
+          ]
+        : []),
       // Stripe test-mode run (Milestone 4): needs a test key and network access; never in CI.
       ...(process.env.STRIPE_TEST_MODE_RUN
         ? [

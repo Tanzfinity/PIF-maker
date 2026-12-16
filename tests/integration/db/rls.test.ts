@@ -141,12 +141,12 @@ describe('organisation isolation', () => {
   it('every public table has RLS enabled', async () => {
     const rows = await sql(`select tablename from pg_tables where schemaname = 'public' and not rowsecurity`);
     expect(rows).toEqual([]);
-    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(37);
+    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(38);
   });
 
   it('an outsider sees none of another organisation’s rows in any table', async () => {
     const tables = await orgScopedTables();
-    expect(tables.length).toBe(29);
+    expect(tables.length).toBe(30);
     for (const t of tables) {
       const out = await asUser(B.userId, async (c) => {
         try {
@@ -643,6 +643,8 @@ const MATRIX: Record<string, string> = {
   change_history: '---- ---- r--- r--- r--- r---',
   checkout_sessions: '---- ---- ---- ---- r--- r---',
   credit_balances: '---- ---- r--- r--- r--- r---',
+  // Stage 7.1 credit lots: read-only for members, written only by the credit functions.
+  credit_grants: '---- ---- r--- r--- r--- r---',
   credit_products: '---- r--- r--- r--- r--- r---',
   credit_reservations: '---- ---- r--- r--- r--- r---',
   credit_transactions: '---- ---- r--- r--- r--- r---',
