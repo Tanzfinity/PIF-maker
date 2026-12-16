@@ -6,6 +6,10 @@
 - **Base:** `9dfe336` (validation stopped at the R5 finding)
 - **Revises:** `docs/reviews/milestone-7-stage-1-legacy-migration-spec.md` (Revision 2.3 with Correction 2.3-A). This document is part of that specification. Where the two differ, this document applies. §13 lists every superseded section.
 - **Owner decision:** Option 2 of the R5 finding report. The architecture revision is authorised; implementation is not.
+- **Owner decisions on Revision 3 (2026-12-16):**
+  - **D-R3-2:** conditionally approved. This approves the four-trigger direction, not its implementation.
+  - **D-R3-1:** approved. `LOT_DRIFT` protection is enabled in the design (§4.5).
+  - Revision 3 remains subject to final technical review and explicit implementation authorisation.
 
 **Evidence that this revision keeps unchanged:**
 
@@ -27,6 +31,18 @@ Revision 3 moves **every** write to `credit_grants` out of the credit functions 
 
 - **Superseded:** §2.4, §5.2 steps 9–10, §6 (concurrency row), §7, §10.4 (R3 F4, R4, R5), §11.1, §11.3, §12.1, §12.3 and §12.5 of the base specification. §13 gives the detail.
 - **Unchanged:** the lot model (§2.1–2.3, §2.5), preconditions P1–P6, snapshot S, postconditions Q1–Q8 and Q6b, the refusal fixtures, M1, M2 and ADR 0006 §4.
+
+**Revision 3.1 (2026-12-16): LOT_DRIFT definition and verification [C-12].** Following D-R3-1 (approved) and D-R3-2 (conditionally approved):
+
+- the optional assertion becomes the exact `LOT_DRIFT` specification (§4.5);
+- a proof that legitimate operations, concurrent or not, cannot raise it (§5.1);
+- a point-by-point verification of the four-trigger design (§5.2);
+- a new postcondition Q10: every credit-writing function definition is unchanged by 3100 (§7);
+- the mandatory proof and test requirements 1–12 (§8.4–8.9) and the acceptance criteria that follow from them (§9.4);
+- two new owner decisions: D-R3-3, the cross-organisation effect of a genuine drift on batch functions (§4.5.9), and D-R3-4, performance thresholds (§8.7);
+- uncertainties U23–U27.
+
+The trigger design of Revision 3 is otherwise unchanged.
 
 ---
 
@@ -267,10 +283,7 @@ They take no arguments and use only `NEW` (and `TG_OP`). The names below are pro
 
 - Status is recomputed as in step 6: `exhausted` iff remaining = 0, held = 0 and restricted = 0, else `active`.
 - These are exactly the per-row terms of step 6's sums (`g`, `c`, `h`, `r`, `v`). In every row, the change in remaining (`granted − consumed − held − expired − restricted − revoked`) equals `q`, which is `available_after − available_before`.
-- **Optional fail-closed assertion (owner decision D-R3-1, §12):** after the update, require pool remaining = `NEW.available_after` and pool held = `NEW.held_after`, or raise `LOT_DRIFT`.
-  - These hold in every consistent state, because purchased ledger rows carry `purchased_available` and `purchased_held` (verified in all seven 3000 writers).
-  - A failure means pre-existing inconsistency, and the owner's rule is to stop on any discrepancy.
-  - **Recommendation:** enable it.
+- **LOT_DRIFT protection (D-R3-1, approved).** Before the pool lot is written, T-L2 checks it against the authoritative purchased balance, and it rejects the operation on any discrepancy. It never repairs. §4.5 gives the exact definition, and §5.1 the proof that legitimate operations cannot trigger it.
 - Subscription rows need no T-L2: their lot follows the allowance (T-A). Every 3000 subscription-ledger write is paired with an allowance update in the same transaction.
 
 **T-R `app.lot_stamp_reservation()`: `BEFORE INSERT ON public.credit_reservations FOR EACH ROW`.**
@@ -327,6 +340,157 @@ They take no arguments and use only `NEW` (and `TG_OP`). The names below are pro
 - The triggers derive the lot from `NEW.organisation_id` and `NEW.allowance_id`. They never accept a lot from another organisation (validation in T-L1 and T-R; ownership trigger on `credit_grants`).
 - `credit_grants` keeps the base §11.2 RLS: `select` for members (viewer and above) of the organisation; no insert, update or delete grants.
 - The trigger functions are SECURITY DEFINER with an empty search path. They write `credit_grants` regardless of the caller, which is required, since every caller is already a SECURITY DEFINER credit function.
+
+### 4.5 LOT_DRIFT protection (D-R3-1, approved)
+
+**4.5.1 Purpose.** A purchased-credit operation is rejected when the organisation's pooled purchased lot disagrees with its authoritative purchased balance in a way no legitimate operation explains. The trigger never repairs.
+- It never changes `credit_balances`.
+- It never inserts, alters or removes a ledger row.
+- It never adjusts the lot to match.
+- It never writes an audit row (one would be rolled back with the failed operation in any case).
+
+**4.5.2 Authoritative values and counters compared.**
+
+| Authoritative (balance) | Where the trigger reads it | Pool lot counter it is compared with |
+|---|---|---|
+| `credit_balances.purchased_available` before the row's effect | `NEW.available_before` | remaining = `granted − consumed − held − expired − restricted − revoked` |
+| `credit_balances.purchased_held` before the row's effect | `NEW.held_before` | `held` |
+| `credit_balances.purchased_available` after the row's effect | `NEW.available_after` | remaining after the update |
+| `credit_balances.purchased_held` after the row's effect | `NEW.held_after` | `held` after the update |
+| `credit_balances.purchased_restricted` | the live balance row, read inside the trigger | `restricted` after the update |
+| (pool lots never expire in 7.1) | constant 0 | `expired` |
+
+**Available-credit calculation.** The lot's available credit is its remaining quantity, `granted − consumed − held − expired − restricted − revoked`. This is the same expression as `app.lot_remaining` and postcondition Q3, so it corresponds to `purchased_available`.
+
+**Why available and held come from the ledger row and not from the live balance row.** Every purchased ledger row records the balance exactly as the writing function read it under the organisation's balance lock (§5.1, P3). The live balance row is not usable at trigger time, because the 3000 functions write the pair in different orders:
+
+| Order | Paths |
+|---|---|
+| Balance updated **before** the ledger row | the other nine paths |
+| Ledger row inserted **before** the balance update | one: the `refund` row of a lost pack dispute in `app.dispute_release` |
+
+A comparison with the live row would therefore be correct or wrong depending on statement order, and would raise false errors on a lost dispute. The ledger row's values do not depend on order.
+
+**Held and restricted credit.**
+- **Held:** compared before and after the row, as above.
+- **Restricted:** credits held for a dispute. The ledger row does not record them, so the trigger reads the live `purchased_restricted` and compares it with the lot's `restricted` **after** applying the row. This is exact for every 3000 path, because every statement that changes `purchased_restricted` is immediately followed by the ledger row that records it:
+  - `app.dispute_hold`;
+  - `app.dispute_release` (release part);
+  - `public.refund_purchase` (release part).
+
+  For all other rows, neither side changes restricted (§5.1, P2 and A2).
+
+**Revoked and expired.**
+- `revoked` and `consumed` have no counterpart column in `credit_balances`. They are therefore not compared individually. They enter the check through remaining.
+- `granted`, `consumed` and `revoked` are also verified individually against the ledger aggregate by `reconcile_lots` (§2.2 formula F), after the apply (S2) and in the daily sweep. The trigger does not recompute the aggregate, which would cost O(history) per operation.
+- `expired` must be 0 on a pool lot.
+
+**4.5.3 Execution order inside T-L2.** All checks run before the lot is written. The first failure raises, and nothing after it runs.
+
+1. **Scope:** `WHEN (NEW.source = 'purchased')`. Subscription rows are never checked here, because their lot is an exact copy of the allowance (T-A).
+2. **Lot identity:** `select … from credit_grants where id = NEW.grant_id for update`. The lot must exist, be `purchased_pool`, and belong to `NEW.organisation_id`. Otherwise raise `LOT_MISSING` or `LOT_OWNERSHIP_MISMATCH`.
+3. **Row shape:** the type must be one of the seven mapped types. Its quantity sign and Δheld must match the type:
+
+   | Type | Quantity | Δheld |
+   |---|---|---|
+   | `purchase_allocation` | q > 0 | 0 |
+   | `admin_adjustment` | q ≠ 0 | 0 |
+   | `refund` | q ≤ 0 | 0 |
+   | `dispute_hold` | q < 0 | 0 |
+   | `dispute_release` | q > 0 | 0 |
+   | `reservation` | q = −1 | +1 |
+   | `release` | q = +1 | −1 |
+   | `pif_generation` | q = 0 | −1 |
+
+   Otherwise raise `LOT_UNMAPPED_TYPE`. Every 3000 writer satisfies these rules (§5.1, P2).
+4. **D1:** `expired = 0`.
+5. **D2:** remaining = `NEW.available_before`.
+6. **D3:** `held = NEW.held_before`.
+7. Compute the new counters with the §4.2 mapping, and the new status.
+8. **D5:** new remaining = `NEW.available_after`.
+9. **D6:** new held = `NEW.held_after`.
+10. **D7:** new restricted = `credit_balances.purchased_restricted` of `NEW.organisation_id`, read in the same transaction.
+11. Write the lot. The table's CHECK constraints and the `credit_grants_guard` trigger still apply.
+
+What D5 and D6 mean:
+- Given D2, D3 and a correct mapping, they always hold.
+- They exist to catch a defect in the mapping itself (proved by the mutation test, §8.6 P-LD5).
+- D2, D3, D7 and D1 detect pre-existing drift in the data.
+
+**4.5.4 Exact error.**
+- `SQLSTATE` **`PL001`**: a dedicated code, so that `LOT_DRIFT` can be monitored and, if D-R3-3 option C is chosen, caught narrowly. No other error uses it.
+- `MESSAGE`: exactly `LOT_DRIFT: purchased credit lot does not match the credit balance`
+- `DETAIL`: `check=<D1|D2|D3|D5|D6|D7> organisation=<uuid> grant=<uuid> ledger_key=<idempotency key> type=<ledger type> expected=<integer> found=<integer>`
+- `HINT`: `Do not repair manually. Run public.reconcile_lots and report to the owner.`
+
+The error carries identifiers and counts only: no customer, payment-card or document content.
+
+The application maps database messages by prefix (`lib/credits/errors.ts`). `LOT_DRIFT` is not in `CREDIT_ERROR_CODES`, so a customer sees the existing `UNEXPECTED` text ("Something went wrong. Please try again."). No application change is needed in 7.1.
+
+The other trigger errors (`LOT_MISSING`, `LOT_OWNERSHIP_MISMATCH`, `LOT_UNMAPPED_TYPE`) use the house convention, `P0001` with the code as the message prefix.
+
+**4.5.5 Transaction rollback.**
+- T-L2 is an AFTER ROW trigger, so raising aborts the `INSERT` into `credit_transactions`.
+- None of the 44 inventory functions has an exception handler: the 3000 catalogue contains no `exception when` clause in any of them. The error therefore propagates to the RPC, and the whole transaction rolls back:
+  - balance updates;
+  - payment updates;
+  - every earlier ledger row of the same call;
+  - reservations and allowance changes;
+  - audit rows;
+  - lot changes, including a pool lot created by T-L1 in the same call.
+- Nothing persists. A webhook-driven call leaves its Stripe event unfinished, and Stripe retries it (test mode only).
+
+**4.5.6 How a detection is evidenced without being written in the database.**
+- D1–D3 and D7 compare state that **precedes** the failed operation. The drift is therefore still in the committed data after the rollback, and `reconcile_balances` v2, `reconcile_lots` and the daily integrity sweep report it independently.
+- D5 and D6 indicate a trigger defect. Their only evidence is the PostgreSQL server log (ERROR with DETAIL) and the application error report. The mutation test proves that they fire (§8.6).
+
+**4.5.7 Concurrent operations.**
+- Every function that writes a purchased ledger row holds the organisation's balance row lock first. The pool lot is written only by T-L2, under that lock.
+- So, for one organisation, the balance, the lot and the purchased ledger change in one transaction at a time, and each transaction sees everything committed before it.
+- Different organisations share neither row.
+
+§5.1 turns this into the proof that no legitimate concurrent operation can raise `LOT_DRIFT`. Concurrent operations do not delay each other more than they do today. The pool lot row is locked only while the balance row is already held.
+
+**4.5.8 Refunds, disputes and administrative adjustments.**
+
+| Path | Rows checked | Why the checks pass on consistent data |
+|---|---|---|
+| Pack refund, no dispute | `refund` (q = −removed, possibly 0) | Before values from the locked balance. A zero-quantity refund row (all of it a shortfall) is still checked, which verifies consistency even when nothing is removed |
+| Pack refund while a dispute is open | `dispute_release` then `refund` | `refund_purchase` re-reads the balance after the release, so the second row's before values include the first row's effect, exactly as the lot does |
+| Dispute opened on a pack | `dispute_hold` (only if something was held) | Balance updated first, then the row: D7 sees the new restricted |
+| Dispute won (pack) | `dispute_release` | As above |
+| Dispute lost (pack) | `dispute_release`, then `refund`, whose ledger row precedes the balance update | The `refund` row's before value is `b + n`, the balance after the release. D2 and D3 use the row, not the live balance. D7: restricted already reduced on both sides |
+| Invoice refund or dispute | subscription rows only | Not checked by T-L2; the allowance lot is a copy (T-A) |
+| Admin adjustment + / − | `admin_adjustment` | `granted` or `revoked`. A refused adjustment (`INSUFFICIENT_CREDITS`) raises before any write, so no row is checked |
+
+An administrative adjustment **cannot** be used to correct drift: it is itself rejected while drift exists. Corrections remain outside the credit functions and need the owner's decision (base §4, §7).
+
+**4.5.9 Effect of a genuine drift (D-R3-3, owner decision).**
+
+While organisation X has drift, every purchased-source operation of X fails:
+- pack grants (Stripe retries);
+- pack refunds and disputes;
+- administrative adjustments;
+- purchased holds, and consumption or release of purchased reservations.
+
+Subscription-source operations of X continue. Single-organisation calls of other organisations are unaffected.
+
+Three functions process **several organisations in one transaction**:
+- `public.sweep_expired_reservations`;
+- `app.reap_expired_leases_bounded`, called at the start of every `public.claim_jobs`;
+- `public.reap_expired_leases`.
+
+If one of them releases a purchased reservation of X, `LOT_DRIFT` aborts the whole call:
+- **sweep:** no expired reservation of any organisation is swept while X's expired purchased reservation remains;
+- **claim:** once a generation job of X holding a purchased reservation dies by lease expiry, every `claim_jobs` call fails. The job queue (all job kinds, all organisations) stops until the drift is resolved. The reaper takes the oldest expired leases first, so the failing job stays at the front.
+
+The Stage 4 queue-health checks (`job_queue_health`) and the reconciliation detect this.
+
+| Option | Effect | Cost |
+|---|---|---|
+| **A. Accept (recommended for 7.1)** | Genuine drift stops the line, consistent with the owner's stop rule. §5.1 shows it cannot arise from legitimate operations, only from a defect or a prohibited manual write | Cross-organisation outage of the job queue and the sweep until the owner decides. Runbook S9 |
+| B. Do not reject `release` rows (check and log only) | Cleanup paths never fail | Weakens D-R3-1: a release would proceed on drifted data. Not recommended |
+| C. Per-item isolation in the three batch functions: catch **only** SQLSTATE `PL001` per item in a subtransaction, skip the item, and order skipped items last so they cannot starve the bounded reaper | Other organisations continue; X's item stays unprocessed and visible | Replaces three function bodies in 3100. They write no lots, so the in-flight analysis of §5 still holds, but they need their own design, the S4 proof and tests. Larger 7.1 scope |
 
 ---
 
@@ -390,6 +554,113 @@ S therefore fires T-A, T-L1, T-L2 or T-R as applicable.
 
 What the argument does **not** cover is listed in §12.
 
+### 5.1 Proof: legitimate operations cannot raise LOT_DRIFT
+
+**Invariant I(org).** At every commit point, the pool lot of the organisation and its purchased balance agree:
+
+| Lot counter | equals | Balance column |
+|---|---|---|
+| remaining | = | `purchased_available` |
+| `held` | = | `purchased_held` |
+| `restricted` | = | `purchased_restricted` |
+| `expired` | = | 0 |
+
+An organisation with no pool lot has all three balance columns equal to 0.
+
+**P1 (base).** At the 3100 commit, Q3 asserts I for every organisation, including those without a lot (Q3 compares through `coalesce(…, 0)`). An organisation created later starts with a zero balance row and no lot. T-L1 creates its empty lot at its first purchased ledger row, and by P2 no purchased column can change before that row.
+
+**P2 (pairing).** The 3000 catalogue contains exactly **10** statements that change a purchased column of `credit_balances`, in 8 functions. Every one is paired with exactly one purchased ledger row of the same function, written before the function returns, and the row's deltas equal the statement's.
+
+| # | Function | Balance change | Paired row | Order |
+|---|---|---|---|---|
+| 1 | `grant_purchased_credits` | available + c | `purchase_allocation` q = c | balance first |
+| 2 | `refund_purchase` (release) | restricted − r, available + r | `dispute_release` q = r | balance first |
+| 3 | `refund_purchase` (removal) | available − v | `refund` q = −v (v may be 0) | balance first |
+| 4 | `admin_adjust_credits` | available + q | `admin_adjustment` q | balance first |
+| 5 | `app.hold_credit` (pool) | available − 1, held + 1 | `reservation` q = −1, Δheld = +1 | balance first |
+| 6 | `app.consume_reservation_locked` (pool) | held − 1 | `pif_generation` q = 0, Δheld = −1 | balance first |
+| 7 | `app.release_reservation_locked` (pool) | available + 1, held − 1 | `release` q = +1, Δheld = −1 | balance first |
+| 8 | `app.dispute_hold` (pack) | available − h, restricted + h | `dispute_hold` q = −h | balance first |
+| 9 | `app.dispute_release` (pack release) | restricted − n, available + n | `dispute_release` q = n | balance first |
+| 10 | `app.dispute_release` (pack, lost) | available − n | `refund` q = −n | **row first** |
+
+So, per row:
+- Δavailable = q;
+- Δheld = `held_after − held_before`;
+- Δrestricted = −q for dispute types, and 0 otherwise.
+
+These are exactly the lot changes of §4.2. No other 3000 statement writes a purchased column. In particular, `app.refresh_allowance_cache` writes only subscription columns, and `app.create_credit_balance` inserts zeros.
+
+**P3 (capture).** Each row's `available_before` and `held_before` equal the balance at the point just before the pair's effect:
+
+| Paths | Source of the before values | Read when |
+|---|---|---|
+| rows 1 and 4 | `b := app.lock_balance(org)` | read under the lock |
+| row 2 | `b` from `lock_balance` | before any change |
+| row 3 | `b` re-selected after row 2's update, or the original `b` when there was no release | after any release |
+| rows 5–7 | `b` selected just before the update | – |
+| row 8 | `b` selected after `payments … for update` | – |
+| row 9 | `b` before the update | – |
+| row 10 | `b.purchased_available + n` (the balance after row 9) | before row 10's own update |
+
+`held_before` always comes from the same `b`. Each `b` is read while the transaction already holds the balance row lock, so it reflects every committed transaction and every earlier statement of its own.
+
+**P4 (exclusive access).**
+- Every function in P2 runs while its transaction holds the organisation's balance row lock:
+  - `app.lock_balance`, taken by every entry point;
+  - `for update skip locked` in `sweep_expired_reservations` and `lock_job_ordered`, which continue only when the lock was obtained.
+- The pool lot is written only by T-L2 on those rows (S3).
+- So no other transaction can change the balance columns, the lot or the purchased ledger of that organisation until this one ends.
+- Under READ COMMITTED, a row lock acquired after waiting returns the latest committed row version. The waiting transaction therefore starts from the state its predecessor committed.
+
+**P5 (induction within a transaction).** Rows are processed in insertion order. Before purchased row k of a transaction:
+- the lot equals I's committed state plus the effects of rows 1 … k−1 (T-L2 applied each once);
+- by P2 and P3, `available_before` and `held_before` of row k equal that same state on the balance side.
+
+Hence:
+- D2 and D3 hold;
+- D5 and D6 hold algebraically;
+- D1 holds because pool lots are never expired;
+- D7 holds because the only restricted-changing statements (rows 2, 8, 9) execute immediately before their own ledger row, and rows 3 and 10 do not change restricted on either side.
+
+**P6 (atomic outcome).** A transaction that fails, for any reason, rolls back both sides together. I holds at every commit.
+
+**P7 (organisations are independent).** Different organisations share no balance row, lot or purchased ledger rows. The multi-organisation batch functions handle each organisation under that organisation's own balance lock.
+
+**P8 (migration and rollback windows).**
+- By L1, every transaction either precedes the migration (included in the backfill that Q3 verifies) or makes all its writes after the commit, when I already holds.
+- If the migration fails, no trigger exists.
+- After the rollback script commits, no trigger exists.
+- A call blocked by either resumes under one of these cases.
+
+**P9 (replays and early errors).**
+- An idempotent replay inserts no ledger row, so nothing is checked.
+- A business error raised before the row is inserted (for example `INSUFFICIENT_CREDITS`) checks nothing.
+- A deadlock or error after the row is inserted rolls back both sides together.
+
+**Conclusion.** For a legitimate operation, D1–D7 cannot fail, whether it runs alone, concurrently with others on the same or other organisations, or across the migration or rollback commit. They can fail only if I was broken by something outside P2's statements, which is an **unexplained** discrepancy:
+- a write to `credit_balances` or `credit_grants` that bypasses the credit functions (privileged manual SQL, which is prohibited);
+- a defect in a credit function;
+- a defect in T-L2 (D5, D6).
+
+| Assumption | Basis | Re-verified by |
+|---|---|---|
+| A1: P2's list is complete | Every `update public.credit_balances` touching a purchased column in the 3000 catalogue was enumerated | The negative tests of §8.6; S4 for later stages |
+| A2: P5's order fact for restricted | Rows 2, 8 and 9: balance update immediately followed by its ledger row | §8.6 negative tests N-LD5–N-LD8; S4 |
+| A3: single writer of lots | S3 | The §7 static check |
+
+### 5.2 Verification of the four-trigger design (owner's checklist)
+
+| # | Requirement | Confirmation | Evidence | Test |
+|---|---|---|---|---|
+| 1 | Allowance triggers maintain subscription lots | T-A copies every lot-relevant allowance column after **every** insert and update, which is the step-5 formula. Every 3000 change to allowance credit state is an `INSERT` (`allocate_current_allowance`) or an `UPDATE` (`expire_allowances`, `hold_credit`, `consume_reservation_locked`, `release_reservation_locked`, `dispute_hold`, `dispute_release`, `void_allowance_for_refund`) of `subscription_allowances`. Status-only changes are included | §3.2 rows 4, 5, 7–11, 24 | K5 (Q2) in every cell; property test |
+| 2 | Ledger triggers assign grants correctly | T-L1 uses the same formula as `app.ledger_grant_id` (allowance lot for subscription rows, pool lot for purchased rows), and validates a supplied id against organisation and allowance | §4.2 | K3 in every cell |
+| 3 | The pool lot is updated exactly once per purchased change | One AFTER ROW firing per inserted row. Ledger rows are never updated or deleted (`app.reject_mutation`), and credit code uses no `ON CONFLICT` or `COPY` on the ledger. No function writes `credit_grants` (S3). The backfill runs before the triggers exist, so historical rows are never applied again. Replays insert no row | §4.4, §7 | K2, K5; exact-once test §8.6 N-LD9 |
+| 4 | Reservation triggers assign the correct lot | T-R uses the step-7 formula. The 3000 code never changes a reservation's `source`, `allowance_id` or `organisation_id` after insert (only `status` and `settled_at`), so the assignment stays valid | §4.2; 3000 bodies of consume and release | K4 |
+| 5 | Every relevant credit-writing operation passes through the triggers | All lot-relevant state is in `subscription_allowances` (subscription lots), purchased ledger rows (pool lot) and `credit_reservations` (assignment). Purchased balance changes always have a ledger row (P2) | §3, §6, §5.1 P2 | §8.4 item 2: all 44 inventory functions are exercised |
+| 6 | M4–M6 business rules unchanged | No function body is replaced (L2). The triggers write only `credit_grants` and the new `grant_id` columns. Selection, expiry, refund, dispute and reservation rules are the 3000 code | §4.1, §5 L2 | K1, K2, K5 against the unmigrated twin; R2; R6 with no expected value changed |
+| 7 | Signatures, return values and error codes compatible | Unchanged by construction. **New postcondition Q10** (§7) proves it inside the migration. New errors (`LOT_*`) arise only on inconsistent data or a defect, and the application maps them to the existing `UNEXPECTED` | §4.5.4 | Q10; K1 |
+
 ---
 
 ## 6. Function-by-function migration coverage
@@ -426,6 +697,7 @@ No path exists by which a 3000 frame writes lot-relevant state without passing t
 | 9 | Create `app.lot_remaining`, `app.pool_lot`, `app.allowance_lot` and the four trigger functions; create triggers T-A, T-L1, T-L2, T-R. **No `create or replace` of any credit-writing function** | Replaces "rewritten functions" |
 | 10 | `app.ledger_grant_id`; `reconcile_balances` v2; `reconcile_lots`; `record_reconciliation` (read-only reconciliation; replaced, as in Revision 2.3) | Unchanged in content |
 | 11 | Postconditions Q1–Q8 and Q6b, as base §8.3, **plus** Q9: a catalogue check that the lot triggers on the three tables are exactly T-A, T-L1, T-L2 and T-R, enabled, with the timing and events of §4.2. No probe operation is run inside the migration | Adds Q9 |
+| 11b | **Q10:** `md5(pg_get_functiondef(oid))` of every function in the §3.2 inventory, captured in snapshot S (step 3), equals the value at step 11. Any difference raises | New (Revision 3.1) |
 | 12 | Privileges: as base, plus revoke on the trigger functions | Extended |
 
 The triggers are created after the backfill (steps 5–7), so the backfill is not double-counted. They are created before the postconditions, so a defect in their DDL aborts the whole file.
@@ -521,6 +793,111 @@ A frame that starts before M's lock request and a frame that starts while M hold
 
 The existing `tests/migration/r5-inflight.test.ts` (W for O1, O2 and O9) is kept **unchanged**. Under Revision 3 it is expected to pass; under Revision 2.3 it fails by design.
 
+### 8.4 Mandatory proof and test requirements (Revision 3.1)
+
+Each requirement is mandatory for 7.1 acceptance. "Every cell" means every cell of §8.3 and every test of §8.5–8.9.
+
+| # | Requirement | Where it is met |
+|---|---|---|
+| 1 | An in-flight call blocked by the migration's locks and resumed after commit | W cells for every operation O1–O14; `r5-inflight.test.ts` passes **unchanged** |
+| 2 | Every affected legacy function tested | R5a runs with `track_functions = 'all'`. It fails if any of the 44 functions of §3.2 has `pg_stat_user_functions.calls = 0` across the matrix |
+| 3 | Transaction rollback when any trigger fails | §8.5 (each of the four triggers) and §8.6 positive tests (`LOT_DRIFT` itself) |
+| 4 | Idempotent retries | I cells; every retry returns the duplicate result, adds no ledger row and changes no lot |
+| 5 | Refund and dispute compatibility | O2–O5 in every phase, compared with the twin; §8.6 N-LD3–N-LD8 |
+| 6 | Several concurrent sessions on one organisation | C cells (8 sessions; and 4 holding plus 4 blocked) |
+| 7 | Several organisations operating concurrently | §8.8 and R5b |
+| 8 | Deadlock testing | K7 in every cell; §8.9 |
+| 9 | Migration rollback and re-application | RB and RR cells; R4 |
+| 10 | `LOT_DRIFT` positive and negative tests | §8.6 |
+| 11 | Trigger performance measurements | §8.7 |
+| 12 | Reconciliation after every concurrency scenario | K5 in every cell. For tests that end in a failure, reconciliation also runs after the failure: drift still reported where it was induced, none elsewhere |
+
+### 8.5 Trigger-failure rollback tests
+
+These run in a test database only, with a dry-run copy of 3100. Each copy's trigger function raises `M7_INJECTED_TRIGGER_FAILURE_<T>` when `NEW.organisation_id` is a designated fixture organisation. The production file stays free of `M7_INJECTED`, and the existing static check enforces that.
+
+| Trigger | Operations that fire it in the test |
+|---|---|
+| T-A | `record_invoice_paid` (allocation); `request_generation` on subscription credit; `record_charge_refund` on an invoice with nothing unused (status-only void) |
+| T-L1, T-L2 | `grant_purchased_credits`; `refund_purchase` during an open dispute (two rows: failure on the second) |
+| T-R | `request_generation` on purchased credit |
+
+For each:
+
+1. The call fails with the injected error.
+2. SHA-256 fingerprints (as R3) of the following are byte-identical before and after, for **all** organisations:
+   - `credit_balances`, `subscription_allowances`, `credit_reservations`, `payments`;
+   - `credit_transactions`, `audit_logs`, `credit_grants`;
+   - `generation_jobs`, `jobs`.
+3. No lock remains, and no session is `idle in transaction`.
+4. The same operation on another organisation succeeds.
+5. After the real trigger function is restored in that test database, a retry with the same idempotency key succeeds exactly once (K1–K5).
+
+One further case runs `sweep_expired_reservations` with the failure on one organisation's item. It shows that the whole batch rolls back for every organisation, which is the D-R3-3 option A behaviour.
+
+### 8.6 LOT_DRIFT tests
+
+**Negative (must never fire).** Every cell of §8.3, the property test and R5b assert zero `PL001` errors. In addition, each of the following runs alone, in W, and with 8 concurrent sessions on one organisation:
+
+| # | Scenario |
+|---|---|
+| N-LD1 | First purchase of an organisation that had none (T-L1 creates the lot); organisation created after the migration, then its first purchase |
+| N-LD2 | Purchased hold → consume; hold → release; hold → dead-job release; hold → expiry sweep; hold → lease-reaper release |
+| N-LD3 | Pack refund: partial, full, zero removal (all shortfall), shortfall |
+| N-LD4 | Pack refund while a dispute is open (two rows in one transaction) |
+| N-LD5 | Dispute opened on a pack (balance before row; D7) |
+| N-LD6 | Dispute opened with nothing available (no row) |
+| N-LD7 | Dispute won |
+| N-LD8 | Dispute lost: the ledger row comes before the balance update (row 10 of §5.1) |
+| N-LD9 | **Exactly once:** for a sequence of all purchased row types, the number of `credit_grants` updates on the pool lot (the `n_tup_upd` delta on a database used only by that test) equals the number of purchased ledger rows |
+| N-LD10 | Admin adjustment +n, −n, and −n refused (`INSUFFICIENT_CREDITS`, no row) |
+| N-LD11 | Mixed subscription and purchased rows in one transaction (a subscription hold falling back to the pool when the allowance is used up) |
+
+**Positive (must fire).** These run in a test database only. The state is corrupted with direct privileged SQL, which the credit functions can never produce, and then a credit call is made:
+
+| # | Corruption | Next call | Expected check |
+|---|---|---|---|
+| P-LD1 | `purchased_available + 1` on the balance | `grant_purchased_credits` | D2 |
+| P-LD2 | lot `held + 1` | purchased `request_generation` | D3 |
+| P-LD3 | `purchased_restricted + 1` on the balance | `grant_purchased_credits` | D7 |
+| P-LD4 | lot `expired = 1` | `admin_adjust_credits` | D1 |
+| P-LD5 | (mutation test) a test-only T-L2 copy that maps `refund` to nothing | `refund_purchase` | D5 |
+| P-LD6 | a direct purchased ledger insert with type `subscription_expiry` | – | `LOT_UNMAPPED_TYPE` |
+| P-LD7 | as P-LD1, for an organisation with an expired purchased reservation | `sweep_expired_reservations` and a `claim_jobs` reaping its dead job | D2; whole batch rolled back (D-R3-3, option A) |
+
+For each positive test:
+
+1. Exact `SQLSTATE` `PL001` (P-LD6: `P0001`), exact message, and a DETAIL naming the expected check.
+2. The whole transaction is rolled back (fingerprints as §8.5).
+3. No ledger, audit or balance row was written by the failed call.
+4. The drift is still present and is reported by `reconcile_balances` v2 and `reconcile_lots`; nothing was repaired.
+5. Subscription-source operations of the same organisation still succeed.
+6. Other organisations' single-organisation operations still succeed.
+7. A unit test shows `toCreditError` maps the exact message to `UNEXPECTED`.
+
+### 8.7 Trigger performance measurements
+
+- **Per operation type:** grant, refund, admin adjustment, subscription hold, purchased hold, commit, release, allocation, expiry, dispute hold and release. Each runs 2,000 times on the unmigrated twin and on Revision 3.
+- **Reported for each:**
+  - p50, p95 and p99 latency;
+  - rows written per call;
+  - `pg_stat_user_functions` self time of the four trigger functions;
+  - lock wait on the balance row.
+- **Under load:** the Stage 4 B12 soak and R5b, on both. Throughput, latency and lock waits are compared.
+- **D-R3-4 (owner decision), proposed thresholds:** report all figures. 7.1 stops and reports if any credit operation's p95 rises by more than 25 % **or** more than 5 ms, or if any existing B12 threshold is missed.
+
+### 8.8 Several organisations concurrently
+
+- 20 organisations × 4 sessions, with mixed O1–O12, in phases W and A.
+- During W, the multi-organisation functions (`sweep_expired_reservations`, `claim_jobs` with expired leases from several organisations, `reap_expired_leases`) also run.
+- K1–K8 apply per organisation and globally.
+
+### 8.9 Deadlock tests
+
+- `tests/integration/jobs/lock-order.test.ts`, extended with the triggers present: 200 iterations of concurrent refund, dispute, generation, admin adjustment, sweep and reaper on one organisation.
+- 50 repetitions of the migration under load (W, 20 sessions) and 20 repetitions of the rollback under load (RB).
+- Required: the `pg_stat_database.deadlocks` delta is 0, and no call ends with SQLSTATE `40P01`.
+
 ---
 
 ## 9. Revised R5 acceptance criteria (replace base §10.4 R5)
@@ -565,6 +942,24 @@ Revision 3 changes the migration file, so evidence gathered under Revision 2.3 d
 - **R5a, R5b, R6.**
 
 Evidence is written to new files with the suffix `-rev3` (for example `milestone-7-stage-1-r1d-r1e-rev3.json`). The existing evidence files and the finding report stay byte-for-byte as committed in `9dfe336`.
+
+### 9.4 Additional acceptance criteria (Revision 3.1)
+
+All criteria are mandatory. A single failure stops 7.1 under the owner's stop rule.
+
+1. Every requirement of §8.4 is met, with its evidence written to `-rev3` files.
+2. `tests/migration/r5-inflight.test.ts` passes without modification.
+3. Inventory coverage: all 44 functions of §3.2 are exercised (§8.4 item 2).
+4. `LOT_DRIFT`:
+   - zero occurrences in every negative scenario, the property test and R5b;
+   - every positive test raises the exact error, rolls back fully and leaves the drift reported, not repaired.
+5. Trigger-failure tests: fingerprints byte-identical; retry succeeds exactly once.
+6. Q10: no inventory function definition changed by 3100.
+7. Performance: the report of §8.7 is complete, and the D-R3-4 thresholds as decided are met.
+8. Deadlocks: 0 (§8.9).
+9. **R5b at the full 5,000 organisations is mandatory.** 25,000 remains informational.
+10. **R6 (full regression) is mandatory:** the baseline counts (db 444, unit 371, e2e 28, plus new tests), with no expected value edited.
+11. CI is green **including** the ClamAV security workflow. CI that is blocked or did not run is reported as blocked, not passed.
 
 ---
 
@@ -612,10 +1007,11 @@ Evidence is written to new files with the suffix `-rev3` (for example `milestone
 | S2 | Immediately after the apply: `reconcile_balances` v2, `reconcile_lots` and `billing_ledger_check`. Any row → stop, report, owner decides on rollback. No automatic repair | Required |
 | S3 | **New invariant:** lot rows are written only by the four triggers (and the 3100 backfill). Enforced by the static check of §7 and, for later migrations, by a static check over all migrations ≥ 3100 | Required at implementation |
 | S4 | **Rule for later stages:** a migration that replaces any credit-writing function body while credit traffic can run must either (a) keep behaviour identical between the old and new bodies for in-flight calls, proved by the §8 matrix for its changed functions, or (b) run under S1's pause with owner approval. This applies to 7.2+ (signup lots, rollover), which will need lot-ordered selection in `hold_credit` | Required |
-| S5 | Fail-closed `LOT_DRIFT` assertion in T-L2 (D-R3-1) | Owner decision |
+| S5 | Fail-closed `LOT_DRIFT` protection in T-L2 (§4.5) | **Approved (D-R3-1)** |
 | S6 | `lock_timeout` 5 s is unchanged. Under heavy load the apply may time out and roll back cleanly (probe (i)). The runbook says to retry in a quieter moment | Existing |
 | S7 | Monitor `pg_stat_database.deadlocks` and the daily integrity sweep after go-live | Existing tools |
 | S8 | The committed 3100 and rollback files (`05ab8e6`, `f35b5ba`) implement **Revision 2.3** and must not be applied to any shared or hosted database. They will be replaced when implementation of Revision 3 is authorised | Required |
+| S9 | **Runbook for `LOT_DRIFT`:**<br>• do not adjust balances, lots or the ledger, and do not use `admin_adjust_credits` to compensate;<br>• record the DETAIL and run `reconcile_balances` v2 and `reconcile_lots`;<br>• check `job_queue_health` for the D-R3-3 effect;<br>• report to the owner, who decides on investigation, the rollback script, or a correction outside the credit functions (base §4) | Required at implementation |
 
 ---
 
@@ -634,8 +1030,15 @@ Evidence is written to new files with the suffix `-rev3` (for example `milestone
 | U20 | T-L1 may create an empty pool lot in a statement that then fails. It rolls back with the statement or subtransaction | By construction; K2 | – |
 | U21 | A read-only reconciliation in progress across the rollback may fail | Documented; retry | – |
 | U22 | The proof covers PostgREST RPC callers (one RPC = one transaction). A future multi-statement client transaction could straddle the commit between two calls, each consistent on its own. This is still correct per L4, but outside what R5a exercises | Documented; any new direct-SQL client is reviewed | – |
-| D-R3-1 | Enable the `LOT_DRIFT` assertion in T-L2 | **Recommend: enable.** It converts a silent divergence into a refused operation, matching the stop rule. It never fires on consistent data | Owner decision |
-| D-R3-2 | Approve this revision (triggers as the single lot writer; no function replacement in 3100) | Recommend: approve | – |
+| U23 | D7 relies on the 3000 order fact that each statement changing `purchased_restricted` is immediately followed by its ledger row (§5.1 A2). A later function that separates them would raise a false `LOT_DRIFT` | Fail-closed, not silent. N-LD4–N-LD8; S4 for later stages | 7.1 stops |
+| U24 | D2 and D3 trust the before values that the writing function records. A future function that recorded wrong before values would be rejected, a false positive in the safe direction, and it would already break the existing ledger checks | S4; §8.6 | – |
+| U25 | Genuine drift in one organisation stops the sweep and the job queue for every organisation (§4.5.9) | D-R3-3 | – |
+| U26 | `PL001` is a project-defined SQLSTATE. PostgREST returns it as an error with HTTP status 400, and the application maps by message prefix, so its use is internal (monitoring; D-R3-3 option C) | §8.6 unit test of the mapping | Use `P0001` instead; mapping unchanged |
+| U27 | The trigger cannot persist its own detection, because the rollback removes everything. Evidence is the server log and, for data drift, reconciliation (§4.5.6) | Documented | – |
+| D-R3-1 | Enable `LOT_DRIFT` in T-L2 | **Approved 2026-12-16.** Specified in §4.5 | – |
+| D-R3-2 | Four-trigger architecture; no credit-writing function replaced in 3100 | **Conditionally approved 2026-12-16** (direction only; subject to final technical review and implementation authorisation) | – |
+| D-R3-3 | Effect of a genuine drift on the multi-organisation batch functions (§4.5.9) | **Recommend option A** for 7.1, with runbook S9. Option C if cross-organisation availability must be kept | Owner decision |
+| D-R3-4 | Performance thresholds (§8.7) | Recommend: p95 increase ≤ 25 % and ≤ 5 ms per credit operation; B12 thresholds unchanged | Owner decision |
 
 Base uncertainties U1–U11 are unchanged. U3 (duration at scale) is re-measured under R5b.
 
@@ -658,7 +1061,7 @@ Base uncertainties U1–U11 are unchanged. U3 (duration at scale) is re-measured
 | §11.3 (lock order) | §4.4 | Restated: balance row → payments → allowance → its lot → reservations → generation job → job. The pool lot is taken under the balance row. Lot order is per organisation, under the balance lock |
 | §12.1 ("rewritten primitives, dual-writing") | §4 | Triggers replace dual-writing in functions |
 | §12.3 (acceptance criteria) | §9 | Adds R5a and the re-runs. Item 5 reads "restores the 3000 reconciliation functions and leaves every credit-writing function at its 3000 definition" |
-| §12.5 | §12 | Adds U12–U22, D-R3-1 and D-R3-2 |
+| §12.5 | §12 | Adds U12–U27 and D-R3-1 to D-R3-4 |
 
 The rest of the base specification stands, including preconditions, snapshot, postconditions, fixtures, the dispute and refund accounting of §2.5, M1, M2 and the ADR 0006 amendments.
 
@@ -671,4 +1074,5 @@ The rest of the base specification stands, including preconditions, snapshot, po
 - The only database activity in preparing this revision was read-only catalogue queries (`pg_proc`, `pg_get_functiondef`) against the existing local test database `m7_base`, to extract the 3000 function bodies for the investigation (§3.1). Nothing was created, applied or written in any database.
 - No hosted or production environment was touched.
 - Stage 7.2 has not started.
+- Revision 3.1 (`LOT_DRIFT` and verification) is documentation only. It used the function bodies already extracted for Revision 3 and read `lib/credits/errors.ts`. No database query, migration, test or deployment was run for it.
 - Stripe stays in test mode; AI and final PDF generation stay disabled.
