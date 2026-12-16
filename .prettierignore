@@ -9,3 +9,6 @@ supabase/.branches
 *.md
 *.sql
 next-env.d.ts
+# Generated files: golden PDF expectations and the font code-point list
+tests/golden
+scripts/writing-systems-cmap.json

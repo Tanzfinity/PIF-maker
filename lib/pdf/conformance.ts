@@ -173,6 +173,7 @@ export function tokenizeContent(src: string): Op[] {
       operands.push(word);
       continue;
     }
+    if (word === 'BI') continue; // the inline image is one operation, BI … ID … EI
     if (word === 'ID') {
       // Inline image data: binary up to whitespace + EI + whitespace.
       i++;
@@ -189,25 +190,7 @@ export function tokenizeContent(src: string): Op[] {
 }
 
 /** Operators that put marks on the page. */
-const MARKING = new Set([
-  'f',
-  'F',
-  'f*',
-  'B',
-  'B*',
-  'b',
-  'b*',
-  'S',
-  's',
-  'Tj',
-  'TJ',
-  "'",
-  '"',
-  'Do',
-  'sh',
-  'BI…EI',
-  'BI',
-]);
+const MARKING = new Set(['f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'S', 's', 'Tj', 'TJ', "'", '"', 'Do', 'sh', 'BI…EI']);
 /** Operators that open or close a scope; an artifact sequence is never split across them. */
 const BOUNDARY = new Set(['q', 'Q', 'BT', 'ET', 'BDC', 'BMC', 'EMC']);
 

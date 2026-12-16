@@ -18,7 +18,8 @@
     "test:e2e": "playwright test --trace off",
     "db:start": "supabase start",
     "db:reset": "supabase db reset",
-    "env:local": "./scripts/local-env.sh"
+    "env:local": "./scripts/local-env.sh",
+    "test:pdf:update-golden": "UPDATE_GOLDEN=1 vitest run --project db tests/integration/pdf/golden.test.ts"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "2.11.1",

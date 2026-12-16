@@ -1,0 +1,125 @@
+{
+  "pages": 9,
+  "tocPages": {
+    "s1": 3,
+    "s2": 3,
+    "s3": 3,
+    "s4": 4,
+    "s5": 5,
+    "s6": 6,
+    "s7": 6,
+    "s8": 7,
+    "s9": 7,
+    "s10": 8,
+    "s11": 9
+  },
+  "outline": [
+    "Product Information File"
+  ],
+  "links": [
+    {
+      "page": 2,
+      "target": 3,
+      "contents": "Go to page 3"
+    },
+    {
+      "page": 2,
+      "target": 3,
+      "contents": "Go to page 3"
+    },
+    {
+      "page": 2,
+      "target": 3,
+      "contents": "Go to page 3"
+    },
+    {
+      "page": 2,
+      "target": 4,
+      "contents": "Go to page 4"
+    },
+    {
+      "page": 2,
+      "target": 5,
+      "contents": "Go to page 5"
+    },
+    {
+      "page": 2,
+      "target": 6,
+      "contents": "Go to page 6"
+    },
+    {
+      "page": 2,
+      "target": 6,
+      "contents": "Go to page 6"
+    },
+    {
+      "page": 2,
+      "target": 7,
+      "contents": "Go to page 7"
+    },
+    {
+      "page": 2,
+      "target": 7,
+      "contents": "Go to page 7"
+    },
+    {
+      "page": 2,
+      "target": 8,
+      "contents": "Go to page 8"
+    },
+    {
+      "page": 2,
+      "target": 9,
+      "contents": "Go to page 9"
+    }
+  ],
+  "fonts": [
+    "Inter-Bold CIDFontType2 embedded",
+    "Inter-Italic CIDFontType2 embedded",
+    "Inter-Regular CIDFontType2 embedded",
+    "Inter-SemiBold CIDFontType2 embedded"
+  ],
+  "info": {
+    "Title": "Product Information File — Calendula & Oat Restoring Night Balm — v2.1",
+    "Author": "Hedgerow & Thyme Botanicals Ltd (fictional)",
+    "Subject": "Product Information File, Great Britain",
+    "Creator": "PIF Studio"
+  },
+  "lang": "en-GB",
+  "xmp": {
+    "title": "Product Information File — Calendula &amp; Oat Restoring Night Balm — v2.1",
+    "pdfaPart": "2",
+    "pdfaConformance": "B",
+    "pdfuaPart": "1"
+  },
+  "tags": {
+    "Code": 47,
+    "Document": 1,
+    "H1": 1,
+    "H2": 12,
+    "H3": 12,
+    "L": 8,
+    "Lbl": 12,
+    "LBody": 23,
+    "LI": 23,
+    "Link": 11,
+    "NonStruct": 749,
+    "P": 15,
+    "Strong": 19,
+    "Table": 15,
+    "TD": 360,
+    "TH": 84,
+    "TR": 125
+  },
+  "text": [
+    "HEDGEROW & THYME BOTANICALS LTD (FICTIONAL) Product Information File Great Britain — UK Cosmetics Regulation Calendula & Oat Restoring Night Balm Hedgerow & Thyme Final PIF generated — required blocking documentation supplied. This is not a compliance or safety determination. PIF version 2.1 (Minor revision), rendition 1 Generated 15 December 2026 at 14:32 GMT Market Great Britain Regulatory profile Great Britain — UK Cosmetics Regulation, version 1 (status: draft) Responsible Person Hedgerow & Thyme Botanicals Ltd (fictional) Responsible Person address Unit 4, Example Business Park, Exampleton EX1 2AB GB Manufacturer Hedgerow & Thyme Botanicals Ltd (fictional) Formulation version 3 CPSR Original supplied separately: originals/cpsr/00000000-CPSR — Calendula & Oat Night Balm (signed).pdf PIF reference 00000000-0000-4000-8000-000000000500 Identifies this product’s PIF. It stays the same for every version of this PIF. Version identifier 00000000-0000-4000-8000-000000000501 Identifies this version only. Each generated version has its own identifier. This document organises information and documents supplied by the business named on this page. PIF Studio checked that the required items are present. It did not review their content and did not verify the product, the formula, the claims or the CPSR. It is not a certificate. Prepared from information you supplied. Not reviewed by PIF Studio. Not a certificate, and not a safety or compliance determination. The Responsible Person remains responsible for the Product Information File. pif-template-v1 · content fingerprint ed7002b439e9ac845f22357d822bac1444730fbdb6016d3ec9432297b9ec9f73 Calendula & Oat Restoring Night Balm · PIF v2.1 · Great Britain · generated 15 December 2026 Page 1 of 9",
+    "Contents 1. Product identification and description 3 2. Responsible Person and manufacturer 3 3. Market and regulatory profile 3 4. Product formula 4 5. Method of manufacture and Good Manufacturing Practice 5 6. Cosmetic Product Safety Report (CPSR) and safety documentation 6 7. Proof of claimed effects 6 8. Animal testing information 7 9. Supporting document index 7 10. Documentation completeness record 8 11. Version and generation information 9 Files supplied with this PIF This PDF is one part of the PIF export package. The package also contains every supporting document listed in section 9 as an original file, byte-identical to the upload, a document index and a SHA-256 manifest (manifest.json, SHA256SUMS). Calendula & Oat Restoring Night Balm · PIF v2.1 · Great Britain · generated 15 December 2026 Page 2 of 9",
+    "1. Product identification and description Product name Calendula & Oat Restoring Night Balm Brand Hedgerow & Thyme Category Skin care — balm Product type Leave-on Intended purpose and use Leave-on balm for the face and body of adults. Apply a small amount to clean, dry skin in the evening. External use only; avoid the eye area. Description An anhydrous balm of plant butters, oils and beeswax with calendula extract and oat kernel oil. Supplied in a 50 ml aluminium tin with a screw lid. SCPN notification reference SCPN-FICTIONAL-000123 Recorded by the business as its SCPN reference for Great Britain. PIF Studio does not submit or check notifications. 2. Responsible Person and manufacturer Responsible Person Name Hedgerow & Thyme Botanicals Ltd (fictional) Address Unit 4, Example Business Park, Exampleton EX1 2AB Country GB Email rp@example.test Telephone +44 20 7946 0000 Manufacturer Name Hedgerow & Thyme Botanicals Ltd (fictional) Address Unit 4, Example Business Park Exampleton EX1 2AB Country GB Manufacturing site Unit 4, Example Business Park, Exampleton The Responsible Person must keep the Product Information File readily accessible at the address shown in this document, and keep it for ten years after the last batch of the product was placed on the market. 3. Market and regulatory profile Selected market Great Britain Regulatory profile Great Britain — UK Cosmetics Regulation Calendula & Oat Restoring Night Balm · PIF v2.1 · Great Britain · generated 15 December 2026 Page 3 of 9",
+    "Profile version and status Version 1 — draft Legal basis referenced by the profile Schedule 34 to the Product Safety and Metrology etc. (Amendment etc.) (EU Exit) Regulations 2019 (SI 2019/696) Documentation status Required blocking documentation supplied. This is not a compliance or safety determination. CPSR status You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content. Documentation completeness is not professional verification “Supplied” means the required items are present. PIF Studio checks presence only: it does not check whether their content is correct, and it does not decide whether a product is safe or meets the law. The completeness rules in this profile are drafts awaiting review by a qualified professional. They list what this platform checks for; they are not a statement of everything the law requires. 4. Product formula Formulation version 3 (v3 — reduced lavender) Number of ingredients 18 # 1 2 INCI name Trade name CAS no. BUTYROSPERMUM PARKII Refined shea 91080-23-8 (SHEA) BUTTER butter PRUNUS AMYGDALUS DULCIS (SWEET ALMOND) Sweet almond oil 8007-69-0 Beeswax, white 8012-89-3 Concentration Function Supplier Skin Fennel & Finch conditioning Ingredients (fictional) 20 % w/w Emollient Wren Valley Oils (fictional) 12 % w/w Emulsion Wren Valley Oils stabilising (fictional) 32.5 % w/w OIL 3 CERA ALBA 4 SIMMONDSIA CHINENSIS (JOJOBA) SEED OIL Golden jojoba 61789-91-1 10 % w/w Emollient Fennel & Finch Ingredients (fictional) 5 CALENDULA OFFICINALIS Calendula CO₂ 84776-23-8 5 % w/w Skin Wren Valley Oils FLOWER EXTRACT extract conditioning (fictional) AVENA SATIVA (OAT) Oat kernel oil Emollient Wren Valley Oils 6 84012-26-0 4,5 % w/w KERNEL OIL 7 SQUALANE (fictional) Olive squalane 111-01-3 4 % w/w Emollient Fennel & Finch Ingredients (fictional) 8 CAPRYLIC/CAPRIC TRIGLYCERIDE MCT 73398-61-5 9 TOCOPHEROL Vitamin E 59-02-9 3 % w/w 0.5 % w/w (natural) Calendula & Oat Restoring Night Balm · PIF v2.1 · Great Britain · generated 15 December 2026 Solvent Wren Valley Oils (fictional) Antioxidant Wren Valley Oils (fictional) Page 4 of 9",
+    "# INCI name Trade name CAS no. Concentration Function Supplier 10 HELIANTHUS ANNUUS Carrier for 8001-21-6 0.48 % w/w Emollient Fennel & Finch (SUNFLOWER) SEED OIL tocopherol 11 LAVANDULA ANGUSTIFOLIA (LAVENDER) OIL Lavender essential oil 8000-28-0 0.8 % w/w Perfuming Wren Valley Oils (fictional) 12 CITRUS AURANTIUM Sweet orange 8028-48-6 0.4 % w/w Perfuming Wren Valley Oils DULCIS (ORANGE) PEEL OIL oil BISABOLOL α-Bisabolol 13 14 ROSMARINUS OFFICINALIS (ROSEMARY) LEAF Ingredients (fictional) (fictional) 23089-26-1 Rosemary antioxidant 84604-14-8 (component of 78-70-6 0.3 % w/w Skin Fennel & Finch conditioning Ingredients (fictional) 0.1 % w/w Antioxidant Wren Valley Oils (fictional) 0.0285 % w/w Perfuming Wren Valley Oils EXTRACT 15 LINALOOL essential oils) (fictional) 16 LIMONENE (component of essential oils) 5989-27-5 0.0376 % w/w Perfuming Fennel & Finch Ingredients (fictional) 17 GERANIOL (component of 106-24-1 <0.001 % w/w Perfuming Wren Valley Oils essential oils) 18 CITRAL (component of (fictional) 5392-40-5 120 ppm Perfuming essential oils) Wren Valley Oils (fictional) Concentrations are printed exactly as entered, with their units. Formula notes Anhydrous formula; no preservative system required (see challenge test). Formula documents Formula sheet v3.xlsx.pdf — Formula sheet (confidential); uploaded 2 November 2026; package file originals/formula_sheet/00000000-Formula sheet v3.xlsx.pdf Shea butter — specification.pdf — Supplier specifications; uploaded 3 November 2026; package file originals/supplier_spec/00000000-Shea butter — specification.pdf Calendula CO2 extract — TDS & CoA.pdf — Supplier specifications; uploaded 4 November 2026; package file originals/supplier_spec/00000000-Calendula CO2 extract — TDS & CoA.pdf 5. Method of manufacture and Good Manufacturing Practice Method of manufacture 1. Weigh butters, oils and beeswax. 2. Melt at 70–75 °C in a jacketed vessel. 3. Cool to 45 °C; add calendula extract, tocopherol and essential oils. 4. Fill into tins at 42 °C; cool undisturbed for 12 hours. 5. Batch-code, label and quarantine pending release. Manufacturing site Unit 4, Example Business Park, Exampleton Calendula & Oat Restoring Night Balm · PIF v2.1 · Great Britain · generated 15 December 2026 Page 5 of 9",
+    "Statement on Good The product is manufactured following the principles of ISO 22716:2007 Manufacturing Practice (Cosmetics — Good Manufacturing Practices), with batch records, cleaning records and retained samples. GMP standard followed ISO 22716:2007 GMP evidence ISO 22716 statement — Hedgerow & Thyme.pdf — GMP evidence; uploaded 5 November 2026; package file originals/gmp/00000000-ISO 22716 statement — Hedgerow & Thyme.pdf 6. Cosmetic Product Safety Report (CPSR) and safety documentation The CPSR (Part A, safety information, and Part B, safety assessment) must be prepared and signed by a suitably qualified safety assessor. PIF Studio does not prepare, review or approve it. Original CPSR — supplied as a separate file The CPSR is not reproduced in this document. The original file, exactly as uploaded and byte-identical, is supplied as a separate file in the export package at the location below. Its integrity can be checked against the SHA-256 fingerprint shown here and in SHA256SUMS. File name CPSR — Calendula & Oat Night Balm (signed).pdf Location in export package originals/cpsr/00000000-CPSR — Calendula & Oat Night Balm (signed).pdf SHA-256 fingerprint bd45690cb1c5ea927899cd16aa131e3473a46ad4979fe79ee13aad66b882c5ea Size 47.1 KB Uploaded 1 November 2026 at 09:00 GMT Safety assessor (as declared) Dr Imogen Vale, Safety Assessor (fictional) Declaration You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content. Declared 10 December 2026. Digital signature A digital signature was detected in the file. Its presence is recorded; its validity has not been checked. Other safety documentation Stability study 12 weeks (40 °C & 25 °C).pdf — Stability data; uploaded 6 November 2026; package file originals/stability/00000000-Stability study 12 weeks (40 °C & 25 °C).pdf Challenge test — Ph. Eur. 5.1.3.pdf — Microbiological data; uploaded 7 November 2026; package file originals/micro/00000000-Challenge test — Ph. Eur. 5.1.3.pdf Aluminium tin compatibility.pdf — Packaging compatibility; uploaded 8 November 2026; package file originals/packaging/00000000-Aluminium tin compatibility.pdf 7. Proof of claimed effects Claim categories Moisturising or hydrating Natural or organic Calendula & Oat Restoring Night Balm · PIF v2.1 · Great Britain · generated 15 December 2026 Page 6 of 9",
+    "Claims made “Deeply nourishing overnight” — 87 % of 32 users agreed skin felt softer after 4 weeks. “99 % natural origin” (ISO 16128). Claim categories organise the claims and their evidence. Listing a claim or its evidence here does not mean that the claim has been substantiated or reviewed. Claims evidence Consumer perception study (n=32).pdf — Claims evidence; uploaded 9 November 2026; package file originals/claims_evidence/00000000-Consumer perception study (n=32).pdf 8. Animal testing information Information on animal testing No animal testing has been carried out on the finished product. Supplier declarations for each ingredient are held in the supporting documents. Declarations and notes Not provided Animal testing documents Supplier animal testing declarations.pdf — Animal testing statements; uploaded 10 November 2026; package file originals/animal_testing/00000000-Supplier animal testing declarations.pdf 9. Supporting document index Every document below is included in the export package as the original file, byte-identical to the upload. Each file can be checked against its SHA-256 fingerprint. # Document Type Uploaded Source 1 CPSR — Calendula & Oat Night Cosmetic Product Safety 1 November Uploaded by the Balm (signed).pdf Report (CPSR) 2026 business Size 47.1 KB Package file originals/cpsr/00000000-CPSR — Calendula & Oat Night Balm (signed).pdf SHA-256 bd45690cb1c5ea927899cd16aa131e3473a46ad4979fe79ee13aad66b882c5ea 2 Formula sheet v3.xlsx.pdf Confidential Formula sheet (confidential) 2 November 2026 Uploaded by the business 18.0 KB Wren Valley Oils (fictional) 117.5 KB Package file originals/formula_sheet/00000000-Formula sheet v3.xlsx.pdf SHA-256 bb0e4f49443794d901e8969ff11bd112e34208a0dcdf0e1eedb480cc9b3c7293 3 Shea butter — specification.pdf Supplier specifications 3 November 2026 SPEC-SB-0042 Package file originals/supplier_spec/00000000-Shea butter — specification.pdf SHA-256 664b4034b8fc71c0322dbf8d32631aed9255598e90b3fc32e74760ff1346b83f 4 Calendula CO2 extract — TDS & CoA.pdf Supplier specifications 4 November 2026 Wren Valley Oils (fictional) 85.9 KB Package file originals/supplier_spec/00000000-Calendula CO2 extract — TDS & CoA.pdf SHA-256 f0d4c476cf15853d3e6e93439e5e036be70f6d6643311cc937bad1b6f26f8b71 5 ISO 22716 statement — Hedgerow & Thyme.pdf GMP evidence 5 November Uploaded by the 2026 business 62.5 KB Package file originals/gmp/00000000-ISO 22716 statement — Hedgerow & Thyme.pdf SHA-256 b08f1d661bff63697bdea88f56449b0db0ef3a733edc09860cb7f2a59816989f Calendula & Oat Restoring Night Balm · PIF v2.1 · Great Britain · generated 15 December 2026 Page 7 of 9",
+    "# Document Type Uploaded Source 6 Stability study 12 weeks (40 °C & Stability data 6 November Uploaded by the 2026 business 25 °C).pdf Size 225.5 KB Package file originals/stability/00000000-Stability study 12 weeks (40 °C & 25 °C).pdf SHA-256 9c6b7c975ab67a67353d0707137ce3459b8bca395085b21bde2f46b7583338c6 7 Challenge test — Ph. Eur. 5.1.3.pdf Microbiological data 7 November 2026 Uploaded by the business 136.8 KB Package file originals/micro/00000000-Challenge test — Ph. Eur. 5.1.3.pdf SHA-256 7883a679eeaa693f0d91987385c4a6f146cb857cba74e3091e29bbdd8474cd94 8 Aluminium tin compatibility.pdf Packaging compatibility 8 November Uploaded by the 2026 business 50.0 KB Package file originals/packaging/00000000-Aluminium tin compatibility.pdf SHA-256 0a57ab62a588ec8f806724c7699748ea8d5c1584ff5c5d7982aad48e829a882a 9 Consumer perception study (n=32).pdf Claims evidence 9 November 2026 Uploaded by the business 294.4 KB Package file originals/claims_evidence/00000000-Consumer perception study (n=32).pdf SHA-256 676c7e659ac3f3dd4ac71e436981a6a705470d6641ab731c6e8e902a25b7b3ed 10 Supplier animal testing Animal testing statements declarations.pdf 10 November Uploaded by the 2026 business 11.8 KB Package file originals/animal_testing/00000000-Supplier animal testing declarations.pdf SHA-256 cde2fc5ccf38cd9006bb24df31096689395467785346d5a907e9267db522890a 10. Documentation completeness record The table records the presence checks that were run when this version was generated. A pass means the information or document was present; it is not an assessment of its content. Check Section Level Result Note PRODUCT.NAME product blocking Present – PRODUCT.CATEGORY product blocking Present – PRODUCT.INTENDED_PURPOSE product blocking Present – PRODUCT.DESCRIPTION product warning Present – BUSINESS.RESPONSIBLE_PERSON business blocking Present – BUSINESS.MANUFACTURER business blocking Present – BUSINESS.NOTIFICATION business info Present – FORMULATION.INGREDIENTS formulation blocking Present – FORMULATION.CONCENTRATIONS formulation warning Present – MANUFACTURING.METHOD manufacturing blocking Present – MANUFACTURING.GMP_STATEMENT manufacturing blocking Present – MANUFACTURING.GMP_EVIDENCE manufacturing warning Present – SAFETY.CPSR safety blocking Present – SAFETY.STABILITY safety warning Present – SAFETY.MICRO safety warning Present – SAFETY.PACKAGING safety warning Present – Calendula & Oat Restoring Night Balm · PIF v2.1 · Great Britain · generated 15 December 2026 Page 8 of 9",
+    "Check Section Level Result Note CLAIMS.EVIDENCE claims blocking Present – CLAIMS.ANIMAL_TESTING claims blocking Present – Completeness rules completeness-v2; regulatory profile Great Britain — UK Cosmetics Regulation, version 1 (draft). 11. Version and generation information PIF version 2.1 Type of version Minor revision Rendition 1 Generated 15 December 2026 at 14:32 GMT Generated (UTC) 2026-12-15T14:32:05.000Z PIF reference 00000000-0000-4000-8000-000000000500 Identifies this product’s PIF. It stays the same for every version of this PIF. Version identifier 00000000-0000-4000-8000-000000000501 Identifies this version only. Each generated version has its own identifier. Generation identifier 00000000-0000-4000-8000-000000000502 Content fingerprint (SHA-256) ed7002b439e9ac845f22357d822bac1444730fbdb6016d3ec9432297b9ec9f73 Material fingerprint (SHA-256) 40b30b4e8f0d137056ac497e859ea198c1a00db4267d1ade9c458d04024e2981 Rules materiality-v1; completeness-v2; pif-snapshot-v1; pif-template-v1 Version history Version Created Type Changes recorded 1.0 20 November 2026 at 10:00 GMT New major version 0 2.0 2 December 2026 at 16:20 GMT New major version 3 2.1 15 December 2026 at 14:31 GMT Minor revision 0 Earlier versions are kept unchanged and remain available for download. Generating a new version never overwrites a previous one. Calendula & Oat Restoring Night Balm · PIF v2.1 · Great Britain · generated 15 December 2026 Page 9 of 9"
+  ]
+}

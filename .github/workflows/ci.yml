@@ -26,6 +26,13 @@ jobs:
       # Stripe's official API mock for the Stripe contract test (no account, key or network).
       - name: Start stripe-mock (CI only)
         run: docker run -d --name pif-stripe-mock -p 127.0.0.1:12111:12111 stripe/stripe-mock:latest
+      # Stage 3 (D43): veraPDF validates every rendered PIF against PDF/UA-1 and PDF/A-2b.
+      # Official image, version pinned; the conformance test fails in CI if it is missing.
+      - name: Pull veraPDF (CI only)
+        run: docker pull verapdf/cli:v1.30.4
+      # pdftotext and pdftoppm for the golden PDF, glyph coverage and visual regression tests.
+      - name: Install poppler-utils
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends poppler-utils
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc # D53: Node 22
@@ -54,7 +61,7 @@ jobs:
       # Before the database tests: the PDF renderer and pipeline tests render with Chromium.
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
-      - name: Database, storage and PDF tests (RLS, isolation, credits, jobs, uploads, generation, export)
+      - name: Database, storage and PDF tests (RLS, isolation, credits, jobs, uploads, generation, export, veraPDF, golden, visual)
         run: npm run test:db
         env:
           PDF_SAMPLE_DIR: ${{ runner.temp }}/pif-samples
