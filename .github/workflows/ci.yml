@@ -26,7 +26,7 @@ jobs:
       # Stripe's official API mock for the Stripe contract test (no account, key or network).
       - name: Start stripe-mock (CI only)
         run: docker run -d --name pif-stripe-mock -p 127.0.0.1:12111:12111 stripe/stripe-mock:latest
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
