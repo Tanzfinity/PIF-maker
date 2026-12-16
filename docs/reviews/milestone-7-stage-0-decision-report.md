@@ -797,3 +797,32 @@ In Stage 7.0:
 - `docs/reviews/milestone-7-stage-0-decision-report.md` (this report).
 
 Stage 7.1 has not been started. It waits for your explicit approval of ADR 0006 and the decisions marked "Blocks 7.1".
+
+---
+
+## Addendum (2026-12-16): owner position after Stage 7.0
+
+This addendum is appended. Sections 1–17 above are the historical record and are unchanged.
+
+**Owner position (conditional approval):**
+
+- The credit-lot architecture is approved **in principle**.
+- The revised Stage 7.1 scope, including the refund, dispute and reconciliation rewrites, is approved **in principle**.
+- Implementation authorisation depends on a dedicated legacy data migration specification. It is now provided in `docs/reviews/milestone-7-stage-1-legacy-migration-spec.md`.
+
+**Unchanged:**
+
+- ADR 0006 remains **Proposed — Awaiting Owner Approval**. It is not accepted.
+- D59–D76 keep the status given in §4 and §16. None is approved by this addendum.
+- Stage 7.1 has **not** started.
+
+**Findings from the migration specification that affect this report** (recorded, not applied to the sections above):
+
+- **M1.** Purchased credits are fungible in the current code:
+  - refunds and dispute holds take from the pooled `purchased_available` (`public.refund_purchase`, `app.dispute_hold`, migration 1800);
+  - consumption never recorded a payment.
+
+  Stage 7.1 therefore keeps one pooled purchased lot per organisation, replacing "one lot per payment" in §6 and ADR 0006 §4. Per-payment lots become proposed decision **D77**, for before Stage 7.7.
+- **M2.** The "zero-quantity opening ledger row per lot" in §6 is withdrawn. The migration writes no ledger rows; existing rows map to lots by a deterministic rule.
+
+Both need your approval (specification §12.4).
