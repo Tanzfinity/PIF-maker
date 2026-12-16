@@ -7,6 +7,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { JobError, type ClaimedJob } from '@/lib/jobs/errors';
+import { fault } from '@/lib/jobs/faults';
 import { BILLING_TEMPLATES, renderBillingEmail, TEMPLATE_AUDIENCE, type BillingTemplate } from '@/lib/email/templates';
 import { deliver, type EmailTransportConfig } from '@/lib/email/transport';
 
@@ -36,7 +37,7 @@ export async function queueBillingEmail(
     p_kind: 'billing_email',
     p_org: organisationId,
     p_payload: p,
-    p_key: `email:${p.template}:${p.object}`,
+    p_key: deliveryKey(p.template, p.object),
     // Explicit lease (Stage 4 condition 2): the send itself is bounded well inside it.
     p_timeout_seconds: 30,
   });
@@ -85,15 +86,44 @@ export async function sendBillingEmail(job: ClaimedJob, deps: BillingEmailDeps):
     reason: p.reason,
     reference: p.object,
   });
-  const sent = await deliver(deps.transport, to, email);
-  const rec = await deps.db.rpc('record_billing_email', {
+  // Delivery record (Stage 4.5, condition 2): 'sending' before the transport, 'accepted' right
+  // after it. A retry after acceptance sends nothing. A retry after an unknown outcome (the worker
+  // died between the transport call and the marker) sends again and is flagged possible_duplicate:
+  // without provider idempotency, exactly-once delivery cannot be guaranteed.
+  const key = deliveryKey(template, p.object);
+  const begun = await deps.db.rpc('begin_email_delivery', {
+    p_key: key,
     p_org: job.organisation_id,
     p_template: template,
     p_object: p.object,
-    p_audience: audience,
-    p_recipients: to.length,
     p_transport: deps.transport.transport,
   });
+  if (begun.error) throw new JobError('DELIVERY_RECORD', 'could not record the email delivery');
+  if (begun.data === 'accepted') {
+    return { template, recipients: to.length, sent: 0, transport: deps.transport.transport, already_accepted: true };
+  }
+  const possibleDuplicate = begun.data === 'resend' && deps.transport.transport !== 'none';
+  await fault('email:before-send');
+  const delivery = await deliver(deps.transport, to, email, key);
+  await fault('email:after-send');
+  const rec = await deps.db.rpc('mark_email_accepted', {
+    p_key: key,
+    p_recipients: to.length,
+    p_provider_message_id: delivery.providerMessageId,
+    p_audience: audience,
+    p_possible_duplicate: possibleDuplicate,
+  });
   if (rec.error) throw new JobError('AUDIT', 'could not record the email');
-  return { template, recipients: to.length, sent, transport: deps.transport.transport };
+  return {
+    template,
+    recipients: to.length,
+    sent: delivery.recipients,
+    transport: deps.transport.transport,
+    ...(possibleDuplicate ? { possible_duplicate: true } : {}),
+  };
+}
+
+/** Deterministic per e-mail: one template, one Stripe object. At most 256 characters. */
+export function deliveryKey(template: BillingTemplate, object: string): string {
+  return `email:${template}:${object}`;
 }

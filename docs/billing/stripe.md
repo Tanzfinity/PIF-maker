@@ -358,6 +358,20 @@ profile is not deleted, or the platform administrators), renders the template
 count, but no addresses or content. Delivery failures retry through the job queue and never
 affect the billing state.
 
+**Delivery record (Stage 4.5, migration 2800).** Each `billing_email` job has an explicit 30 s
+lease. Before the transport is called, `begin_email_delivery` records the delivery key as
+`sending`; right after the transport accepts, `mark_email_accepted` marks it `accepted` and writes
+the audit row in the same transaction. A retry after acceptance sends nothing. **Exactly-once
+delivery is not guaranteed:** if the worker dies after the transport accepted the e-mail but
+before the marker is written, the retry sends it again; that attempt is flagged
+`possible_duplicate` (also in the audit row) and the window is a few milliseconds wide. Mailpit has
+no idempotency, so in tests the duplicate really arrives (tested). A real provider would close the
+window with its idempotency key: Resend's documentation (checked for Stage 4.5) keeps an
+`Idempotency-Key` for 24 hours, returns the first response for a retry with the same key and body,
+and answers 409 for a different body or a concurrent request. The delivery key is already passed to
+the transport for that purpose (at most 256 characters). Adding Resend still needs the owner's
+approval (paid service).
+
 **Wording.** Plain text plus escaped HTML in the brand palette. Emails state what happened, the
 amounts and the credits; they never describe a PIF or product as safe, compliant or approved
 (each template passes the regulatory wording check in a unit test). In test mode every subject

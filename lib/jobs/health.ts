@@ -18,13 +18,15 @@ export type QueueHealth = {
     job_status: string | null;
     age_seconds: number;
   }[];
+  /** D57: uploads still waiting for a scan after the review threshold (default 7 days). */
+  awaiting_scan_over_review: { document_id: string; reason: string; waiting_days: number }[];
 };
 
 /** A due job older than this means the queue is not being drained (dispatch and cron both late). */
 export const BACKLOG_WARN_SECONDS = 600;
 
-export async function queueHealth(db: SupabaseClient): Promise<QueueHealth> {
-  const { data, error } = await db.rpc('job_queue_health');
+export async function queueHealth(db: SupabaseClient, scanReviewDays = 7): Promise<QueueHealth> {
+  const { data, error } = await db.rpc('job_queue_health', { p_scan_review_days: scanReviewDays });
   if (error) throw new Error(`job_queue_health: ${error.code ?? 'unknown'}`);
   return data as QueueHealth;
 }
@@ -35,5 +37,6 @@ export function healthWarnings(h: QueueHealth): string[] {
   if (h.running_past_lease.length) out.push('LEASE_OVERDUE');
   if (h.dead_24h.length) out.push('JOBS_DEAD_24H');
   if (h.held_reservations_over_30m.length) out.push('RESERVATIONS_HELD_30M');
+  if (h.awaiting_scan_over_review?.length) out.push('SCAN_REVIEW_DUE');
   return out;
 }

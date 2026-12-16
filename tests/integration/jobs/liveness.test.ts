@@ -260,6 +260,11 @@ describe('job_queue_health (service role only, read-only)', () => {
       'reservation_id',
       'generation_job_id',
       'job_status',
+      // Stage 4.5 (D57): uploads waiting for a scan, by id, reason code and days only.
+      'awaiting_scan_over_review',
+      'document_id',
+      'reason',
+      'waiting_days',
       'age_seconds',
     ]);
     expect([...keys].filter((x) => !allowed.has(x))).toEqual([]);
@@ -270,7 +275,7 @@ describe('job_queue_health (service role only, read-only)', () => {
   });
 
   it('only the service role may call it or the bounded reaper', async () => {
-    for (const sig of ['public.job_queue_health()', 'app.reap_expired_leases_bounded(integer)']) {
+    for (const sig of ['public.job_queue_health(integer)', 'app.reap_expired_leases_bounded(integer)']) {
       const r = await one<{ anon: boolean; auth: boolean; svc: boolean; pub: boolean }>(
         `select has_function_privilege('anon', $1::regprocedure, 'execute') as anon,
                 has_function_privilege('authenticated', $1::regprocedure, 'execute') as auth,
@@ -288,6 +293,9 @@ describe('job_queue_health (service role only, read-only)', () => {
     const c = await pool.connect();
     try {
       await c.query('begin');
+      // Rollbacks apply newest first: undo the later migrations that change these functions.
+      await c.query(readFileSync('supabase/rollback/20261216002800_job_kinds_recovery.down.sql', 'utf8'));
+      await c.query(readFileSync('supabase/rollback/20261216002700_lock_order.down.sql', 'utf8'));
       await c.query(down);
       const fns = await c.query(
         `select proname from pg_proc where proname in ('job_queue_health', 'reap_expired_leases_bounded')`,

@@ -15,6 +15,7 @@ const emptyHealth = {
   retried_24h: [],
   dead_24h: [],
   held_reservations_over_30m: [],
+  awaiting_scan_over_review: [],
 };
 
 /** A fake service client: claim_jobs hands out `jobs` one by one; other RPCs answer `answers`. */
@@ -89,8 +90,9 @@ describe('cron tick isolation (Stage 4.3)', () => {
         held_reservations_over_30m: [
           { reservation_id: 'r', generation_job_id: null, job_id: null, job_status: null, age_seconds: 1900 },
         ],
+        awaiting_scan_over_review: [{ document_id: 'd', reason: 'scanner_error', waiting_days: 8 }],
       }),
-    ).toEqual(['QUEUE_BACKLOG', 'LEASE_OVERDUE', 'JOBS_DEAD_24H', 'RESERVATIONS_HELD_30M']);
+    ).toEqual(['QUEUE_BACKLOG', 'LEASE_OVERDUE', 'JOBS_DEAD_24H', 'RESERVATIONS_HELD_30M', 'SCAN_REVIEW_DUE']);
   });
 });
 

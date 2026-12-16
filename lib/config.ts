@@ -79,6 +79,8 @@ export const serverEnvSchema = z
     DATA_EXPORTS_PER_DAY: int(3, 1, 100),
     // Documents re-hashed per daily integrity sweep (Stage 2; provisional, see the Stage 2 report).
     INTEGRITY_SWEEP_BATCH: int(50, 1, 500),
+    // D57: uploads waiting this many days for a scan are reported in queue health for manual review.
+    SCAN_REVIEW_DAYS: int(7, 1, 90),
     EXPORT_MAX_BYTES: int(47_185_920, 1, 52_428_800),
     EXPORT_LINK_DAYS: int(7, 1, 30),
 

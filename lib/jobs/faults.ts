@@ -31,6 +31,7 @@ export const FAULT_POINTS = [
   'scan:after-copy',
   'storage:upload',
   'render:print',
+  'email:before-send',
   'email:after-send',
   'job:before-complete',
 ] as const;

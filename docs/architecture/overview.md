@@ -182,6 +182,14 @@ dispatch when a retry it scheduled becomes due inside its budget. `job_queue_hea
 role, read-only) reports due-job age by kind, running jobs past their lease, retries and deaths in
 24 h, and reservations held over 30 minutes; the tick logs warning codes from it.
 
+**Other job kinds (Stage 4.5, migration 2800):** a `document_scan` that dies on scanner errors
+(D57) is marked `unavailable` (reason `scanner_error`) on the document; the quarantined file is
+never touched or deleted, the customer sees that it is stored and will be checked again, the daily
+rescan re-queues it with a fresh attempt budget (one job per document per day), and
+`job_queue_health` lists it after `SCAN_REVIEW_DAYS` (default 7). A dead `data_export` marks its
+request failed so it can be requested again. `billing_email` keeps a delivery record so a retry
+after acceptance sends nothing (`docs/billing/stripe.md`, Delivery record).
+
 **Automatic retries:** retryable failures go to `retry_scheduled` with exponential backoff and
 jitter. The next immediate dispatch, chained drain or backstop tick picks them up.
 

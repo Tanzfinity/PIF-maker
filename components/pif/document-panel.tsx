@@ -43,6 +43,9 @@ export function statusLabel(d: DocumentRow): string {
   if (d.status === 'available') return 'Available';
   if (d.status === 'integrity_failed') return 'Withheld: failed an integrity check';
   if (d.status === 'rejected') return REJECT_REASON[String(d.scan_result?.reason)] ?? 'Rejected';
+  // D57: the scanner failed on every attempt; the file is kept unchanged and checked again daily.
+  if (d.scan_result?.reason === 'scanner_error')
+    return 'Waiting for the security check: your file is stored unchanged and will be checked again (not yet available). You can also upload it again.';
   return d.scan_result ? 'Held in quarantine: awaiting malware scanning (not yet available)' : 'Checking file…';
 }
 

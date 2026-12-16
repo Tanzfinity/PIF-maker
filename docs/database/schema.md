@@ -269,6 +269,7 @@ Ingredients are written only through `save_formulation_ingredients`.
 | `app.clock_override` | Test clock for allowance-period tests. Writable only by the database owner. |
 | `app.feature_flags` | Owner-only platform switches. `pdf_generation = false`: final PDF generation is built (Milestone 5) but stays off until the owner switches it on (D37) (`request_generation`, `request_rerender` and generation requeues refuse with `GENERATION_UNAVAILABLE`). |
 | `app.feature_flags.storage_object_guard` | On by default. Enables the D20 guard trigger on `storage.objects` (`docs/reviews/d20-storage-trigger-assessment.md`). |
+| `app.email_deliveries` | Stage 4.5 (migration 2800). One row per billing e-mail delivery key (`email:<template>:<object>`): `sending` before the transport call, `accepted` (with the audit row) right after it, attempts, `possible_duplicate`, transport message id. Reached only through `begin_email_delivery` and `mark_email_accepted` (service role); no role has table privileges. Holds no addresses or content. |
 | `app.completeness_checks` | Time and result of the last completeness check per record (generation eligibility, ADR 0005). |
 | `app.storage_used_bytes(org)` | Sum of stored uploads excluding generated PIFs (quota check). |
 | `app.*_impl` functions | Internal implementations behind the gated public functions; executable by no role. |

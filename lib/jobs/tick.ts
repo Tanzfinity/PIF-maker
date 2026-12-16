@@ -17,6 +17,8 @@ export type TickDeps = {
   worker: string;
   steps: Record<string, () => Promise<unknown>>;
   followUp?: () => Promise<unknown>;
+  /** D57 review threshold for uploads waiting for a scan (SCAN_REVIEW_DAYS, default 7). */
+  scanReviewDays?: number;
 };
 
 export type TickResult = DrainResult & {
@@ -47,7 +49,7 @@ export async function runTick(deps: TickDeps): Promise<TickResult> {
   let health: QueueHealth | null = null;
   let warnings: string[] = [];
   try {
-    health = await queueHealth(deps.db);
+    health = await queueHealth(deps.db, deps.scanReviewDays);
     warnings = healthWarnings(health);
     for (const w of warnings) jobLog('queue_warning', { code: w });
   } catch (e) {
