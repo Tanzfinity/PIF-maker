@@ -21,6 +21,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { zipSync, type Zippable } from 'fflate';
 import { JobError, type ClaimedJob } from '@/lib/jobs/errors';
 import { safeFilename, sha256Hex } from '@/lib/storage/inspect';
+import { fault } from '@/lib/jobs/faults';
 import { hashObject, readObject, StorageError, writeGenerated } from '@/lib/storage';
 import { ArchiveIntegrityError, verifyArchive } from '@/lib/storage/archive';
 import { snapshotCpsr, type FinalSnapshot } from '@/lib/pif/snapshot';
@@ -301,6 +302,7 @@ export async function pifExportHandler(job: ClaimedJob, deps: { db: SupabaseClie
     fileCount = checked.files;
     manifestSha = checked.manifestSha256;
   }
+  await fault('export:after-upload');
   const { error: recError } = await db.rpc('record_pif_export', {
     p_export: e.id,
     p_lease: job.lease_token,

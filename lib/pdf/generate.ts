@@ -14,6 +14,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { JobError, type ClaimedJob } from '@/lib/jobs/errors';
+import { fault } from '@/lib/jobs/faults';
 import { SNAPSHOT_VERSION, snapshotCpsr, type FinalSnapshot } from '@/lib/pif/snapshot';
 import { hashObject, StorageError, writeGenerated, readObject } from '@/lib/storage';
 import { sha256Hex } from '@/lib/storage/inspect';
@@ -152,6 +153,7 @@ export async function pifGenerationHandler(
     if (e instanceof JobError) throw e;
     throw new JobError('RENDER_FAILED', 'the PDF renderer failed');
   }
+  await fault('generation:after-render');
 
   const path = `${g.organisation_id}/${v.pif_record_id}/${v.id}/${genId}.pdf`;
   let sha256 = sha256Hex(result.bytes);
@@ -167,6 +169,7 @@ export async function pifGenerationHandler(
     sha256 = existing.sha256;
     size = existing.size;
   }
+  await fault('generation:after-upload');
 
   const render = {
     template: TEMPLATE_VERSION,
@@ -179,6 +182,7 @@ export async function pifGenerationHandler(
     duration_ms: result.durationMs,
     conformance: result.conformance.version,
   };
+  await fault('generation:before-commit');
   const { data: docId, error: commitError } = await db.rpc('commit_generation', {
     p_generation_job_id: genId,
     p_lease: job.lease_token,
@@ -191,5 +195,6 @@ export async function pifGenerationHandler(
     if (/STALE_LEASE/.test(commitError.message)) throw new JobError('STALE_LEASE', 'lease lost', false);
     throw new JobError('COMMIT_FAILED', 'could not commit the generated PIF');
   }
+  await fault('generation:after-commit');
   return { document_id: docId, pages: result.pages, duration_ms: result.durationMs, size };
 }

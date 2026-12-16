@@ -8,6 +8,7 @@
  *   - downloads are 60-second signed URLs issued only after the bytes were re-hashed.
  */
 import 'server-only';
+import { fault } from '@/lib/jobs/faults';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { serviceClient } from '@/lib/database/service';
 import { downloadFilename, sha256Hex, type AllowedMime } from './inspect';
@@ -22,6 +23,14 @@ export class StorageError extends Error {
   ) {
     super(message);
   }
+}
+
+/** Stage 4 chaos tests only (lib/jobs/faults.ts): a storage write fails as in an outage. */
+async function injectedOutage() {
+  if (process.env.NODE_ENV !== 'test') return;
+  await fault('storage:upload').catch(() => {
+    throw new StorageError('STORAGE_FAILED', 'storage unavailable (injected)');
+  });
 }
 
 function mapError(e: { message?: string; statusCode?: string | number } | null): StorageError {
@@ -63,6 +72,7 @@ export async function storedSize(bucket: Bucket, path: string, client?: Supabase
 
 /** Copies a quarantined original into `documents` (never overwrites; idempotent on retry). */
 export async function copyToDocuments(fromPath: string, toPath: string, client?: SupabaseClient) {
+  await injectedOutage();
   const { error } = await db(client)
     .storage.from('quarantine')
     .copy(fromPath, toPath, { destinationBucket: 'documents' });
@@ -103,6 +113,7 @@ export async function writeGenerated(
   contentType: 'application/pdf' | 'application/zip',
   client?: SupabaseClient,
 ) {
+  await injectedOutage();
   const { error } = await db(client).storage.from('generated').upload(path, bytes, { contentType, upsert: false });
   if (error) throw mapError(error);
 }

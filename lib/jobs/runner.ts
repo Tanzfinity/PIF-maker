@@ -5,6 +5,7 @@
  * leases expire, the reaper reschedules, dead jobs release credits.
  */
 import 'server-only';
+import { fault } from './faults';
 import { handlerFor } from './handlers';
 import { JobError, type ClaimedJob } from './errors';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -13,7 +14,7 @@ export type DrainResult = { processed: number; succeeded: number; failed: number
 
 export async function drainJobs(
   db: SupabaseClient,
-  opts: { worker: string; budgetSeconds: number },
+  opts: { worker: string; budgetSeconds: number; kinds?: string[] },
 ): Promise<DrainResult> {
   const deadline = Date.now() + opts.budgetSeconds * 1000;
   const result: DrainResult = { processed: 0, succeeded: 0, failed: 0 };
@@ -25,7 +26,7 @@ export async function drainJobs(
     const { data, error } = await db.rpc('claim_jobs', {
       p_worker: opts.worker,
       p_limit: 1,
-      p_kinds: null,
+      p_kinds: opts.kinds ?? null,
       p_prefer_within_seconds: remaining,
     });
     if (error) throw new Error(`claim_jobs failed: ${error.code ?? 'unknown'}`);
@@ -34,6 +35,7 @@ export async function drainJobs(
     result.processed++;
     try {
       const out = await handlerFor(job.kind)(job);
+      await fault('job:before-complete');
       await db.rpc('complete_job', { p_job_id: job.id, p_lease: job.lease_token, p_result: out ?? null });
       result.succeeded++;
     } catch (e) {

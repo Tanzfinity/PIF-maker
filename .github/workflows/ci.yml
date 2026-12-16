@@ -67,6 +67,9 @@ jobs:
           PDF_SAMPLE_DIR: ${{ runner.temp }}/pif-samples
       - name: Production build
         run: npm run build
+      # Stage 4.0: job fault injection is test-only; the built server must contain none of it.
+      - name: No fault injection in the production build
+        run: node scripts/check-no-faults.mjs
       - name: End-to-end tests
         run: npm run test:e2e
         env:

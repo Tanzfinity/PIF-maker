@@ -10,6 +10,7 @@
  * Errors carry codes only, never document content.
  */
 import 'server-only';
+import { fault } from '@/lib/jobs/faults';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { JobError } from '@/lib/jobs/errors';
 import { detectType, inspectPdfSignatures, isAllowedMime, sha256Hex, storageKeys } from '@/lib/storage/inspect';
@@ -106,6 +107,7 @@ export async function scanDocument(documentId: string, deps: ScanDeps): Promise<
   const sig = detected === 'application/pdf' ? inspectPdfSignatures(bytes) : null;
   const target = storageKeys.document(doc.organisation_id, doc.id, sha256);
   await copyToDocuments(doc.storage_path, target, db);
+  await fault('scan:after-copy');
   const copy = await hashObject('documents', target, db);
   const scanInfo = {
     verdict: 'clean',
