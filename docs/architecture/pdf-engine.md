@@ -94,6 +94,22 @@ cannot be generated at all (§4); the watermarked **draft preview** remains for 
 - **HTML template** (`lib/pdf/template.ts`, `pif-template-v1`): every value is escaped by the `h`
   tagged template (`lib/pdf/html.ts`). Fonts (Inter 4.1, OFL) are embedded as data URIs from
   `templates/pif/fonts`; OpenType alternates that break text extraction are disabled.
+  - **Footer too (Stage 3):** the page footer embeds Inter Regular, so the PDF contains only the
+    four embedded Inter faces (no Type 3 or host fonts). The product name in the footer is
+    shortened by grapheme (`lib/text/graphemes.ts`), never inside a character.
+  - **One glyph per character (Stage 3):** Inter draws 19 pairs of characters with one glyph
+    (for example Greek ι and Latin ɩ, ’ and ʼ). The bundled faces give the second character an
+    identical copy (`scripts/fonts-unique-glyphs.py`), so the PDF text layer maps every
+    character to its own Unicode value. Outlines and widths are unchanged.
+  - **Characters a PIF cannot print (D44):** input is refused (§3a). Text that did not pass that
+    check (uploaded file names, values saved before it) is printed with each such character
+    shown visibly as `[U+XXXX]` (`printableName`), never dropped and never drawn in a host font.
+  - **Empty optional cells** print "–", so every table row has the same number of cells
+    (PDF/UA table structure).
+- **Contents page (Stage 3):** each entry is a link to its section. Page numbers are read from
+  the PDF outline that Chromium writes from the section headings (`outlineSectionPages`), not from
+  a text search, so customer text that repeats a heading cannot move them (PDF-L1). Verification
+  checks that every section's heading is on the outline's page and that pages run in order.
 - **Chromium** via `playwright-core` (`lib/pdf/render.ts`): JavaScript disabled, offline context,
   every network request aborted, and a CSP of `default-src 'none'`. A4, fixed margins, print CSS
   with controlled page breaks (`break-inside: avoid` on rows and document entries, repeated table
@@ -102,10 +118,57 @@ cannot be generated at all (§4); the watermarked **draft preview** remains for 
   the contents page, which is page 3 when a very long product name makes the cover two pages);
   the second prints those numbers in the contents page. Numbers use fixed-width digits, so pagination does not
   move; if it ever did, a third pass settles it.
+- **Conformance post-processing (Stage 3, D43; `lib/pdf/conformance.ts`, `pif-conformance-v1`):**
+  a deterministic step with `@cantoo/pdf-lib` (MIT) after Chromium and **before** verification and
+  the SHA-256 is taken. It preserves the content and tag structure and adds only what the
+  standards require:
+  - untagged page content (footer, rules, backgrounds) is marked as artifacts; tagged content is
+    left byte-identical;
+  - list items get an `LBody`; non-standard tags (`Strong`, `Em`, …) are role-mapped to `Span`;
+  - links get a description ("Go to page N") and pages with links get tab order `/S`;
+  - document title, author, subject, creator, producer, dates, language `en-GB` and display of the
+    title; XMP metadata with PDF/A-2b and PDF/UA-1 identification; an sRGB output intent
+    (`templates/pif/icc`, CC0); a document ID.
+  - **No conformance claim** is made anywhere in the product or the PDF text. The XMP
+    identification is required by the validators. Conformance is established only by the veraPDF
+    tests (§10).
+  - Original CPSRs and every uploaded original are never touched: the step only processes the
+    PDF that PIF Studio itself rendered.
 - **Verification before storage:** `%PDF-` header, at least 3 pages, cover text, every section
-  heading found. Otherwise the job fails permanently (no charge).
+  heading on the outline's page, in order, and the contents numbers equal to the outline.
+  Otherwise the job fails permanently (no charge).
 - **Render metadata** is stored on the document: template, snapshot version, renderer and
-  Chromium version, time, pages, passes, duration.
+  Chromium version, conformance version, time, pages, passes, duration. Rendering is not
+  byte-identical between runs, which is why every rendition has its own SHA-256 (§6).
+
+### 3a. Writing systems (D44)
+
+Version 1 supports **Latin, Greek and Cyrillic** text. No other writing system is claimed.
+
+- **Accepted characters** are the 2,105 code points that all four bundled Inter faces can draw
+  and that belong to the Latin, Greek, Cyrillic, Common or Inherited script. That includes
+  accented letters, combining marks, punctuation, symbols and scientific notation (µ ° ± × ≤ ‰ ²
+  ₂ ⁻ ℓ €). Control and format characters are excluded, except tab, line feed and carriage return.
+  The table is generated from the fonts
+  (`python3 scripts/writing-systems-data.py && node scripts/writing-systems-data.mjs`).
+- **Where it is checked:** server-side, before anything is written, in every action that stores
+  text that can appear in a PIF:
+  - product information and the wizard sections (manufacturing, safety, claims, declarations,
+    notes);
+  - formulations and ingredients, including CSV import, checked by row and column;
+  - the business name, the Responsible Person, and manufacturer and supplier details;
+  - document source and reference, the CPSR assessor name and accepted AI suggestions.
+  Pasted text goes through the same checks.
+- **What the user sees:** a field-level message naming the field and the character, e.g.
+  "INCI name: contains a character that cannot be printed in a PIF: “字” (U+5B57). Version 1
+  supports Latin, Greek and Cyrillic text. Nothing was saved; please change the text."
+  Characters are never stripped or replaced silently.
+- **Not checked:** uploaded files, including CPSRs, and their file names. Originals are stored
+  byte-identical whatever scripts they contain. In the PIF PDF, a file name character outside the
+  set is printed as `[U+XXXX]`.
+- **Values saved before the check:** generation eligibility is unchanged. Step 7 lists any such
+  values (`generation-text-warnings`), so the customer can correct them, and the PDF shows the
+  characters visibly as code points.
 
 ## 4. Eligibility (server-side, ADR 0005)
 
@@ -197,11 +260,12 @@ releases the reservation. Credits are consumed only in `commit_generation`.
 |---|---|
 | Snapshot | `lib/pif/snapshot.ts`, `lib/pif/claims.ts` |
 | Plan and confirm | `lib/pif/generation.ts`, `app/(dashboard)/dashboard/_actions/generation.ts`, `components/pif/generate-card.tsx` |
-| Template and render | `lib/pdf/html.ts`, `lib/pdf/template.ts`, `lib/pdf/render.ts`, `templates/pif/fonts/` |
+| Template and render | `lib/pdf/html.ts`, `lib/pdf/template.ts`, `lib/pdf/render.ts`, `lib/pdf/conformance.ts`, `templates/pif/fonts/`, `templates/pif/icc/` |
+| Writing systems (D44) | `lib/validation/writing-systems.ts`, `lib/validation/writing-systems-data.ts` (generated), `lib/validation/pif-text.ts`, `lib/pif/text-check.ts`, `scripts/writing-systems-data.*`, `scripts/fonts-unique-glyphs.py` |
 | Jobs | `lib/pdf/generate.ts`, `lib/pdf/package.ts`, `lib/pdf/jobs.ts`, `lib/jobs/handlers.ts` |
 | Database | `supabase/migrations/20261215001900_pdf_engine.sql` |
 | UI | step 7, `app/(dashboard)/dashboard/pifs/[recordId]/versions/page.tsx`, PIF Library |
-| Tests | `tests/unit/pdf.test.ts`, `tests/integration/pdf/*`, `tests/integration/db/pdf-engine.test.ts`, `tests/e2e/generation.spec.ts` |
+| Tests | `tests/unit/pdf.test.ts`, `tests/unit/pdf-conformance.test.ts`, `tests/unit/writing-systems.test.ts`, `tests/integration/pdf/*` (incl. `conformance.test.ts`, `golden.test.ts`), `tests/golden/pdf/`, `tests/integration/db/pdf-engine.test.ts`, `tests/e2e/generation.spec.ts` |
 | Fixtures | `tests/fixtures/pif/` (fictional; `make-fixtures.mjs` regenerates the signed sample CPSR with a throwaway certificate) |
 
 ## 9. Switching generation on
@@ -211,3 +275,31 @@ the switch). Tests switch it on only for their own run against the local stack. 
 in any hosted environment requires: owner approval; D36 (Chromium on Vercel) resolved;
 regulatory templates reviewed by a qualified professional (profiles are drafts); and the
 remaining launch items. It is one row: `app.feature_flags.pdf_generation`.
+
+## 10. Standards validation and regression tests (Stage 3, D43)
+
+Targets approved in D43: **PDF/A-2b** (archival preservation) and **PDF/UA-1** (accessibility).
+They are validated, not claimed.
+
+- **veraPDF** (official `verapdf/cli` image, pinned to v1.30.4) validates every Stage 3 fixture
+  against each standard in a **separate run** (`tests/integration/pdf/conformance.test.ts`,
+  `tests/helpers/verapdf.ts`). Fixtures: GB, NI, EU, multilingual (Greek, Cyrillic, Polish,
+  Bulgarian, combining marks, scientific notation), glyph coverage (every accepted printable
+  character), stress (long name, 300 ingredients, 60 documents), a description repeating
+  section headings (PDF-L1), and missing optional data. In CI the test fails if veraPDF is
+  missing; locally it skips the veraPDF part only. `VERAPDF_CMD` may name a local CLI instead.
+- The same test checks metadata, language, embedded fonts (Inter only, no Type 3), headings,
+  tables, lists (`LBody`), links and outline against the printed page numbers, and (with poppler's
+  `pdftotext`) that every accepted character maps to its own Unicode value.
+- **Golden tests** (`tests/integration/pdf/golden.test.ts`): page count, contents page numbers,
+  outline, links, fonts, metadata, tag summary and the text of every page, compared with reviewed
+  files in `tests/golden/pdf/`.
+- **Visual regression:** cover, contents, formula table, document index and last page of three
+  fixtures are rasterised with `pdftoppm` (50 dpi, greyscale) and compared with reviewed PNG
+  baselines in `tests/golden/pdf/visual/`. At most 0.25 % of pixels may differ by more than 48 of
+  255 grey levels. Failing pages are written with a difference image to the sample directory,
+  which CI uploads.
+- **Updating:** after an intended template change, run `npm run test:pdf:update-golden`, review
+  the JSON and PNG diff, and commit it with the change. The expectations depend on the pinned
+  Playwright Chromium and poppler versions; a version update is reviewed the same way.
+

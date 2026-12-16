@@ -310,7 +310,7 @@ claimed.
 | CAPTCHA | Hook only (`lib/security/captcha.ts`, `CAPTCHA_PROVIDER=off`); nothing is sent anywhere | unit |
 | CSP | Per-request nonce, `script-src 'self' 'nonce-…' 'strict-dynamic'`, sent as `Content-Security-Policy-Report-Only` with `report-uri`/`report-to` → `/api/csp-report` (size-limited, rate-limited, logs only directive and origin+path) | e2e, unit |
 | Upload size | Stored size (Storage metadata) must equal the declared size at completion; the scan job checks again; mismatches are rejected, audited and the real size recorded | storage `storage.test.ts` |
-| Download filenames | `safeFilename` applied to every signed download URL | storage `storage.test.ts` |
+| Download filenames | `downloadFilename` (N7) on every signed download URL: `safeFilename` rules, plus bidirectional and invisible characters removed and an extension that matches the verified content type always last (`report.exe` stored as a PDF is offered as `report.exe.pdf`). Stored names, bytes, hashes and archive paths are unchanged | `tests/unit/writing-systems.test.ts` (N7), storage `storage.test.ts` |
 
 **Known limitations.**
 

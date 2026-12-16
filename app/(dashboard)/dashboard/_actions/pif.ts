@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { ActionState } from '@/components/forms/action-form';
 import { userClient } from '@/lib/database/server';
 import { serviceClient } from '@/lib/database/service';
-import { DocumentError, toDocumentError, userMessage } from '@/lib/documents/errors';
+import { DocumentError, toDocumentError, UnsupportedTextError, userMessage } from '@/lib/documents/errors';
 import { actingAs } from '@/lib/pif/context';
 import { check, runAction } from '@/lib/pif/action';
 import { recomputeCompleteness } from '@/lib/pif/records';
@@ -54,7 +54,7 @@ export async function createPifRecord(_: ActionState, form: FormData): Promise<A
 }
 
 export type SaveSectionResult =
-  { ok: true; revision: number; savedAt: string } | { ok: false; error: string; conflict?: boolean };
+  { ok: true; revision: number; savedAt: string } | { ok: false; error: string; conflict?: boolean; field?: string };
 
 /**
  * Autosave of one wizard step. The client sends the revision it loaded; the database refuses the
@@ -102,6 +102,8 @@ export async function saveSection(input: {
       ok: false,
       error: userMessage(e),
       conflict: e instanceof DocumentError && e.code === 'CONFLICT',
+      // D44: the field holding a character a PIF cannot print, so the form can show it there.
+      field: e instanceof UnsupportedTextError ? e.field : undefined,
     };
   }
 }

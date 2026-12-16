@@ -44,6 +44,9 @@ Full detail is in `docs/architecture/pdf-engine.md` §§1–5. In short:
     tagged PDF and an outline.
   - The template is plain server-generated HTML. Every customer value is escaped by construction.
   - Fonts are embedded from the repository, so output does not depend on the host.
+    *Correction (M6 Stage 3, 2026-12-16): this was true for the page body only. The page footer
+    used a host font, written as Type 3. Since Stage 3 the footer embeds Inter too, and a test
+    checks that only embedded Inter fonts occur.*
 - **Two jobs, not one:**
   - Rendering and packaging are separate background jobs, each with a 45-second lease.
   - Both are dispatched immediately; correctness does not depend on cron.

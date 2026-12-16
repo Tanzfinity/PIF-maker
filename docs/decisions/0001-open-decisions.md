@@ -95,8 +95,8 @@ This is a status review only (`docs/reviews/milestone-6-assessment.md`). **No de
 | # | Question | Category | Recommendation | Blocks |
 |---|---|---|---|---|
 | D42 | Backup and recovery targets and services | Tech, Com, Owner | Database: RPO ≤ 5 min and RTO ≤ 4 h (PITR add-on), plus a daily encrypted logical dump. Storage originals: RPO ≤ 24 h by daily replication to a separate EU bucket. All paid; to confirm with the providers | Launch |
-| D43 | PDF/A and PDF/UA target | Tech, Reg, Owner | Aim for PDF/A-2b plus PDF/UA-1 through post-processing **before** the hash is recorded, validated by veraPDF in CI. Make no claim until validation passes | Stage 3.7 |
-| D44 | Supported writing systems in PIF content | Tech, Com, Owner | Latin, Greek and Cyrillic in v1, with a clear input message for other scripts, or bundle Noto subsets (larger function bundle) | Stage 3.6 |
+| D43 | PDF/A and PDF/UA target | Tech, Reg, Owner | **Approved 2026-12-16; implemented in Stage 3.** PDF/A-2b and PDF/UA-1 through deterministic post-processing before the hash is recorded, each validated separately by veraPDF in CI (`docs/architecture/pdf-engine.md` §3, §10). No conformance is claimed in the product or the PDF text; originals are never converted | — |
+| D44 | Supported writing systems in PIF content | Tech, Com, Owner | **Approved 2026-12-16; implemented in Stage 3.** Latin, Greek and Cyrillic in v1; server-side check of every PIF text field and CSV import with a field-level message; nothing stripped; uploaded originals never refused (`pdf-engine.md` §3a). Other writing systems: possible future release, not claimed | — |
 | D45 | Platform-admin identity and access to confidential customer documents | Tech, Priv, Owner | Dedicated admin accounts with no organisation membership, `aal2` mandatory, roles in SQL. Document access only through a time-limited, reasoned grant approved by a second owner or with customer consent; every view logged | Admin Console |
 | D46 | Independent penetration test before launch | Tech, Com, Owner | Recommended, against staging, after Stage 8 and the Admin Console | Launch |
 | D47 | Error monitoring (Sentry EU or similar) | Tech, Priv, Com, Owner | Choose with D16; PII scrubbing; no document content | Launch |
@@ -128,7 +128,7 @@ N1 (login CSRF through e-mail links) and N2 (password change from any session) a
 | N4 | Per-IP keys trust forwarding headers off Vercel | Low | Before hosted deployment | Must be addressed before hosted deployment |
 | N5 | Abandoned quarantine uploads escape the storage quota | Low | Recovery and storage stage | Needs an explicit upload retention and clean-up policy; no abandoned object is deleted without approval |
 | N6 | Shared `export` bucket | Low | **Done** (D52): separate buckets | — |
-| N7 | `safeFilename` allows bidi/format characters | Low | Stage 3 (application hardening) | — |
+| N7 | `safeFilename` allows bidi/format characters | Low | **Done** (Stage 3): download names only (`downloadFilename`); archive paths unchanged | Approved scope: download filenames only; any archive change needs separate approval |
 | N8 | Duplicate open invitations under concurrency | Info | With the invitation UI | — |
 | N9 | Rate-limit rows never purged | Info | Stage 6 (retention pruning of technical tables, PERF-L4); not done in Stage 2 because pruning deletes rows and needs the retention decision | — |
 | N10 | Admin database functions trust the caller's admin id and do not check `aal` | Info | Platform Admin Console | Must be resolved before the Admin Console becomes operational: every privileged database entry point enforces administrator identity and MFA |

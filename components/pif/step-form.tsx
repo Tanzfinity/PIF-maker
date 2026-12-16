@@ -20,7 +20,7 @@ type SaveState =
   | { kind: 'dirty' }
   | { kind: 'saving' }
   | { kind: 'saved'; at: string }
-  | { kind: 'error'; text: string }
+  | { kind: 'error'; text: string; field?: string }
   | { kind: 'conflict'; text: string };
 
 const AUTOSAVE_MS = 1200;
@@ -77,7 +77,7 @@ export function StepForm({
         savedAt = null;
       } else {
         dirty.current = true;
-        setState({ kind: 'error', text: res.error });
+        setState({ kind: 'error', text: res.error, field: res.field });
         savedAt = null;
         break;
       }
@@ -112,6 +112,10 @@ export function StepForm({
       void flush();
     };
   }, [flush]);
+
+  /** D44: the save error that belongs to one field, labelled as this form labels it. */
+  const fieldError = (name: string, label: string) =>
+    state.kind === 'error' && state.field === name ? state.text.replace(/^[^:]*:\s*/, `${label}: `) : null;
 
   return (
     <div className="flex flex-col gap-4" data-testid={`step-form-${step}`}>
@@ -172,6 +176,7 @@ export function StepForm({
                 value={data[f.name] ?? ''}
                 maxLength={f.maxLength}
                 disabled={!editable}
+                aria-invalid={fieldError(f.name, f.label) ? true : undefined}
                 onChange={(e) => onChange(f.name, e.target.value)}
                 onBlur={() => void flush()}
               />
@@ -200,11 +205,17 @@ export function StepForm({
                 value={data[f.name] ?? ''}
                 maxLength={f.maxLength}
                 disabled={!editable}
+                aria-invalid={fieldError(f.name, f.label) ? true : undefined}
                 onChange={(e) => onChange(f.name, e.target.value)}
                 onBlur={() => void flush()}
               />
             )}
             {f.hint && <span className="text-xs font-normal text-ink/60">{f.hint}</span>}
+            {fieldError(f.name, f.label) && (
+              <span role="alert" className="text-xs font-normal text-red-700" data-testid={`field-error-${f.name}`}>
+                {fieldError(f.name, f.label)}
+              </span>
+            )}
           </label>
         ),
       )}

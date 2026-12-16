@@ -266,3 +266,29 @@ test('a viewer cannot edit, and another organisation cannot open the record', as
     await expect(strangerPage.getByText('Rose Cosmetics Ltd')).toHaveCount(0);
   }
 });
+
+test('D44: a character a PIF cannot print is refused at its field and nothing is saved; Greek, Cyrillic and accents are kept', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await register(page, 'E2E Scripts');
+  const recordId = await setUpRecord(page);
+  const step1 = page.getByTestId('step-form-1');
+  const description = step1.getByLabel('Product description');
+
+  await description.fill('Crème Ελιά Масло 字');
+  await description.blur();
+  await expect(step1.getByTestId('field-error-description')).toHaveText(
+    'Product description: contains a character that cannot be printed in a PIF: “字” (U+5B57). Version 1 supports Latin, Greek and Cyrillic text. Nothing was saved; please change the text.',
+  );
+  await expect(description).toHaveAttribute('aria-invalid', 'true');
+  await expect(description).toHaveValue('Crème Ελιά Масло 字'); // never stripped in the form
+  await page.goto(`/dashboard/pifs/${recordId}/1`);
+  await expect(page.getByTestId('step-form-1').getByLabel('Product description')).toHaveValue('');
+
+  const text = 'Crème Ελιά Масло — é, 10⁻³ CFU/g, ≤ 0.5 % w/w, 25 °C ± 2 °C';
+  await page.getByTestId('step-form-1').getByLabel('Product description').fill(text);
+  await saved(page, 1);
+  await page.reload();
+  await expect(page.getByTestId('step-form-1').getByLabel('Product description')).toHaveValue(text);
+});
