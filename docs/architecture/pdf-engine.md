@@ -237,7 +237,8 @@ SHA256SUMS                                     `sha256sum -c SHA256SUMS` format
 **Problem:** the original generation job timeout (120 s) exceeded the worker run budget (50 s).
 
 **Resolution:** generation and packaging are two separate jobs, each with a **45-second lease**,
-inside the 50-second worker budget of a 60-second Vercel function. Neither job depends on cron
+inside the worker budget of a 60-second Vercel function (50 s until Stage 4.1; now 55 s measured
+from the start of the invocation, with a 5 s claim margin, so a lease ends by 50 s at the latest). Neither job depends on cron
 frequency: both are dispatched immediately on request; the five-minute backstop only recovers
 expired leases. A job that overruns loses its lease, is retried (3 attempts), and a dead job
 releases the reserved credit or marks the export failed.

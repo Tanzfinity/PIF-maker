@@ -50,8 +50,18 @@ afterAll(async () => {
 describe('chaos worker process', { timeout: 120_000 }, () => {
   it('is killed at a named fault point, and a fresh worker completes the job after the lease is reaped', async () => {
     const id = await svc<string>('enqueue_job', ['noop', null, '{}', `chaos_${randomUUID()}`, '1990-01-01', 3, 30]);
-    const killed = await runWorker({ kinds: ['noop'], budget: 20, faults: 'job:before-complete=kill' });
-    expect(killed.signal, killed.stderr + killed.stdout).toBe('SIGKILL');
+    const killed = await runWorker({ kinds: ['noop'], budget: 55, faults: 'job:before-complete=kill' });
+    const diag = async () =>
+      JSON.stringify({
+        code: killed.code,
+        stdout: killed.stdout.slice(-500),
+        stderr: killed.stderr.slice(-1500),
+        job: await one(`select status::text, run_after, locked_by, timeout_seconds from public.jobs where id = $1`, [
+          id,
+        ]),
+        now: await one(`select app.now() as now, now() as db_now`),
+      });
+    if (killed.signal !== 'SIGKILL') expect.fail(`worker was not killed: ${await diag()}`);
     expect(drained(killed)).toBeNull();
     const leased = await one<{ status: string; lease: boolean }>(
       `select status::text, lease_token is not null as lease from public.jobs where id = $1`,
@@ -63,7 +73,7 @@ describe('chaos worker process', { timeout: 120_000 }, () => {
     await pool.query(`update public.jobs set locked_until = now() - interval '1 second' where id = $1`, [id]);
     await svc('reap_expired_leases', []);
     await pool.query(`update public.jobs set run_after = '1990-01-01' where id = $1`, [id]);
-    const fresh = await runWorker({ kinds: ['noop'], budget: 20 });
+    const fresh = await runWorker({ kinds: ['noop'], budget: 55 });
     expect(fresh.code, fresh.stderr).toBe(0);
     expect(drained(fresh)?.succeeded).toBeGreaterThanOrEqual(1);
     expect(await one(`select status::text, attempts, last_error_code from public.jobs where id = $1`, [id])).toEqual({

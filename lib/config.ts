@@ -14,6 +14,15 @@ const int = (def: number, min: number, max: number) => z.coerce.number().int().m
 /** The worker route's maxDuration (seconds). Keep in sync with app/api/jobs/run/route.ts. */
 export const WORKER_ROUTE_MAX_DURATION = 60;
 
+/** The longest lease a job may ask for. Must equal app.job_max_timeout_seconds() (migration 2500). */
+export const JOB_MAX_TIMEOUT_SECONDS = 45;
+
+/**
+ * Time an invocation may spend before its first claim (start-up, the cron tick's maintenance)
+ * while a job of JOB_MAX_TIMEOUT_SECONDS still fits: budget - margin >= longest job + this.
+ */
+export const JOB_CLAIM_HEADROOM_SECONDS = 5;
+
 export const serverEnvSchema = z
   .object({
     NEXT_PUBLIC_SUPABASE_URL: z.url(),
@@ -25,7 +34,9 @@ export const serverEnvSchema = z
     JOBS_SIGNING_SECRET: z.string().min(32),
     CRON_SECRET: z.string().min(32),
     JOB_DEFAULT_TIMEOUT_SECONDS: int(45, 5, 900),
-    JOB_DRAIN_BUDGET_SECONDS: int(50, 5, 900),
+    JOB_DRAIN_BUDGET_SECONDS: int(55, 5, 900),
+    // Seconds of the drain budget never handed to a new lease (Stage 4.1).
+    JOB_CLAIM_MARGIN_SECONDS: int(5, 1, 30),
 
     // Credit engine
     FREE_GENERATIONS_PER_RECORD_PER_DAY: int(10, 1, 1000),
@@ -114,6 +125,23 @@ export const serverEnvSchema = z
         code: 'custom',
         path: ['JOB_DRAIN_BUDGET_SECONDS'],
         message: `must be below the worker route maxDuration (${WORKER_ROUTE_MAX_DURATION}s)`,
+      });
+    }
+    if (
+      env.JOB_DRAIN_BUDGET_SECONDS - env.JOB_CLAIM_MARGIN_SECONDS <
+      JOB_MAX_TIMEOUT_SECONDS + JOB_CLAIM_HEADROOM_SECONDS
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['JOB_CLAIM_MARGIN_SECONDS'],
+        message: `the drain budget minus the claim margin must fit the longest job (${JOB_MAX_TIMEOUT_SECONDS}s) plus ${JOB_CLAIM_HEADROOM_SECONDS}s of start-up`,
+      });
+    }
+    if (env.JOB_DEFAULT_TIMEOUT_SECONDS > JOB_MAX_TIMEOUT_SECONDS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['JOB_DEFAULT_TIMEOUT_SECONDS'],
+        message: `a job timeout may not exceed ${JOB_MAX_TIMEOUT_SECONDS}s`,
       });
     }
     if (env.JOB_DEFAULT_TIMEOUT_SECONDS > env.JOB_DRAIN_BUDGET_SECONDS) {

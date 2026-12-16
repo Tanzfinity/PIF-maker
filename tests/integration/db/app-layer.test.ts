@@ -96,7 +96,7 @@ describe('job runner (TypeScript) against the database', () => {
         [[noop, unknown, g.job_id]],
       );
       if (st.rowCount === 0) break;
-      await drainJobs(db, { worker: 'vitest', budgetSeconds: 5 });
+      await drainJobs(db, { worker: 'vitest', budgetSeconds: 55 }); // a 30 s job needs a budget that fits it (Stage 4.1)
     }
     expect((await one(`select status from public.jobs where id = $1`, [noop])).status).toBe('succeeded');
     const dead = await one(`select status, last_error_code from public.jobs where id = $1`, [g.job_id]);

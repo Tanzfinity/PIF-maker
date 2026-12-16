@@ -1,7 +1,9 @@
 /**
  * Drain loop for the job queue. Runs inside a Vercel Function (after() in /api/jobs/run, or the
- * cron backstop). Claims one job at a time until the time budget is spent, so each claimed job's
- * lease fits inside the function's maxDuration. Correctness never depends on this running often:
+ * cron backstop). Claims one job at a time until the time budget is spent. The budget is measured
+ * from `startedAt` (the start of the invocation, so the cron tick's maintenance counts against it)
+ * and claim_jobs is given the true remaining seconds minus a safety margin: it claims only jobs
+ * whose lease fits (Stage 4.1, migration 2500). Correctness never depends on this running often:
  * leases expire, the reaper reschedules, dead jobs release credits.
  */
 import 'server-only';
@@ -14,20 +16,30 @@ export type DrainResult = { processed: number; succeeded: number; failed: number
 
 export async function drainJobs(
   db: SupabaseClient,
-  opts: { worker: string; budgetSeconds: number; kinds?: string[] },
+  opts: {
+    worker: string;
+    budgetSeconds: number;
+    kinds?: string[];
+    /** Epoch ms when the invocation started; defaults to now. */
+    startedAt?: number;
+    /** Seconds kept free at the end of the budget; defaults to 5. */
+    marginSeconds?: number;
+  },
 ): Promise<DrainResult> {
-  const deadline = Date.now() + opts.budgetSeconds * 1000;
+  const deadline = (opts.startedAt ?? Date.now()) + opts.budgetSeconds * 1000;
+  const margin = opts.marginSeconds ?? DEFAULT_CLAIM_MARGIN_SECONDS;
   const result: DrainResult = { processed: 0, succeeded: 0, failed: 0 };
-  while (Date.now() < deadline) {
-    // Jobs whose lease fits inside the remaining budget are claimed first, so one long job at the
-    // head of the queue cannot starve short ones (migration 13).
-    const remaining = Math.floor((deadline - Date.now()) / 1000);
-    if (remaining < 1) break;
+  for (;;) {
+    // Only jobs whose whole lease fits in what is left of the budget are claimed. When nothing
+    // due fits, claim_jobs returns nothing and the loop ends; a longer job waits for the next
+    // invocation, which starts with a full budget (every timeout is <= budget - margin).
+    const within = withinSeconds(deadline, Date.now(), margin);
+    if (within < 1) break;
     const { data, error } = await db.rpc('claim_jobs', {
       p_worker: opts.worker,
       p_limit: 1,
       p_kinds: opts.kinds ?? null,
-      p_prefer_within_seconds: remaining,
+      p_within_seconds: within,
     });
     if (error) throw new Error(`claim_jobs failed: ${error.code ?? 'unknown'}`);
     const job = (data as ClaimedJob[] | null)?.[0];
@@ -50,10 +62,15 @@ export async function drainJobs(
       });
       result.failed++;
     }
-    // Stop claiming if a job like this one could not finish inside the remaining budget.
-    if (deadline - Date.now() < job.timeout_seconds * 1000) break;
   }
   return result;
+}
+
+export const DEFAULT_CLAIM_MARGIN_SECONDS = 5;
+
+/** Whole seconds a newly claimed lease may last: time left to the deadline minus the margin. */
+export function withinSeconds(deadlineMs: number, nowMs: number, marginSeconds: number): number {
+  return Math.floor((deadlineMs - nowMs) / 1000) - marginSeconds;
 }
 
 /** Backstop maintenance run by the cron tick. */

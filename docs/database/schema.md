@@ -220,8 +220,11 @@ use 60-second signed URLs issued after a SHA-256 re-check.
     `record_integrity_check`, `request_document_deletion`, `cancel_document_deletion`;
   - data requests: `request_data_export`, `mark_export_processing`, `record_export_result`,
     `authorise_export_download`, `request_account_closure`, `cancel_account_closure`;
-  - jobs: `claim_jobs` takes an optional `p_prefer_within_seconds` (migration 13). Jobs that fit
-    the remaining budget are claimed first.
+  - jobs: `claim_jobs(p_worker, p_limit, p_kinds, p_within_seconds)` claims **only** jobs whose
+    `timeout_seconds` fits `p_within_seconds`, the caller's remaining budget minus a 5 s margin
+    (migration 2500, flag `strict_claim_filter`; before that, migration 13 only ordered by fit).
+    `enqueue_job` refuses a timeout outside 1..45 s (`app.job_max_timeout_seconds()`), so every
+    job fits a fresh invocation.
 
 All are `SECURITY DEFINER`, use `set search_path = ''` and schema-qualified names, take an
 idempotency key where they mutate state, and return typed results.

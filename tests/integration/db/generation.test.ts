@@ -449,7 +449,7 @@ describe('concurrency', () => {
   it('concurrent workers never claim the same job twice', async () => {
     const ids: string[] = [];
     for (let i = 0; i < 10; i++) {
-      ids.push(await svc<string>('enqueue_job', ['noop', null, '{}', 'noop_' + randomUUID(), '2000-01-01', 3, 60]));
+      ids.push(await svc<string>('enqueue_job', ['noop', null, '{}', 'noop_' + randomUUID(), '2000-01-01', 3, 45]));
     }
     const claims = await Promise.all(
       Array.from({ length: 8 }, (_, w) =>
@@ -466,13 +466,13 @@ describe('concurrency', () => {
 
   it('enqueue is idempotent by key', async () => {
     const key = 'noop_' + randomUUID();
-    const a = await svc<string>('enqueue_job', ['noop', null, '{}', key, null, 3, 60]);
-    const b = await svc<string>('enqueue_job', ['noop', null, '{}', key, null, 3, 60]);
+    const a = await svc<string>('enqueue_job', ['noop', null, '{}', key, null, 3, 45]);
+    const b = await svc<string>('enqueue_job', ['noop', null, '{}', key, null, 3, 45]);
     expect(a).toBe(b);
   });
 
   it('retries back off exponentially and end as dead', async () => {
-    const id = await svc<string>('enqueue_job', ['noop', null, '{}', 'noop_' + randomUUID(), '2000-01-01', 2, 60]);
+    const id = await svc<string>('enqueue_job', ['noop', null, '{}', 'noop_' + randomUUID(), '2000-01-01', 2, 45]);
     const j1 = await claimJob(id);
     expect(await svc('fail_job', [id, j1.lease_token, 'E', 'x', true])).toBe('retry_scheduled');
     const after = await one<{ delay: number }>(

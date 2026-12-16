@@ -37,6 +37,8 @@ export async function queueBillingEmail(
     p_org: organisationId,
     p_payload: p,
     p_key: `email:${p.template}:${p.object}`,
+    // Explicit lease (Stage 4 condition 2): the send itself is bounded well inside it.
+    p_timeout_seconds: 30,
   });
   if (error) throw new Error(`enqueue billing email: ${error.message}`);
 }

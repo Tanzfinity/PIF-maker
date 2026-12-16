@@ -9,6 +9,7 @@ export const maxDuration = 60;
 
 /** Signed internal trigger: acknowledges at once (202) and drains the queue after responding. */
 export async function POST(request: Request) {
+  const startedAt = Date.now();
   const env = serverEnv();
   const body = await request.text();
   const ok = verify(
@@ -24,6 +25,8 @@ export async function POST(request: Request) {
     await drainJobs(serviceClient(), {
       worker: `run-${crypto.randomUUID()}`,
       budgetSeconds: env.JOB_DRAIN_BUDGET_SECONDS,
+      marginSeconds: env.JOB_CLAIM_MARGIN_SECONDS,
+      startedAt,
     });
   });
   return new Response(null, { status: 202 });

@@ -4,7 +4,7 @@
  * (lib/jobs/faults.ts, JOB_FAULTS) exactly as a platform would kill a function.
  *
  *   NODE_ENV=test JOB_FAULTS=generation:after-upload=kill \
- *     tsx --conditions=react-server tests/chaos/worker.ts '{"kinds":["pif_generation"],"budget":40}'
+ *     tsx --conditions=react-server tests/chaos/worker.ts '{"kinds":["pif_generation"],"budget":55}'
  *
  * Prints one JSON line with the drain result. Never used outside tests; no route reaches it.
  */
@@ -23,7 +23,7 @@ const db = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { p
 void (async () => {
   const result = await drainJobs(db, {
     worker: opts.worker ?? `chaos-${process.pid}`,
-    budgetSeconds: opts.budget ?? 30,
+    budgetSeconds: opts.budget ?? 55,
     kinds: opts.kinds,
   });
   process.stdout.write(JSON.stringify(result) + '\n');

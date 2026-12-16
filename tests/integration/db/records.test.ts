@@ -413,6 +413,8 @@ describe('ownership columns are immutable for customers (migration 12)', () => {
 });
 
 describe('job claiming prefers jobs that fit the remaining budget (migration 13)', () => {
+  // Since migration 2500 no job may ask for more than 45 s and claim_jobs claims only jobs that fit
+  // the budget (tests/integration/jobs/claim-deadlines.test.ts); the ordering is unchanged.
   it('claims a short job before an older long one, and still claims long jobs when nothing else is due', async () => {
     const tag = randomUUID()
       .replace(/[^a-f]/g, '')
@@ -420,7 +422,7 @@ describe('job claiming prefers jobs that fit the remaining budget (migration 13)
     const kinds = [`long_${tag}`, `short_${tag}`];
     const long = await one<{ id: string }>(
       `insert into public.jobs (kind, payload, idempotency_key, run_after, timeout_seconds)
-       values ($1, '{}', $2, '1990-01-01', 120) returning id`,
+       values ($1, '{}', $2, '1990-01-01', 45) returning id`,
       [kinds[0], randomUUID()],
     );
     const short = await one<{ id: string }>(
@@ -428,9 +430,9 @@ describe('job claiming prefers jobs that fit the remaining budget (migration 13)
        values ($1, '{}', $2, '1991-01-01', 30) returning id`,
       [kinds[1], randomUUID()],
     );
-    const first = await sql<{ id: string }>(`select id from public.claim_jobs('w1', 1, $1, 50)`, [kinds]);
+    const first = await sql<{ id: string }>(`select id from public.claim_jobs('w1', 1, $1, 30)`, [kinds]);
     expect(first.map((r) => r.id)).toEqual([short.id]);
-    const second = await sql<{ id: string }>(`select id from public.claim_jobs('w1', 1, $1, 50)`, [kinds]);
+    const second = await sql<{ id: string }>(`select id from public.claim_jobs('w1', 1, $1, 45)`, [kinds]);
     expect(second.map((r) => r.id)).toEqual([long.id]);
   });
 });

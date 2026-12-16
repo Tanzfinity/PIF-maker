@@ -23,7 +23,7 @@ export function runWorker(opts: {
         '--import',
         'tsx',
         'tests/chaos/worker.ts',
-        JSON.stringify({ kinds: opts.kinds, budget: opts.budget ?? 30 }),
+        JSON.stringify({ kinds: opts.kinds, budget: opts.budget ?? 55 }),
       ],
       {
         env: { ...process.env, ...opts.env, NODE_ENV: 'test', JOB_FAULTS: opts.faults ?? '' },
