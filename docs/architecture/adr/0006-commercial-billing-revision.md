@@ -15,6 +15,7 @@
   - D27, D28 and D29;
   - D37 (generation off);
   - the AI gate.
+- **Amended:** 2026-12-16, §4 (purchased lots and legacy migration), §7 and §13, to align with the Stage 7.1 legacy migration specification (`docs/reviews/milestone-7-stage-1-legacy-migration-spec.md`, findings M1 and M2). The amendment does not change the status.
 - **Location note:** ADRs 0001–0005 live in `docs/decisions/`. This file is placed where the Stage 7.0 brief asked for it. On acceptance it should move to `docs/decisions/0006-commercial-billing-revision.md` so all ADRs stay in one place (report §13).
 
 Nothing in this ADR is approved. Every rule below is a proposal or recommendation until the owner accepts it, item by item, in the report's approval checklist (§16). Until then the existing model stays authoritative and implemented:
@@ -86,8 +87,8 @@ The proposal's worked rollover example contradicted its own consumption rule (C1
 Each grant is a **lot** in a new table `credit_grants`. The lot carries:
 
 - id and organisation;
-- source (`signup`, `subscription`, `purchase`, `admin_grant`, `legacy_migration`);
-- source reference (allowance, payment, admin key);
+- source: `subscription` and `purchased_pool` in Stage 7.1. Later stages add `signup` (7.2), `admin_grant` (7.9) and, only if D77 is approved, `purchase`. There is no `legacy_migration` source;
+- source reference (allowance; for the pooled lot, the organisation);
 - amounts: `granted`, `consumed`, `held`, `expired`, `restricted`, `revoked`;
 - `granted_at`;
 - `expires_at` (null = no time-based expiry);
@@ -114,10 +115,20 @@ Each grant is a **lot** in a new table `credit_grants`. The lot carries:
 - The lock order is credit balance → generation job → job (migration 2700).
 - `credit_balances` remains the per-organisation lock row and becomes a cache.
 
-**Purchased credits**
+**Purchased credits (amended 2026-12-16)**
 
-- The pooled purchased balance is replaced by one lot per payment.
-- This makes D6 and D8 exact per pack.
+- **Stage 7.1 uses one pooled purchased-credit lot per organisation** (source `purchased_pool`). Pack purchases, positive administrative adjustments, refunds, dispute holds and releases, and negative adjustments all act on that one lot. This reproduces the existing M4 behaviour exactly: `refund_purchase` and `dispute_hold` take from the pooled `purchased_available` today.
+- **Historical purchased-credit consumption is not attributed to individual payments.** The ledger never recorded which pack a used credit came from. The migration does not infer it, for example by first-in-first-out.
+- Per-payment refund and dispute bookkeeping stays on `payments`: `credits_clawed_back`, `refund_shortfall` and `credits_restricted`, unchanged.
+- **Per-payment purchase lots are deferred to D77.** They would change how D6 and D8 are applied when an organisation holds more than one pack (specification §0, M1). D77 is decided before Stage 7.7 and, if approved, applies to new purchases only.
+- (Superseded text, kept for the record: "The pooled purchased balance is replaced by one lot per payment. This makes D6 and D8 exact per pack.")
+
+**Legacy migration (amended 2026-12-16)**
+
+- Each `subscription_allowances` row becomes one subscription lot with its counters and `expires_at = period_end`. Nothing is extended retroactively.
+- Each organisation with purchased ledger history gets one pooled lot. Its values are derived from the ledger and checked against `credit_balances`.
+- **No opening ledger rows are created.** The migration writes no ledger rows at all. Existing rows map to a lot by a deterministic rule (`app.ledger_grant_id`), and `grant_id` is set only on rows written after the migration.
+- The full procedure, preconditions, postconditions and rollback are in the Stage 7.1 legacy migration specification.
 
 **No transfer operation**
 
@@ -193,7 +204,7 @@ The lot for subscription period k has `expires_at = end of period k+1 = anchor +
 - **Expiry:** purchased credits have **no time-based expiry**.
 - **Not affected by:** subscription cancellation, subscription expiry, or failed subscription payments.
 - **Removed only by:**
-  - a refund (D6);
+  - a refund (D6), taken from the organisation's pooled purchased lot exactly as today (§4);
   - a lost dispute (D8);
   - an audited administrative adjustment for proven fraud or error, with a reason code;
   - account closure, with the treatment decided under D66 and legal review L-E.
@@ -339,7 +350,7 @@ The storage add-on is a **separate annual Stripe subscription**, not an item on 
 | Rollover by transferring unused credits into a "rollover balance" | Extra movement type, a double-count risk, and no gain over expiry dates |
 | Newest-first consumption (the original example's numbers) | Contradicts the stated rule; less favourable to customers |
 | One mixed-interval subscription (flexible billing mode) | Needs a new billing mode and multi-item handling throughout the tested plan path |
-| Keep pooled purchased balance, add lots only for subscriptions | Refunds and disputes stay approximate; two models to reconcile |
+| Keep pooled purchased balance, add lots only for subscriptions | Two models to reconcile. **Amended 2026-12-16:** Stage 7.1 keeps the pooled purchased semantics, but as one `purchased_pool` lot in the same lot model, so there is still one model. Per-payment lots are D77 |
 | Server-side plan changes via the API | Risk of overwriting portal-scheduled downgrades; more code |
 | Set old prices `active = false` | Would send any remaining subscription on them to review (§9.3) |
 | Count every stored original (D69-B) | A customer at the limit could not replace an outdated CPSR |
@@ -348,6 +359,7 @@ The storage add-on is a **separate annual Stripe subscription**, not an item on 
 
 - D7.
 - D59–D75 (D75 is added by Stage 7.0).
+- D77 (per-payment purchase lots; added by the Stage 7.1 specification).
 - D3 values (via D68).
 - D4 (for DOC/XLS).
 - D12.

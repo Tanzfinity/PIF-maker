@@ -401,6 +401,8 @@ See §9 (D66, D75).
 | Purchase | None; one lot per payment | `purchase:{session}` |
 | Administrative | Optional expiry; reason code required | `admin:{key}` |
 
+> **Superseded in part (annotation added 2026-12-16; original text kept).** The "Purchase … one lot per payment" row is replaced for Stage 7.1 by one pooled purchased lot per organisation (`purchased_pool`). Per-payment lots are deferred to D77. See Addendum 2.
+
 **Ledger** [1]
 
 - `credit_transactions` stays append-only (trigger `credit_transactions_append_only`).
@@ -446,6 +448,8 @@ See §9 (D66, D75).
 - Purchased balance becomes one lot per payment where `credits_granted − credits_clawed_back − refund_shortfall` adds up exactly; any remainder becomes one `legacy_migration` lot.
 - One zero-quantity opening ledger row per lot.
 - A reversible rollback script.
+
+> **Superseded (annotation added 2026-12-16; original text kept).** The two middle bullets are withdrawn. Purchased balances become one pooled lot per organisation, with no `legacy_migration` lot, and **no opening ledger rows** are created. See Addendum 2 and the Stage 7.1 specification §0 and §2.
 
 ---
 
@@ -826,3 +830,27 @@ This addendum is appended. Sections 1–17 above are the historical record and a
 - **M2.** The "zero-quantity opening ledger row per lot" in §6 is withdrawn. The migration writes no ledger rows; existing rows map to lots by a deterministic rule.
 
 Both need your approval (specification §12.4).
+
+---
+
+## Addendum 2 (2026-12-16): Stage 7.1 specification corrections
+
+This addendum is appended. Sections 1–17 and the first addendum are the historical record. The only edits to them are two dated "Superseded" annotations in §6, which leave the original text in place.
+
+**Consistency amendments made (documentation only):**
+
+- **ADR 0006 §4** now states:
+  - Stage 7.1 uses **one pooled purchased-credit lot per organisation**;
+  - **historical purchased-credit consumption is not attributed to individual payments**;
+  - **per-payment purchase lots are deferred to D77**;
+  - **no opening ledger rows are created**.
+
+  Consistency lines were also amended in ADR §7, §13 and §14. The ADR stays **Proposed — Awaiting Owner Approval**.
+- **§6 of this report:** the "one lot per payment", `legacy_migration` lot and opening-row statements are marked superseded (above).
+- **Stage 7.1 specification:** revised with the owner's seven corrections (ledger fingerprint, subscription reconciliation, purchased reservation preconditions, dispute accounting trace, subscription ownership trigger, atomicity testing, scale and lock evidence). See its revision note.
+
+**Unchanged:**
+
+- ADR 0006 is not accepted.
+- D59–D77 keep their status. None is approved by this addendum.
+- Stage 7.1 has **not** started.
