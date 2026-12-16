@@ -2,6 +2,7 @@
 
 - **Status:** Specification — Awaiting Owner Approval. **Nothing here is implemented.**
 - **Date:** 2026-12-16
+- **Current revision:** 3.2 (Revision 3 with amendments 3.1 and 3.2; §1)
 - **Branch:** `claude/trusting-newton-z6kose`
 - **Base:** `9dfe336` (validation stopped at the R5 finding)
 - **Revises:** `docs/reviews/milestone-7-stage-1-legacy-migration-spec.md` (Revision 2.3 with Correction 2.3-A). This document is part of that specification. Where the two differ, this document applies. §13 lists every superseded section.
@@ -9,6 +10,8 @@
 - **Owner decisions on Revision 3 (2026-12-16):**
   - **D-R3-2:** conditionally approved. This approves the four-trigger direction, not its implementation.
   - **D-R3-1:** approved. `LOT_DRIFT` protection is enabled in the design (§4.5).
+  - **D-R3-3:** Option A approved (Revision 3.2): a genuine `LOT_DRIFT` is an integrity incident and may stop batch processing for every organisation. Option C is not implemented.
+  - **D-R3-4:** performance thresholds approved (Revision 3.2): at most +25 % **and** at most +5 ms at p95; both must pass.
   - Revision 3 remains subject to final technical review and explicit implementation authorisation.
 
 **Evidence that this revision keeps unchanged:**
@@ -43,6 +46,15 @@ Revision 3 moves **every** write to `credit_grants` out of the credit functions 
 - uncertainties U23–U27.
 
 The trigger design of Revision 3 is otherwise unchanged.
+
+**Revision 3.2 (2026-12-16): owner decisions D-R3-3 and D-R3-4 [C-13].**
+- **D-R3-3:** Option A approved.
+  - §4.5.9 records the decision. The batch functions (reservation sweep, lease reapers) are **not** changed.
+  - New §11.1 gives the `LOT_DRIFT` incident procedure: identification, organisation-scoped investigation, comparisons, cause, owner-only authorisation of recovery, safe resumption and evidence retention.
+  - New safeguard S10: alerting on `PL001` before any hosted use.
+- **D-R3-4:** thresholds approved. §8.7 sets the measurement conditions and requires both thresholds to pass.
+- Acceptance criteria (§9.4), safeguards (§11), uncertainties and decisions (§12) updated. The decision register (`docs/decisions/0001-open-decisions.md`) records D-R3-1 to D-R3-4.
+- All other approved decisions and test requirements are unchanged.
 
 ---
 
@@ -488,9 +500,9 @@ The Stage 4 queue-health checks (`job_queue_health`) and the reconciliation dete
 
 | Option | Effect | Cost |
 |---|---|---|
-| **A. Accept (recommended for 7.1)** | Genuine drift stops the line, consistent with the owner's stop rule. §5.1 shows it cannot arise from legitimate operations, only from a defect or a prohibited manual write | Cross-organisation outage of the job queue and the sweep until the owner decides. Runbook S9 |
-| B. Do not reject `release` rows (check and log only) | Cleanup paths never fail | Weakens D-R3-1: a release would proceed on drifted data. Not recommended |
-| C. Per-item isolation in the three batch functions: catch **only** SQLSTATE `PL001` per item in a subtransaction, skip the item, and order skipped items last so they cannot starve the bounded reaper | Other organisations continue; X's item stays unprocessed and visible | Replaces three function bodies in 3100. They write no lots, so the in-flight analysis of §5 still holds, but they need their own design, the S4 proof and tests. Larger 7.1 scope |
+| **A. Accept: APPROVED 2026-12-16 (D-R3-3)** | Genuine drift stops the line, consistent with the owner's stop rule. §5.1 shows it cannot arise from legitimate operations, only from a defect or a prohibited manual write | Cross-organisation outage of the job queue and the sweep until the owner decides. Incident procedure §11.1 |
+| B. Do not reject `release` rows (check and log only) | Cleanup paths never fail | Weakens D-R3-1: a release would proceed on drifted data. **Not adopted** |
+| C. Per-item isolation in the three batch functions: catch **only** SQLSTATE `PL001` per item in a subtransaction, skip the item, and order skipped items last so they cannot starve the bounded reaper | Other organisations continue; X's item stays unprocessed and visible | Replaces three function bodies in 3100. They write no lots, so the in-flight analysis of §5 still holds, but they need their own design, the S4 proof and tests. Larger 7.1 scope. **Not adopted: the owner directed that it not be implemented, and the sweep and lease-reaper bodies stay unchanged** |
 
 ---
 
@@ -884,7 +896,19 @@ For each positive test:
   - `pg_stat_user_functions` self time of the four trigger functions;
   - lock wait on the balance row.
 - **Under load:** the Stage 4 B12 soak and R5b, on both. Throughput, latency and lock waits are compared.
-- **D-R3-4 (owner decision), proposed thresholds:** report all figures. 7.1 stops and reports if any credit operation's p95 rises by more than 25 % **or** more than 5 ms, or if any existing B12 threshold is missed.
+- **D-R3-4: approved thresholds.** For every credit operation type measured, at p95:
+  - the relative slowdown is at most **25 %**, **and**
+  - the absolute additional latency is at most **5 ms**.
+
+  **Both** conditions must pass. If either fails for any operation type, or an existing B12 threshold is missed, Stage 7.1 **does not pass performance acceptance**. The result is reported, and the owner decides.
+- **Conditions that make a measurement valid:**
+  - **Equivalent workloads:** the same fixture data (same generator and seed), operation mix, call count, test clock and idempotency-key scheme before and after the migration.
+  - **Equivalent environments:** the same machine, PostgreSQL image and configuration, and Supabase CLI version. Warm-up runs are discarded. The pre- and post-migration runs alternate in at least 3 rounds, so that drift in the machine affects both equally. No other workload runs.
+  - **Representative concurrent traffic:** besides the single-session runs, each operation type is also measured under the R5b load (20 sessions with the mixed operations) and under the §8.8 multi-organisation load.
+- **Reported for every operation type, single-session and under load:**
+  - absolute p50, p95 and p99 before and after;
+  - the absolute difference and the percentage change of each;
+  - the pass/fail verdict for both thresholds at p95.
 
 ### 8.8 Several organisations concurrently
 
@@ -955,7 +979,8 @@ All criteria are mandatory. A single failure stops 7.1 under the owner's stop ru
    - every positive test raises the exact error, rolls back fully and leaves the drift reported, not repaired.
 5. Trigger-failure tests: fingerprints byte-identical; retry succeeds exactly once.
 6. Q10: no inventory function definition changed by 3100.
-7. Performance: the report of §8.7 is complete, and the D-R3-4 thresholds as decided are met.
+7. Performance (D-R3-4, approved): measured under the §8.7 conditions. For every credit operation type, both single-session and under concurrent load, p95 slowdown ≤ 25 % **and** p95 additional latency ≤ 5 ms. p50, p95 and p99 are reported in absolute terms and as percentage change. If either threshold fails, 7.1 does not pass performance acceptance.
+12. `LOT_DRIFT` incident readiness: the §11.1 procedure is part of the 7.1 operations documentation (`docs/operations/`), and its comparisons C-a to C-h are exercised read-only against the §8.6 positive-test databases.
 8. Deadlocks: 0 (§8.9).
 9. **R5b at the full 5,000 organisations is mandatory.** 25,000 remains informational.
 10. **R6 (full regression) is mandatory:** the baseline counts (db 444, unit 371, e2e 28, plus new tests), with no expected value edited.
@@ -1011,7 +1036,141 @@ All criteria are mandatory. A single failure stops 7.1 under the owner's stop ru
 | S6 | `lock_timeout` 5 s is unchanged. Under heavy load the apply may time out and roll back cleanly (probe (i)). The runbook says to retry in a quieter moment | Existing |
 | S7 | Monitor `pg_stat_database.deadlocks` and the daily integrity sweep after go-live | Existing tools |
 | S8 | The committed 3100 and rollback files (`05ab8e6`, `f35b5ba`) implement **Revision 2.3** and must not be applied to any shared or hosted database. They will be replaced when implementation of Revision 3 is authorised | Required |
-| S9 | **Runbook for `LOT_DRIFT`:**<br>• do not adjust balances, lots or the ledger, and do not use `admin_adjust_credits` to compensate;<br>• record the DETAIL and run `reconcile_balances` v2 and `reconcile_lots`;<br>• check `job_queue_health` for the D-R3-3 effect;<br>• report to the owner, who decides on investigation, the rollback script, or a correction outside the credit functions (base §4) | Required at implementation |
+| S9 | **`LOT_DRIFT` incident procedure:** §11.1 (D-R3-3, Option A) | Required at implementation |
+| S10 | **Alerting before any hosted use:** an alert to the owner on SQLSTATE `PL001` and on a non-empty `reconcile_lots` (§11.1.1). The alerting service is chosen under D47 | Precondition for hosted use |
+
+### 11.1 LOT_DRIFT incident procedure (D-R3-3, Option A, approved)
+
+A genuine `LOT_DRIFT` is an **integrity incident**. Under Option A, it may temporarily stop the reservation sweep and the job queue for every organisation (§4.5.9). The procedure below is required before any hosted use. Its steps are ordered, and recovery never starts before step 11.1.5 is complete.
+
+**Absolute rules for every step:**
+- No automatic repair of balances or lots.
+- No artificial ledger entries.
+- No bypass of `LOT_DRIFT` to resume processing. Each of the following is forbidden:
+  - disabling the trigger;
+  - `session_replication_role = replica`;
+  - editing a lot or balance so that the check passes;
+  - using `admin_adjust_credits` to compensate (it is itself rejected while drift exists).
+- Transaction rollback and organisation isolation are preserved throughout.
+
+#### 11.1.1 Identification and surfacing
+
+A detection surfaces in five ways:
+
+| Channel | What it shows | Exists today? |
+|---|---|---|
+| PostgreSQL server log | `ERROR` with SQLSTATE `PL001`, the exact message and the DETAIL (check, organisation id, lot id, ledger key, type, expected, found) | Yes, for every detection |
+| Application error reporting | The calling route logs the database error. The worker's job tick logs a claim or sweep failure | Yes (server logs). No paid alerting: D47 is open |
+| `public.job_queue_health` | Expired leases not reaped, a growing queue, repeated claim failures (the Option A effect) | Yes (Stage 4) |
+| Reconciliation | `reconcile_balances` v2 and `reconcile_lots` report the drifted organisation independently of the failed call (§4.5.6). The daily integrity sweep and `record_reconciliation` record it | Yes, after 7.1 |
+| Customer | The generic `UNEXPECTED` message on purchased-credit actions | – |
+
+**Precondition for any hosted use (new, S10).** An alert on (a) any server-log error with SQLSTATE `PL001`, and (b) any non-empty `reconcile_lots`, must reach the owner. Choosing and configuring that alert belongs to D47, which needs owner approval because it may be a paid service. Until then, detection depends on the manual checks of `docs/operations/jobs.md` and the daily reconciliation output.
+
+#### 11.1.2 Identifying the affected organisation without exposing another's data
+
+- The DETAIL names exactly one organisation: the one whose lot was checked. It contains ids and counts only, and no names, e-mail addresses, payment details or document content.
+- A batch failure (sweep or claim) still names only the organisation whose item failed. The other organisations in the aborted batch appear nowhere in the error.
+- All investigation queries are scoped to that organisation:
+  - `public.reconcile_balances(p_org)`;
+  - `public.reconcile_lots(p_org)`;
+  - read-only selects filtered by `organisation_id`.
+- No query of another organisation's rows is part of the procedure. Global checks (step 11.1.6) report only organisation ids and counts.
+- The error never reaches a browser. Credit RPCs run from server code, and the application maps the message to `UNEXPECTED` (§4.5.4).
+- The investigator is the platform owner, or a platform administrator acting for the owner with `aal2` (as Stage 1 requires for admin access). Until the Platform Admin Console exists (N10), only the owner investigates.
+
+**Communication:**
+- The affected organisation is told only about its own account: purchased-credit actions are temporarily unavailable, and nothing was charged twice.
+- Other organisations, if the job queue stopped, are told only of a temporary processing delay. The affected organisation is never named to them.
+
+#### 11.1.3 Investigation
+
+All steps are read-only. They run in one `begin transaction isolation level repeatable read read only` session, so every query sees the same snapshot.
+
+1. Record the detection: time, DETAIL lines and the calling path.
+2. Export the affected organisation's rows to the incident record (11.1.8):
+   - `credit_balances`, `credit_grants`, `credit_transactions`, `credit_reservations`, `subscription_allowances`;
+   - `payments`, with amounts and statuses only; no card data is stored there in any case;
+   - the related `audit_logs`.
+
+   Each export carries its SHA-256 fingerprint, computed as in R3.
+3. Run the comparisons of 11.1.4.
+4. Check whether other organisations are affected: global `reconcile_balances` v2 and `reconcile_lots`, which output ids and counts only.
+5. Check whether any job, webhook or sweep is blocked (`job_queue_health`; unfinished Stripe events), to size the effect.
+
+#### 11.1.4 Comparing ledger, balances, reservations and lots
+
+The ledger is the authoritative history, the balance columns are the authoritative current state, and the lots are derived. All comparisons are for the affected organisation:
+
+| # | Comparison | Expected |
+|---|---|---|
+| C-a | `purchased_available` against the sum of purchased ledger quantities | Equal (existing M4 rule) |
+| C-b | `purchased_held` against the count of `held` purchased reservations, and against the sum of Δheld over purchased rows | Equal |
+| C-c | `purchased_restricted` against the sum of `credits_restricted` over the organisation's pack payments, and against the negated sum of dispute-type purchased quantities | Equal |
+| C-d | Pool lot counters against formula F (§2.2 step 6) over all purchased ledger rows | Equal (`reconcile_lots`) |
+| C-e | Pool lot remaining, held and restricted against C-a to C-c | Equal (Q3 rule) |
+| C-f | Each subscription lot against its allowance | Exact copy (Q2 rule) |
+| C-g | Each reservation's `grant_id` against formula H | Equal |
+| C-h | **Ledger chain:** purchased rows in `(created_at, id)` order. Each row's `available_before` and `held_before` must equal the previous row's `after` values | The first break identifies when, and through which row, the divergence entered |
+
+#### 11.1.5 Establishing the cause before recovery
+
+The cause is classified, and supported by evidence:
+
+| Class | Evidence sought | Typical sign |
+|---|---|---|
+| K1: out-of-band write (privileged SQL bypassing the credit functions) | A C-h break or a C-d/C-e mismatch with no matching ledger row; database role activity and logs; migration history | Balance or lot changed with no paired row |
+| K2: credit-function defect | The C-h break points at a row written by a function. Reproduce it in a test database from the exported rows | Pair deltas disagree (§5.1 P2) |
+| K3: trigger defect | D5 or D6 in the DETAIL; C-d mismatch while C-a to C-c hold | Lot wrong, ledger and balance consistent |
+| K4: inconsistent restore | Backup or restore history (D42) | Several organisations; a point in time |
+
+Recovery is **not** proposed until the class is established and either reproduced or explained in writing. If the cause cannot be established, processing stays stopped for the affected purchased-credit paths, and the owner decides.
+
+#### 11.1.6 Who authorises recovery, and the methods allowed
+
+- **Only the owner** authorises recovery, in writing, in the incident record. The authorisation names the class, the method and the exact script.
+- A platform administrator may investigate but never authorises.
+- No method is pre-approved.
+
+| Method | Allowed when | What it does | What it never does |
+|---|---|---|---|
+| M-R1: rollback script (§10) | K3, or any defect in the 7.1 objects | Removes the lots and triggers; the 3000 credit engine continues on the authoritative ledger and balances | Change a balance or a ledger row |
+| M-R2: re-derive the affected lot from the authoritative ledger | C-a to C-c and C-h hold (ledger and balance consistent) and only the lot is wrong (K1 on the lot, or K3 once fixed). A reviewed, owner-approved one-off migration: same locks as 3100; recomputes the lot with formula F (pool) or G (subscription); pre- and post-checks Q2/Q3 for that organisation; one `audit_logs` row citing the incident. This is the only write to `credit_grants` outside the triggers (S3 exception, per incident) | Lot recomputed from records that already exist | Change a balance; insert or alter a ledger row; touch any other organisation |
+| M-R3: none in 7.1 | The ledger and balance disagree (C-a to C-c or C-h fail: K1 or K2 on the M4 engine) | Processing stays stopped for that organisation's purchased paths. A correction needs its own specification and approval. It is outside 7.1 | Fabricate a ledger row to make the totals agree |
+
+#### 11.1.7 Resuming normal processing safely
+
+1. The recovery script commits as one transaction. Its post-checks are part of it, so a failed check leaves nothing changed.
+2. Before anything is resumed: global `reconcile_balances` v2, `reconcile_lots` and `billing_ledger_check` return 0 rows (or, after M-R1, the restored 3000 `reconcile_balances` returns 0 rows).
+3. Processing resumes **through the normal paths only**. `LOT_DRIFT` stays enabled throughout:
+   - the next `claim_jobs` reaps the blocked lease;
+   - the next sweep releases expired reservations;
+   - Stripe retries the unfinished webhooks. Events outside Stripe's retry window are recovered through the existing M4 payment reconciliation, never by hand;
+   - customers retry their own actions.
+
+   Idempotency keys make every retry safe. Nothing is replayed by hand.
+4. `job_queue_health` returns to normal. Reconciliation is repeated 1 hour and 24 hours later.
+5. If `LOT_DRIFT` recurs, the incident reopens at 11.1.3. A recurrence is never treated as a reason to disable the check.
+
+#### 11.1.8 Retaining incident and recovery evidence
+
+The incident record is kept in the owner's private operations records, not in the code repository, because it contains organisation ids and billing data. It holds:
+- the detection data (11.1.1);
+- the scoped exports and fingerprints (11.1.3);
+- the comparison results (11.1.4);
+- the cause analysis (11.1.5);
+- the owner's written authorisation (11.1.6);
+- the exact recovery script, its output and post-checks;
+- the resumption checks (11.1.7).
+
+**What stays in the database:**
+- the ledger rows (append-only);
+- the recovery's `audit_logs` row, citing the incident;
+- under M-R1, the migration history row of the rollback.
+
+The record is kept at least as long as the billing records it concerns. The exact period follows the retention policy that is still under legal review (CLAUDE.md §14); until it is decided, nothing in the record is deleted.
+
+Server-log retention on a hosted platform is limited, so the DETAIL lines are copied into the record at detection (step 1 of 11.1.3).
 
 ---
 
@@ -1032,13 +1191,17 @@ All criteria are mandatory. A single failure stops 7.1 under the owner's stop ru
 | U22 | The proof covers PostgREST RPC callers (one RPC = one transaction). A future multi-statement client transaction could straddle the commit between two calls, each consistent on its own. This is still correct per L4, but outside what R5a exercises | Documented; any new direct-SQL client is reviewed | – |
 | U23 | D7 relies on the 3000 order fact that each statement changing `purchased_restricted` is immediately followed by its ledger row (§5.1 A2). A later function that separates them would raise a false `LOT_DRIFT` | Fail-closed, not silent. N-LD4–N-LD8; S4 for later stages | 7.1 stops |
 | U24 | D2 and D3 trust the before values that the writing function records. A future function that recorded wrong before values would be rejected, a false positive in the safe direction, and it would already break the existing ledger checks | S4; §8.6 | – |
-| U25 | Genuine drift in one organisation stops the sweep and the job queue for every organisation (§4.5.9) | D-R3-3 | – |
+| U25 | Genuine drift in one organisation stops the sweep and the job queue for every organisation (§4.5.9) | **Accepted by the owner (D-R3-3, Option A).** Handled as an integrity incident (§11.1) | – |
+| U28 | No automatic alerting exists today (D47 open) and no Platform Admin Console (N10). Detection depends on logs, `job_queue_health` and the daily reconciliation | S10 before any hosted use | – |
+| U29 | Hosted server-log retention is limited. Evidence depends on copying the DETAIL into the incident record at detection | §11.1.8 | – |
+| U30 | Recovery method M-R2 is the only write to `credit_grants` outside the triggers. It exists only for an owner-authorised incident and is specified, not implemented | §11.1.6; it would need its own review when first used | – |
+| U31 | Performance comparisons on a local machine have measurement noise near the 5 ms bound | Alternating rounds and the reported p99 (§8.7) | A failed threshold is reported, never re-run selectively until it passes |
 | U26 | `PL001` is a project-defined SQLSTATE. PostgREST returns it as an error with HTTP status 400, and the application maps by message prefix, so its use is internal (monitoring; D-R3-3 option C) | §8.6 unit test of the mapping | Use `P0001` instead; mapping unchanged |
 | U27 | The trigger cannot persist its own detection, because the rollback removes everything. Evidence is the server log and, for data drift, reconciliation (§4.5.6) | Documented | – |
 | D-R3-1 | Enable `LOT_DRIFT` in T-L2 | **Approved 2026-12-16.** Specified in §4.5 | – |
 | D-R3-2 | Four-trigger architecture; no credit-writing function replaced in 3100 | **Conditionally approved 2026-12-16** (direction only; subject to final technical review and implementation authorisation) | – |
-| D-R3-3 | Effect of a genuine drift on the multi-organisation batch functions (§4.5.9) | **Recommend option A** for 7.1, with runbook S9. Option C if cross-organisation availability must be kept | Owner decision |
-| D-R3-4 | Performance thresholds (§8.7) | Recommend: p95 increase ≤ 25 % and ≤ 5 ms per credit operation; B12 thresholds unchanged | Owner decision |
+| D-R3-3 | Effect of a genuine drift on the multi-organisation batch functions (§4.5.9) | **Option A approved 2026-12-16.** Integrity incident; shared stop accepted; Option C not implemented; batch function bodies unchanged; procedure §11.1 | – |
+| D-R3-4 | Performance thresholds (§8.7) | **Approved 2026-12-16:** at p95, ≤ 25 % relative **and** ≤ 5 ms absolute; both must pass; equivalent workloads, environments and concurrent traffic | – |
 
 Base uncertainties U1–U11 are unchanged. U3 (duration at scale) is re-measured under R5b.
 
@@ -1061,7 +1224,7 @@ Base uncertainties U1–U11 are unchanged. U3 (duration at scale) is re-measured
 | §11.3 (lock order) | §4.4 | Restated: balance row → payments → allowance → its lot → reservations → generation job → job. The pool lot is taken under the balance row. Lot order is per organisation, under the balance lock |
 | §12.1 ("rewritten primitives, dual-writing") | §4 | Triggers replace dual-writing in functions |
 | §12.3 (acceptance criteria) | §9 | Adds R5a and the re-runs. Item 5 reads "restores the 3000 reconciliation functions and leaves every credit-writing function at its 3000 definition" |
-| §12.5 | §12 | Adds U12–U27 and D-R3-1 to D-R3-4 |
+| §12.5 | §12 | Adds U12–U31 and D-R3-1 to D-R3-4 |
 
 The rest of the base specification stands, including preconditions, snapshot, postconditions, fixtures, the dispute and refund accounting of §2.5, M1, M2 and the ADR 0006 amendments.
 
@@ -1075,4 +1238,5 @@ The rest of the base specification stands, including preconditions, snapshot, po
 - No hosted or production environment was touched.
 - Stage 7.2 has not started.
 - Revision 3.1 (`LOT_DRIFT` and verification) is documentation only. It used the function bodies already extracted for Revision 3 and read `lib/credits/errors.ts`. No database query, migration, test or deployment was run for it.
+- Revision 3.2 (owner decisions D-R3-3 and D-R3-4, incident procedure) is documentation only. No database, test or hosted system was accessed.
 - Stripe stays in test mode; AI and final PDF generation stay disabled.

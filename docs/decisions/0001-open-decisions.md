@@ -153,3 +153,14 @@ N1 (login CSRF through e-mail links) and N2 (password change from any session) a
 | S3-U5 | Hosted PDF rendering time and memory not measured | **Open** | Measure with D36 |
 | S3-U6 | Rendering is not byte-deterministic | **Open** (documented) | Per-rendition SHA-256 retained; noted for audits |
 | S3-U7 | Other writing systems | **Open** | Future release only (D44) |
+
+### Milestone 7 Stage 7.1, specification Revision 3 decisions (2026-12-16; `docs/reviews/milestone-7-stage-1-spec-revision-3.md` §12)
+
+Stage 7.1 remains a specification awaiting owner approval; none of these decisions authorises implementation.
+
+| # | Question | Decision | Where |
+|---|---|---|---|
+| D-R3-1 | `LOT_DRIFT` protection in the purchased-lot trigger | **Approved.** Reject the operation on any unexplained difference between the purchased lot and the balance; never repair; SQLSTATE `PL001` | §4.5, §5.1 |
+| D-R3-2 | Four row triggers as the only lot writers; migration 3100 replaces no credit-writing function | **Conditionally approved** (direction only; subject to final technical review and implementation authorisation) | §4, §5 |
+| D-R3-3 | Effect of a genuine drift on the multi-organisation batch functions | **Option A approved:** integrity incident; shared stop-the-line accepted; Option C not implemented; sweep and lease-reaper bodies unchanged; incident procedure required | §4.5.9, §11.1 |
+| D-R3-4 | Trigger performance thresholds | **Approved:** at p95, ≤ 25 % relative **and** ≤ 5 ms absolute additional latency; both must pass; p50/p95/p99 reported | §8.7, §9.4 |
