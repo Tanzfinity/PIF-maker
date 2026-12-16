@@ -32,6 +32,9 @@ test('register, see an empty free account, sign out and sign back in', async ({ 
   await page.getByLabel('Password').and(page.locator(':visible')).fill('wrong password!!');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByText('Incorrect email or password.')).toBeVisible();
+  // A failed attempt keeps the e-mail address but never the password.
+  await expect(page.getByRole('textbox', { name: 'Email' })).toHaveValue(email);
+  await expect(page.getByLabel('Password').and(page.locator(':visible'))).toHaveValue('');
 
   await page.getByLabel('Password').and(page.locator(':visible')).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();

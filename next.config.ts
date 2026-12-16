@@ -15,8 +15,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  cacheComponents: true,
-  partialPrefetching: true,
+  // No cacheComponents / partial prerendering: prerendered shells carry no CSP nonce (D49).
+  // Every page renders per request (app/layout.tsx).
   poweredByHeader: false,
   // The PDF template embeds these fonts (lib/pdf/template.ts reads them at render time); the job
   // routes run the generation and export handlers.

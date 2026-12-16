@@ -110,8 +110,24 @@ open: the hook exists and is switched off. New decisions:
 
 | # | Question | Category | Recommendation | Blocks |
 |---|---|---|---|---|
-| D49 | How to enforce the Content Security Policy | Tech, Owner | Measured in Stage 1: static and partially prerendered pages carry no nonce, so the report-only policy reports their scripts. Option A: render every page per request (`connection()` in the root layout; loses static shells, more function time). Option B: hash/SRI-based policy (experimental in Next.js). Closure review (`docs/reviews/milestone-6-stage-1-closure.md` §7): SRI covers external files only and cannot hash the per-request inline RSC payload. **Recommendation: A for every HTML page**, then enforce behind a flag after a clean report-only run. Awaiting owner approval | CSP enforcement |
-| D50 | E-mail links verified on GET | Tech, Owner | Replace the GET verification with a confirm button page (POST verifies) so mail scanners cannot use up reset links; also mitigates login CSRF (closure N1). Recommended together with closure N2 (password form only with a recovery session or the current password). Assessment: closure report §7. Awaiting owner approval | Public sign-up |
-| D51 | Hosted Supabase Auth settings | Tech, Com, Owner | Apply the local settings to the hosted project (confirmations, token-hash templates, TOTP, site URL and redirect list, limits) with a production SMTP provider (paid, with D16); enable leaked-password protection (hosted plan feature). Full 12-item checklist: closure report §7 (preparation only) | Hosted testing, launch |
-| D52 | Values of the new limits | Com, Owner | `DOWNLOADS_PER_HOUR` 300, `COMPLETENESS_REFRESHES_PER_HOUR` 600, `EXPORTS_PER_DAY` 20, `RATE_LIMIT_AUTH_PER_IP` 60 per 15 min are PLACEHOLDERS; confirm with fair-use policy. Table of every limit with recommended values: closure report §7 (all provisional) | Launch |
-| D53 | Node runtime pin and Dependabot major-version policy | Tech, Owner | Closure review §8: pin Node 22 (`engines`/`.nvmrc`); ignore semver-major `@types/node` and `typescript` updates until the runtime and lint toolchain move; merge #1, #2, #4, #3 after a green re-run; reject #5, #6 | Before merging Dependabot PRs |
+| D49 | How to enforce the Content Security Policy | Tech, Owner | **Approved 2026-12-15: nonce-based, request-time rendering.** Implemented: Cache Components / partial prerendering off and `connection()` in the root layout, so every page renders per request. Measured: 22 public, authentication and signed-in pages, every script carries the request's nonce, 0 violations (e2e). Local latency p50 rose from ~4 ms (static) to ~8–9 ms; on Vercel each page view becomes a function call. **Still report-only**: enforcing needs a full verification with zero unexplained violations and separate approval | CSP enforcement |
+| D50 | E-mail links verified on GET | Tech, Owner | **Approved and implemented 2026-12-15** (with N1 and N2): `/auth/confirm` shows a page with a button; only the POST (same-origin server action) verifies the token. Scanner, login-CSRF, replay and recovery-session tests in `auth-security.spec.ts` | — |
+| D51 | Hosted Supabase Auth settings | Tech, Com, Owner | **Approved: checklist preparation only** (closure report §7; checklist `docs/security/hosted-auth-checklist.md`). Hosted project unchanged; no production e-mail provider. Waits for separate authorisation and non-production hosted testing | Hosted testing, launch |
+| D52 | Values of the new limits | Com, Owner | **Accepted 2026-12-15 as provisional recommendations**, not production settings (closure report §7 table). Done: PIF package exports (`EXPORTS_PER_DAY`, 20/day) and GDPR data exports (`DATA_EXPORTS_PER_DAY`, 3/day) now use separate buckets (N6); fixed-window burst behaviour documented (security model §4). Completeness refresh limit stays provisional until measured. The other recommended values are not yet applied: they are set with the production configuration | Launch |
+| D53 | Node runtime pin and Dependabot major-version policy | Tech, Owner | **Approved and implemented 2026-12-15**: Node 22 pinned (`.nvmrc`, `engines`); Dependabot ignores semver-major `@types/node` and `typescript`; no automatic merges, one PR at a time with CI after each merge | — |
+
+### Stage 1 closure findings N3–N10 (recorded 2026-12-15; owner decisions in the closure authorisation)
+
+N1 (login CSRF through e-mail links) and N2 (password change from any session) are implemented
+(D50). The others are assigned as follows; none is fixed yet.
+
+| # | Finding (closure report §5) | Severity | Assigned to | Condition set by the owner |
+|---|---|---|---|---|
+| N3 | Per-address sign-in bucket lets anyone lock a known address out of password sign-in | Low | Before public registration (Stage 8 / launch readiness) | Must be addressed before public registration |
+| N4 | Per-IP keys trust forwarding headers off Vercel | Low | Before hosted deployment | Must be addressed before hosted deployment |
+| N5 | Abandoned quarantine uploads escape the storage quota | Low | Recovery and storage stage | Needs an explicit upload retention and clean-up policy; no abandoned object is deleted without approval |
+| N6 | Shared `export` bucket | Low | **Done** (D52): separate buckets | — |
+| N7 | `safeFilename` allows bidi/format characters | Low | Stage 3 (application hardening) | — |
+| N8 | Duplicate open invitations under concurrency | Info | With the invitation UI | — |
+| N9 | Rate-limit rows never purged | Info | Stage 2 (database integrity) housekeeping, or Stage 3 | — |
+| N10 | Admin database functions trust the caller's admin id and do not check `aal` | Info | Platform Admin Console | Must be resolved before the Admin Console becomes operational: every privileged database entry point enforces administrator identity and MFA |

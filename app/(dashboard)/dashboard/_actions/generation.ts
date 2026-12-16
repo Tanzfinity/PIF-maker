@@ -108,7 +108,7 @@ export async function requestPackage(_: ActionState, form: FormData): Promise<Ac
     const { organisationId } = await actingAs('viewer');
     const id = z.uuid().safeParse(form.get('document_id'));
     if (!id.success) throw new CreditError('NOT_FOUND');
-    if (!(await withinLimit('export', organisationId))) {
+    if (!(await withinLimit('package', organisationId))) {
       limited = true;
       return;
     }

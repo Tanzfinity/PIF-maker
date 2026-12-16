@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import type { AuthState } from '@/app/(auth)/actions';
 
 type Field = { name: string; label: string; type: string; autoComplete: string };
@@ -14,7 +14,18 @@ export function AuthForm({
   fields: Field[];
   submitLabel: string;
 }) {
-  const [state, formAction, pending] = useActionState(action, undefined);
+  // React resets the form after every action. Keep what the person typed in non-secret fields
+  // (e-mail, business name) so a failed attempt does not clear them; passwords are always cleared.
+  const [kept, setKept] = useState<Record<string, string>>({});
+  const [state, formAction, pending] = useActionState(async (prev: AuthState, form: FormData) => {
+    const values: Record<string, string> = {};
+    for (const f of fields) {
+      const v = form.get(f.name);
+      if (f.type !== 'password' && typeof v === 'string') values[f.name] = v;
+    }
+    setKept(values);
+    return action(prev, form);
+  }, undefined);
   return (
     <form action={formAction} className="flex flex-col gap-4">
       {fields.map((f) => (
@@ -25,6 +36,7 @@ export function AuthForm({
             type={f.type}
             autoComplete={f.autoComplete}
             required
+            defaultValue={f.type === 'password' ? undefined : kept[f.name]}
             className="rounded-md border border-ink/20 bg-white px-3 py-2 font-normal outline-none focus:border-moss focus:ring-2 focus:ring-moss/30"
           />
         </label>

@@ -39,8 +39,20 @@ export async function submitRegistrationAndConfirm(page: Page, email: string) {
   const sent = new Date();
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('status')).toContainText('Check your email');
-  await page.goto(await linkFromMail(email, /Confirm your PIF Studio account/, sent));
+  await followLink(page, await linkFromMail(email, /Confirm your PIF Studio account/, sent));
   await expect(page).toHaveURL(/\/dashboard$/);
+}
+
+/**
+ * Opens an e-mail link and presses the button on the confirmation page (decision D50: opening
+ * the link alone verifies nothing).
+ */
+export async function followLink(page: Page, link: string) {
+  await page.goto(link);
+  await expect(page).toHaveURL(/\/auth\/confirm\?/);
+  await page.getByRole('button', { name: /Confirm and sign in|Continue to reset password/ }).click();
+  // The link itself ends in `next=/dashboard`: wait until the action has run and the browser left.
+  await page.waitForURL((url) => url.pathname !== '/auth/confirm');
 }
 
 /** Fills and submits the registration form and confirms the address. */

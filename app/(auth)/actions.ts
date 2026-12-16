@@ -7,6 +7,7 @@
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { serverEnv } from '@/lib/config';
+import { clearRecoveryMarker, inRecoverySession, verifyCurrentPassword } from '@/lib/auth/password-change';
 import { userClient } from '@/lib/database/server';
 import { captchaOptions } from '@/lib/security/captcha';
 import { AUTH_LIMITS, allowAll, clientIp } from '@/lib/security/rate-limit';
@@ -119,24 +120,41 @@ const updateSchema = z
   .refine((v) => v.password === v.confirm, { message: 'The two passwords do not match.' });
 
 /**
- * Sets a new password for the signed-in user (after following a reset link) and signs out every
- * other session, so a stolen session cannot outlive the reset.
+ * Sets a new password and signs out every other session, so a stolen session cannot outlive it.
+ * Closure finding N2: without the current password, only a session created by following a reset
+ * link in the last 15 minutes may do this (lib/auth/recovery.ts). Any other session must give the
+ * current password, checked on an isolated client (throttled per user before the check).
  */
 export async function updatePassword(_: AuthState, form: FormData): Promise<AuthState> {
   const parsed = updateSchema.safeParse({ password: form.get('password'), confirm: form.get('confirm') });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Check the form.' };
   const db = await userClient();
   const { data: auth } = await db.auth.getUser();
-  if (!auth.user) return { error: 'This reset link has expired. Ask for a new one.' };
+  if (!auth.user?.email) return { error: 'This reset link has expired. Ask for a new one.' };
   const ok = await allowAll([['auth:password-update:user', auth.user.id, AUTH_LIMITS.passwordUpdatePerUser]]);
   if (!ok) return { error: TOO_MANY };
-  const { error } = await db.auth.updateUser({ password: parsed.data.password });
+
+  // The client that sets the password: this session when it is a recent recovery session,
+  // otherwise a fresh session proved by the current password.
+  let setter = db;
+  if (!(await inRecoverySession(db))) {
+    const current = form.get('current');
+    if (typeof current !== 'string' || current.length === 0 || current.length > 128) {
+      return { error: 'Enter your current password.' };
+    }
+    const verified = await verifyCurrentPassword(auth.user.email, current);
+    if (!verified) return { error: 'Your current password is incorrect.' };
+    setter = verified as unknown as typeof db;
+  }
+  const { error } = await setter.auth.updateUser({ password: parsed.data.password });
   if (error) {
     if (error.code === 'same_password') return { error: 'Choose a password you have not used for this account.' };
     if (error.code === 'weak_password') return { error: 'Choose a stronger password.' };
     if (error.code === 'reauthentication_needed') return { error: 'This reset link has expired. Ask for a new one.' };
     return { error: 'We could not change the password. Ask for a new reset link and try again.' };
   }
+  await clearRecoveryMarker();
+  // Signs out every session but this one (including the isolated one used for the check).
   const { error: revokeError } = await db.auth.signOut({ scope: 'others' });
   if (revokeError) {
     return { error: 'Your password was changed, but other sessions could not be signed out. Sign out and in again.' };

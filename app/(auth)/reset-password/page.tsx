@@ -3,13 +3,16 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { AuthForm } from '@/components/forms/auth-form';
 import { getUser } from '@/lib/auth/session';
+import { inRecoverySession } from '@/lib/auth/password-change';
+import { userClient } from '@/lib/database/server';
 import { updatePassword } from '../actions';
 
 export const metadata: Metadata = { title: 'Choose a new password', referrer: 'no-referrer' };
 
 /**
- * Normally reached through /auth/confirm (type=recovery). It accepts any signed-in session: the
- * recovery-session / current-password check is an open closure-review finding (security-model §10).
+ * Reached through /auth/confirm (type=recovery), or by a signed-in user changing their password.
+ * Closure finding N2: only a recovery session from the last 15 minutes may skip the current
+ * password; every other session is asked for it (enforced again in updatePassword).
  */
 async function ResetForm() {
   const user = await getUser();
@@ -24,15 +27,26 @@ async function ResetForm() {
       </p>
     );
   }
+  const recovery = await inRecoverySession(await userClient());
   return (
     <>
-      <p className="text-sm text-ink/70">
+      <p className="text-sm text-ink/70" data-testid={recovery ? 'reset-recovery' : 'reset-current-required'}>
         Choose a new password for {user.email}. Every other session on this account will be signed out.
       </p>
       <AuthForm
         action={updatePassword}
         submitLabel="Change password"
         fields={[
+          ...(recovery
+            ? []
+            : [
+                {
+                  name: 'current',
+                  label: 'Current password',
+                  type: 'password',
+                  autoComplete: 'current-password',
+                },
+              ]),
           {
             name: 'password',
             label: 'New password (at least 12 characters)',

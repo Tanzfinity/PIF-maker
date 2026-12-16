@@ -5,7 +5,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { Pool } from 'pg';
-import { linkFromMail, registerAccount, signInAs } from './support/auth';
+import { followLink, linkFromMail, registerAccount, signInAs } from './support/auth';
 
 const db = new Pool({ connectionString: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres', max: 2 });
 test.afterAll(() => db.end());
@@ -49,13 +49,13 @@ test.describe('e-mail confirmation', () => {
 
     const link = await linkFromMail(email, /Confirm your PIF Studio account/, sent);
     expect(link).toMatch(/\/auth\/confirm\?token_hash=[^&]+&type=email/);
-    await page.goto(link);
+    await followLink(page, link);
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByTestId('organisation-name')).toHaveText('E2E Security');
 
     // The same link cannot be used again (single use).
     await page.context().clearCookies();
-    await page.goto(link);
+    await followLink(page, link);
     await expect(page).toHaveURL(/\/sign-in\?error=link$/);
     await expect(page.getByTestId('link-error')).toBeVisible();
 
@@ -64,11 +64,11 @@ test.describe('e-mail confirmation', () => {
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page.getByRole('status')).toHaveText(answer!);
 
-    // Forged or malformed links are refused.
-    for (const bad of ['/auth/confirm?token_hash=forged-token-hash&type=email', '/auth/confirm?type=email']) {
-      await page.goto(bad);
-      await expect(page).toHaveURL(/\/sign-in\?error=link$/);
-    }
+    // Forged links are refused when confirmed; malformed ones as soon as they are opened.
+    await followLink(page, '/auth/confirm?token_hash=forged-token-hash&type=email');
+    await expect(page).toHaveURL(/\/sign-in\?error=link$/);
+    await page.goto('/auth/confirm?type=email');
+    await expect(page).toHaveURL(/\/sign-in\?error=link$/);
   });
 
   test('a confirmation link cannot redirect to another site', async ({ page }) => {
@@ -79,8 +79,167 @@ test.describe('e-mail confirmation', () => {
     await expect(page.getByRole('status')).toContainText('Check your email');
     const link = new URL(await linkFromMail(email, /Confirm/, sent));
     link.searchParams.set('next', '//evil.example/steal');
-    await page.goto(link.toString());
+    await followLink(page, link.toString());
     await expect(page).toHaveURL(/^http:\/\/localhost:3000\/dashboard$/);
+  });
+});
+
+/** The Supabase session id of a browser context, read from its (HttpOnly) auth cookie. */
+async function sessionIdOf(page: Page) {
+  const parts = (await page.context().cookies())
+    .filter((c) => /^sb-.*-auth-token(\.\d+)?$/.test(c.name))
+    .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+  const raw = parts.map((c) => c.value).join('');
+  const json = JSON.parse(Buffer.from(raw.replace(/^base64-/, ''), 'base64url').toString('utf8')) as {
+    access_token: string;
+  };
+  return JSON.parse(Buffer.from(json.access_token.split('.')[1]!, 'base64url').toString('utf8')).session_id as string;
+}
+
+async function requestReset(page: Page, email: string) {
+  const sent = new Date();
+  await page.goto('/forgot-password');
+  await page.getByRole('textbox', { name: 'Email' }).fill(email);
+  await page.getByRole('button', { name: 'Send reset link' }).click();
+  await expect(page.getByRole('status')).toContainText('If an account exists');
+  return linkFromMail(email, /Reset your PIF Studio password/, sent);
+}
+
+const confirmedAt = async (email: string) =>
+  (await db.query(`select email_confirmed_at from auth.users where email = $1`, [email])).rows[0]
+    ?.email_confirmed_at as Date | null;
+
+test.describe('e-mail links need an explicit confirmation (closure N1, D50)', () => {
+  test('a mail scanner opening the link does not use it up or sign anyone in', async ({ page, playwright }) => {
+    test.setTimeout(60_000);
+    const email = newEmail('scanner');
+    await fillRegistration(page, email);
+    const sent = new Date();
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByRole('status')).toContainText('Check your email');
+    const link = await linkFromMail(email, /Confirm your PIF Studio account/, sent);
+
+    // A scanner fetches the link (GET, following redirects) several times, with no cookies.
+    const scanner = await playwright.request.newContext({ baseURL: 'http://localhost:3000' });
+    for (let i = 0; i < 3; i++) {
+      const res = await scanner.get(link);
+      expect(res.status()).toBe(200);
+      expect(res.url()).toContain('/auth/confirm?');
+      expect(res.headers()['set-cookie'] ?? '').not.toMatch(/sb-[^=]*-auth-token=/);
+    }
+    await scanner.dispose();
+    expect(await confirmedAt(email)).toBeNull();
+
+    // The person can still use the link afterwards; it then works once.
+    await followLink(page, link);
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect.poll(() => confirmedAt(email), { timeout: 10_000 }).not.toBeNull();
+    await page.context().clearCookies();
+    await followLink(page, link);
+    await expect(page).toHaveURL(/\/sign-in\?error=link$/);
+  });
+
+  test('a link for someone else’s account does not silently switch a signed-in person (login CSRF)', async ({
+    browser,
+  }) => {
+    test.setTimeout(90_000);
+    // The victim, signed in to their own account.
+    const victimEmail = newEmail('victim');
+    const victim = await (await browser.newContext()).newPage();
+    await registerAccount(victim, { email: victimEmail, password: PASSWORD, business: 'E2E Victim' });
+
+    // The attacker registers an account of their own and keeps its confirmation link…
+    const attackerEmail = newEmail('attacker');
+    const attacker = await (await browser.newContext()).newPage();
+    await fillRegistration(attacker, attackerEmail, 'E2E Attacker');
+    const sent = new Date();
+    await attacker.getByRole('button', { name: 'Create account' }).click();
+    await expect(attacker.getByRole('status')).toContainText('Check your email');
+    const confirmLink = await linkFromMail(attackerEmail, /Confirm your PIF Studio account/, sent);
+
+    // …and sends it to the victim. Opening it changes nothing and warns who is signed in.
+    await victim.goto(confirmLink);
+    await expect(victim.getByTestId('confirm-signed-in-warning')).toContainText(victimEmail);
+    await victim.goto('/dashboard');
+    await expect(victim.getByTestId('organisation-name')).toHaveText('E2E Victim');
+    expect(await confirmedAt(attackerEmail)).toBeNull();
+
+    // The same holds for a password-reset link of the attacker's (confirmed) account.
+    await followLink(attacker, confirmLink);
+    await expect(attacker).toHaveURL(/\/dashboard$/);
+    const resetLink = await requestReset(attacker, attackerEmail);
+    await victim.goto(resetLink);
+    await expect(victim.getByTestId('confirm-signed-in-warning')).toContainText(victimEmail);
+    await victim.goto('/dashboard');
+    await expect(victim.getByTestId('organisation-name')).toHaveText('E2E Victim');
+  });
+});
+
+test.describe('changing the password needs a recovery session or the current password (closure N2)', () => {
+  test('a normal session must give the current password; others are then signed out', async ({ browser }) => {
+    test.setTimeout(90_000);
+    const email = newEmail('change');
+    const page = await (await browser.newContext()).newPage();
+    await registerAccount(page, { email, password: PASSWORD, business: 'E2E Change' });
+    const other = await (await browser.newContext()).newPage();
+    await signInAs(other, email, PASSWORD);
+    await expect(other).toHaveURL(/\/dashboard$/);
+
+    await page.goto('/reset-password');
+    await expect(page.getByTestId('reset-current-required')).toBeVisible();
+    const fill = async (current: string) => {
+      await page.getByLabel('Current password').fill(current);
+      await page.getByLabel('New password (at least 12 characters)').fill(NEW_PASSWORD);
+      await page.getByLabel('Repeat the new password').fill(NEW_PASSWORD);
+      await page.getByRole('button', { name: 'Change password' }).click();
+    };
+    await fill('not my password!!');
+    await expect(page.locator('p[role="alert"]')).toHaveText('Your current password is incorrect.');
+
+    // Removing the field in the browser does not get round the check: the server enforces it.
+    await page.goto('/reset-password');
+    await page.getByLabel('Current password').evaluate((el) => el.closest('label')!.remove());
+    await page.getByLabel('New password (at least 12 characters)').fill(NEW_PASSWORD);
+    await page.getByLabel('Repeat the new password').fill(NEW_PASSWORD);
+    await page.getByRole('button', { name: 'Change password' }).click();
+    await expect(page.locator('p[role="alert"]')).toHaveText('Enter your current password.');
+
+    await page.goto('/reset-password');
+    await fill(PASSWORD);
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await other.goto('/dashboard');
+    await expect(other).toHaveURL(/\/sign-in$/);
+    const check = await (await browser.newContext()).newPage();
+    await signInAs(check, email, NEW_PASSWORD);
+    await expect(check).toHaveURL(/\/dashboard$/);
+  });
+
+  test('a stolen session cannot pass as a recovery session, even with a forged marker', async ({ browser }) => {
+    test.setTimeout(90_000);
+    const email = newEmail('stolen');
+    const owner = await (await browser.newContext()).newPage();
+    await registerAccount(owner, { email, password: PASSWORD, business: 'E2E Stolen' });
+
+    // The thief holds a password session and plants a recovery marker naming that very session.
+    const thiefContext = await browser.newContext();
+    const thief = await thiefContext.newPage();
+    await signInAs(thief, email, PASSWORD);
+    await expect(thief).toHaveURL(/\/dashboard$/);
+    await thiefContext.addCookies([
+      { name: 'pif_recovery', value: await sessionIdOf(thief), url: 'http://localhost:3000', httpOnly: true },
+    ]);
+    await thief.goto('/reset-password');
+    await expect(thief.getByTestId('reset-current-required')).toBeVisible();
+
+    // A genuine recovery marker copied from the owner's reset does not transfer either.
+    const resetLink = await requestReset(owner, email);
+    await followLink(owner, resetLink);
+    await expect(owner.getByTestId('reset-recovery')).toBeVisible();
+    const marker = (await owner.context().cookies()).find((c) => c.name === 'pif_recovery');
+    expect(marker?.httpOnly).toBe(true);
+    await thiefContext.addCookies([{ ...marker!, domain: undefined, path: undefined, url: 'http://localhost:3000' }]);
+    await thief.goto('/reset-password');
+    await expect(thief.getByTestId('reset-current-required')).toBeVisible();
   });
 });
 
@@ -105,8 +264,11 @@ test.describe('password reset', () => {
     await expect(page.getByRole('status')).toHaveText(unknownAnswer!);
 
     const link = await linkFromMail(email, /Reset your PIF Studio password/, sent);
-    await page.goto(link);
+    await followLink(page, link);
     await expect(page).toHaveURL(/\/reset-password$/);
+    // A recovery session needs no current password (closure finding N2).
+    await expect(page.getByTestId('reset-recovery')).toBeVisible();
+    await expect(page.getByLabel('Current password')).toHaveCount(0);
     await page.getByLabel('New password (at least 12 characters)').fill(NEW_PASSWORD);
     await page.getByLabel('Repeat the new password').fill(NEW_PASSWORD);
     await page.getByRole('button', { name: 'Change password' }).click();
@@ -125,7 +287,7 @@ test.describe('password reset', () => {
 
     // The reset link cannot be used a second time.
     const reuse = await (await browser.newContext()).newPage();
-    await reuse.goto(link);
+    await followLink(reuse, link);
     await expect(reuse).toHaveURL(/\/forgot-password\?error=link$/);
     await reuse.goto('/reset-password');
     await expect(reuse.getByTestId('reset-link-expired')).toBeVisible();
@@ -328,6 +490,7 @@ test.describe('organisations and invitations', () => {
 
 test.describe('content security policy (report-only)', () => {
   test('every page carries a fresh nonce policy; violations reach the report endpoint', async ({ page }, info) => {
+    test.setTimeout(120_000);
     const email = newEmail('csp');
     const violations: string[] = [];
     await page.exposeFunction('reportViolation', (v: string) => violations.push(v));
@@ -339,33 +502,76 @@ test.describe('content security policy (report-only)', () => {
       );
     });
     await registerAccount(page, { email, password: PASSWORD, business: 'E2E CSP' });
+    // A product, a formulation and a PIF, so that detail pages are covered as well.
+    await page.goto('/dashboard/products');
+    const np = page.getByTestId('new-product');
+    await np.getByLabel('Product name').fill('CSP Balm');
+    await np.getByLabel('Category').fill('Balm');
+    await np.getByRole('button', { name: 'Add product' }).click();
+    await expect(page.getByRole('heading', { name: 'CSP Balm' })).toBeVisible();
+    const productPath = new URL(page.url()).pathname;
+    await page.getByTestId('new-formulation').getByRole('button', { name: 'New formulation version' }).click();
+    await expect(page.getByRole('heading', { name: /Formulation version 1/ })).toBeVisible();
+    const formulationPath = new URL(page.url()).pathname;
+    await page.goto(productPath);
+    await page.getByTestId('new-pif').getByRole('button', { name: 'Start a PIF' }).click();
+    await expect(page).toHaveURL(/\/dashboard\/pifs\/[0-9a-f-]{36}\/1$/);
+    const pif = /\/dashboard\/pifs\/[0-9a-f-]{36}/.exec(page.url())![0];
+
+    // Decision D49: every page is rendered per request, so EVERY script carries this request's
+    // nonce and nothing is reported, on public, authentication and signed-in pages alike.
+    const paths = [
+      '/',
+      '/register',
+      '/sign-in',
+      '/forgot-password',
+      '/reset-password',
+      '/auth/confirm?token_hash=not-a-real-token-hash&type=email',
+      '/no-such-page',
+      '/dashboard',
+      '/dashboard/products',
+      productPath,
+      formulationPath,
+      '/dashboard/business',
+      '/dashboard/settings',
+      '/dashboard/credits',
+      '/dashboard/organisation',
+      '/dashboard/pifs',
+      '/dashboard/pifs/new',
+      `${pif}/1`,
+      `${pif}/7`,
+      `${pif}/versions`,
+      `${pif}/preview`,
+      `${pif}/assistant`,
+    ];
     const seen = new Set<string>();
     const measured: string[] = [];
-    for (const path of ['/', '/register', '/sign-in', '/dashboard', '/dashboard/products', '/dashboard/settings']) {
+    for (const path of paths) {
       violations.length = 0;
       const res = await page.goto(path);
       const headers = res!.headers();
       const policy = headers['content-security-policy-report-only'];
-      expect(policy).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]{20,}' 'strict-dynamic'/);
+      expect(policy, path).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]{20,}' 'strict-dynamic'/);
       expect(policy).toContain("object-src 'none'");
       expect(policy).toContain('report-uri /api/csp-report');
       expect(policy).not.toContain('unsafe-eval');
       expect(headers['reporting-endpoints']).toBe('csp="/api/csp-report"');
-      // The enforced baseline stays in place.
+      // The enforced baseline stays in place, and pages are never cached as shared HTML.
       expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
-      const nonce = /'nonce-([^']+)'/.exec(policy)![1];
+      expect(headers['cache-control'], path).toContain('no-store');
+      const nonce = /'nonce-([^']+)'/.exec(policy)![1]!;
       expect(seen.has(nonce)).toBe(false);
       seen.add(nonce);
-      // Scripts rendered for this request carry this request's nonce, never another one.
+      await page.waitForLoadState('load');
       const nonces = await page.locator('script').evaluateAll((els) => els.map((e) => (e as HTMLScriptElement).nonce));
-      expect(nonces.filter((n) => n && n !== nonce)).toEqual([]);
+      expect(nonces.length, path).toBeGreaterThan(0);
+      expect(
+        nonces.filter((n) => n !== nonce),
+        `${path}: every script must carry this request's nonce`,
+      ).toEqual([]);
       await page.waitForTimeout(300);
-      // Report-only: nothing is blocked. Prerendered shells carry no nonce yet; that is measured
-      // here and recorded (Stage 1 report, D49), not hidden.
-      expect(violations.every((v) => v.endsWith(' report'))).toBe(true);
-      measured.push(
-        `${path}: ${nonces.filter((n) => n === nonce).length}/${nonces.length} scripts with nonce, ${violations.length} reported`,
-      );
+      expect(violations, `${path}: no CSP violation`).toEqual([]);
+      measured.push(`${path}: ${nonces.length}/${nonces.length} scripts with nonce, 0 reported`);
     }
     info.annotations.push({ type: 'csp-measurement', description: measured.join('; ') });
     console.log('[csp-measurement]', measured.join('; '));

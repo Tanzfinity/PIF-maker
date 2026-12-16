@@ -90,8 +90,15 @@ A Postgres `rate_limit_buckets` table with an atomic `consume_rate_limit(key, wi
 (service role only; DB test `rate-limit.test.ts`, including concurrency). Callers:
 `lib/security/rate-limit.ts` (authentication: per account, fixed; per address,
 `RATE_LIMIT_AUTH_PER_IP`; e-mail addresses and IPs are hashed in keys) and
-`lib/security/action-limits.ts` (downloads, completeness refreshes, exports; PLACEHOLDER maxima in
-`lib/config.ts`). The limiter fails closed. Vercel Firewall is not configured (no deployment).
+`lib/security/action-limits.ts` (downloads, completeness refreshes, PIF export packages and GDPR
+data exports in **separate** buckets since D52; provisional maxima in `lib/config.ts`). The limiter
+fails closed. Vercel Firewall is not configured (no deployment).
+
+**Fixed windows.** Each bucket counts requests in a fixed window aligned to the epoch (for example
+the clock hour). A burst at the end of one window and the start of the next can therefore pass up
+to **twice** the maximum within a short time (e.g. 10 sign-in attempts at 10:14 and 10 more at
+10:15 for a 15-minute window). The values are set with this in mind (D52); a sliding window or
+token bucket is a possible later refinement and not needed for the current values.
 
 ## 5. Privacy and GDPR
 
@@ -294,8 +301,8 @@ claimed.
 
 | Control | Implementation | Test |
 |---|---|---|
-| E-mail confirmation | `enable_confirmations = true`; token-hash links to `/auth/confirm` (`verifyOtp`), single use, one-hour expiry; only fixed relative `next` destinations | e2e `auth-security.spec.ts` (Mailpit), unit `security-stage1.test.ts` |
-| Password reset | `/forgot-password` → mail → `/auth/confirm?type=recovery` → `/reset-password`; recovery links only lead to the password form. The form itself accepts any signed-in session (no recovery-session or current-password check; see limitations) | e2e (Mailpit) |
+| E-mail confirmation | `enable_confirmations = true`; token-hash links open the `/auth/confirm` page, which only checks the parameters and consumes nothing; the token is verified (`verifyOtp`) only when the user presses the button (a same-origin server action, POST). Single use, one-hour expiry; only fixed relative `next` destinations; if someone is already signed in, the page warns that continuing switches account (D50, closure N1) | e2e `auth-security.spec.ts` (Mailpit, scanner and login-CSRF cases), unit `security-stage1.test.ts` |
+| Password reset | `/forgot-password` → mail → `/auth/confirm?type=recovery` → `/reset-password`; recovery links only lead to the password form. A new password is accepted without the current one only in a recovery session: the JWT's `amr` shows `otp`/`recovery` no more than 15 minutes old **and** the HttpOnly `pif_recovery` marker set by the confirm action equals the session's `session_id`. Any other session must give the current password, checked with an isolated, non-persisted sign-in (closure N2) | e2e (Mailpit; forged and copied markers), unit `recovery-session.test.ts` |
 | Session revocation | After a password change: `signOut({ scope: 'others' })`; the other sessions' refresh tokens stop working and `getUser()` refuses them at once; an access JWT already issued stays valid at the Data API until it expires (`jwt_expiry` 3600 s) | DB `auth-security.test.ts`, e2e |
 | No account enumeration | Same answer for new and existing addresses at registration (including Supabase's `user_already_exists` and, since the closure review, its `over_email_send_rate_limit` resend refusal for unconfirmed addresses) and for unknown and known addresses at reset; sign-in says "Incorrect email or password." | e2e |
 | Throttling | Sign-in 10 per account per 15 min; registration and reset 5 per account per hour; per address `RATE_LIMIT_AUTH_PER_IP` per 15 min; password change 5 per user per hour | e2e (sign-in; registration since the closure review), DB `rate-limit.test.ts` |
@@ -308,25 +315,26 @@ claimed.
 
 **Known limitations.**
 
-- *CSP coverage.* Next.js adds the nonce only to scripts rendered for the request. Static pages and
-  the prerendered shells of partially prerendered pages (Cache Components) carry no nonce, so the
-  report-only policy reports their scripts (measured in the e2e test; see the Stage 1 report).
-  Enforcing it needs a decision (D49): render every page per request, or use hashes/SRI.
+- *CSP still report-only.* Since D49 every page renders per request (Cache Components and partial
+  prerendering are off; the root layout awaits `connection()`), so every script carries the request
+  nonce; the e2e test checks 22 public, error and signed-in pages and finds zero violations. Cost:
+  no static or prerendered pages; every page is `no-store` and, on Vercel, a function call (local
+  p50 rose by a few milliseconds). Enforcement waits for a full verification and owner approval.
 - *Enumeration through the Auth API.* Supabase Auth's own sign-up endpoint answers
   `user_already_exists` for confirmed addresses. The application hides it, but the public Auth API
   can still be called directly with the anon key. Mitigations: Supabase Auth rate limits now, and
   CAPTCHA once approved (D12).
-- *Link scanners.* `/auth/confirm` verifies on GET. A mail security scanner that follows links
-  confirms the address for the user (harmless), or uses up a reset link (the user asks for a new
-  one). A confirm-by-button page would avoid this. Recorded for Stage 2 review, not changed here.
+- *Link scanners* (resolved, D50). Opening a link consumes nothing; only the button does. Tested
+  with three automated GETs that leave the address unconfirmed and the link usable.
 - The hosted Supabase project needs the same Auth settings (confirmations, templates, TOTP,
   limits, site URL). Not done: no hosted project is used in this stage. Checklist: D51.
-- *Login CSRF through `/auth/confirm` (closure review, Medium).* Because links verify on GET, an
-  attacker can send a victim a confirmation or recovery link for the attacker's own account; the
-  victim is signed in to the attacker's organisation without noticing. Addressed by D50.
-- *Password change from any session (closure review, Low/Medium).* `/reset-password` and
-  `updatePassword` accept any session, so a stolen session can change the password and sign the
-  owner out. Proposed fix: require a recovery session (AMR `recovery`/`otp`) or the current password.
+- *Login CSRF through `/auth/confirm`* (closure N1, mitigated). The token is consumed only by a
+  same-origin POST the user makes, and a signed-in user is told which account they are in and that
+  continuing switches account. A user who reads the warning and presses on anyway still switches:
+  that is the user's own action, not a forged request.
+- *Password change from any session* (closure N2, resolved). A stolen ordinary session cannot change
+  the password without the current one; a forged or copied `pif_recovery` marker is refused because
+  it must equal the session's own id and the session must be a fresh `otp`/`recovery` one.
 - *Per-IP keys trust forwarding headers.* `clientIp` reads `x-vercel-forwarded-for`, then
   `x-forwarded-for`. Correct on Vercel, which sets them; anywhere else they can be forged.
 - *Per-account sign-in bucket.* Counted before the password is checked, so anyone can keep a known

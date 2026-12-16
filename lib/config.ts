@@ -62,7 +62,10 @@ export const serverEnvSchema = z
     // Milestone 6 Stage 1 limits on expensive operations (PLACEHOLDER values, lib/security/action-limits.ts).
     DOWNLOADS_PER_HOUR: int(300, 1, 100_000),
     COMPLETENESS_REFRESHES_PER_HOUR: int(600, 1, 100_000),
+    // PIF export packages per organisation per day (decision D52: separate from data exports).
     EXPORTS_PER_DAY: int(20, 1, 1_000),
+    // GDPR data exports per organisation per day (decision D52; provisional value).
+    DATA_EXPORTS_PER_DAY: int(3, 1, 100),
     EXPORT_MAX_BYTES: int(47_185_920, 1, 52_428_800),
     EXPORT_LINK_DAYS: int(7, 1, 30),
 

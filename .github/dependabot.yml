@@ -1,5 +1,6 @@
-# Dependency update pull requests (Milestone 6 Stage 1). Opens PRs only; nothing is merged or
-# deployed automatically. Security advisories are also checked on every CI run (npm audit).
+# Dependency update pull requests (Milestone 6 Stage 1; policy D53). Opens PRs only; nothing is
+# merged or deployed automatically: each PR is reviewed and merged individually, with CI after
+# every merge. Security advisories are also checked on every CI run (npm audit).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -11,6 +12,14 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    # D53: the runtime is Node 22 (.nvmrc, package.json engines), and eslint-config-next /
+    # typescript-eslint accept TypeScript below 6.1. Major upgrades of these wait until the
+    # runtime and toolchain move, deliberately and in their own change.
+    ignore:
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
     labels: [dependencies]
   - package-ecosystem: github-actions
     directory: /
