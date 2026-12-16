@@ -32,6 +32,17 @@ describe('job fault injection (test-only)', () => {
     expect(Date.now() - t0).toBeGreaterThanOrEqual(110);
   });
 
+  it('throw@<n> fails about n % of calls (Stage 4.7 soak); out-of-range percentages are ignored', async () => {
+    expect([...parseFaults('storage:upload=throw@3,render:print=throw@0,job:before-complete=throw@100')]).toEqual([
+      ['storage:upload', 'throw@3'],
+    ]);
+    vi.stubEnv('JOB_FAULTS', 'storage:upload=throw@50');
+    let thrown = 0;
+    for (let i = 0; i < 2000; i++) await fault('storage:upload').catch(() => thrown++);
+    expect(thrown).toBeGreaterThan(800);
+    expect(thrown).toBeLessThan(1200);
+  });
+
   it('does nothing without JOB_FAULTS', async () => {
     vi.stubEnv('JOB_FAULTS', '');
     await expect(fault('storage:upload')).resolves.toBeUndefined();

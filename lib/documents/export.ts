@@ -11,7 +11,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { zipSync, type Zippable } from 'fflate';
 import { JobError } from '@/lib/jobs/errors';
 import { safeFilename, sha256Hex, storageKeys } from '@/lib/storage/inspect';
-import { hashObject, readObject, writeExport } from '@/lib/storage';
+import { hashObject, readObject, StorageError, writeExport } from '@/lib/storage';
 import { ArchiveIntegrityError, verifyArchive } from '@/lib/storage/archive';
 
 const TABLES = [
@@ -104,7 +104,14 @@ export async function buildExport(
   if (docsError) throw new JobError('LOAD_FAILED', 'could not list documents');
   const originals = new Map<string, string>();
   for (const d of (docs ?? []) as DocRow[]) {
-    const bytes = await readObject(d.storage_bucket as 'documents', d.storage_path, db);
+    let bytes: Uint8Array;
+    try {
+      bytes = await readObject(d.storage_bucket as 'documents', d.storage_path, db);
+    } catch (e) {
+      // Storage unavailable (Stage 4.7, B5): retry later; never recorded as an integrity failure.
+      if (e instanceof StorageError) throw new JobError('STORAGE_FAILED', 'could not read a stored original');
+      throw e;
+    }
     if (sha256Hex(bytes) !== d.sha256) {
       await db.rpc('record_integrity_check', { p_document: d.id, p_ok: false, p_context: 'export' });
       throw new JobError('INTEGRITY_FAILED', 'a stored original does not match its recorded hash', false);

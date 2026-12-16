@@ -901,6 +901,72 @@ describe('refunds and disputes', () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+describe('B7: webhook storm (Stage 4.7)', () => {
+  it('50 payment events x 10 concurrent, shuffled deliveries, first attempt 500: credits granted exactly once', async () => {
+    const orgs = [];
+    for (let i = 0; i < 10; i++) orgs.push(await customerOrg());
+    const events: Array<{ payload: string; signature: string; sessionId: string }> = [];
+    for (let i = 0; i < 50; i++) {
+      const org = orgs[i % orgs.length]!;
+      const s = stripe.packSession({ customer: org.customer, org: org.orgId, priceId: PRICE.credits_5, amount: 645 });
+      await recordSession(org, s.id, 'payment', 'credits_5');
+      events.push({ ...stripe.delivery('checkout.session.completed', s), sessionId: s.id });
+    }
+    // The first retrieval of every session fails (Stripe or the network was down for that attempt).
+    const failedOnce = new Set<string>();
+    const api = Object.create(stripe) as typeof stripe;
+    api.retrieveCheckoutSession = (id: string) => {
+      if (!failedOnce.has(id)) {
+        failedOnce.add(id);
+        return Promise.reject(new Error('stripe unavailable'));
+      }
+      return stripe.retrieveCheckoutSession(id);
+    };
+    const stormDeps: WebhookDeps = { ...deps, api };
+    // Seeded shuffle (reproducible): 500 deliveries in a random order, all in flight together.
+    let seed = 4_700;
+    const rand = () => (seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31) / 2 ** 31;
+    const deliveries = events.flatMap((e) => Array.from({ length: 10 }, () => e));
+    for (let i = deliveries.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [deliveries[i], deliveries[j]] = [deliveries[j]!, deliveries[i]!];
+    }
+    const t0 = performance.now();
+    const results = await Promise.all(
+      deliveries.map((e) => handleStripeWebhook(e.payload, e.signature, stormDeps).then((r) => ({ e, r }))),
+    );
+    const stormMs = performance.now() - t0;
+    const statuses: Record<number, number> = {};
+    for (const { r } of results) statuses[r.status] = (statuses[r.status] ?? 0) + 1;
+    // Every event's first retrieval failed, so every event saw at least one 500.
+    expect(failedOnce.size).toBe(50);
+    expect(statuses[500]).toBeGreaterThanOrEqual(50);
+    // Stripe keeps retrying an event until it is acknowledged: one more delivery of each.
+    for (const e of events) {
+      const r = await handleStripeWebhook(e.payload, e.signature, stormDeps);
+      expect(r.status, e.sessionId).toBe(200);
+    }
+    console.log(JSON.stringify({ B7: { deliveries: deliveries.length, statuses, storm_ms: Math.round(stormMs) } }));
+    // Exactly once: 5 sessions per organisation, 5 credits each, one ledger row per payment.
+    for (const org of orgs) {
+      expect((await balance(org.orgId)).purchased_available).toBe(25);
+      const rows = await sql<{ type: string; n: number }>(
+        `select type::text, count(*)::int as n from public.credit_transactions where organisation_id = $1 group by 1`,
+        [org.orgId],
+      );
+      expect(rows).toEqual([{ type: 'purchase_allocation', n: 5 }]);
+      expect(await sql(`select 1 from public.payments where organisation_id = $1`, [org.orgId])).toHaveLength(5);
+      expect(await sql(`select * from public.reconcile_balances($1)`, [org.orgId])).toEqual([]);
+    }
+    const processed = await one<{ n: number }>(
+      `select count(*)::int as n from public.stripe_events where id = any($1) and status = 'processed'`,
+      [events.map((e) => JSON.parse(e.payload).id)],
+    );
+    expect(processed.n).toBe(50);
+  });
+});
+
 async function platformAdmin() {
   const admin = await createUser();
   await pool.query(`insert into public.platform_admins (user_id) values ($1) on conflict do nothing`, [admin.userId]);

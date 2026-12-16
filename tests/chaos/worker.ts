@@ -32,5 +32,6 @@ void (async () => {
     kinds: opts.kinds,
     maxJobs: opts.maxJobs,
   });
-  process.stdout.write(JSON.stringify(result) + '\n');
+  // Peak resident memory of this worker (kB), for the soak tests' records.
+  process.stdout.write(JSON.stringify({ ...result, maxRssKb: process.resourceUsage().maxRSS }) + '\n');
 })();

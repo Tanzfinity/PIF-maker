@@ -1,0 +1,86 @@
+name: Soak and scale (manual)
+
+# Stage 4.7 (decision D58): B1 soak, B8 generation storm, B11 export at the size cap and B12 billing
+# at 5,000 organisations. Manual trigger only: there is NO schedule. A nightly schedule needs the
+# owner's approval, because scheduled runs use GitHub Actions minutes on this private repository.
+#
+# Expected consumption per run on a standard Linux runner (2 vCPU): about 15 minutes of set-up and
+# B8/B11/B12, plus the chosen B1 duration (default 30). A full run is therefore roughly 45-50 runner
+# minutes; a run with b1_minutes=5 is roughly 20. GitHub's free allowance for private repositories
+# is 2,000 minutes a month on the Free plan (3,000 on Pro); Linux minutes count once.
+#
+# Everything runs against the throwaway local stack inside the runner: synthetic data only, Stripe
+# via stripe-mock (no account or key), no AI, no hosted Supabase, no deployment.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: 'Which tests (b1, b8, b11, b12, or all)'
+        required: true
+        default: all
+        type: choice
+        options: [all, b1, b8, b11, b12]
+      b1_minutes:
+        description: 'B1 soak duration in minutes (1-60)'
+        required: true
+        default: '30'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: soak-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      SUPABASE_TELEMETRY_DISABLED: '1'
+      SOAK: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start ClamAV and stripe-mock (local, throwaway)
+        run: |
+          docker run -d --name pif-clamav -p 127.0.0.1:3310:3310 clamav/clamav:stable
+          docker run -d --name pif-stripe-mock -p 127.0.0.1:12111:12111 stripe/stripe-mock:latest
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Start local Supabase (migrations + seed, local only)
+        run: npx supabase start -x realtime,imgproxy,edge-runtime,logflare,vector,supavisor,studio,postgres-meta
+      - name: Write local environment (AI via the in-process mock provider only)
+        run: LOCAL_AI_MOCK=true ./scripts/local-env.sh
+      - name: Wait for ClamAV
+        run: |
+          for i in $(seq 1 90); do
+            if [ "$(echo PING | nc -w 2 127.0.0.1 3310 2>/dev/null)" = "PONG" ]; then echo "ClamAV ready"; exit 0; fi
+            sleep 5
+          done
+          echo "ClamAV did not start"; exit 1
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run the selected soak tests
+        env:
+          B1_MINUTES: ${{ inputs.b1_minutes }}
+          SELECTED: ${{ inputs.tests }}
+        run: |
+          case "$SELECTED" in
+            all) files="tests/soak" ;;
+            b1) files="tests/soak/b1-soak.test.ts" ;;
+            b8) files="tests/soak/b8-generation-storm.test.ts" ;;
+            b11) files="tests/soak/b11-export-cap.test.ts" ;;
+            b12) files="tests/soak/b12-billing-scale.test.ts" ;;
+          esac
+          npx vitest run --project soak $files --silent=false 2>&1 | tee "$RUNNER_TEMP/soak.log"
+      - name: Upload the soak log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: soak-log
+          path: ${{ runner.temp }}/soak.log
+          retention-days: 30

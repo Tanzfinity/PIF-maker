@@ -20,6 +20,8 @@
  *   kill-children  SIGKILL every direct child process (Chromium crashing mid-print), then go on.
  *   stall:<ms>     block the whole process synchronously for <ms> (a stalled worker: GC pause,
  *                  frozen VM); timers, including the job deadline, cannot fire meanwhile.
+ *   throw@<n>      throw a FaultError in about <n> % of calls (1-99; the Stage 4.7 soak test's
+ *                  random retryable faults).
  */
 
 export const FAULT_POINTS = [
@@ -36,8 +38,9 @@ export const FAULT_POINTS = [
   'job:before-complete',
 ] as const;
 export type FaultPoint = (typeof FAULT_POINTS)[number];
-export type FaultAction = 'kill' | 'throw' | 'hang' | 'enospc' | 'kill-children' | `stall:${number}`;
-const ACTION = /^(kill|throw|hang|enospc|kill-children|stall:\d{1,6})$/;
+export type FaultAction =
+  'kill' | 'throw' | 'hang' | 'enospc' | 'kill-children' | `stall:${number}` | `throw@${number}`;
+const ACTION = /^(kill|throw|hang|enospc|kill-children|stall:\d{1,6}|throw@[1-9]\d?)$/;
 
 export class FaultError extends Error {
   constructor(public readonly point: FaultPoint) {
@@ -66,6 +69,10 @@ export async function fault(point: FaultPoint, signal?: AbortSignal): Promise<vo
     await new Promise(() => {}); // not reached
   }
   if (action === 'throw') throw new FaultError(point);
+  if (action.startsWith('throw@')) {
+    if (Math.random() * 100 < Number(action.slice(6))) throw new FaultError(point);
+    return;
+  }
   if (action === 'enospc') {
     throw Object.assign(new Error(`ENOSPC: no space left on device (injected fault at ${point})`), {
       code: 'ENOSPC',
