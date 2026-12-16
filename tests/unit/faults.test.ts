@@ -13,6 +13,25 @@ describe('job fault injection (test-only)', () => {
     ]);
   });
 
+  it('parses the Stage 4.2 actions: enospc, kill-children and a bounded stall', () => {
+    const m = parseFaults(
+      'render:print=enospc,storage:upload=kill-children,generation:before-commit=stall:250,job:before-complete=stall:x',
+    );
+    expect([...m]).toEqual([
+      ['render:print', 'enospc'],
+      ['storage:upload', 'kill-children'],
+      ['generation:before-commit', 'stall:250'],
+    ]);
+  });
+
+  it('ENOSPC is thrown with the file-system error code; a stall blocks synchronously', async () => {
+    vi.stubEnv('JOB_FAULTS', 'render:print=enospc,generation:before-commit=stall:120');
+    await expect(fault('render:print')).rejects.toMatchObject({ code: 'ENOSPC' });
+    const t0 = Date.now();
+    await fault('generation:before-commit');
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(110);
+  });
+
   it('does nothing without JOB_FAULTS', async () => {
     vi.stubEnv('JOB_FAULTS', '');
     await expect(fault('storage:upload')).resolves.toBeUndefined();

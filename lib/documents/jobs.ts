@@ -3,6 +3,7 @@ import 'server-only';
 import { serverEnv } from '@/lib/config';
 import { serviceClient } from '@/lib/database/service';
 import { JobError, type ClaimedJob } from '@/lib/jobs/errors';
+import type { JobContext } from '@/lib/jobs/deadline';
 import { clamavScanner, noScanner, type MalwareScanner } from '@/lib/storage/scanner';
 import { scanDocument } from './scan';
 import { buildExport } from './export';
@@ -89,9 +90,10 @@ export async function requeueAwaitingScan(): Promise<number> {
 }
 
 /** Daily integrity sweep (Stage 2, D54): re-hash a global batch, report orphans and metrics; never deletes. */
-export async function integritySweepHandler(job: ClaimedJob) {
-  // Leave time to record the run within the job's lease.
-  const deadline = Date.now() + Math.max(5, job.timeout_seconds - 10) * 1000;
+export async function integritySweepHandler(job: ClaimedJob, ctx?: JobContext) {
+  // Leave time to record the run within the job's lease (and within the runner's deadline, D55).
+  const own = Date.now() + Math.max(5, job.timeout_seconds - 10) * 1000;
+  const deadline = Math.min(own, (ctx?.deadline ?? Infinity) - 2_000);
   const r = await runIntegritySweep(serviceClient(), { batch: serverEnv().INTEGRITY_SWEEP_BATCH, deadline });
   return {
     checked: r.checked,

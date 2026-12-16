@@ -4,13 +4,14 @@
  * pif_generation job releases its reserved credit, a pif_export job marks its package failed.
  */
 import { JobError, type ClaimedJob } from './errors';
+import type { JobContext } from './deadline';
 import { documentScanHandler, dataExportHandler, integritySweepHandler } from '@/lib/documents/jobs';
 import { billingDailyHandler, billingEmailHandler } from '@/lib/payments/jobs';
 import { exportJobHandler, generationJobHandler } from '@/lib/pdf/jobs';
 
 export { JobError, type ClaimedJob };
 
-export type JobHandler = (job: ClaimedJob) => Promise<Record<string, unknown> | void>;
+export type JobHandler = (job: ClaimedJob, ctx?: JobContext) => Promise<Record<string, unknown> | void>;
 
 export const handlers: Record<string, JobHandler> = {
   noop: async () => ({ ok: true }),

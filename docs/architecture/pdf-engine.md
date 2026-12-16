@@ -238,7 +238,11 @@ SHA256SUMS                                     `sha256sum -c SHA256SUMS` format
 
 **Resolution:** generation and packaging are two separate jobs, each with a **45-second lease**,
 inside the worker budget of a 60-second Vercel function (50 s until Stage 4.1; now 55 s measured
-from the start of the invocation, with a 5 s claim margin, so a lease ends by 50 s at the latest). Neither job depends on cron
+from the start of the invocation, with a 5 s claim margin, so a lease ends by 50 s at the latest).
+Since Stage 4.2 (D55) each job also has one execution deadline, its lease minus 5 s, passed as an
+AbortSignal through the renderer (Chromium launch, each print, post-processing, verification) and
+the export builder; at the deadline the browser is closed and the worker reports a retryable
+`DEADLINE_EXCEEDED` while its lease is still valid. There is no heartbeat. Neither job depends on cron
 frequency: both are dispatched immediately on request; the five-minute backstop only recovers
 expired leases. A job that overruns loses its lease, is retried (3 attempts), and a dead job
 releases the reserved credit or marks the export failed.

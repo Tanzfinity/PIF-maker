@@ -18,13 +18,19 @@ const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(url))
   throw new Error('the chaos worker only runs against the local stack');
 
-const opts = JSON.parse(process.argv[2] ?? '{}') as { kinds?: string[]; budget?: number; worker?: string };
+const opts = JSON.parse(process.argv[2] ?? '{}') as {
+  kinds?: string[];
+  budget?: number;
+  worker?: string;
+  maxJobs?: number;
+};
 const db = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 void (async () => {
   const result = await drainJobs(db, {
     worker: opts.worker ?? `chaos-${process.pid}`,
     budgetSeconds: opts.budget ?? 55,
     kinds: opts.kinds,
+    maxJobs: opts.maxJobs,
   });
   process.stdout.write(JSON.stringify(result) + '\n');
 })();

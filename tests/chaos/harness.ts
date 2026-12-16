@@ -9,6 +9,7 @@ export type WorkerRun = { code: number | null; signal: NodeJS.Signals | null; st
 export function runWorker(opts: {
   kinds?: string[];
   budget?: number;
+  maxJobs?: number;
   faults?: string;
   killAfterMs?: number;
   env?: Record<string, string>;
@@ -23,7 +24,7 @@ export function runWorker(opts: {
         '--import',
         'tsx',
         'tests/chaos/worker.ts',
-        JSON.stringify({ kinds: opts.kinds, budget: opts.budget ?? 55 }),
+        JSON.stringify({ kinds: opts.kinds, budget: opts.budget ?? 55, maxJobs: opts.maxJobs }),
       ],
       {
         env: { ...process.env, ...opts.env, NODE_ENV: 'test', JOB_FAULTS: opts.faults ?? '' },

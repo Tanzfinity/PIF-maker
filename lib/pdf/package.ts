@@ -22,6 +22,7 @@ import { zipSync, type Zippable } from 'fflate';
 import { JobError, type ClaimedJob } from '@/lib/jobs/errors';
 import { safeFilename, sha256Hex } from '@/lib/storage/inspect';
 import { fault } from '@/lib/jobs/faults';
+import { checkDeadline, type JobContext } from '@/lib/jobs/deadline';
 import { hashObject, readObject, StorageError, writeGenerated } from '@/lib/storage';
 import { ArchiveIntegrityError, verifyArchive } from '@/lib/storage/archive';
 import { snapshotCpsr, type FinalSnapshot } from '@/lib/pif/snapshot';
@@ -215,7 +216,12 @@ export function expectedPackageHashes(s: FinalSnapshot, pdf: { documentId: strin
   return new Map<string, string>([[pdf.documentId, pdf.sha256], ...s.documents.map((d) => [d.id, d.sha256] as const)]);
 }
 
-export async function pifExportHandler(job: ClaimedJob, deps: { db: SupabaseClient; maxBytes: number }) {
+export async function pifExportHandler(
+  job: ClaimedJob,
+  deps: { db: SupabaseClient; maxBytes: number },
+  ctx?: JobContext,
+) {
+  const signal = ctx?.signal;
   const exportId = job.payload.export_id;
   if (typeof exportId !== 'string') throw new JobError('BAD_PAYLOAD', 'export_id missing', false);
   const { db } = deps;
@@ -244,6 +250,7 @@ export async function pifExportHandler(job: ClaimedJob, deps: { db: SupabaseClie
     throw new JobError('EXPORT_TOO_LARGE', 'the package exceeds the configured size', false);
 
   // The PDF and every original: re-read and re-hashed (database record and snapshot).
+  checkDeadline(signal);
   let pdfBytes: Uint8Array;
   try {
     pdfBytes = await readObject('generated', pdfDoc.storage_path as string, db);
@@ -255,7 +262,13 @@ export async function pifExportHandler(job: ClaimedJob, deps: { db: SupabaseClie
   if (!pdfOk) throw new JobError('INTEGRITY_FAILED', 'the stored PIF does not match its recorded hash', false);
 
   const originals = new Map<string, Uint8Array>();
-  await verifyOriginals(db, s, { rehash: 'all', context: 'pif_export', onBytes: (id, b) => originals.set(id, b) });
+  await verifyOriginals(db, s, {
+    rehash: 'all',
+    context: 'pif_export',
+    onBytes: (id, b) => originals.set(id, b),
+    signal,
+  });
+  checkDeadline(signal);
 
   const createdAt = new Date().toISOString();
   const pkg = buildPackage({
@@ -282,6 +295,7 @@ export async function pifExportHandler(job: ClaimedJob, deps: { db: SupabaseClie
     throw new JobError('EXPORT_TOO_LARGE', 'the package exceeds the configured size', false);
   const expected = expectedPackageHashes(s, { documentId: pdfDoc.id as string, sha256: pdfDoc.sha256 as string });
   verifyPackage(pkg.zip, expected);
+  checkDeadline(signal);
 
   const path = `${e.organisation_id}/${e.pif_record_id}/${e.pif_version_id}/package-${e.id}.zip`;
   let sha256 = sha256Hex(pkg.zip);
@@ -303,6 +317,7 @@ export async function pifExportHandler(job: ClaimedJob, deps: { db: SupabaseClie
     manifestSha = checked.manifestSha256;
   }
   await fault('export:after-upload');
+  checkDeadline(signal);
   const { error: recError } = await db.rpc('record_pif_export', {
     p_export: e.id,
     p_lease: job.lease_token,

@@ -12,6 +12,8 @@ import { chromium, type Browser } from 'playwright-core';
 import { extractText, getDocumentProxy } from 'unpdf';
 import type { FinalSnapshot } from '@/lib/pif/snapshot';
 import { JobError } from '@/lib/jobs/errors';
+import { checkDeadline, remainingMs, untilDeadline } from '@/lib/jobs/deadline';
+import { fault } from '@/lib/jobs/faults';
 import { applyConformance, type ConformanceReport } from './conformance';
 import {
   footerTemplate,
@@ -75,36 +77,61 @@ export async function outlineSectionPages(bytes: Uint8Array): Promise<Partial<Re
   }
 }
 
-async function launch(executablePath?: string): Promise<Browser> {
+/** Bound on how long closing the browser may take before the worker moves on (D55 cleanup). */
+const CLOSE_TIMEOUT_MS = 3_000;
+
+async function launch(executablePath: string | undefined, timeoutMs: number): Promise<Browser> {
   return chromium.launch({
     executablePath: executablePath || undefined,
     headless: true,
+    timeout: timeoutMs,
     args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--font-render-hinting=none'],
   });
 }
 
-async function printOnce(browser: Browser, html: string, footer: string, timeoutMs: number): Promise<Uint8Array> {
+/** Closes the browser, waiting at most CLOSE_TIMEOUT_MS; never throws. */
+async function closeBrowser(browser: Browser): Promise<void> {
+  await Promise.race([browser.close().catch(() => {}), new Promise((r) => setTimeout(r, CLOSE_TIMEOUT_MS))]);
+}
+
+/** The smaller of the renderer's own step timeout and what is left before the job's deadline. */
+const stepTimeout = (timeoutMs: number, deadline?: number) =>
+  Math.max(1, deadline === undefined ? timeoutMs : Math.min(timeoutMs, remainingMs(deadline)));
+
+async function printOnce(
+  browser: Browser,
+  html: string,
+  footer: string,
+  timeoutMs: number,
+  signal?: AbortSignal,
+  deadline?: number,
+): Promise<Uint8Array> {
+  checkDeadline(signal);
   const context = await browser.newContext({ javaScriptEnabled: false, offline: true });
   try {
     const page = await context.newPage();
-    page.setDefaultTimeout(timeoutMs);
+    page.setDefaultTimeout(stepTimeout(timeoutMs, deadline));
     // Nothing may be fetched: the document is self-contained.
     await page.route('**/*', (route) => route.abort());
-    await page.setContent(html, { waitUntil: 'load', timeout: timeoutMs });
+    await page.setContent(html, { waitUntil: 'load', timeout: stepTimeout(timeoutMs, deadline) });
     await page.emulateMedia({ media: 'print' });
-    const pdf = await page.pdf({
-      format: 'A4',
-      printBackground: true,
-      displayHeaderFooter: true,
-      headerTemplate: '<span></span>',
-      footerTemplate: footer,
-      margin: PDF_MARGIN,
-      outline: true,
-      tagged: true,
-    });
+    await fault('render:print', signal);
+    const pdf = await untilDeadline(
+      page.pdf({
+        format: 'A4',
+        printBackground: true,
+        displayHeaderFooter: true,
+        headerTemplate: '<span></span>',
+        footerTemplate: footer,
+        margin: PDF_MARGIN,
+        outline: true,
+        tagged: true,
+      }),
+      signal,
+    );
     return new Uint8Array(pdf);
   } finally {
-    await context.close();
+    await context.close().catch(() => {});
   }
 }
 
@@ -133,27 +160,37 @@ export async function verifyPdf(bytes: Uint8Array, s: FinalSnapshot) {
 export async function renderPif(
   s: FinalSnapshot,
   m: RenderMeta,
-  opts: { executablePath?: string; timeoutSeconds?: number } = {},
+  opts: { executablePath?: string; timeoutSeconds?: number; signal?: AbortSignal; deadline?: number } = {},
 ): Promise<RenderResult> {
   const started = performance.now();
   const timeoutMs = (opts.timeoutSeconds ?? 30) * 1000;
+  const { signal, deadline } = opts;
   const footer = footerTemplate(s, m);
-  const browser = await launch(opts.executablePath);
+  checkDeadline(signal);
+  const launching = launch(opts.executablePath, stepTimeout(timeoutMs, deadline));
+  // A browser that finishes starting after the deadline is closed, never left running.
+  launching.then((b) => (signal?.aborted ? closeBrowser(b) : undefined)).catch(() => {});
+  const browser = await untilDeadline(launching, signal);
+  // At the deadline the browser is closed at once, which also ends any print still running.
+  const onAbort = () => void closeBrowser(browser);
+  signal?.addEventListener('abort', onAbort, { once: true });
+  const print = (html: string) => printOnce(browser, html, footer, timeoutMs, signal, deadline);
   try {
-    const first = await printOnce(browser, renderPifHtml(s, m), footer, timeoutMs);
+    const first = await print(renderPifHtml(s, m));
     let tocPages = await outlineSectionPages(first);
-    let bytes = await printOnce(browser, renderPifHtml(s, m, { tocPages }), footer, timeoutMs);
+    let bytes = await print(renderPifHtml(s, m, { tocPages }));
     let passes = 2;
     // The contents page uses fixed-width numbers, so pagination does not move; if it ever does,
     // one more pass settles it.
     let pages = await outlineSectionPages(bytes);
     if (SECTIONS.some((x) => pages[x.id] !== tocPages[x.id])) {
       tocPages = pages;
-      bytes = await printOnce(browser, renderPifHtml(s, m, { tocPages }), footer, timeoutMs);
+      bytes = await print(renderPifHtml(s, m, { tocPages }));
       pages = await outlineSectionPages(bytes);
       passes = 3;
     }
     // PDF/A-2b and PDF/UA-1 post-processing, before verification and before any hash is taken.
+    checkDeadline(signal);
     const conformed = await applyConformance(bytes, {
       title: pdfTitle(s, m),
       author: s.organisationName,
@@ -162,7 +199,9 @@ export async function renderPif(
       lang: 'en-GB',
     });
     bytes = conformed.bytes;
+    checkDeadline(signal);
     const check = await verifyPdf(bytes, s);
+    checkDeadline(signal);
     if (SECTIONS.some((x) => check.sectionPages[x.id] !== tocPages[x.id]))
       throw new JobError('PDF_INVALID', 'contents page numbers do not match the sections', false);
     return {
@@ -175,6 +214,7 @@ export async function renderPif(
       conformance: conformed.report,
     };
   } finally {
-    await browser.close();
+    signal?.removeEventListener('abort', onAbort);
+    await closeBrowser(browser);
   }
 }

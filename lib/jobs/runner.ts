@@ -8,6 +8,7 @@
  */
 import 'server-only';
 import { fault } from './faults';
+import { executionDeadline, startDeadline, untilDeadline } from './deadline';
 import { handlerFor } from './handlers';
 import { JobError, type ClaimedJob } from './errors';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -24,17 +25,21 @@ export async function drainJobs(
     startedAt?: number;
     /** Seconds kept free at the end of the budget; defaults to 5. */
     marginSeconds?: number;
+    /** Stop after this many jobs (manual recovery and tests run exactly one). */
+    maxJobs?: number;
   },
 ): Promise<DrainResult> {
   const deadline = (opts.startedAt ?? Date.now()) + opts.budgetSeconds * 1000;
   const margin = opts.marginSeconds ?? DEFAULT_CLAIM_MARGIN_SECONDS;
   const result: DrainResult = { processed: 0, succeeded: 0, failed: 0 };
-  for (;;) {
+  while (result.processed < (opts.maxJobs ?? Infinity)) {
     // Only jobs whose whole lease fits in what is left of the budget are claimed. When nothing
     // due fits, claim_jobs returns nothing and the loop ends; a longer job waits for the next
     // invocation, which starts with a full budget (every timeout is <= budget - margin).
     const within = withinSeconds(deadline, Date.now(), margin);
     if (within < 1) break;
+    // Taken before the call: the lease began at most this late, so the deadline is conservative.
+    const claimedAt = Date.now();
     const { data, error } = await db.rpc('claim_jobs', {
       p_worker: opts.worker,
       p_limit: 1,
@@ -45,12 +50,19 @@ export async function drainJobs(
     const job = (data as ClaimedJob[] | null)?.[0];
     if (!job) break;
     result.processed++;
+    // One overall deadline per job (D55): the lease minus a safety margin. The handler watches the
+    // signal; the runner stops waiting at the deadline either way and reports DEADLINE_EXCEEDED
+    // (retryable) while the lease is still valid. A handler that ignores the signal and finishes
+    // later cannot commit: its lease token is no longer the job's.
+    const ctx = startDeadline(executionDeadline(claimedAt, job.timeout_seconds));
     try {
-      const out = await handlerFor(job.kind)(job);
+      const out = await untilDeadline(handlerFor(job.kind)(job, ctx), ctx.signal);
+      ctx.dispose();
       await fault('job:before-complete');
       await db.rpc('complete_job', { p_job_id: job.id, p_lease: job.lease_token, p_result: out ?? null });
       result.succeeded++;
     } catch (e) {
+      ctx.dispose();
       const err = e instanceof JobError ? e : new JobError('UNEXPECTED', 'handler error', true);
       // Error detail is a short code/message only: never document content.
       await db.rpc('fail_job', {

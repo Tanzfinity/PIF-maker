@@ -15,6 +15,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { JobError, type ClaimedJob } from '@/lib/jobs/errors';
 import { fault } from '@/lib/jobs/faults';
+import { checkDeadline, type JobContext } from '@/lib/jobs/deadline';
 import { SNAPSHOT_VERSION, snapshotCpsr, type FinalSnapshot } from '@/lib/pif/snapshot';
 import { hashObject, StorageError, writeGenerated, readObject } from '@/lib/storage';
 import { sha256Hex } from '@/lib/storage/inspect';
@@ -73,7 +74,12 @@ export async function versionHistory(db: SupabaseClient, v: VersionRow): Promise
 export async function verifyOriginals(
   db: SupabaseClient,
   s: FinalSnapshot,
-  opts: { rehash: 'cpsr' | 'all'; context: string; onBytes?: (id: string, bytes: Uint8Array) => void },
+  opts: {
+    rehash: 'cpsr' | 'all';
+    context: string;
+    onBytes?: (id: string, bytes: Uint8Array) => void;
+    signal?: AbortSignal;
+  },
 ) {
   const ids = s.documents.map((d) => d.id);
   if (!ids.length) return;
@@ -89,6 +95,8 @@ export async function verifyOriginals(
       throw new JobError('DOCUMENT_CHANGED', 'a referenced original is no longer available unchanged', false);
     }
     if (opts.rehash === 'all' || d.kind === 'cpsr') {
+      // A deadline stops the work between documents; it is never recorded as an integrity failure.
+      checkDeadline(opts.signal);
       let bytes: Uint8Array;
       try {
         bytes = await readObject(row.storage_bucket as 'documents', row.storage_path as string, db);
@@ -110,7 +118,9 @@ export async function verifyOriginals(
 export async function pifGenerationHandler(
   job: ClaimedJob,
   deps: { db: SupabaseClient; executablePath?: string; timeoutSeconds: number },
+  ctx?: JobContext,
 ) {
+  const signal = ctx?.signal;
   const genId = job.payload.generation_job_id;
   if (typeof genId !== 'string') throw new JobError('BAD_PAYLOAD', 'generation_job_id missing', false);
   const { db } = deps;
@@ -125,7 +135,7 @@ export async function pifGenerationHandler(
   const v = await loadVersion(db, g.pif_version_id as string);
   const s = v.snapshot;
   if (!snapshotCpsr(s)) throw new JobError('NOT_ELIGIBLE', 'the version has no CPSR', false);
-  await verifyOriginals(db, s, { rehash: 'cpsr', context: 'generation' });
+  await verifyOriginals(db, s, { rehash: 'cpsr', context: 'generation', signal });
 
   const { count } = await db
     .from('pif_documents')
@@ -148,12 +158,18 @@ export async function pifGenerationHandler(
 
   let result;
   try {
-    result = await renderPif(s, meta, { executablePath: deps.executablePath, timeoutSeconds: deps.timeoutSeconds });
+    result = await renderPif(s, meta, {
+      executablePath: deps.executablePath,
+      timeoutSeconds: deps.timeoutSeconds,
+      signal,
+      deadline: ctx?.deadline,
+    });
   } catch (e) {
     if (e instanceof JobError) throw e;
     throw new JobError('RENDER_FAILED', 'the PDF renderer failed');
   }
   await fault('generation:after-render');
+  checkDeadline(signal);
 
   const path = `${g.organisation_id}/${v.pif_record_id}/${v.id}/${genId}.pdf`;
   let sha256 = sha256Hex(result.bytes);
@@ -183,6 +199,8 @@ export async function pifGenerationHandler(
     conformance: result.conformance.version,
   };
   await fault('generation:before-commit');
+  // Never start the commit after the deadline: the lease may be about to expire.
+  checkDeadline(signal);
   const { data: docId, error: commitError } = await db.rpc('commit_generation', {
     p_generation_job_id: genId,
     p_lease: job.lease_token,
