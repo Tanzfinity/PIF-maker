@@ -293,18 +293,35 @@ Result: PASSED, with findings F-P14-1 to F-P14-6 for a future specification (`do
 | # | Decision | Recommendation |
 |---|---|---|
 | OD-1 | Schedule lifecycle | Option A: release the schedule after acceptance, subject to verification V1-a |
-| OD-2 | Remedy for an invoice wrongly classified non-standard | No reclassification; staff use the existing audited administrative adjustment |
-| OD-3 | Customer plan-change e-mails before D73 | In-app state only until D73; staff alerts immediately |
+| OD-2a | Remedy for an invoice wrongly classified non-standard | No reclassification; staff follow the recovery procedure in specification §9.5 |
+| OD-2b | Credit form of that remedy | Development and test mode: the existing purchased-credit adjustment (`admin_adjust_credits`), with its documented consequences. Before production: owner to choose between accepting that form or a separately specified allowance-restoration function. Not inferred |
+| OD-3 | Customer plan-change e-mails before D78 | In-app state only until D78; staff alerts immediately |
 | OD-4 | "Current billing period" for P12 | A regular invoice payment whose period start is the stored current period start |
 | OD-5 | Deferral window for renewal invoices awaiting acceptance | 24 hours after the effective date |
 | OD-6 | Mismatch handling | Fail closed: the request is marked stalled and resolved by staff after the 7.4a review |
-| OD-7 | `cancellation_scheduled` e-mail key | `subscription:canceled_at`, so that repeated cancellations notify (with D73) |
+| OD-7 | `cancellation_scheduled` e-mail key | `subscription:canceled_at`, so that a new cancellation is notified and repeats are not (sending with D78), subject to V1-d |
 | OD-8 | Verification run V1 (V1-a to V1-e) | Authorise before Stage 7.4b acceptance |
 
 Stage 7.4b implementation is **not authorised**.
 
+**D73 scope correction and new decision D78 (2026-12-17, documentation correction; no approval recorded).**
+- **D73 keeps its original meaning:** the "credits expiring" reminder e-mail, recommended 7 days before expiry (`docs/reviews/milestone-7-commercial-billing-proposal.md`, D73). It stays open and is not a Stage 7.4b dependency.
+- The Stage 7.0 report (`docs/reviews/milestone-7-stage-0-decision-report.md` §4) proposed broadening D73 to all billing notifications. That broadening was never approved and is withdrawn.
+- Later documents used "D73" in that broader sense, including:
+  - the 7.4a specification and report;
+  - the 7.4 and 7.4b assessments;
+  - the P14 audit;
+  - this register's 7.4a closure note;
+  - the P12 note above.
+
+  Those historical texts are not rewritten. Where they mean general billing or subscription notifications, read **D78**. P12 is unchanged; only the identifier of the policy it refers to is corrected.
+
+| ID | Decision | Status | Scope |
+|---|---|---|---|
+| **D78** | General billing and subscription lifecycle notification policy | **Open — awaiting owner decision** (Com, Priv, Legal D30, Owner) | (1) Which customer notifications are sent by e-mail: the existing billing templates and the Stage 7.4b plan-change events (requested, replaced, withdrawn, applied, failed), and any notice for a portal cancellation that drops a change or a reactivation. (2) Which are in-app only: processing, reconciling, stalled and refusal states. (3) Delivery requirements: provider and sender (D31); recipients (organisation owners and administrators, or a billing contact); no addresses in job payloads (existing rule). (4) Consent and preferences: whether service messages can be switched off (D30, privacy); marketing excluded. (5) Idempotency: one delivery per template and object (`deliveryKey`, existing), including OD-7. (6) Delivery failure: job retries and dead-letter, staff alert, no billing state depends on delivery, in-app state authoritative. (7) Staff alerts (`billing_review_alert`) are separate and unaffected. **Until approved:** in-app customer status and staff alerts; customer e-mail delivery for the new events disabled; existing templates unchanged on test transports only (D31) |
+
 **Still open:**
-- legal D30 (questions G1–G6), D31 and D73;
+- legal D30 (questions G1–G6), D31, D73 (credits-expiry reminder) and D78 (general billing notifications);
 - accountant T1–T10 (A1–A8);
 - N10;
 - live price re-approval and Business benchmarking.

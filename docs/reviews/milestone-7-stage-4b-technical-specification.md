@@ -70,7 +70,7 @@ No new credit source is introduced. The new period's normal allowance is granted
 | P9 | Legacy £2 at monthly renewal, £18 at annual renewal, voluntary | §5.6 |
 | P10 | Legacy irreversibility confirmation (wording: D30) [EXT] | §6.3, §12 |
 | P11 | D6 and D8 unchanged | §10 |
-| P12 | Full refund or lost dispute of the current period withdraws the request; notice once D73 is approved [EXT] | §7.4, §13 |
+| P12 | Full refund or lost dispute of the current period withdraws the request; the customer notice follows once the general billing notification policy is approved. The approved P12 text calls this "the notification policy (D73)"; the identifier is corrected to **D78** (§13, §17). P12 itself is unchanged [EXT] | §7.4, §13 |
 | P13 | A1–A8 to the accountant; specification may proceed without A4–A6 [EXT] | §17 |
 
 ---
@@ -133,7 +133,7 @@ No new credit source is introduced. The new period's normal allowance is granted
 7. **Audit.** `billing.plan_change_withdrawn` with `{request_id, reason, stripe_schedule_id, stripe_event_id, source}`. No ledger or credit write.
 8. **Customer.**
    - Immediately: the in-app request shows "withdrawn — cancellation scheduled" (§12).
-   - E-mail event `plan_change_withdrawn` (§13), sent to customers only after D73 [EXT, OD-3].
+   - E-mail event `plan_change_withdrawn` (§13), sent to customers only after D78 is approved [EXT, OD-3].
    - Wording: D30 [EXT].
 9. **Reactivation [P14].** It does not restore the change. A new request is allowed once `cancel_at` is cleared (P7).
 
@@ -152,7 +152,7 @@ No new credit source is introduced. The new period's normal allowance is granted
 | Cancellation after the transition (Option A: schedule already released) | Plain existing cancellation. The request is `applied`, nothing to withdraw. |
 | Cancellation after the transition, release job not yet done (schedule still attached in phase 2) | The portal releases the schedule [P14 for phase 1; **[UNV] for phase 2**]; the request is `applied` → no-op. |
 | Reactivation | `cancel_at` cleared; no request is restored; a new request is allowed. |
-| Repeated cancel / reactivate / cancel | No request exists after the first withdrawal; flags follow Stripe. **E-mail:** the `cancellation_scheduled` key `subscription:endsAt` suppresses the second notice for the same end date. Proposed key `subscription:canceled_at` (Stripe sets `canceled_at` per cancellation request [P14: `canceled_at` set on cancellation]). Customer-notice change → **[OD-7]**, D73 [EXT]. |
+| Repeated cancel / reactivate / cancel | No request exists after the first withdrawal; flags follow Stripe. **E-mail:** the `cancellation_scheduled` key `subscription:endsAt` suppresses the second notice for the same end date. Proposed key `subscription:canceled_at` (Stripe sets `canceled_at` per cancellation request [P14: `canceled_at` set on cancellation]). Customer-notice change → **[OD-7]**, D78 [EXT]. Whether Stripe sets a new `canceled_at` for every new cancellation request is **[UNV]** and is checked in V1-d. |
 | Duplicate webhook events | Event-id ledger; observation is idempotent. |
 | `cancel_at` earlier than the period end (Dashboard only) | Stored as the flag (date not stored); entitlement ends on `customer.subscription.deleted`. The request action reads `cancel_at` **live from Stripe** (§6.3), so the stored flag's missing date has no effect on 7.4b. |
 
@@ -692,7 +692,7 @@ All jobs run on the existing billing lane (Stage 4 lanes and deadlines).
 | V1-a | Release during phase 2 |
 | V1-b | Create on a subscription with `cancel_at` set |
 | V1-c | Portal cancellation in phase 2 |
-| V1-d | The full webhook → database run of A1 / A2 / B1 / B2 / replacement / withdrawal |
+| V1-d | The full webhook → database run of A1 / A2 / B1 / B2 / replacement / withdrawal, including whether `canceled_at` changes on cancel → reactivate → cancel (OD-7) |
 | V1-e | An anchor on the 29th–31st and a 29 February annual anchor, for the annual → monthly path (existing calendar; not changed by 7.4b, but first exercised by it) |
 
 ---
@@ -739,11 +739,44 @@ See §10.2 for credits.
 
 - **Before 7.4b:** none can exist for plan changes, because 7.4b does not exist yet. 7.4a non-standard records from real Dashboard changes are correct as recorded.
 - **After 7.4b:** deferral prevents new cases. If one occurs (for example, after the deferral window), it is never reclassified or rewritten. Financial history and the `payments_non_standard_grants_nothing` constraint are kept.
-- **Remedy [OD-2]:**
-  - recommended: staff review, plus the **existing** audited administrative credit adjustment (reason required) for any allowance the customer should have received;
-  - alternative, not recommended: a new privileged reclassification function.
+- **Remedy [OD-2]:** the invoice is **never reclassified** (OD-2a). The customer's loss is put right through a separate, audited staff entry, following the procedure below. The procedure uses only existing functions and read-only checks.
 
-  Either way no credit is granted twice: the allowance unique key `(subscription_id, period_index)` is untouched, and an administrative adjustment is a separate ledger entry with its own idempotency key.
+**OD-2 recovery procedure (staff; no automatic step):**
+
+1. **Identify the invoice.** Start from a staff review raised by `billing.non_standard_invoice` / `billing_review_alert` (existing). A candidate meets all of these:
+   - a `payments` row with `billing_class = 'non_standard'`, for a subscription invoice;
+   - the subscription has a `plan_change_requests` row (`applied` or `stalled`) whose `effective_at` is at or before the invoice's line period start;
+   - staff retrieve the invoice from Stripe **read-only** and confirm: paid, one line, one of our prices, no proration, and the line period.
+2. **Check against the correct terms.** Read `app.subscription_terms_at(subscription, line_period_start)` (read-only). Remedy applies only if, under those terms, the 7.4a `classifyInvoice` rules would have returned *regular*: same price, amount and currency, one line, no proration. Otherwise the invoice is genuinely non-standard and no remedy applies.
+3. **Exclusions.** No remedy while the payment has any refund (full or partial) or any dispute, in any state. These stay with staff until resolved, so the D6 and D8 outcomes are not pre-empted.
+4. **Calculate entitlement.**
+   - Periods: the monthly allowance indices from the stored anchor whose period start lies in the invoice line period, that have **already started**, and that have **no** `subscription_allowances` row.
+   - Quantity: the period's `credits_per_period` from the terms row in step 2.
+   - Any index that already has an allowance is excluded, so it is never granted twice.
+5. **Record the adjustment.** The existing mechanism is `public.admin_adjust_credits(p_org, p_admin, p_quantity, p_reason, p_key)`. It records the credits as an `admin_adjustment` in the **purchased** pool. The credit form is an open owner decision (OD-2b, §19).
+   - `p_key = 'od2:' || payment_id || ':' || period_index`, one call per period.
+   - `p_reason` names the payment id, the Stripe invoice id, the period index, the terms row and the reviewers.
+6. **Duplicate prevention.**
+   - The ledger idempotency key is unique; `admin_adjust_credits` returns `duplicate` on a repeat.
+   - The key is derived deterministically, one per period.
+   - Step 4 excludes indices that already have an allowance, and the allowance unique key `(subscription_id, period_index)` is untouched.
+7. **Immutability.** Nothing is rewritten:
+   - the `payments` row keeps `non_standard` and the constraint `payments_non_standard_grants_nothing` holds;
+   - `paid_through` and the allowance rows are not changed;
+   - the ledger and `audit_logs` are append-only, so the adjustment is a new entry next to the original history.
+8. **Review and audit.**
+   - The existing audit `credit.admin_adjustment` records quantity and reason.
+   - Procedurally, one staff member prepares steps 1–4 and a second platform administrator verifies them and runs step 5. Both are named in the reason. A four-eyes control is **not** enforced by the database; enforcing it would be new work.
+9. **Permissions.** `admin_adjust_credits` requires `app.is_platform_admin(p_admin)`. Today it **trusts the caller-supplied admin id and does not check MFA (`aal`)**, which is finding **N10**. Until N10 is closed it may be run only through server-side tooling in test mode. **This mechanism does not meet the production platform-admin identity and MFA requirements.**
+
+**Credit form gap (OD-2b, owner decision; not inferred here).** The existing adjustment restores the **quantity**, but as **purchased** credits, not as the allowance that was missed. Consequences:
+- they do not expire at period end (D60/D62 allowance expiry does not apply);
+- they are consumed after allowance credits (D59) and survive cancellation;
+- a later refund (D6) or dispute (D8) of the original payment does not void or hold them automatically, because non-standard payments void nothing (3700). Staff must reverse them with a negative adjustment, which cannot take the balance below zero;
+- `paid_through` is not extended, so for that period the subscription is still treated as unpaid for allowance purposes; the next regular invoice extends it normally;
+- for accounting, these are purchased-type credits (A2 vouchers).
+
+The alternative, a dedicated allowance-restoration function that grants the missed allowance through the normal allowance path with the correct expiry and D6/D8 links, is a **new function and new architecture**. It would need its own specification and owner approval and is not part of this specification.
 
 ---
 
@@ -848,7 +881,11 @@ A new **Plan** section. Owners and admins see actions; others see the current pl
 
 ## 13. Notification requirements
 
-All wording depends on D30, D31 and D73 [EXT]. All sends use test transports only.
+**Policy identifiers.**
+- **D78** (proposed; awaiting owner decision): the general billing and subscription lifecycle notification policy (register). Customer plan-change e-mails depend on D78.
+- **D73** keeps its original scope: the "credits expiring" reminder only (`docs/reviews/milestone-7-commercial-billing-proposal.md` line 885). It is **not** a dependency of Stage 7.4b. The Stage 7.0 report's proposal to broaden D73 to all billing notifications was never approved and is withdrawn in favour of D78.
+
+All wording depends on D30, D31 and D78 [EXT]. All sends use test transports only. Customer e-mail delivery is **not** enabled by this specification.
 
 | Event | Audience | Trigger | Idempotency key |
 |---|---|---|---|
@@ -860,9 +897,10 @@ All wording depends on D30, D31 and D73 [EXT]. All sends use test transports onl
 | `billing_review_alert` (existing) | Staff | Mismatch, stalled, foreign schedule, dead release job | existing |
 
 **[OD-3]:**
-- Customer e-mails are implemented as templates but **sent to customers only once D73 is approved**.
+- Customer e-mails are implemented as templates but **sent to customers only once D78 is approved** (and, for live delivery, D31).
 - Until then, the in-app state (§12) is the customer's record, and staff alerts are sent.
-- This applies P12's "notice follows once D73 is approved" consistently.
+- This applies P12's "notice follows once the notification policy is approved" consistently; in P12 that policy is written as D73, corrected to D78.
+- **Delivery-failure rule:** no billing state depends on e-mail delivery. Failed `billing_email` jobs retry and dead-letter under the existing job rules, and staff are alerted; the in-app state stays authoritative.
 
 ---
 
@@ -920,7 +958,7 @@ All wording depends on D30, D31 and D73 [EXT]. All sends use test transports onl
 | 4 | Request lifecycle server actions (two-phase, resolver) | 1, 2 | — |
 | 5 | Schedule event handlers; jobs (`release`, `resolve`, `sweep`) | 1–3 | — |
 | 6 | Credits page Plan section | 4 | — |
-| 7 | Notification events and templates (test transport; customer sends gated by D73, OD-3) | 4, 5 | — |
+| 7 | Notification events and templates (test transport; customer sends gated by D78, OD-3) | 4, 5 | — |
 | 8 | Tests T-1…T-22, S-1…S-4, M-1, M-2, P-1; docs (`stripe.md`, `schema.md`, `jobs.md` runbook, register) | all | — |
 | 9 | V1 test-mode run (separate authorisation), report, independent audit | 8 | — |
 
@@ -945,7 +983,7 @@ All wording depends on D30, D31 and D73 [EXT]. All sends use test transports onl
 | Anchors on days 29–31 / 29 Feb on the annual → monthly path | V1-e; existing calendar functions unchanged |
 | Performance | One indexed lookup when a difference exists; one terms lookup per invoice; P-1 |
 | Rollback after use | Refused once requests or `plan_change` terms exist (as 3700) |
-| Customer confusion: the portal drops a change silently | In-app state immediately; e-mail after D73 |
+| Customer confusion: the portal drops a change silently | In-app state immediately; e-mail after D78 (and D31 for live delivery) |
 
 ---
 
@@ -955,9 +993,10 @@ All wording depends on D30, D31 and D73 [EXT]. All sends use test transports onl
 |---|---|
 | **D30** legal review | P10 wording, all customer texts (§12, §13), launch |
 | **D31** e-mail provider | Live delivery of §13 |
-| **D73** notification policy | Customer e-mails (OD-3) |
+| **D78** general billing and subscription lifecycle notification policy (proposed) | Customer plan-change and lifecycle e-mails (OD-3, OD-7) |
+| **D73** credits-expiring reminder (original scope) | Not a 7.4b dependency; production blocker only for that reminder feature |
 | **T1–T10 / A1–A8** accounting and VAT | Before live payments (P13). Specification proceeds without A4–A6 |
-| **N10** platform-admin identity and MFA | `resolve_stalled_plan_change`, production |
+| **N10** platform-admin identity and MFA | `resolve_stalled_plan_change` and the OD-2 adjustment (`admin_adjust_credits`), production |
 | Live price re-approval, Business benchmarking | Live catalogue |
 
 None of these is marked resolved.
@@ -982,13 +1021,16 @@ These are specification-level choices. None reopens P1–P13.
 | # | Decision | Recommendation |
 |---|---|---|
 | **OD-1** | Schedule lifecycle | **Option A**: release after acceptance (§4.6), subject to V1-a |
-| **OD-2** | Remedy for an invoice classified non-standard despite the safeguards | **No reclassification**; staff use the existing audited administrative adjustment (§9.5) |
-| **OD-3** | Customer plan-change e-mails before D73 | **In-app state only** for customers until D73; staff alerts immediately (§13) |
+| **OD-2a** | Remedy for an invoice classified non-standard despite the safeguards | **No reclassification**; staff follow the §9.5 recovery procedure |
+| **OD-2b** | Credit form of that remedy | Development and test mode: the existing purchased-credit adjustment, with the §9.5 consequences. Before production the owner chooses: accept that form with its consequences, or commission a separately specified allowance-restoration function. **Not inferred here** |
+| **OD-3** | Customer plan-change e-mails before D78 | **In-app state only** for customers until D78; staff alerts immediately (§13) |
 | **OD-4** | Meaning of "current billing period" for P12 | A **regular** subscription-invoice payment whose `period_start` equals the subscription's stored `current_period_start`. Non-standard payments do not withdraw |
 | **OD-5** | Deferral window for renewal invoices awaiting acceptance | **24 hours** after `effective_at`; then normal classification and a stalled review |
 | **OD-6** | Mismatch handling | **Fail closed**: no automatic acceptance; request becomes `stalled`; staff close it after the 7.4a review |
-| **OD-7** | `cancellation_scheduled` e-mail key | Change to `subscription:canceled_at` so repeated cancellations notify (customer-facing; with D73) |
+| **OD-7** | `cancellation_scheduled` e-mail key | Change to `subscription:canceled_at` so repeated cancellations notify (customer-facing; sending with D78), subject to V1-d confirming that `canceled_at` changes per cancellation |
 | **OD-8** | Verification run V1 (§8.7) | Authorise before Stage 7.4b acceptance (not before implementation) |
+
+**Related policy decision (register):** **D78**, general billing and subscription lifecycle notifications. Until it is approved, the behaviour is in-app status plus staff alerts, with customer e-mail delivery disabled.
 
 **Explicitly not decided here:**
 - in-app cancellation (§4.3, future feature);

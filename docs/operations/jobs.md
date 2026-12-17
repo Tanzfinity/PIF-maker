@@ -95,7 +95,7 @@ approval and a check of its idempotency guarantees.
 
 A subscription whose terms were changed in Stripe (plan, price, interval, credits or billing
 anchor) is **held**: its stored terms stay, and it receives no new period's credits until staff
-resolve the change. Customers are not notified automatically (D73 open); contact them manually.
+resolve the change. Customers are not notified automatically (D78, the general billing notification policy, is open); contact them manually.
 
 1. List open changes (service role): `select * from public.pending_subscription_changes();`
    (or with an organisation id). Each row names the field, the stored and the reported value, and
