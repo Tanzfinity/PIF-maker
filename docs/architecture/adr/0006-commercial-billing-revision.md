@@ -17,6 +17,7 @@
   - the AI gate.
 - **Amended:** 2026-12-16, §4 (purchased lots and legacy migration), §7 and §13, to align with the Stage 7.1 legacy migration specification (`docs/reviews/milestone-7-stage-1-legacy-migration-spec.md`, findings M1 and M2). The amendment does not change the status.
 - **Owner decisions recorded 2026-12-16 (Stage 7.2):** D59 option A, D60 option A, D62 (12 months from grant) and D63 (three credits, once per organisation, creator verified, lazy grant; CAPTCHA before launch; pre-existing organisations eligible only where the original creator is reliably identified, never a later owner; all plans) are approved. See `docs/decisions/0001-open-decisions.md` and `docs/reviews/milestone-7-stage-2-specification.md`. The ADR's status does not change: its other items stay proposals.
+- **Owner decisions recorded 2026-12-17 (Stage 7.3b commercial):** D61 (retire £2/£18 from sale, keep recognised, grandfather), D64-A (tiers in §3 approved for Stripe test-mode implementation only; live prices need re-approval; Business subject to benchmarking), D64-B (annual billing deferred) and D64-C (packs unchanged) are approved. CLAUDE.md §3 was amended accordingly. See `docs/decisions/0001-open-decisions.md` and `docs/reviews/milestone-7-stage-3b-commercial-decision-assessment.md`. Stage 7.3b implementation is not authorised. **The ADR's status does not change:** its other items stay proposals.
 - **Location note:** ADRs 0001–0005 live in `docs/decisions/`. This file is placed where the Stage 7.0 brief asked for it. On acceptance it should move to `docs/decisions/0006-commercial-billing-revision.md` so all ADRs stay in one place (report §13).
 
 Nothing in this ADR is approved. Every rule below is a proposal or recommendation until the owner accepts it, item by item, in the report's approval checklist (§16). Until then the existing model stays authoritative and implemented:
@@ -75,7 +76,7 @@ The proposal's worked rollover example contradicted its own consumption rule (C1
 **Retiring the old plans**
 
 - The £2 monthly and £18 annual plans stop being **offered**. They are never deleted (§9.3).
-- No annual tier is proposed for v1 (D61).
+- No annual tier is proposed for v1 (D61). **2026-12-17:** retirement approved (D61); annual tier billing deferred (D64-B). The tier table above is approved for test-mode implementation only (D64-A).
 
 **Storage**
 
@@ -360,7 +361,7 @@ The storage add-on is a **separate annual Stripe subscription**, not an item on 
 ## 14. Unresolved decisions
 
 - D7.
-- D61 and D64–D75 (D75 is added by Stage 7.0). D59, D60, D62 and D63 were approved on 2026-12-16 for Stage 7.2.
+- D64 is resolved in part and D61 in full (approved 2026-12-17: D61, D64-A for test mode, D64-B deferred, D64-C); D65–D75 stay open (D75 is added by Stage 7.0). D59, D60, D62 and D63 were approved on 2026-12-16 for Stage 7.2.
 - D77 (per-payment purchase lots; added by the Stage 7.1 specification).
 - D3 values (via D68).
 - D4 (for DOC/XLS).

@@ -1,6 +1,6 @@
 # Milestone 7, Stage 7.3b: commercial catalogue decision assessment (D61, D64)
 
-- **Status:** Assessment and proposal only — Awaiting Owner Decision. **Stage 7.3b is NOT AUTHORISED.** Nothing here is approved.
+- **Status:** Assessment complete. **Owner decisions recorded 2026-12-17** (§11). **Stage 7.3b implementation is NOT AUTHORISED.**
 - **Date:** 2026-12-17
 - **Starting point:** branch `claude/trusting-newton-z6kose` at `cfcb972` (Stage 7.3a closure); working tree clean.
 - **ADR 0006:** stays **Proposed**. This document does not change ADR 0006, `docs/decisions/0001-open-decisions.md` or CLAUDE.md.
@@ -355,3 +355,19 @@ Approving these items does **not** authorise Stage 7.3b implementation or any St
 - Switches `credit_rollover` and `signup_credits` stay **off** until the owner decides otherwise.
 - Stripe stays in test mode only; no live payments, hosted operations, deployments or paid services without separate approval.
 - ADR 0006 stays Proposed until the owner accepts it, in whole or in part.
+
+---
+
+## 11. Owner decisions (recorded 2026-12-17)
+
+| # | Status | Decision |
+|---|---|---|
+| D61 | **Approved** | Option A as in §3.4: not offered for new sales (`sellable = false`), recognised (`active = true`), legacy subscribers keep price and credits, no automatic migration, reversible, records intact. Not to be applied before Stage 7.3b is authorised |
+| D64-A | **Approved for Stripe test-mode implementation** | Free £0 (3 one-time signup credits), Starter £5/5, Basic £7/10, Professional £10/20, Business £14/40, monthly. Credits-only differentiation. Not final live prices: re-approval before production. Business subject to further cost and market benchmarking before live launch |
+| D64-B | **Approved: deferred** | Monthly only. No annual tier products or prices in 7.3b. The indicative annual prices in §4.4 are not approved |
+| D64-C | **Approved** | Packs unchanged: £1.29 / £6.45 / £12.90 / £32.25 (1 / 5 / 10 / 25 credits), tax-inclusive subject to T1–T10 |
+| CLAUDE.md §3 | **Authorised and completed** | §3 amended to the approved direction; the legacy text is kept and marked superseded for new sales |
+
+- Stage 7.3b implementation, the Stripe test-account run and any change to catalogue values remain **not authorised**.
+- ADR 0006 remains **Proposed**.
+- Switches `credit_rollover` and `signup_credits` remain **off**.

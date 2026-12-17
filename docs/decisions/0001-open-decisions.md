@@ -180,3 +180,23 @@ Recorded as **approved for Stage 7.2**. They resolve the items the Stage 7.0 rep
 | D63 | Signup eligibility | **Approved.** Three credits, once per organisation, to the organisation created by the creator, on the first eligible use after e-mail verification; duplicates impossible; CAPTCHA (D12) before public launch, not a blocker for development or test mode. **B1 (approved 2026-12-16):** organisations created before activation are eligible if the original creator can be reliably identified, is verified and the organisation has no previous grant; never granted to a later owner or administrator; no automatic grant where the creator cannot be identified. **B2 (approved 2026-12-16):** all plans, Free and paid |
 
 Items B1 (pre-existing organisations) and B2 (plan independence) raised by the specification (§9) were resolved by the owner on 2026-12-16 and are folded into D63 above.
+
+### Milestone 7 Stage 7.3b commercial decisions (2026-12-17; `docs/reviews/milestone-7-stage-3b-commercial-decision-assessment.md`)
+
+Recorded as **approved by the owner**. They record commercial direction only. **Stage 7.3b implementation is not authorised**: no `credit_products` value, Stripe product or price, switch or code changes until a separate instruction. ADR 0006 as a whole stays Proposed; D65–D77 and D7 are unchanged. CLAUDE.md §3 was amended to this direction on the owner's authorisation (same date).
+
+| # | Question | Status | Owner decision | Scope | Implementation dependency |
+|---|---|---|---|---|---|
+| D61 | Retire the £2/month and £18/year plans | **Approved** | Not offered for new purchases: `sellable = false`, `active = true` kept so existing Stripe prices stay recognised. Existing subscribers keep their price and 5 credits per period; renewals and allowances continue. No automatic migration, repricing or cancellation. Reversible. Historical payment, invoice, subscription and reconciliation records stay intact | `plan_monthly`, `plan_annual` | Stage 7.3b (separate authorisation). Approval does **not** authorise setting `sellable = false` now |
+| D64-A | New subscription catalogue | **Approved for Stripe test-mode implementation** | Free £0 (3 one-time signup credits); Starter £5 / 5; Basic £7 / 10; Professional £10 / 20; Business £14 / 40 credits per month. Tiers differ by included monthly credits only. Not final live prices: owner re-approval before production launch; **Business subject to further cost and market benchmarking before live launch**. No customer moved automatically from a legacy plan | Four monthly tier products | Stage 7.3b; Stripe test-account run needs its own authorisation. Live use also needs T1–T10, D30, D31, legal review and separate live-payment approval |
+| D64-B | Annual billing for the tiers | **Approved: deferred** | Monthly billing only at first. No annual tier products or prices in Stage 7.3b. The indicative annual prices in the assessment are not approved | Annual tier billing | A separate future owner decision |
+| D64-C | Credit packs | **Approved (unchanged)** | 1 / 5 / 10 / 25 credits at £1.29 / £6.45 / £12.90 / £32.25, tax-inclusive under the existing documented position, subject to the VAT and accounting review (T1–T10). Purchased-credit expiry and quantities unchanged | `credits_1/5/10/25` | None (no change) |
+
+Unchanged by these decisions:
+- signup credits (D62, D63);
+- soonest-expiring first (D59);
+- lots keep their expiry (D60);
+- subscription expiry and rollover rules (switch `credit_rollover` off);
+- purchased credits separate with no time expiry (D5/D66 wording open);
+- one credit per eligible new final PIF version and the free actions (ADR 0003–0005);
+- reservations, ledger, reconciliation and `LOT_DRIFT` `PL001`.

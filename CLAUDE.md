@@ -29,13 +29,33 @@ A simple, affordable AI-assisted cosmetics documentation platform. Customers can
 
 Audience: independent cosmetics businesses, handmade producers, skincare brands, manufacturers and private-label businesses.
 
-## 3. Commercial model (approved — implement exactly)
+## 3. Commercial model (approved direction; owner decisions D61 and D64, 2026-12-17)
 
-**Monthly subscription — £2.00/month:** 5 PIF generation credits every billing month; free cloud storage; product management; formulation records; AI-assisted preparation (fair use); completeness checks; PDF downloads of previously generated PIFs; document history; dashboard.
+> **Superseded instruction (kept for the record).** Until 2026-12-17 this section read "approved — implement exactly" for the £2/month and £18/year plans below as the customer catalogue. Owner decisions D61 and D64 (`docs/decisions/0001-open-decisions.md`, `docs/reviews/milestone-7-stage-3b-commercial-decision-assessment.md`) supersede that as the catalogue for **new** sales. The legacy plan descriptions below stay authoritative for existing subscribers. References to £2/£18 in §4A and §10 describe these legacy plans.
 
-**Annual subscription — £18.00/year:** 5 credits every monthly allowance period (60 over 12 months, distributed monthly — never 60 up front); all monthly features; free storage; additional credit purchases.
+**New subscription catalogue (D64-A; approved for Stripe test-mode implementation only):**
 
-**Additional credits (one-time):**
+| Plan | Monthly price | Credits per month |
+|---|---:|---:|
+| Free | £0 | 3 one-time signup credits (D62/D63; not a monthly allowance) |
+| Starter | £5.00 | 5 |
+| Basic | £7.00 | 10 |
+| Professional | £10.00 | 20 |
+| Business | £14.00 | 40 |
+
+- Monthly billing only. **Annual billing is deferred (D64-B):** no annual tier products or prices; any annual offer needs a separate owner decision.
+- Tiers differ **only** by included monthly credits; every tier has the same features.
+- These prices are approved for **test-mode implementation only**. They are not final live-market prices and need owner re-approval before production launch. The Business tier is subject to further cost and market benchmarking before live launch.
+- No customer is moved, repriced or cancelled automatically from a legacy plan.
+- Implementation is Stage 7.3b, which needs its own authorisation. Until then the implemented catalogue is unchanged.
+
+**Legacy plans (D61): no longer offered for new sales once Stage 7.3b is implemented; still recognised.** They are retired with `sellable = false` while `active = true` keeps their Stripe prices recognised. Existing subscribers keep their price and 5 credits per period; renewals and allowances continue. Retirement is reversible, and historical payment, invoice, subscription and reconciliation records stay intact.
+
+**Legacy monthly subscription — £2.00/month:** 5 PIF generation credits every billing month; free cloud storage; product management; formulation records; AI-assisted preparation (fair use); completeness checks; PDF downloads of previously generated PIFs; document history; dashboard.
+
+**Legacy annual subscription — £18.00/year:** 5 credits every monthly allowance period (60 over 12 months, distributed monthly — never 60 up front); all monthly features; free storage; additional credit purchases.
+
+**Additional credits (one-time; unchanged, D64-C):**
 
 | Credits | Price |
 |---|---:|
@@ -44,7 +64,7 @@ Audience: independent cosmetics businesses, handmade producers, skincare brands,
 | 10 PIFs | £12.90 |
 | 25 PIFs | £32.25 |
 
-**Two customer routes (ADR 0002):** *Subscription customers* (above) get the monthly allowance and may buy packs. *Free customers* get free registration, product drafts, document storage and access to saved documents, and may buy packs **without subscribing** and generate PIFs with purchased credits. Free customers never receive the monthly allowance.
+**Two customer routes (ADR 0002):** *Subscription customers* (above) get the monthly allowance of their plan and may buy packs. *Free customers* get free registration, product drafts, document storage and access to saved documents, and may buy packs **without subscribing** and generate PIFs with purchased credits. Free customers never receive the monthly allowance.
 
 All prices GBP, stored as integer minor units. No hardcoded prices: central pricing configuration, server-side validation, prices and Stripe identifiers configurable via environment variables or secure configuration.
 
@@ -201,3 +221,4 @@ Work incrementally; inspect before modifying; don't rewrite working systems; kee
 - 2026-12-17: **Stage 7.2 accepted — implementation complete** (commit `02181d0`, CI run 49952187829; D-R3-4 22/22 pass, max +14.2 % and +2.26 ms at p95; report §0). Switches `credit_rollover` and `signup_credits` stay **off**. No hosted migration, deployment, live Stripe or paid service is authorised. D-R3-5/M-R2, S10/D47, S11, CAPTCHA and the legal, privacy, VAT and e-mail items stay open. ADR 0006 stays Proposed. Stage 7.3 is not authorised.
 - 2026-12-17: **Stage 7.3a implemented** (migration 3400: `credit_products.sellable` offered vs `active` recognised, `sellable ⇒ active`; checkout refused before any Stripe call and again in `record_checkout_session`; retirement race handled; no product retired; see `docs/reviews/milestone-7-stage-3a-implementation-report.md`). Switches stay off. Not accepted; awaiting owner review. Stage 7.3b (tiers, retiring £2/£18) is not authorised.
 - 2026-12-17: **Stage 7.3a accepted and closed** (accepted commit `f3242d5`, CI run 50019126148 passed on the first attempt: 455/455 database, 409/409 unit, 29 E2E; R3a/R3b 2/2; report §0). Switches `credit_rollover` and `signup_credits` stay **off**. No hosted migration, deployment, Stripe call or paid service. **Stage 7.3b is not authorised**; ADR 0006 stays Proposed; D61 and D64 outstanding.
+- 2026-12-17: **Owner decisions D61 and D64 recorded** (`docs/reviews/milestone-7-stage-3b-commercial-decision-assessment.md` §11; register): D61 approved (£2/£18 not offered for new sales once 7.3b is implemented, still recognised); D64-A tiers Starter £5/5, Basic £7/10, Professional £10/20, Business £14/40 approved for test-mode implementation only (live re-approval; Business benchmarking); D64-B annual deferred; D64-C packs unchanged. §3 amended. No catalogue value, Stripe object or code changed. **Stage 7.3b implementation is not authorised**; ADR 0006 stays Proposed; switches stay off.
