@@ -280,6 +280,12 @@ Unchanged by these decisions:
 - **P14**, the Stripe test-mode verification run, is **not approved**. No Stripe call, schedule, portal, product, price or subscription change is authorised.
 - **Stage 7.4b implementation is not authorised**, and neither is its specification without a separate instruction.
 
+**P14 update (2026-12-17).** The owner then authorised P14 alone. It was executed in Stripe test mode (`livemode:false` verified first), with these results:
+- the anchor is preserved, monthly and annual → monthly;
+- portal cancellation with a schedule attached releases the schedule and ends the plan at the period end, with no plan transition.
+
+Result: PASSED, with findings F-P14-1 to F-P14-6 for a future specification (`docs/reviews/milestone-7-stage-4b-p14-stripe-test-mode-verification.md`). It awaits independent audit. The decisions P1–P13 are unchanged. The Stage 7.4b specification and implementation remain **not authorised**.
+
 **Still open:**
 - legal D30 (questions G1–G6), D31 and D73;
 - accountant T1–T10 (A1–A8);
