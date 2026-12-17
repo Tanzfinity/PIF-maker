@@ -39,7 +39,7 @@ an administrator retirement interface.
 
 ## 3. Commit and files
 
-Implementation commit: see §11 (the commit carrying this report).
+Implementation commits: `5d80c80` (implementation), `45da8ac` (seed fix), `1b90d27` (E2E fix; CI green, §11.3), plus the documentation commit recording CI.
 
 | File | Change |
 |---|---|
@@ -364,9 +364,30 @@ in the full database run and passed.
     the generation job. That is the same container-environment worker issue as §10.3, and the
     test passed in CI attempt 2.
 
-### 11.3 Run on the E2E fix commit
+### 11.3 Run 50037168980 (commit `1b90d27`): **passed on the first attempt**
 
-Recorded after the run.
+- Job `quality` 154249711315, 10:59:45–11:11:22 UTC, conclusion success. No retries.
+- Steps:
+  - lint, format, typecheck: passed;
+  - unit **415/415** (37 files);
+  - Supabase start (migrations 0100–3500 + seed): passed;
+  - ClamAV ready;
+  - database, storage and PDF **466/466** (37 files), including B7 webhook storm (500 deliveries,
+    7.1 s), veraPDF, golden and visual;
+  - production build: passed;
+  - no fault injection in the build;
+  - E2E **30/30**.
+
+### 11.4 Summary
+
+| Run | Commit | Attempt | Result | Cause |
+|---|---|---|---|---|
+| 50032952780 | `5d80c80` | 1 | failure | genuine: seed vs no-annual constraint (fixed) |
+| 50033632818 | `45da8ac` | 1 | failure | infrastructure: runner port 54322 in use |
+| 50033632818 | `45da8ac` | 2 | failure | genuine: stale E2E expectation of the £18 plan (fixed) |
+| 50037168980 | `1b90d27` | 1 | **success** | — |
+
+The final result is green CI on `1b90d27`. No test was disabled or weakened to obtain it.
 
 ## 12. Deviations
 
