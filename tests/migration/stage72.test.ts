@@ -772,6 +772,30 @@ describe('Stage 7.2: rollover, signup credits and the five lot triggers', () => 
     await setFlag(db, 'signup_credits', false);
   });
 
+  it('T9b: switch turned off with a live signup grant: still usable, still expires (ensure gate)', async () => {
+    await setFlag(db, 'signup_credits', true);
+    await db.setClock('2027-11-15T12:00:00.000Z');
+    const u = await db.createUser('S72 T9b');
+    await confirmEmail(db, u.userId);
+    await db.ensure(u.orgId);
+    await setFlag(db, 'signup_credits', false);
+    // A new verified creator gets nothing while the switch is off.
+    const v = await db.createUser('S72 T9b off');
+    await confirmEmail(db, v.userId);
+    expect(await summary(db, v)).toMatchObject({ signup_available: 0 });
+    expect(await signupRows(db, v.orgId)).toEqual([]);
+    // The existing grant stays usable.
+    await db.consume(u);
+    expect((await reservations(db, u.orgId)).map((r) => r.source)).toEqual(['signup']);
+    expect(await summaryMatchesLots(db, u)).toMatchObject({ signup_available: 2 });
+    // And it still expires at its own expiry with the switch off.
+    await clockAt(db, `(select expires_at from public.signup_credit_grants where organisation_id = '${u.orgId}')`, 0);
+    await db.ensure(u.orgId);
+    expect((await signupRows(db, u.orgId))[0]).toMatchObject({ consumed: 1, expired: 2, status: 'expired' });
+    expect((await ledger(db, u.orgId, `type = 'grant_expiry'`)).map((r) => r.quantity)).toEqual([-2]);
+    await clean(db);
+  });
+
   it('T12 (new case): organisation isolation of signup grants and lots; no role writes them', async () => {
     await setFlag(db, 'signup_credits', true);
     await db.setClock('2027-12-01T12:00:00.000Z');

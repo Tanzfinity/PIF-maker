@@ -1,6 +1,6 @@
 # Milestone 7, Stage 7.2: implementation report (subscription rollover and signup credits)
 
-- **Status:** Implemented — Awaiting Implementation Audit. Not accepted. Do not start Stage 7.3.
+- **Status:** Implemented, with the performance correction applied (§7) — Awaiting Final Audit and Acceptance. Not accepted. Do not start Stage 7.3.
 - **Date:** 2026-12-16/17
 - **Specification:** `docs/reviews/milestone-7-stage-2-specification.md` (decisions D59, D60, D62, D63, B1, B2).
 - **Starting point:** Stage 7.1, commit `879d8d8` (accepted).
@@ -113,7 +113,90 @@ Run: `M7_MIGRATION=1 npx vitest run --project migration tests/migration/stage72.
 | ESLint, `tsc --noEmit`, Prettier `--check .` | — | all clean (exit 0) |
 | Production build (`npm run build`) | — | succeeded |
 
-## 7. Performance (D-R3-4): one run, **fails the relative threshold for 6 of 22 measurements**
+## 7. Performance (D-R3-4): after the performance correction, **all 22 measurements pass both thresholds**
+
+The owner authorised one narrowly scoped optimisation and one final measurement (Stage 7.2 Performance Correction, on top of `a5030bc`). §7.4 keeps the first, failing run as it was reported.
+
+### 7.1 Optimisation made (migration 3300 only; no other function, trigger, guard or test expectation changed)
+
+1. **`app.ensure_allowance_locked`:** the two signup steps (`expire_signup_grants`, `grant_signup_credits_locked`) now run only when they can do something: the organisation has an **active** signup grant (it must still expire, and be usable, even after the switch is turned off), **or** the `signup_credits` switch is on. The gate reads `signup_credit_grants` (index on the organisation) and `app.feature_flags` directly. With both switches off and no grant, the function does exactly what 7.1 did: `expire_allowances`, `allocate_current_allowance`, `refresh_allowance_cache`.
+2. **`app.allocate_current_allowance`:** when the allowance row for the current period already exists (the usual case), the function returns `null` before reading the `credit_rollover` switch. That is what the following `insert … on conflict do nothing` returned anyway. The insert keeps its `ON CONFLICT` guard, and the caller still holds the balance lock.
+
+Unchanged: the balance lock and lock order, idempotency keys, the five lot triggers (T-L2 byte-identical, `WHEN source = 'purchased'`), LOT_DRIFT `PL001`, guards, RLS and grants (`authenticated` still has no EXECUTE on either function), and `hold_credit`/`credit_available`. A microbenchmark showed that the `hold_credit` candidate query was not the cause (about 56 µs against about 52 µs), so it was left alone.
+
+Microbenchmark, µs per call on a subscribed organisation, 7.1 → 7.2. It is diagnostic only and is not the D-R3-4 measurement.
+
+| Function | Before the correction | After |
+|---|---|---|
+| `ensure_allowance_locked` | 391 → 503 | 386 → 383 |
+| `allocate_current_allowance` | 132 → 147 | 135 → 109 |
+
+### 7.2 Regression after the optimisation (executed; only the relevant suites)
+
+| Suite | Result |
+|---|---|
+| `tests/migration/stage72.test.ts` (T1–T14, B1, T14 rollback). It includes a new case, **T9b**: a live signup grant survives a switch-off. It is still consumed (source `signup`), it still expires at its time (`expired: 2`, one `grant_expiry` −2), a new creator gets nothing, and the reconciliations stay clean. | **18 of 18 passed** |
+| Static `migration-3300` and `migration-3100` tests | **31 of 31 passed** |
+| `tests/integration/db/credits.test.ts` (both switches off; 7.1 behaviour) | **14 of 14 passed** |
+
+This covers the following, with T-numbers from §5:
+- both switches off: 7.1 behaviour (`credits` suite, T7, T14);
+- rollover on: T1–T4, T6;
+- signup credits on: T8–T10, T9b;
+- signup credits never in purchased accounting: T5, T11;
+- reservations and reconciliation: T6 and `clean()` after every scenario.
+
+The local database received the two `create or replace` bodies; both reconciliations were empty afterwards. Nothing was applied to a hosted database.
+
+### 7.3 Final measurement: one run, not repeated
+
+**Method.**
+- Harness `tests/migration/perf-rev3.test.ts` with `M7_WITH_72=1 M7_PERF_CYCLES=400 M7_PERF_CONC_CYCLES=60`: the same counts as the accepted 7.1 run.
+- One change to the harness: with `M7_WITH_72` the twin is now taken to **3100**, the accepted 7.1 schema. `git diff 879d8d8 HEAD -- supabase/migrations` adds only 3200 and 3300. The measured database is 3100 + 3200 + 3300.
+- Both databases are clones of the same base, filled by the same generator, on the same idle machine (4 CPUs). The rounds alternate twin and measured.
+- Warm-up 10 cycles. 3 rounds.
+- **1,170 samples per single-session operation** (2,340 for purchased hold).
+- **1,200 per concurrent operation**: 8 sessions × 60 cycles (2,400 for purchased hold).
+- Both switches off. Reconciliation after the run: empty (balances and lots).
+- Evidence: `docs/reviews/evidence/milestone-7-stage-2-perf-vs-7.1.json`.
+
+**Limitation.** The baseline is 7.1 as measured in this run, on this container. The absolute numbers are not those of the 7.1 report's machine. The comparison is like-for-like within one run.
+
+**Results.** Threshold at p95: ≤ 25 % slower **and** ≤ 5 ms added. Times in ms, 7.1 → 7.2.
+
+| Load | Operation | p50 | p95 | Δp95 | p99 | Verdict |
+|---|---|---|---|---|---|---|
+| single | admin adjustment | 1.56 → 1.62 | 2.30 → 2.32 | +0.02 ms, +0.7 % | 3.30 → 3.54 | pass |
+| single | allocation | 3.34 → 3.51 | 4.87 → 4.79 | -0.08 ms, -1.7 % | 5.91 → 5.59 | pass |
+| single | commit | 3.56 → 3.66 | 4.53 → 5.03 | +0.50 ms, +11.0 % | 5.70 → 5.89 | pass |
+| single | dispute hold | 2.28 → 2.35 | 3.12 → 3.28 | +0.16 ms, +5.2 % | 4.06 → 4.20 | pass |
+| single | dispute release | 2.13 → 2.22 | 2.98 → 3.02 | +0.03 ms, +1.1 % | 3.73 → 3.88 | pass |
+| single | expiry | 2.28 → 2.37 | 3.34 → 3.31 | -0.03 ms, -0.9 % | 4.63 → 4.28 | pass |
+| single | grant | 2.00 → 2.08 | 2.92 → 2.92 | +0.00 ms, -0.1 % | 3.78 → 3.66 | pass |
+| single | purchased hold | 4.33 → 4.62 | 5.62 → 6.18 | +0.56 ms, +9.9 % | 7.27 → 7.53 | pass |
+| single | refund | 1.58 → 1.64 | 2.31 → 2.31 | +0.00 ms, -0.2 % | 3.19 → 2.98 | pass |
+| single | release | 2.14 → 2.21 | 2.92 → 3.03 | +0.12 ms, +4.0 % | 3.87 → 3.76 | pass |
+| single | subscription hold | 4.87 → 5.19 | 6.90 → 6.71 | -0.18 ms, -2.7 % | 8.35 → 8.22 | pass |
+| concurrent | admin adjustment | 4.08 → 4.00 | 7.80 → 7.90 | +0.10 ms, +1.3 % | 10.00 → 10.12 | pass |
+| concurrent | allocation | 7.06 → 7.32 | 12.56 → 13.02 | +0.46 ms, +3.7 % | 15.38 → 15.83 | pass |
+| concurrent | commit | 7.03 → 6.76 | 12.48 → 12.20 | -0.28 ms, -2.2 % | 16.05 → 16.12 | pass |
+| concurrent | dispute hold | 5.13 → 5.08 | 9.27 → 9.08 | -0.19 ms, -2.1 % | 11.51 → 10.67 | pass |
+| concurrent | dispute release | 4.94 → 4.84 | 9.29 → 8.99 | -0.30 ms, -3.3 % | 11.26 → 11.50 | pass |
+| concurrent | expiry | 5.07 → 5.36 | 8.22 → 9.39 | +1.17 ms, +14.2 % | 9.78 → 11.39 | pass |
+| concurrent | grant | 4.72 → 4.75 | 8.54 → 8.76 | +0.22 ms, +2.5 % | 10.51 → 10.84 | pass |
+| concurrent | purchased hold | 8.50 → 8.63 | 14.29 → 14.36 | +0.07 ms, +0.5 % | 17.91 → 17.63 | pass |
+| concurrent | refund | 4.06 → 3.98 | 8.11 → 7.77 | -0.34 ms, -4.2 % | 10.42 → 10.28 | pass |
+| concurrent | release | 4.89 → 4.89 | 9.01 → 8.83 | -0.18 ms, -1.9 % | 12.16 → 11.47 | pass |
+| concurrent | subscription hold | 9.49 → 10.17 | 15.93 → 18.20 | +2.26 ms, +14.2 % | 20.39 → 23.27 | pass |
+
+**Outcome.**
+- Single session: **PASS**. Concurrent: **PASS**.
+- All 22 measurements meet both conditions.
+- Largest relative change: +14.2 % (concurrent expiry; concurrent subscription hold).
+- Largest added p95: +2.26 ms (concurrent subscription hold).
+
+### 7.4 Superseded: first run on `a5030bc`, before the correction (kept as reported)
+
 
 **Method.**
 - The existing 7.1 harness `tests/migration/perf-rev3.test.ts`, run once with `M7_WITH_72=1`.
@@ -122,7 +205,7 @@ Run: `M7_MIGRATION=1 npx vitest run --project migration tests/migration/stage72.
 - Nothing was re-run. The reconciliations were empty after the run.
 - Evidence: `docs/reviews/evidence/milestone-7-stage-2-perf.json`.
 
-**Results at p95.** Threshold: ≤ 25 % slower **and** ≤ 5 ms added.
+**Results at p95 (superseded).** Threshold: ≤ 25 % slower **and** ≤ 5 ms added.
 
 | Load | Operation | p50 ms | p95 ms | Δp95 | p99 ms | Verdict |
 |---|---|---|---|---|---|---|
@@ -167,7 +250,7 @@ The commit with this report was pushed and CI ran once; the result is in the com
 
 ## 10. Remaining genuine blockers and open items
 
-1. **Performance (§7):** the D-R3-4 relative threshold fails for 6 of 22 measurements, cumulative against 3000 and with 270 samples. Owner decision needed before activation: accept as measured, or authorise the early switch check plus one re-measurement against a 3100 twin.
+1. **Performance (§7): resolved by the authorised correction.** One final run against a 3100 (7.1) twin with 1,170/1,200 samples per operation: all 22 measurements pass both D-R3-4 thresholds. The earlier failing run is kept in §7.4.
 2. **B3 recovery after activation:** D-R3-5 / M-R2 remain open. The rollback is pre-activation only, by design.
 3. **B4 launch items before turning `signup_credits` on:** CAPTCHA (D12), L-D, L-F, T10 and L3.
 4. **B5 downgrade fixture:** covered with a test-only product (`plan_m7_lite`). No real downgrade product exists.

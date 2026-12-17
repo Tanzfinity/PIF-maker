@@ -561,6 +561,13 @@ begin
   if v_start < s.entitlement_start or v_start >= s.paid_through then
     return null;
   end if;
+  -- Performance (report §7): the allowance for this period usually exists already; return as the
+  -- conflicting insert below would (null), without reading the rollover switch. The insert keeps
+  -- its ON CONFLICT guard; the caller holds the balance lock.
+  if exists (select 1 from public.subscription_allowances x
+              where x.subscription_id = s.id and x.period_index = k) then
+    return null;
+  end if;
   v_expires := case when app.feature_enabled('credit_rollover')
                     then (app.period_bounds(s.billing_cycle_anchor, k + 1)).period_end
                     else v_end end;
@@ -585,8 +592,15 @@ as $$
 begin
   perform app.expire_allowances(p_org);
   perform app.allocate_current_allowance(p_org);
-  perform app.expire_signup_grants(p_org);
-  perform app.grant_signup_credits_locked(p_org);
+  -- Performance (report §7): the signup steps run only when they can do something: an active signup
+  -- grant exists (it must still expire after the switch is turned off, D62) or the switch is on (a
+  -- grant may be due). Otherwise expire_signup_grants finds no row and signup_eligible is false, so
+  -- skipping both changes nothing. The switch is read as app.feature_enabled reads it.
+  if exists (select 1 from public.signup_credit_grants g where g.organisation_id = p_org and g.status = 'active')
+     or exists (select 1 from app.feature_flags f where f.key = 'signup_credits' and f.enabled) then
+    perform app.expire_signup_grants(p_org);
+    perform app.grant_signup_credits_locked(p_org);
+  end if;
   perform app.refresh_allowance_cache(p_org);
 end;
 $$;

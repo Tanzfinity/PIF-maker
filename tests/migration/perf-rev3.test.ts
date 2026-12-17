@@ -203,7 +203,7 @@ describe('Revision 3 performance (D-R3-4)', () => {
   let rev3: Db;
 
   afterAll(async () => {
-    await saveEvidence(with72 ? 'perf-7.2' : 'perf-rev3', report);
+    await saveEvidence(with72 ? 'perf-7.2-vs-7.1' : 'perf-rev3', report);
     if (!keep) {
       if (twin) await dropDb(twin);
       if (rev3) await dropDb(rev3);
@@ -215,7 +215,12 @@ describe('Revision 3 performance (D-R3-4)', () => {
     twin = await createDb('perf_twin');
     rev3 = await createDb('perf_rev3');
     for (const db of [twin, rev3]) await db.setGenerationEnabled(true);
-    // M7_WITH_72=1 measures the Stage 7.2 schema (3100 + 3200 + 3300, switches off) against the same twin.
+    // M7_WITH_72=1 measures the Stage 7.2 schema (3100 + 3200 + 3300, switches off) against the accepted
+    // Stage 7.1 baseline: the twin then gets 3100 (identical to commit 879d8d8), not 3000.
+    if (with72) {
+      const t = await applyWithCli(twin, { [MIGRATION_3100]: await migration3100() });
+      expect(t.code).toBe(0);
+    }
     const r = await applyWithCli(rev3, with72 ? await stage72Files() : { [MIGRATION_3100]: await migration3100() });
     expect(r.code).toBe(0);
 
