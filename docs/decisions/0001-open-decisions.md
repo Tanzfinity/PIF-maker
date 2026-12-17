@@ -224,7 +224,13 @@ The 7.4a specification is prepared (`docs/reviews/milestone-7-stage-4a-specifica
 - staff resolve changes with `resolve_subscription_change` (append-only, audited);
 - R-opt adds a daily, read-only `billing_subscription_check` over live subscriptions, in batches of 50 with a 100 ms pause between reads.
 
-No live Stripe object, hosted migration or deployment. No price, credit quantity or switch changed. **Independent technical audit (2026-12-17): ACCEPTED**, with no blocking implementation defect and the one-review-per-invoice deviation accepted (report §15). **Ready for owner acceptance; not yet accepted by the owner.** N10 remains a production blocker; the real Stripe test-mode run awaits separate authorisation. **Stage 7.4b is not authorised.** D7, D65, O3, O4, O5, O6 and T10 stay open. R-opt is now approved and implemented, as above.
+No live Stripe object, hosted migration or deployment. No price, credit quantity or switch changed. **Independent technical audit (2026-12-17): ACCEPTED**, with no blocking implementation defect and the one-review-per-invoice deviation accepted (report §15). **Formally accepted by the owner and closed (2026-12-17):**
+- implementation `60ccdfd`; documentation and audit corrections `7356570` and `4991653`;
+- CI run 50119400347 passed on the first attempt;
+- D-R3-4 22/22 within both limits (≤ 25 % and ≤ 5 ms at p95);
+- C1–C7 protections, R-opt, and migration 3700 with its guarded rollback; credit-lot architecture unchanged (report §16).
+
+Still open: the R5 pre-existing test failure (tracked separately), real Stripe test-mode validation (separate authorisation), N10 (production blocker), D73, and the production legal, accounting, privacy and infrastructure items. **Stage 7.4b is not authorised.** D7, D65, O3, O4, O5, O6 and T10 stay open. R-opt is now approved and implemented, as above.
 
 Unchanged by these decisions:
 - signup credits (D62, D63);

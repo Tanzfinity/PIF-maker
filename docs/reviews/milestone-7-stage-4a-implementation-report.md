@@ -1,6 +1,6 @@
 # Milestone 7, Stage 7.4a: subscription change safety, implementation report
 
-**Status: INDEPENDENTLY AUDITED — ACCEPTED BY THE AUDIT; READY FOR OWNER ACCEPTANCE (2026-12-17).** Owner acceptance has not been given yet. Audit record: §15.
+**Status: IMPLEMENTED — INDEPENDENTLY AUDITED — OWNER ACCEPTED — CLOSED (2026-12-17).** Audit record: §15; owner acceptance: §16. The text below is kept as written at implementation and audit.
 
 - Stripe test mode only.
 - No live Stripe object, live payment, hosted migration, deployment or paid service.
@@ -459,3 +459,27 @@ Implementation and the single CI run are complete. Nothing further will change u
   - **N10 remains a production blocker.** Administrator database functions trust the caller's administrator id and do not check `aal`; this includes `resolve_subscription_change`, which is service-role only and takes the platform administrator id as an argument. Every privileged entry point must enforce administrator identity and MFA before the Platform Admin Console becomes operational.
 - **Restrictions kept by this correction:** documentation only. No application code, migration, database state, Stripe object or configuration, price, credit quantity, credit-lot architecture, switch or infrastructure changed. No test suite or CI was run for it.
 - **Status:** Stage 7.4a is independently audited and ready for owner acceptance. **Owner acceptance has not been given.** Stage 7.4b is not started and not authorised; D7, D65, O3–O6 and T10 stay open.
+
+## 16. Formal owner acceptance and closure (2026-12-17)
+
+- **Owner decision:** Stage 7.4a, Subscription Change Safety, formally accepted by the owner.
+- **Independent technical audit:** ACCEPTED (§15).
+- **Commits:**
+  - implementation `60ccdfd`;
+  - documentation and audit corrections `7356570` and `4991653`.
+- **CI:** run 50119400347 passed on the first attempt.
+- **Performance (D-R3-4):** all 22 measurements passed both mandatory limits, relative p95 slowdown ≤ 25 % **and** additional p95 latency ≤ 5 ms (§9.5).
+- **What 7.4a delivered:**
+  - the C1–C7 protections, implemented and tested (§2, §9.1);
+  - daily R-opt reconciliation;
+  - migration 3700 and its guarded rollback.
+
+  The approved credit-lot architecture is unchanged (§6).
+- **Outstanding, not resolved by this acceptance:**
+  1. The pre-existing R5 migration test failure, tracked separately.
+  2. Real Stripe test-mode validation, which needs a separate authorisation.
+  3. N10, administrator identity and MFA enforcement: a production blocker.
+  4. D73, customer notification requirements: open.
+  5. Production legal, accounting, privacy and infrastructure requirements, including T1–T10, D30, D31, legal review and live-payment approval.
+- **Stage 7.4b is not authorised.** This acceptance does not cover plan switching, upgrades or downgrades, top-ups, proration rules, legacy switching or any new credit-lot functionality. D7, D65, O3, O4, O5, O6 and T10 stay open.
+- **No changes made by this record:** no code, migration, database, Stripe or switch.
