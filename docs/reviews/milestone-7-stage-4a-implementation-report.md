@@ -34,7 +34,7 @@ Migration 3700 and the webhook refactor change this:
 - `migration` 107/108. The one failure (R5) is pre-existing and fails identically on the unchanged 3600 commit.
 - D-R3-4 performance: 22/22 pass on the first run (§9.5).
 - The real Stripe test-mode project was not run (§9.6).
-- CI: §10.
+- CI: run 50119400347 on `60ccdfd` passed on the first attempt (§10).
 
 **Corrections and deviations.** Every correction made during implementation and every deviation from the specification is listed in §7 and §8. One deviation matters for the audit: **non-standard invoices write no second, per-payment `billing.review_required` row** (specification D.1). The existing per-event review is the single review. With both rows, every such invoice would have two reviews, which breaks acceptance criterion I.3 ("exactly one review"). It would also change an expected value in the 7.3b regression test 15, which H.6 and I.5 forbid (§8, deviation 1).
 
@@ -392,7 +392,14 @@ M7_MIGRATION=1 M7_PERF_74A=1 M7_PERF_CYCLES=400 M7_PERF_CONC_CYCLES=50 \
 
 ## 10. CI
 
-CI_RESULT
+One CI run on the implementation commit `60ccdfd`: **run 50119400347, attempt 1, passed on the first attempt** (job `quality`):
+- lint, typecheck and format;
+- `unit` 450/450 (40 files);
+- `db` 496/496 (38 files, including the PDF tests with CI's own browser, the veraPDF checks and the stripe-mock contract test);
+- E2E 30/30;
+- production build.
+
+CI does not run the `migration` project (local only, §9.2) or the real Stripe test-mode project (§9.6). This report and the status entries were added afterwards in a documentation-only commit (`[skip ci]`).
 
 ## 11. Security and data integrity (specification G)
 
