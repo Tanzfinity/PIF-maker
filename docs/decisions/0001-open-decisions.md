@@ -328,11 +328,19 @@ Stage 7.4b implementation is **not authorised**.
 - a refund or dispute of the payment voids or holds exactly the restored allowances;
 - migration 3900, after 3800.
 
-It awaits independent review and owner approval, together with its decisions:
-- **R-D1:** periods that have already ended;
-- **R-D2:** time limit;
-- **R-D3:** customer label;
-- **R-D4:** approval and implementation authorisation.
+Owner decisions it needs (none approved or recorded):
+- **R-D1:** restoring periods that have already ended;
+- **R-D2:** time limit for proposing a restoration (proposed 120 days; an operational limit, not a validated Stripe, card-network, legal or accounting requirement);
+- **R-D3:** customer-facing label (proposed "Restored allowance", wording subject to D30);
+- **R-D4a:** approval of the technical specification, Rev. 3.3. Approving it authorises **no** implementation;
+- **R-D4b:** implementation authorisation. This is a separate, later owner decision that must state its scope and constraints. It is **not approved**.
+
+*Documentation correction 2026-12-17:* the specification originally listed a single R-D4 ("approval and implementation authorisation"). Finding F-OD2B-02 split it into R-D4a and R-D4b. This list previously showed the combined form.
+
+**Status (2026-12-17, documentation update; no approval recorded):**
+- Rev. 3.3 (`d303c86`) has completed independent review, with findings F-OD2B-01 to F-OD2B-05 resolved, and is ready for owner decision R-D4a.
+- The owner decision pack is `docs/reviews/milestone-7-stage-4b-allowance-restoration-owner-decision-pack.md`.
+- O-1 and O-2 are separate owner decisions.
 
 N10 must close before production use. Implementation is **not authorised**.
 

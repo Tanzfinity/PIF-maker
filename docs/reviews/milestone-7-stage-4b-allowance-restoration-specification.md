@@ -1,8 +1,11 @@
 # Milestone 7, Stage 7.4b — allowance restoration (OD-2b option B): technical specification
 
-**Status: SPECIFICATION — AWAITING INDEPENDENT REVIEW AND OWNER APPROVAL.**
+**Status: SPECIFICATION — INDEPENDENT REVIEW COMPLETED; AWAITING OWNER DECISIONS.**
+- Rev. 3.3 has completed independent review, and findings F-OD2B-01 to F-OD2B-05 are resolved. It is ready for owner decision **R-D4a**. This status line was updated in a documentation-only change; no further review was performed.
+- **R-D1, R-D2 and R-D3** remain open owner decisions.
 - The specification is **not approved** (R-D4a is open).
-- Implementation is **not authorised** (R-D4b is open).
+- Implementation is **not authorised.** R-D4b is a separate, later decision and is not approved.
+- Owner decision pack: `docs/reviews/milestone-7-stage-4b-allowance-restoration-owner-decision-pack.md`.
 - No code, SQL, migration, test, database, Stripe object, switch or infrastructure was changed to produce this document.
 
 | Item | Value |
@@ -13,7 +16,7 @@
 | Revision | **Rev. 3.3** (2026-12-17): resolves F-OD2B-05. H4 is tightened: a `charge_refund` call needs a recorded full refund, and a recorded lost dispute is no substitute. The combined-transaction fixture and a negative test are added (§9.4, I-27, §17). No design change. **Rev. 3.2** (`d9d734a`): resolves F-OD2B-04. The algorithm of `app.set_restoration_terminal` is made explicit, so that the recorded lost-dispute state takes precedence inside one transaction while the first committed event wins across transactions (§5.1, §5.2, §8, §9.1, §9.4, §10.3, I-27, S-R4, §17). No design change. **Rev. 3.1** (`7a4b80f`): review clarification. Terminal-state precedence is made explicit and deterministic (§9.4), and the earlier statement that a lost dispute also records a full refund is corrected: that was the superseded 1700 behaviour (§3, §9.1, §10.3, I-27). No design change. **Rev. 3** (`a8ce87e`): resolves F-OD2B-03 (no allowance after a terminal refund or lost dispute; §3.2, §5.1, §7A.5, §9.1, §9.3, §10.3, §14, §17) and corrects the Rev. 2 §9.3 observation, which was inaccurate. Rev. 2 (`c7b1f8f`): F-OD2B-01 (entitlement provenance of future allowances) and F-OD2B-02 (R-D4 split into R-D4a and R-D4b). Rev. 1: `66a4402` |
 
 **Evidence markers:**
-- **[SRC]**: verified in the source at `d9d734a`;
+- **[SRC]**: verified in the source at `d303c86` (the Rev. 3.3 commit; the source references are unchanged since `d9d734a`);
 - **[NEW]**: proposed here;
 - **[R-Dn]**: needs owner approval (§16);
 - **[EXT]**: external dependency.
@@ -584,7 +587,7 @@ This cannot deadlock, because every path first holds the same organisation balan
 | # | Decision | Recommendation |
 |---|---|---|
 | **R-D1** | Restoring allowance periods that have already ended | (ii) restore with expiry one allowance period after restoration; the fault was in our processing, and the quantity is capped at the missed allowance |
-| **R-D2** | Time limit for proposing a restoration | 120 days after the payment's `paid_at` |
+| **R-D2** | Time limit for proposing a restoration | Proposed: 120 days after the payment's `paid_at`. This is a **proposed operational limit**, not a verified Stripe or card-network requirement. The Rev. 1 rationale for it has not been independently validated, and no legal, accounting or Stripe validation is implied. Older cases go to staff review outside this mechanism. The limit needs the owner's explicit approval |
 | **R-D3** | Customer-visible label for a restored allowance | "Restored allowance", wording subject to D30 |
 | **R-D4a** | **Approval of this technical specification** | After independent review. **Approving R-D4a authorises no code, SQL, migration, test, Stripe call or infrastructure change** |
 | **R-D4b** | **Explicit implementation authorisation** | Needs a **separate, explicit owner instruction** after R-D4a, naming the scope (Stage 7.4b with or after migration 3800, test mode only). It does not follow from R-D4a, from approval of Stage 7.4b or from any other decision |
