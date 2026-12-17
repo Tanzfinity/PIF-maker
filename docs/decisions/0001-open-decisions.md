@@ -240,3 +240,24 @@ Unchanged by these decisions:
 - purchased credits separate with no time expiry (D5/D66 wording open);
 - one credit per eligible new final PIF version and the free actions (ADR 0003–0005);
 - reservations, ledger, reconciliation and `LOT_DRIFT` `PL001`.
+
+### Stage 7.4b commercial decisions assessment (2026-12-17; `docs/reviews/milestone-7-stage-4b-commercial-decision-assessment.md`)
+
+**Assessment only. Nothing in it is approved, and Stage 7.4b is not authorised.** D7, D65, O3, O4, O5, O6 and T10 remain **open**. The assessment replaces the earlier D65 recommendation (a), the capped full top-up: with the approved catalogue it is exploitable, e.g. Starter → Business on day 29 of 30 costs £0.30 in proration for 35 credits (assessment §7 E2). Recommendations awaiting the owner:
+
+| # | Decision | Recommendation (not approved) | Resolves |
+|---|---|---|---|
+| P1 | Switching model | Change at the next renewal for upgrades and downgrades (S3) | D7 |
+| P2 | Where changes are made | In the application, by owners and administrators (D27); portal stays v1 | D7 |
+| P3 | Proration and top-ups | None (T0); reject the capped full top-up (T1) and anchor resets (T3); proportional top-up (T2) only later, after T10 | D65 |
+| P4 | Immediate credit needs | Existing credit packs | D65 |
+| P5 | Downgrade timing | At the next renewal; current credits keep count and expiry (D60) | O4 |
+| P6 | Failed first payment at a new tier | Existing failed-renewal path; no credit before payment; no automatic revert | O5 |
+| P7 | Request rules | One open request per subscription; latest wins; withdrawable; refused while cancellation is scheduled, a 7.4a change is pending or the status is not `active` | D7 |
+| P8 | Cutoff before the period end | 1 hour | D7 |
+| P9 | Legacy £2/£18 | Voluntary move to any tier at the next monthly or annual renewal; no mid-term proration; no campaign | O3 |
+| P10 | Legacy irreversibility confirmation | Required; wording subject to legal review | O3 |
+| P11 | Refunds and disputes | D6/D8 unchanged, per period | O6 |
+| P12 | Pending request on refund or dispute | Withdrawn on a full refund or lost dispute of the current period | O6 |
+| P13 | Accounting questions | Send A1–A8 to the accountant; no proration variant before A4–A6 | T10 |
+| P14 | Stripe test-mode verification | A separately authorised run proving the anchor under schedule phases and portal cancellation with a schedule | Dependency |
