@@ -51,7 +51,7 @@ Implementation commit: see §11 (the commit carrying this report).
 | `lib/payments/emails.ts` | Tier plan names for billing e-mails |
 | `app/(dashboard)/dashboard/_actions/billing.ts` | Allow-list from `PRODUCT_KEYS` (server still decides) |
 | `app/(dashboard)/dashboard/credits/page.tsx` | Plans and packs rendered from `credit_products` rows; Free card; same-features note; current plan name |
-| `.env.example`, `supabase/seed.sql` | Tier price variables; seed comment |
+| `.env.example`, `supabase/seed.sql` | Tier price variables; seed mirrors the post-3500 catalogue with explicit `sellable` (§11.1) |
 | `tests/integration/db/billing.test.ts` | New Stage 7.3b block (11 tests); justified updates (§10.2) |
 | `tests/unit/payments.test.ts`, `tests/unit/migration-3500-static.test.ts` | Pricing defaults; static checks of 3500 |
 | `tests/migration/stage73b.test.ts` | Migration and rollback harness (CLI-applied) |
@@ -318,7 +318,24 @@ in the full database run and passed.
 
 ## 11. CI
 
-Pending at the time of writing; recorded in §11.1 after the push.
+### 11.1 Run 50032952780 (commit `5d80c80`): **failed**, a genuine defect
+
+- Job `quality` (154235139406) failed at step 12, "Start local Supabase (migrations + seed)". No
+  test ran after it.
+- Cause: on a fresh database `supabase/seed.sql` runs after migration 3500 and inserted
+  `plan_annual` with the default `sellable = true`. Postgres checks `credit_products_no_annual_offer`
+  before `ON CONFLICT DO NOTHING` applies, so the seed was refused (SQLSTATE 23514).
+- The local runs had applied 3500 with `supabase migration up`, which does not run the seed, so the
+  defect was not visible locally.
+- This was not an infrastructure failure and was not rerun.
+- Fix (`supabase/seed.sql`): the seed states `sellable` explicitly and mirrors the post-3500
+  catalogue (tiers offered, legacy plans not offered). The constraint was not weakened.
+- Verified locally with a fresh `supabase db reset` (migrations + seed, as CI does): 10 products,
+  8 offered. Then billing, credits, reconciliation and RLS **107/107** and unit **415/415**.
+
+### 11.2 Run on the fix commit
+
+Recorded after the run.
 
 ## 12. Deviations
 
@@ -336,6 +353,7 @@ Pending at the time of writing; recorded in §11.1 after the push.
 3. **Finding F1 fix** in `lib/payments/checkout.ts` (§9). This is a one-line behavioural change to
    the cache key.
 4. Test updates in §10.2.
+5. Seed correction after CI run 50032952780 (§11.1).
 
 No material architectural conflict was found.
 
