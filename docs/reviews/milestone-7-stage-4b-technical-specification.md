@@ -1,11 +1,24 @@
 # Milestone 7, Stage 7.4b — technical specification: subscription plan changes at renewal
 
-**Status: SPECIFICATION — AWAITING INDEPENDENT TECHNICAL REVIEW AND OWNER APPROVAL.** Implementation is **not authorised**. No code, migration, database, Stripe object or configuration, switch or infrastructure was changed to produce this document.
+**Status: SPECIFICATION — CORRECTED AFTER THE READINESS ASSESSMENT; AWAITING INDEPENDENT REVIEW AND OWNER APPROVAL AS THE IMPLEMENTATION BASELINE.**
+
+| Aspect | State |
+|---|---|
+| Owner decisions already approved (unchanged by this revision) | P1–P13; OD-1, OD-2a, OD-2b (option B), OD-3 to OD-8; D78 scope (content open). Recorded in the register and §19 |
+| Specification corrections | **Completed** 2026-12-17, documentation only, after the read-only implementation readiness assessment (baseline `0532ea8`): H-1, M-1, M-2, M-3, L-3 and L-4. M-4 is recorded as authorisation gates (§8.8). See §20 |
+| Corrected specification as implementation baseline | **Awaiting independent review and owner approval.** Not approved |
+| Stage 7.4b implementation, including migration 3800 | **Not authorised** |
+| Stripe operations (webhook endpoint events, schedule calls, manual test-mode calls) | **Not authorised** (§8.8) |
+| V1 (V1-a to V1-e) | **Not authorised**; needs its own explicit authorisation (OD-8: mandatory before acceptance) |
+| OD-2b allowance restoration (migration 3900, R-D4b) | **Not approved / not authorised** |
+| Production readiness | **Not achieved** (N10, V1, D30, D31, D78 content, T1–T10/A1–A8, live prices, Business benchmarking, O-1, O-2) |
+
+No code, migration, database, Stripe object or configuration, switch or infrastructure was changed to produce or correct this document.
 
 | Item | Value |
 |---|---|
-| Authorisation | Owner instruction "Stage 7.4b Technical Specification", 2026-12-17 (specification and documentation only) |
-| Branch / base | `claude/trusting-newton-z6kose` at `917ec55` |
+| Authorisation | Owner instruction "Stage 7.4b Technical Specification", 2026-12-17 (specification and documentation only); corrections: owner instruction "Stage 7.4b Specification Corrections (Documentation Only)", 2026-12-17 |
+| Branch / base | `claude/trusting-newton-z6kose` at `917ec55` (original); corrections based on `0532ea8` |
 | Inputs | Owner decisions P1–P13 (`da15cad`; assessment §15); P14 report (`362d5c7`); P14 audit (`917ec55`, verdict *accepted with specification conditions*); Stage 7.4a (migration 3700, `60ccdfd`) |
 | Stripe | API `2026-11-18.endive`, SDK 23.3.0, test mode only |
 
@@ -259,7 +272,7 @@ If V1-a fails, fall back to Option B **only** after a new owner decision.
 - Today an unmatched difference holds credits, and a non-standard invoice is final [SRC].
 
 **Proposed behaviour [NEW]:**
-- `observe_subscription` gains one parameter, `p_stripe_schedule_id text` (the subscription's `schedule`, or the request's schedule supplied through the released-schedule evidence path, §5.2 step E).
+- `observe_subscription` gains one parameter, `p_stripe_schedule_id text default null` (the subscription's `schedule`, or the request's schedule supplied through the released-schedule evidence path, §5.2 step E). The old 12-argument signature is dropped and exactly one signature remains (§6.3a, M-1).
 - After it computes `v_diffs` and **before** it records any change, it calls a new private function:
 
 ```
@@ -268,8 +281,20 @@ app.try_accept_plan_change(s, cur, rep, v_diffs, p_price_id, p_stripe_schedule_i
   returns text  -- 'accepted' | 'not_applicable' | 'mismatch' | 'in_transition'
 ```
 
-- On `accepted`, the function has already updated `subscriptions.credit_product_id`, `interval` and `credits_per_period`, inserted the terms-history row, and marked the request `applied`. `observe_subscription` then sets `v_diffs := '[]'` and continues through the **unchanged** 7.4a body (the synced path).
+- On `accepted`, the function has already updated `subscriptions.credit_product_id`, `interval` and `credits_per_period`, inserted the terms-history row, and marked the request `applied`. `observe_subscription` then runs the **post-acceptance re-read** below, sets `v_diffs := '[]'`, and continues through the unchanged 7.4a body (the synced path).
 - On any other result the 7.4a body runs exactly as today.
+
+**Post-acceptance re-read (H-1, required).** The 7.4a synced path calls `public.sync_subscription(…, cur.key, …)` (3700 lines 256–261), and `sync_subscription` writes `credit_product_id`, `interval` and `credits_per_period` from that product key (0600 line 228). Before acceptance, `s` and `cur` hold the **old** subscription row and product. If they were used unchanged, the sync would write the old plan back over the accepted one in the same transaction, and the returned `terms` (3700 lines 305–307) would describe the old plan. Therefore, immediately after `app.try_accept_plan_change` returns `accepted`, and before any later statement:
+
+1. `select * into s from public.subscriptions where id = s.id;` (the row is already locked `FOR UPDATE` by this transaction; no new lock is taken and the lock order is unchanged);
+2. `select * into cur from public.credit_products where id = s.credit_product_id;`
+3. a defensive check: if `s.credit_product_id <> r.to_product_id`, `s.interval <> r.to_interval` or `s.credits_per_period <> r.to_credits`, raise an exception. The whole transaction rolls back, including the acceptance, the terms row and the request transition. The webhook answers 500 and Stripe retries. The error code is assigned at implementation and must not reuse `PL001` (LOT_DRIFT) or `PL002` (reserved by the OD-2b specification for `LINK_DRIFT`).
+
+Consequences:
+- The synced path's `sync_subscription(…, cur.key, …)` now passes the **accepted** product key. It writes the values already stored, so it cannot revert the plan. The old key is never used after acceptance.
+- The returned `terms` (`app.subscription_terms(s, cur)`) describe the accepted plan.
+- `sync_subscription`'s `ensure_allowance_locked` grants nothing new: `paid_through` is unchanged by acceptance, so `allocate_current_allowance` grants the new period only after a paid regular invoice (§10).
+- Locking, idempotency (a repeat observation finds no open request and no difference, so it takes the plain synced path) and credit integrity are unchanged.
 
 **Why it is safe:**
 - It runs in the same transaction, under `lock_balance(org)` and the subscription row lock that `observe_subscription` already holds.
@@ -278,9 +303,10 @@ app.try_accept_plan_change(s, cur, rep, v_diffs, p_price_id, p_stripe_schedule_i
 
 **Static guarantee (test S-1):**
 - the 3800 body of `observe_subscription` equals the 3700 body except for:
-  - the added parameter;
-  - the single `app.try_accept_plan_change` call block;
+  - the added parameter (§6.3a);
+  - the single `app.try_accept_plan_change` call block, which **must** contain the post-acceptance re-read of `s` and `cur` and the defensive check above (S-1 fails if the call block is present without the re-read);
   - the `in_transition` return;
+  - the `initial` terms insert in the first-sight branch (§6.2);
 - the rest of the body is byte-compared after whitespace normalisation, as the 7.4a static tests do.
 
 ### 5.2 A2 — strict matching algorithm (fail-closed)
@@ -308,11 +334,12 @@ app.try_accept_plan_change(s, cur, rep, v_diffs, p_price_id, p_stripe_schedule_i
   - insert `subscription_terms (effective_from = r.effective_at, …, source = 'plan_change', request_id = r.id)`;
   - set `r.status = 'applied'`, `applied_at = app.now()`, `applied_source`, `applied_stripe_event_id`;
   - `app.audit(… 'billing.plan_change_applied' …)`;
-  - enqueue job `billing_schedule_release` with key `schedule_release:<r.id>` (same transaction; Option A).
+  - enqueue job `billing_schedule_release` with key `schedule_release:<r.id>` (same transaction; Option A);
+  - return to `observe_subscription`, which performs the post-acceptance re-read (§5.1, H-1) before any other statement.
 - **`mismatch`:**
   - audit `billing.plan_change_mismatch` with the failed step number. The request is **not** changed; the boundary sweep makes it `stalled` (§7.1).
   - Return to the 7.4a path: the difference is recorded, reviewed and held, exactly as for an unauthorised Stripe Dashboard change.
-- **`in_transition`:** no write. `observe_subscription` returns `status = 'in_transition'`, `held = true`, and records **no** 7.4a change. The caller defers (§5.4).
+- **`in_transition`:** no write. `observe_subscription` returns `status = 'in_transition'`, `held = true`, and records **no** 7.4a change. An invoice caller defers (§5.4); a subscription-event caller acknowledges the event (§8.3, L-4).
 
 **Why an unrelated Dashboard change stays protected:**
 - A Dashboard edit (price, interval, anchor or quantity) fails one of steps 4–8 unless it reproduces our schedule id, the exact target price, the exact expected difference set and the anchor, after the boundary.
@@ -453,6 +480,39 @@ Delete and truncate are refused (`app.reject_mutation`, `app.reject_truncate`, a
 **Unchanged:**
 - `record_invoice_paid` and `record_invoice_non_standard` keep their bodies, but gain an optional `p_product_key` (the product of the terms for the period, for the payment's `credit_product_id`). When omitted, behaviour is unchanged.
 - `record_payment_failed` is unchanged except that it takes the product from the terms for the invoice's period (same optional parameter).
+- The signature changes follow §6.3a.
+
+### 6.3a Changed function signatures and permissions (M-1)
+
+In PostgreSQL, `create or replace function` with a different argument list creates a **second function** (an overload) next to the old one; it does not replace it. The old signature would keep its own body and its own grants. Migration 3800 therefore handles every changed signature explicitly.
+
+**Affected functions:**
+
+| Function | Signature in force before 3800 (source of its body and grants) | 3800 signature |
+|---|---|---|
+| `public.observe_subscription` | `(uuid, text, text, text, public.subscription_status, timestamptz, timestamptz, timestamptz, boolean, timestamptz, text, text)`; body 3700 line 176, grants 3700 lines 314–317 | the same 12 arguments, then `p_stripe_schedule_id text default null` |
+| `public.record_invoice_paid` | `(uuid, text, text, timestamptz, timestamptz, jsonb)`; body 3700 line 473 (`create or replace`, same signature), grants 1700 lines 598–599 and the 0600 grant list (line 759 block) | the same 6 arguments, then `p_product_key text default null` |
+| `public.record_invoice_non_standard` | `(uuid, text, text, timestamptz, timestamptz, jsonb, text, text)`; body 3700 line 322, grants 3700 lines 392–395 | the same 8 arguments, then `p_product_key text default null` |
+| `public.record_payment_failed` | `(uuid, text, text, jsonb)`; body 0600 line 352, grants in the 0600 grant list (line 759 block) | the same 4 arguments, then `p_product_key text default null` |
+
+Functions whose argument list does not change (`record_charge_refund` and `record_dispute`, which receive the P12 hook) are redefined with `create or replace` on the **same** signature, which keeps their existing grants; S-6 still verifies those grants.
+
+**Migration 3800 steps, per affected function, inside the migration's single transaction:**
+1. `drop function` the exact old signature (fully qualified argument types). The drop fails the whole migration if the signature is missing or if any object depends on it; it is never written as `drop … if exists`, so a drifted database is detected instead of silently accepted.
+2. `create function` (not `create or replace`) the one new signature.
+3. `revoke all on function <new signature> from public, anon, authenticated;` then `grant execute on function <new signature> to service_role;` (SEC-L5 pattern: no default PUBLIC EXECUTE).
+4. A post-condition block in the migration raises if, for any affected name, `pg_proc` holds anything other than exactly one row in schema `public`, or if `has_function_privilege` shows EXECUTE for `public`, `anon` or `authenticated`, or no EXECUTE for `service_role`.
+
+**Why the new parameters default to null.** Migration and application are deployed together (§15) but not atomically. During the window between the migration and the application deploy, the 7.4a application code still calls these functions without the new arguments. With one signature and a null default, those calls resolve to the single new function and behave as 7.4a: a null `p_stripe_schedule_id` fails acceptance step 4 (fail closed, 7.4a path), and a null `p_product_key` keeps today's product choice. No request can exist in that window anyway, because the plan-change switch is off (§6.5). There is never more than one candidate signature, so calls by name are never ambiguous.
+
+**Rollback (guarded, before first use only; refused after use as in §6.1):**
+1. Refuse if any `plan_change_requests` row or any `subscription_terms` row with `source = 'plan_change'` exists (M-2 test).
+2. For each affected function: `drop function` the exact 3800 signature, then `create function` the exact pre-3800 signature with its pre-3800 body, copied verbatim from the migration named in the table above (3700 for `observe_subscription`, `record_invoice_paid` and `record_invoice_non_standard`; 0600 for `record_payment_failed`).
+3. Reapply exactly the pre-3800 permissions: `revoke all … from public, anon, authenticated;` and `grant execute … to service_role;`.
+4. Restore with `create or replace` the pre-3800 bodies of the same-signature functions changed by 3800.
+5. Drop the 3800 tables, functions, triggers and the `plan_changes` switch row (§6.5), then run the same post-condition check as migration step 4 against the 3700 signatures.
+
+The rollback runs as one transaction; any failure leaves the 3800 state intact.
 
 **P12 hooks:**
 - In `record_charge_refund`'s **full** refund branch (after `void_allowance_for_refund`), and in `record_dispute` when the state becomes `lost`, call `app.withdraw_plan_change_for_payment(v.id, reason)`.
@@ -516,6 +576,27 @@ This matches the 7.4a order. No Stripe call is ever made inside a database trans
 
   In each case the resolver adopts nothing, releases nothing it does not own, and leaves the request `pending`. New requests therefore stay refused (`PROCESSING`). It raises one `billing.review_required` (staff alert) and stops retrying that request. Staff resolve the case with the existing functions after review, and the audit log records it.
 
+### 6.5 Plan-change feature switch `plan_changes` (M-3)
+
+**Storage.** Migration 3800 inserts one row into the existing `app.feature_flags` table (0800): key `plan_changes`, `enabled = false`, with a note naming this specification. It is a plain `insert`, so the migration fails if the key already exists. Changes to the row are audited by the existing `feature_flags_audit` trigger (3300). The switch is read with the existing `app.feature_enabled('plan_changes')`; a missing row reads as off.
+
+**Default and activation.** The default is **OFF**, and 3800 does not turn it on. It may be turned on only by a separate reviewed migration, or by another mechanism the owner explicitly authorises, in the same way as `pdf_generation`, `credit_rollover` and `signup_credits`. Before it may be turned on in any shared environment, all of the following must be deployed and validated: migration 3800 together with the webhook changes (§15 steps 1 and 3), the schedule event handlers and the `release`, `resolve` and `sweep` jobs (step 5), the request actions (step 4), and the full test matrix (§14). For customer use it additionally needs V1, the independent audit and owner acceptance (§18). Tests turn it on only inside the local test database, per test, and restore it afterwards.
+
+**What it gates (customer initiation; fail closed at the database boundary):**
+
+| Function / path | Switch OFF |
+|---|---|
+| `begin_plan_change` (new request and replacement) | Refused with `FEATURE_DISABLED` as its **first** check, before any lock or read beyond the switch |
+| `withdraw_plan_change` with a non-null actor (customer withdrawal) | Refused with `FEATURE_DISABLED` |
+| `confirm_plan_change` | Refused with `FEATURE_DISABLED`. The caller then releases the schedule it created (key `plan-change:release:<id>`) and calls `fail_plan_change(id, 'feature_disabled')`, exactly as after a Stripe error in the update step (§6.4) |
+| Resolver (`billing_plan_change_resolve`) for a `pending` request | Never confirms: it releases an owned schedule and fails the request (`feature_disabled`) |
+| Server actions `requestPlanChange` / `withdrawPlanChange` | Read the switch first through a read-only service-role function `public.plan_changes_enabled()` and refuse **before any Stripe call**. The database refusal above stays authoritative if the two disagree |
+| Credits page Plan section (§12) | Request, replace and withdraw controls are not rendered. The current plan, which comes from `subscriptions`, is shown as today |
+
+**What it does not gate (system lifecycle; must keep working while OFF).** `record_plan_change_schedule`, acceptance inside `observe_subscription` (`app.try_accept_plan_change`), system withdrawals (P12 refund and lost dispute, schedule released, detached, cancelled or aborted), `mark_plan_change_released`, the `billing_schedule_release` job, `sweep_plan_changes`, reconciliation R and `resolve_stalled_plan_change`. Turning the switch off must never strand a schedule attached in Stripe, leave a transition that Stripe has made unaccepted, or leave a request without an outcome. With no request ever created, all of these are inert.
+
+**Records.** The switch never deletes or changes `plan_change_requests`, `subscription_terms`, payments, allowances, the ledger or audit rows. Turning it off later leaves existing requests in their states; they complete or are withdrawn through the system paths above.
+
 ---
 
 ## 7. State machines and lifecycle transitions
@@ -535,6 +616,7 @@ pending ──confirm──▶ open ──accept (observe, §5.2)──▶ appli
 
 **Guards:**
 - **`begin` refused with codes:**
+  - `FEATURE_DISABLED` (switch `plan_changes` off, §6.5; checked first);
   - `NOT_ACTIVE`;
   - `CANCELLATION_SCHEDULED`;
   - `CHANGE_PENDING` (7.4a);
@@ -545,7 +627,7 @@ pending ──confirm──▶ open ──accept (observe, §5.2)──▶ appli
   - `PROCESSING` (another `pending`; a schedule still attached that does not belong to the request being replaced; or an earlier request whose release is unconfirmed: §4.6 invariant);
   - `RECONCILING` (stored and live Stripe state differ);
   - `FORBIDDEN`.
-- **Customer withdrawal after the cutoff:** `CUTOFF_PASSED`.
+- **Customer withdrawal after the cutoff:** `CUTOFF_PASSED`. **Customer withdrawal or confirmation while the switch is off:** `FEATURE_DISABLED` (§6.5).
 - **Ownership along the edges** (no extra states):
   - a creating request owns its schedule from `record_plan_change_schedule` while `pending`;
   - a replacement owns nothing while `pending`, and takes ownership on `confirm`, the same transaction that moves its predecessor to `superseded` and ends the predecessor's ownership;
@@ -630,6 +712,15 @@ Before the update, the server checks that phase 0's price equals `r.from_stripe_
 1. Passes `sub.schedule` (id or null) to `observe_subscription`.
 2. Implements step E (§5.2).
 3. After the observation, when an open request exists, runs the **request reconciliation R**: if `subscription.schedule` ≠ `r.stripe_schedule_id` and Stripe's current period start < `effective_at` → `withdraw_plan_change(r, 'schedule_detached')`.
+4. **`in_transition` on a subscription event (L-4).** When a `customer.subscription.*` event's observation returns `in_transition` (Stripe already reports the target price but its current period has not yet advanced, §5.2 step 11):
+   - the event is **acknowledged successfully** (HTTP 200; `stripe_events` outcome `processed` with the note `plan change in transition; reconciliation follows`). It is not marked failed and Stripe does not retry it;
+   - `observe_subscription` has written nothing: no protected terms, no status, period or cancellation fields, no 7.4a change, no terms row and no request transition. The stored subscription keeps its pre-transition values;
+   - no billing e-mail is queued from this event (including `cancellation_scheduled`); the later observation that writes the state queues it with its normal key;
+   - it is never treated as a payment failure and changes no payment, allowance, ledger entry, `paid_through` or credit entitlement;
+   - reconciliation captures the state, including any cancellation flags carried by that event: the next subscription or invoice event observes Stripe's current object (fetch-on-event), the hourly sweep runs reconciliation R for every subscription with an open request (§8.5), and R-opt (`checkSubscriptions`, daily) observes every stored live subscription. Each of these re-reads Stripe, so the outcome does not depend on the skipped event;
+   - ordering and idempotency are unchanged: the event id is recorded by `begin_stripe_event`, and a redelivery is a duplicate. Because every path re-reads Stripe, a later observation sees the latest state whatever the order of events.
+
+   The invoice path keeps its own rule: `in_transition` throws `PLAN_CHANGE_IN_TRANSITION` and defers the invoice (§5.4).
 
 `applyInvoicePaid` / `applyInvoiceFailed`: deferral (§5.4) and classification by period (§9).
 
@@ -668,7 +759,7 @@ Duplicate events are stopped by the event ledger. A repeat that arrives after th
 **Interaction with subscription events:**
 - Every schedule handler calls `observeSubscription` before touching a request, so acceptance always precedes the completion-versus-withdrawal decision.
 - Subscription events alone are sufficient through reconciliation R (§8.3). Schedule events add speed and the foreign-schedule review. Neither depends on the other's arrival.
-- **Webhook endpoint configuration:** the test-mode endpoint must subscribe to these events. This is a Stripe configuration change made at implementation time, under that authorisation; this specification makes no change.
+- **Webhook endpoint configuration:** the test-mode endpoint must subscribe to these events. This is a Stripe configuration change. It is **not** covered by approval of this specification or by an implementation authorisation unless that authorisation names it explicitly (§8.8, gate G-1). Until then, subscription events and reconciliation R cover the same outcomes more slowly (§8.3, §16).
 
 ### 8.5 Jobs [NEW]
 
@@ -678,7 +769,17 @@ All jobs run on the existing billing lane (Stage 4 lanes and deadlines).
 |---|---|---|
 | `billing_schedule_release` | `schedule_release:<request_id>` | Release after acceptance or automatic withdrawal. At run time the request must still be the schedule's current owner; otherwise → done with no Stripe call (ownership ended; a superseded request never triggers a release). A schedule already released or cancelled → done. Success → `mark_plan_change_released`. Retries with backoff; a dead job → staff alert. New requests stay refused (`PROCESSING`) until the release is confirmed by reconciliation, a `released` event (Stripe is expected to release it at the following renewal [P14]) or staff (§4.6 invariant) |
 | `billing_plan_change_resolve` | `plan_change_resolve:<request_id>` | Settle `pending` requests (§6.4) using the §8.4 ownership lookup: persisted id first (for a replacement, verifying the replaced request is still the `open` owner); metadata discovery only in the creation window, with customer, subscription and schedule-state verification; failed or ambiguous recovery → request stays `pending`, staff review |
-| `billing_plan_change_sweep` | `plan_change_sweep:<day>:<hour>` | Hourly. `sweep_plan_changes` and reconciliation R for subscriptions with open requests. Bounded batch of 50, paced reads as R-opt |
+| `billing_plan_change_sweep` | `plan_change_sweep:<day>:<hour>` (UTC) | Hourly. `sweep_plan_changes` and reconciliation R for subscriptions with open requests. Bounded batch of 50, paced reads as R-opt. Scheduling: §8.5a |
+
+### 8.5a Scheduling of the hourly sweep (L-3)
+
+- **Mechanism.** No new cron entry and no new scheduler. The only platform schedule stays the existing Vercel cron in `vercel.json` (`/api/cron/tick`, every five minutes). Correctness must not depend on cron frequency (CLAUDE.md §8); the sweep only speeds up healing that subscription events and R-opt also perform.
+- **Enqueue.** The tick route (`app/api/cron/tick/route.ts`) gains one maintenance step, next to the existing `billing: () => enqueueDailyBilling()` step: `planChangeSweep: () => enqueueHourlyPlanChangeSweep()` in `lib/payments/jobs.ts`. It calls the existing `public.enqueue_job` with kind `billing_plan_change_sweep`, `p_org = null`, payload `{ hour }` and key `plan_change_sweep:<YYYY-MM-DD>:<HH>` (UTC), with the same 45-second timeout as `billing_daily`.
+- **Duplicate prevention.** `enqueue_job` inserts with `on conflict (idempotency_key) do nothing` (0700), so the twelve ticks in an hour create one job per UTC hour. The job itself is idempotent: `sweep_plan_changes` moves a request to `stalled` only from `open` and only once (§6.1 guard), reconciliation R re-reads Stripe and its withdrawal is a no-op on a closed request, and audit and review keys are deterministic. Two sweeps that overlap (for example, a slow job and the next hour's job) serialise per organisation on `lock_balance` and converge on the same state.
+- **Lane.** The `billing_` prefix places the job in lane 0 automatically (`app.job_lane`, 2900); no lane change is needed.
+- **Failure, retry and monitoring.** Existing Stage 4 rules: lease, execution deadline, retries with backoff, then dead-letter. A dead sweep job raises the existing queue-health staff alert; the next hour's job runs regardless. Each run records `{scanned, stalled, withdrawn, errors}` in the job result for monitoring.
+- **Relation to the other schedules.** The five-minute tick enqueues work and drains the queue; `billing_daily` (once per UTC day) and its batches (allowances, reconciliation, ledger check, R-opt `billing_subscription_check`) are unchanged. The hourly sweep covers only subscriptions with an open request, while R-opt covers every stored live subscription once a day.
+- **No change now.** This specification creates or modifies no scheduled job, cron entry or queue row.
 
 ### 8.6 Reconciliation
 
@@ -694,6 +795,20 @@ All jobs run on the existing billing lane (Stage 4 lanes and deadlines).
 | V1-c | Portal cancellation in phase 2 |
 | V1-d | The full webhook → database run of A1 / A2 / B1 / B2 / replacement / withdrawal, including whether `canceled_at` changes on cancel → reactivate → cancel (OD-7) |
 | V1-e | An anchor on the 29th–31st and a 29 February annual anchor, for the annual → monthly path (existing calendar; not changed by 7.4b, but first exercised by it) |
+
+### 8.8 Stripe operation authorisation gates (M-4)
+
+Approval of this specification authorises **no** Stripe operation. An implementation authorisation covers a Stripe operation only if it names it explicitly. Each gate below needs its own explicit owner authorisation:
+
+| Gate | Operation | Until authorised |
+|---|---|---|
+| G-1 | Adding `subscription_schedule.*` events to the Stripe test-mode webhook endpoint | Not done. Subscription events, reconciliation R, the hourly sweep and R-opt provide the same outcomes more slowly |
+| G-2 | Creating, updating, releasing or cancelling Stripe subscription schedules against the Stripe API (test mode), including by the request actions, the release job or the resolver running against real Stripe | Not done. Development and CI use `tests/support/fake-stripe.ts` only |
+| G-3 | Manual Stripe test-mode API calls of any kind for 7.4b | Not done |
+| G-4 | Running V1-a to V1-e (§8.7, OD-8) | Not done; mandatory before Stage 7.4b acceptance |
+| G-5 | Any live-mode Stripe object or call | Not authorised at any stage of 7.4b |
+
+The `plan_changes` switch (§6.5) stays off in every shared environment, so no customer action can reach Stripe before G-2 is authorised.
 
 ---
 
@@ -874,6 +989,7 @@ A new **Plan** section. Owners and admins see actions; others see the current pl
 | Cancellation scheduled | Existing banner; "Plan changes are unavailable while cancellation is scheduled" | Portal (existing) |
 | Payment failed | Existing failed-renewal message; the accepted plan is shown with "payment due" | Portal (existing) |
 | Reconciling (`stalled`, deferral, or release pending after acceptance) | "Your plan change is being confirmed with our payment provider". After acceptance the new plan is shown as current; further changes stay unavailable until the release is confirmed (§4.6) | none |
+| Switch `plan_changes` off (§6.5) | Current plan only; no plan-change controls are rendered | none |
 
 **Rule:** a requested plan is never displayed as active. Only `subscriptions.credit_product_id`, which changes solely on acceptance, drives "current plan".
 
@@ -910,10 +1026,10 @@ All wording depends on D30, D31 and D78 [EXT]. All sends use test transports onl
 
 | # | Test | Expected |
 |---|---|---|
-| T-1 | Subscription update before the renewal invoice | Accepted on the update; invoice regular; new credits once |
+| T-1 | Subscription update before the renewal invoice | Accepted on the update; invoice regular; new credits once. **H-1:** after the observation, the stored `credit_product_id`, `interval` and `credits_per_period` equal the request's target; the `terms` returned by `observe_subscription` equal the target; a second observation and the invoice's observation leave them unchanged (no revert by the synced path) |
 | T-2 | Invoice before the subscription update | Accepted inside the invoice's observation; regular; update is a no-op |
 | T-2b | Target price reported, period not yet advanced (`in_transition`) | Invoice deferred (500); no payment row; next delivery regular |
-| T-3 | Correct schedule id and boundary | Accepted; terms row `plan_change` at `effective_at` |
+| T-3 | Correct schedule id and boundary | Accepted; terms row `plan_change` at `effective_at`. **H-1:** stored terms, the returned terms and the latest terms row all equal the target, inside the same transaction and after commit |
 | T-4 | Wrong schedule id (Dashboard-made schedule to the same price) | Mismatch → 7.4a change, review, held; request untouched → stalled after 24 h |
 | T-5 | Wrong target price (our schedule edited) | Mismatch as T-4 |
 | T-6 | Anchor changed | Mismatch; 7.4a anchor change recorded |
@@ -934,14 +1050,20 @@ All wording depends on D30, D31 and D78 [EXT]. All sends use test transports onl
 | T-20 | Isolation: viewer/editor refused; another organisation's request, subscription or terms FORBIDDEN; RLS select matrix | As stated |
 | T-21 | Request refused: cancellation scheduled (stored flag and live `cancel_at`), 7.4a pending, not active, after cutoff, same plan, retired target, missing legacy confirmation | Codes per §7.1 |
 | T-22 | Stripe error on create, on update, and a timeout | `failed`; resolver settles `pending`; created schedule released |
+| T-23 | **H-1 regression.** Acceptance followed by the synced path in one `observe_subscription` call, run for an upgrade, a downgrade and legacy annual → monthly | The returned `terms.product_key` is the target, never the old key; stored terms equal the target; no `subscription_changes` row; an injected mismatch between the re-read row and the request (test-only fault) raises and rolls back the acceptance, the terms row and the request transition |
+| T-24 | **M-3 switch.** With `plan_changes` off: `begin_plan_change` (create and replace), customer `withdraw_plan_change`, `confirm_plan_change`, and the server actions | All refused with `FEATURE_DISABLED`; the server actions make no Stripe call (fake records none); no request row is created or changed. With the switch off, acceptance, system withdrawals (P12, schedule released), the release job, the sweep and the resolver still work on requests created while it was on; existing rows are unchanged. The 3800 migration leaves the switch off |
+| T-25 | **L-4.** `customer.subscription.updated` (with and without `cancel_at`) delivered while the observation is `in_transition` | Event acknowledged (200, `processed`); no subscription, terms, payment, allowance or ledger write; no e-mail queued; a redelivery is a duplicate; a later observation (next event, sweep R or R-opt) stores status and the cancellation flag |
+| T-26 | **L-3.** Twelve ticks within one UTC hour, plus two overlapping sweep runs | Exactly one `billing_plan_change_sweep` job per hour key; overlapping runs produce one `stalled` transition and one review per request; a failing run retries and dead-letters under the Stage 4 rules and the next hour still runs |
 
 **Static and migration:**
-- **S-1:** `observe_subscription` body identity with 3700 except the allowed blocks.
+- **S-1:** `observe_subscription` body identity with 3700 except the allowed blocks; the acceptance block must contain the post-acceptance re-read of `s` and `cur` and the defensive check (§5.1, H-1).
 - **S-2:** refund and dispute bodies identical except the P12 hook.
-- **S-3:** the stored terms equal the latest terms row for all subscriptions after every test.
+- **S-3:** the stored terms equal the latest terms row for all subscriptions after every test, and in particular after every acceptance (H-1: no later statement in the same transaction reverts them).
 - **S-4:** no function grants EXECUTE to customer roles.
+- **S-5 (M-1):** for each of `observe_subscription`, `record_invoice_paid`, `record_invoice_non_standard` and `record_payment_failed`, `pg_proc` holds exactly one function in schema `public`, and its argument list equals the 3800 signature in §6.3a.
+- **S-6 (M-1):** for those four functions and for every new 3800 function, EXECUTE is held by `service_role` and not by `public`, `anon` or `authenticated` (`has_function_privilege`); same-signature functions changed by 3800 keep their pre-3800 grants.
 - **M-1:** precondition, postcondition and backfill of `initial` terms rows.
-- **M-2:** rollback refused once a request or a `plan_change` terms row exists; rollback restores 3700 bodies.
+- **M-2:** rollback refused once a request or a `plan_change` terms row exists; before use, rollback restores the exact pre-3800 signatures, bodies and grants (S-5 and S-6 run against the 3700 signatures afterwards), removes the `plan_changes` switch row, and leaves no 3800 overload.
 - **P-1:** the D-R3-4 performance regression (22 measurements, both limits), plus one invoice-path measurement (the terms lookup).
 
 **Not in CI:** V1 (§8.7), opt-in and separately authorised.
@@ -957,14 +1079,16 @@ All wording depends on D30, D31 and D78 [EXT]. All sends use test transports onl
 | 3 | Webhook: pass `schedule`, step E, reconciliation R, deferral, classification by period | 1, 2 | **Yes, with 1 in the same release** (the invoice path must use the terms RPC as soon as acceptance exists) |
 | 4 | Request lifecycle server actions (two-phase, resolver) | 1, 2 | — |
 | 5 | Schedule event handlers; jobs (`release`, `resolve`, `sweep`) | 1–3 | — |
-| 6 | Credits page Plan section | 4 | — |
+| 6 | Credits page Plan section (controls rendered only while `plan_changes` is on, §6.5) | 4 | — |
 | 7 | Notification events and templates (test transport; customer sends gated by D78, OD-3) | 4, 5 | — |
-| 8 | Tests T-1…T-22, S-1…S-4, M-1, M-2, P-1; docs (`stripe.md`, `schema.md`, `jobs.md` runbook, register) | all | — |
+| 8 | Tests T-1…T-26, S-1…S-6, M-1, M-2, P-1; docs (`stripe.md`, `schema.md`, `jobs.md` runbook, register) | all | — |
 | 9 | V1 test-mode run (separate authorisation), report, independent audit | 8 | — |
 
 **Release gating:**
 - Steps 1 and 3 go into one deploy.
 - Steps 4–7 may follow, but the request UI (6) must not be enabled before 5. Without the release job, releases after acceptance would never be confirmed, and new requests would stay refused (§4.6 invariant).
+- This gating is enforced by the `plan_changes` switch (§6.5), which 3800 creates **off** and which is turned on only by a separate reviewed migration or another explicitly authorised mechanism, after steps 1–5 are deployed and validated.
+- Stripe operations in any step need the §8.8 gates; development and CI use the fake only.
 
 ---
 
@@ -983,6 +1107,9 @@ All wording depends on D30, D31 and D78 [EXT]. All sends use test transports onl
 | Anchors on days 29–31 / 29 Feb on the annual → monthly path | V1-e; existing calendar functions unchanged |
 | Performance | One indexed lookup when a difference exists; one terms lookup per invoice; P-1 |
 | Rollback after use | Refused once requests or `plan_change` terms exist (as 3700) |
+| Acceptance undone by a later statement in the same call (H-1) | Post-acceptance re-read and defensive check (§5.1); S-1, S-3, T-1, T-3, T-23 |
+| Obsolete overload keeps an old body or grant (M-1) | Explicit drop, single create, re-grant and post-condition (§6.3a); S-5, S-6, M-2 |
+| Requests reachable before the release and recovery jobs exist (M-3) | Switch `plan_changes` off by default and enforced in the database (§6.5); T-24 |
 | Customer confusion: the portal drops a change silently | In-app state immediately; e-mail after D78 (and D31 for live delivery) |
 
 ---
@@ -1005,12 +1132,14 @@ None of these is marked resolved.
 
 ## 18. Acceptance criteria (for the future implementation)
 
-1. All of T-1…T-22, S-1…S-4, M-1, M-2 pass locally and in CI on the first attempt. Any failed attempt is disclosed.
+1. All of T-1…T-26, S-1…S-6, M-1, M-2 pass locally and in CI on the first attempt. Any failed attempt is disclosed. This includes the H-1 acceptance and returned-terms regressions (T-1, T-3, T-23, S-1, S-3), the M-1 signature and grant checks (S-5, S-6, M-2), the M-3 switch tests (T-24), the L-4 transition test (T-25) and the L-3 scheduling test (T-26).
 2. P-1: the D-R3-4 regression passes both limits (≤ 25 % and ≤ 5 ms) for all measurements.
 3. No change to lots, ledger types, D59/D60, the D6/D8 bodies (except S-2), `credit_products`, or switches.
 4. The rollback refuses after use and restores 3700 before use.
 5. V1-a to V1-e pass in a separately authorised Stripe test-mode run, or their failures are reported for an owner decision.
 6. An independent audit and owner acceptance.
+7. The `plan_changes` switch is off after migration 3800 and in every shared environment until its separate activation is authorised (§6.5).
+8. No Stripe operation outside the gates authorised in §8.8.
 
 ---
 
@@ -1022,7 +1151,7 @@ These are specification-level choices. None reopens P1–P13. **Owner decisions 
 |---|---|---|
 | **OD-1** | Schedule lifecycle | **Option A**: release after acceptance (§4.6), subject to V1-a |
 | **OD-2a** | Remedy for an invoice classified non-standard despite the safeguards | **No reclassification**; staff follow the §9.5 recovery procedure |
-| **OD-2b** | Credit form of that remedy | Development and test mode: the existing purchased-credit adjustment, with the §9.5 consequences. Before production the owner chooses: accept that form with its consequences, or commission a separately specified allowance-restoration function. **Not inferred here** |
+| **OD-2b** | Credit form of that remedy | *As proposed:* development and test mode: the existing purchased-credit adjustment, with the §9.5 consequences; before production the owner chooses between that form and a separately specified allowance-restoration function. **Decided 2026-12-17: option B** (dedicated allowance restoration; `docs/reviews/milestone-7-stage-4b-allowance-restoration-specification.md`, technical specification Rev. 3.3 approved under R-D4a; implementation R-D4b **not approved**, migration 3900 **not authorised**). The purchased-credit adjustment stays limited to development and test mode |
 | **OD-3** | Customer plan-change e-mails before D78 | **In-app state only** for customers until D78; staff alerts immediately (§13) |
 | **OD-4** | Meaning of "current billing period" for P12 | A **regular** subscription-invoice payment whose `period_start` equals the subscription's stored `current_period_start`. Non-standard payments do not withdraw |
 | **OD-5** | Deferral window for renewal invoices awaiting acceptance | **24 hours** after `effective_at`; then normal classification and a stalled review |
@@ -1036,3 +1165,37 @@ These are specification-level choices. None reopens P1–P13. **Owner decisions 
 - in-app cancellation (§4.3, future feature);
 - annual tiers (D64-B);
 - proportional top-ups (P3).
+
+---
+
+## 20. Corrections after the implementation readiness assessment (2026-12-17)
+
+**Origin.** Read-only Stage 7.4b implementation readiness assessment against `0532ea8` (presented in conversation; no file). These corrections are documentation only. They change no approved decision: P1–P13, OD-1 to OD-8, D76 and the accepted 7.4a decisions, the D78 scope, the OD-2b Rev. 3.3 design (with its documentation updates) and R-D1, R-D2, R-D3 and R-D4a are unchanged.
+
+| Finding | Severity | Correction | Sections |
+|---|---|---|---|
+| H-1 | High | After acceptance, `observe_subscription` re-reads `s` and `cur` and checks them against the request before the synced path, so `sync_subscription` can no longer write the old product key back, and the returned terms are the accepted ones | §5.1, §5.2, §14 (T-1, T-3, T-23, S-1, S-3), §16, §18 |
+| M-1 | Medium | Exact drop, single create, revoke and grant, post-condition and rollback for the four functions whose signatures change; new parameters default to null for the deploy window | §5.1, §6.3a, §14 (S-5, S-6, M-2), §16, §18 |
+| M-2 | Medium | Status block distinguishes approved decisions, completed corrections, the baseline awaiting approval, and what is not authorised; §19 OD-2b row records the decision without rewriting the proposal | Status block, §19 |
+| M-3 | Medium | Switch `plan_changes`, off by default, enforced in the database and the server actions, activated only by a separate reviewed migration or explicitly authorised mechanism; system lifecycle paths stay active | §6.5, §7.1, §12, §14 (T-24), §15, §16, §18 |
+| M-4 | Medium | Stripe operations recorded as explicit authorisation gates G-1 to G-5 | §8.4, §8.8, §15, §18 |
+| L-3 | Low | Hourly sweep enqueued by the existing five-minute tick with a per-hour idempotency key; no new cron | §8.5, §8.5a, §14 (T-26) |
+| L-4 | Low | `in_transition` on a subscription event: acknowledged, nothing written, no e-mail, reconciled by later observation, sweep R and R-opt | §5.2, §8.3, §14 (T-25) |
+
+Not changed here: M-5 (OD-2b dependency, below), L-1 (already covered by T-12, T-14 and T-21), L-2 (the pre-existing R5 migration test, tracked separately), L-5 (`listCustomerSchedules` pagination; the implementation pages through results).
+
+**OD-2b dependency (M-5).** Migration 3900 (OD-2b allowance restoration) depends on the accepted 3800 architecture: `subscription_terms`, `app.subscription_terms_at`, `plan_change_requests`, and the 3800 bodies of the refund and dispute functions, against which its static tests S-R1 and S-R2 and test I-29 compare. 3800 contains **nothing** from OD-2b. Any change to the 3800 function bodies after 3800 is accepted may require a re-review of the OD-2b specification before R-D4b can be considered.
+
+**State after these corrections:**
+1. Specification corrections: completed.
+2. Corrected specification as the implementation baseline: awaiting independent review and owner approval.
+3. Stage 7.4b implementation, including migration 3800: **not authorised**.
+4. Stripe operations (§8.8, G-1 to G-5): **not authorised**.
+5. V1: **not authorised**; mandatory before acceptance (OD-8).
+6. Production readiness: **not achieved**. N10 stays a production blocker; D30, D31, D78 content, T1–T10/A1–A8, live price approval, Business benchmarking, O-1 and O-2 stay open. R-D4b stays **not approved** and migration 3900 **not authorised**.
+
+**Points for owner attention (not decided here):**
+- **Switch scope for customer withdrawal.** As instructed, customer withdrawal is refused while `plan_changes` is off. If the switch is turned off while requests are open, customers cannot withdraw in the application; their requests still complete at renewal or are withdrawn by a portal cancellation. The alternative, allowing customer withdrawal while off, or having the disabling migration withdraw open requests through the system path, needs an owner decision before the switch is first turned on.
+- **N10 and `resolve_stalled_plan_change`.** The specified function takes a caller-supplied administrator id, like `resolve_subscription_change` (3700). This is acceptable for test mode only. Closing N10 needs a different call pattern (identity and MFA level taken from the administrator's own session, not passed by the service role); the choice belongs to the Platform Admin Console work.
+- **Defensive-check error code (H-1).** Assigned at implementation; it must not reuse `PL001` or `PL002`.
+

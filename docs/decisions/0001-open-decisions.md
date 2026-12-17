@@ -321,6 +321,8 @@ Result: PASSED, with findings F-P14-1 to F-P14-6 for a future specification (`do
 
 Stage 7.4b implementation is **not authorised**.
 
+**Stage 7.4b specification corrections (2026-12-17, documentation only).** After a read-only implementation readiness assessment (baseline `0532ea8`), the technical specification was corrected: H-1 (accepted plan re-read so the sync step cannot restore the old plan), M-1 (exact function signatures, grants and rollback), M-2 (status wording), M-3 (switch `plan_changes`, off by default, enforced in the database), M-4 (Stripe authorisation gates G-1 to G-5), L-3 (hourly sweep scheduling) and L-4 (subscription events during a transition); see specification §20. No decision above is changed and none is added. The corrected specification **awaits independent review and owner approval as the implementation baseline**. Implementation, migration 3800, Stripe operations and V1 stay **not authorised**; production readiness is not achieved.
+
 **OD-2b allowance restoration: specification prepared (2026-12-17; no approval recorded).** `docs/reviews/milestone-7-stage-4b-allowance-restoration-specification.md` describes the mechanism:
 - two-administrator propose and approve;
 - restored credits are ordinary allowance credits, with no new credit source;
