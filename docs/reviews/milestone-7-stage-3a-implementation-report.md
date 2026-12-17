@@ -1,6 +1,6 @@
 # Milestone 7, Stage 7.3a: implementation report (sellable versus active)
 
-- **Status:** Implemented — Awaiting Owner Review. Not accepted. **Stage 7.3b is not authorised.**
+- **Status:** **ACCEPTED and CLOSED** (2026-12-17, §0). Accepted commit `f3242d5`. **Stage 7.3b is not authorised.**
 - **Date:** 2026-12-17
 - **Authorisation:** owner instruction "Stage 7.3a Implementation — Catalogue v2 — Sellable Product Mechanism Only", based on `docs/reviews/milestone-7-stage-3-assessment.md` (commit `f71eb68`).
 - **Implementation commit:** `b1126d0`. **Final corrections** (owner instruction "Stage 7.3a Final Corrections and Acceptance Preparation"): a deterministic R3 concurrency test (§6.2), the catalogue display filter (§6.3) and the CI history (§8), in the commit that follows `b1126d0`. Acceptance is the owner's decision.
@@ -13,6 +13,55 @@
   - no new product, price, tier or credit amount;
   - no change to the £2/£18 plans or to CLAUDE.md §3;
   - no storage add-on, no `tier_rank`, no revenue-recognition work, no tax change.
+
+
+---
+
+## 0. Formal acceptance and closure (2026-12-17)
+
+- **Status:** **ACCEPTED and CLOSED** by the owner's decision ("Stage 7.3a Formal Closure").
+- **Accepted implementation commit:** `f3242d5e000026b08c10f387cdbd8fc022bfc5fe`, branch `claude/trusting-newton-z6kose`. It contains `b1126d0` (implementation) and the final corrections. This closure changes documentation only.
+- **CI run 50019126148** (evidence supplied by the owner) **passed on its first attempt**:
+  - database, storage and PDF tests 455 of 455;
+  - unit tests 409 of 409;
+  - 29 end-to-end tests passed;
+  - B7 webhook storm 5.0 s;
+  - ClamAV ready.
+- **Local results:** R3a and R3b concurrency tests 2 of 2; ESLint, TypeScript, Prettier and production build clean.
+- **Earlier CI history:** the earlier failure (run 49959169118, attempt 1, B7 pool timeout), its investigation and the single rerun stay recorded in §8.
+
+### 0.1 Technical closure summary
+
+1. Both R3 orderings were tested with two separate database connections, ordered by `pg_blocking_pids` (§6.2).
+2. The `FOR SHARE` lock in `record_checkout_session` was kept without modification.
+3. The control run showed that, without the lock, the retirement-first test (R3a) fails.
+4. The Credits and Subscription page shows only products that are both active and sellable (§6.3).
+5. The application checkout check (point A) and the database guard (point B) remain authoritative; the display filter is not a control.
+6. R4 processing, duplicate-delivery handling, credit granting, review creation and alert idempotency passed the reported tests (11b, R3b).
+7. The Stage 7.1 and 7.2 credit-integrity mechanisms are unchanged.
+8. T-L2 and `LOT_DRIFT` (`PL001`) are unchanged.
+9. Migration 3400 and its rollback are unchanged from the accepted implementation.
+10. No Stripe object, hosted infrastructure or production system was changed.
+
+### 0.2 Restrictions that remain in force
+
+- `credit_rollover` and `signup_credits` remain **OFF**. This is the reported local database state; no hosted database was independently verified.
+- No hosted database migration was applied and no deployment was performed.
+- No Stripe API call was made, no live payment was enabled, no paid service was activated and no customer data was processed.
+- No Stage 7.3b work was started.
+
+### 0.3 Stage 7.3b and open decisions
+
+- **Stage 7.3b remains NOT AUTHORISED.** Accepting 7.3a is not permission to start 7.3b.
+- ADR 0006 remains **Proposed**. D61 and D64 remain outstanding owner decisions.
+- This closure authorises no new subscription tier, price, credit allocation or catalogue change.
+
+### 0.4 Open limitations (not implementation failures)
+
+- R3 was validated on the local stack with one pair of connections.
+- `expireCheckoutSession` has been exercised only against the fake Stripe client.
+- B7 has a relatively narrow CI connection-pool timeout margin (§8).
+- Hosted validation and production readiness remain blocked by the dependencies in §11 (D-R3-5 / M-R2, S10 / D47, S11, T1–T10, legal items, CAPTCHA).
 
 ---
 
@@ -207,7 +256,7 @@ CI runs the database suites, unit tests and E2E tests on a fresh stack with ever
 - **Attempt 2: passed.** 453 of 453 database, storage and PDF tests, 409 of 409 unit tests, B7 storm 6.8 s, ClamAV ready.
 - **Observation (existing CI infrastructure, not a Stage 7.3a defect):** B7 runs within a few seconds of the local API's connection-pool acquisition timeout on CI runners, so it can fail transiently. The margin existed before this stage. It should be watched, and widened if it recurs (for example a smaller storm or a larger pool in CI), under a separate decision.
 
-**Final corrections commit:** its CI run is reported in the completion message for the owner's decision.
+**Final corrections commit `f3242d5`, CI run 50019126148:** passed on the first attempt. Database, storage and PDF tests 455 of 455, unit tests 409 of 409, 29 end-to-end tests passed, B7 storm 5.0 s, ClamAV ready. Recorded from the evidence supplied by the owner at closure (§0).
 
 ---
 

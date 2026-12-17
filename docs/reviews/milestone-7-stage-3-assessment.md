@@ -1,6 +1,6 @@
 # Milestone 7, Stage 7.3: technical assessment (catalogue v2: "offered" versus "recognised")
 
-- **Status:** Assessment reviewed. **Stage 7.3a** (mechanism only) authorised and implemented 2026-12-17: `docs/reviews/milestone-7-stage-3a-implementation-report.md`. **Stage 7.3b is not authorised** (needs D61, D64 and the CLAUDE.md §3 amendment).
+- **Status:** Assessment reviewed. **Stage 7.3a** (mechanism only) authorised, implemented and **accepted and closed** 2026-12-17 (accepted commit `f3242d5`, CI run 50019126148): `docs/reviews/milestone-7-stage-3a-implementation-report.md`. ADR 0006 stays Proposed; D61 and D64 are outstanding. **Stage 7.3b is not authorised** (needs D61, D64 and the CLAUDE.md §3 amendment).
 - **Date:** 2026-12-17
 - **Branch:** `claude/trusting-newton-z6kose`.
 - **Commits inspected:**
