@@ -200,10 +200,32 @@ Resolved by:
 | Reactivation | No schedule involved | As cancellation |
 | Release events | Exactly one release per request (ours), handled as completion | Release at an arbitrary later time |
 | Concurrency and idempotency | One job per request (`schedule_release:<request_id>`); retries are safe (a released schedule → done) | Updates must be serialised with new requests on the same schedule |
-| Failure recovery | If release fails, Stripe releases it anyway at the next renewal [P14]. Meanwhile new requests are refused ("processing") — fail-closed | A failed update leaves a phase plan that must be reconciled against two requests |
-| Operational complexity | Low: invariant "an attached schedule ⇔ exactly one open or pending request" | Higher |
+| Failure recovery | If the release fails, new requests stay refused (`PROCESSING`, fail-closed) until the release is confirmed. The release job retries; a dead job raises a staff alert, and reconciliation (§8.5 sweep, R-opt) confirms a later release. Stripe is expected to release the schedule itself at the following renewal [P14] | A failed update leaves a phase plan that must be reconciled against two requests |
+| Operational complexity | Low: the schedule invariant below | Higher |
 
-**Recommendation: Option A [OD-1].** It keeps a single verified path and a simple invariant. Its only failure mode is a delay that is fail-closed and self-healing.
+**Schedule invariant (Option A).** Acceptance marks the request `applied` and **enqueues** the release job (§5.2). The release happens later, outside the transaction (§6.4, §8.5), so a schedule can stay attached for a while after acceptance. The invariant is therefore:
+
+1. **Ownership.** Every schedule attached to a stored subscription belongs to exactly one recognised plan-change request, matched by `stripe_schedule_id`. Any other schedule is foreign and is reviewed (§8.4).
+2. **Allowed request states while attached.** The owning request is in one of these states:
+   - `pending` (schedule being created or updated, §6.4);
+   - `open`;
+   - `applied` with the release still pending (`stripe_released_at` is null);
+   - `withdrawn` with the release still pending, after an automatic P12 withdrawal whose release job has not yet run (§6.3).
+3. **Release confirmed.** A release counts as **confirmed** only when `stripe_released_at` is set on the owning request. It is set by every path that observes or performs a release:
+   - the release job (§8.5);
+   - the customer-withdrawal phase 2 (§6.4);
+   - the `released`, `canceled` and `aborted` events (§8.4).
+
+   A request with a `stripe_schedule_id`, in a terminal state, with `stripe_released_at` null, means release unconfirmed.
+4. **No new request while attached or unconfirmed.** `begin_plan_change` refuses a new request with `PROCESSING` (§7.1) in either of these cases:
+   - the live Stripe subscription still has a schedule attached that does not belong to the request being replaced;
+   - any earlier request for the subscription has an unconfirmed release.
+
+   Replacement of an `open` request (§6.4) updates that request's own schedule and is not affected.
+5. **Failed release is fail-closed.** A failed or dead release job never unblocks requests, changes terms or grants credits. It raises a staff alert (§8.5, §13). It stays blocking until reconciliation confirms the release, by the hourly sweep, R-opt or a `released` event (including Stripe's own release at the following renewal [P14]), or until staff act.
+6. **History is fixed after release.** Confirming a release only sets `stripe_released_at`. The request stays `applied` (or `withdrawn`). Its terms-history row, the subscription terms written at acceptance, payments, allowances and the ledger are never changed by a release or its confirmation.
+
+**Recommendation: Option A [OD-1].** It keeps a single verified path and the invariant above. Its only failure mode is a delay that is fail-closed: it heals itself through reconciliation or needs staff attention.
 
 **Remaining uncertainty and minimum verification (V1, needs a separate owner authorisation):**
 - **V1-a:** `release` during phase 2 leaves price, interval, anchor and period unchanged and creates no invoice.
@@ -420,7 +442,7 @@ This matches the 7.4a order. No Stripe call is ever made inside a database trans
 |---|---|---|---|
 | New request (no schedule attached) | `begin_plan_change` → `pending` | `subscriptionSchedules.create({from_subscription}, key plan-change:create:<id>)`, then `update(phases, key plan-change:update:<id>)` | Success → `confirm_plan_change(id, schedule)`. Stripe error → `fail_plan_change` and, if the create succeeded, `release(key plan-change:release:<id>)` |
 | Replacement (open request with schedule S) | `begin_plan_change` → `pending`, mode `replace` | `update(S, phase 2 → new target, key plan-change:update:<id>)` | Success → `confirm_plan_change(id, S)`; the old request becomes `superseded`. Error → `fail_plan_change`; the old request stays `open` after the resolver confirms phase 2 is still the old target |
-| Customer withdrawal | — (checks done in the call below) | `release(S, key plan-change:release:<id>)` | `withdraw_plan_change(id, 'customer', actor)`. If the process stops between the two, the `released` webhook withdraws it (reason `schedule_released`) |
+| Customer withdrawal | — (checks done in the call below) | `release(S, key plan-change:release:<id>)` | `withdraw_plan_change(id, 'customer', actor)` and `mark_plan_change_released`. If the process stops between the two, the `released` webhook withdraws it (reason `schedule_released`) and confirms the release |
 | Release after acceptance (Option A) | Job enqueued inside the acceptance transaction | Job: retrieve S. If `active` and attached to the subscription → `release(key schedule-release:<id>)` | `mark_plan_change_released` |
 | Automatic withdrawal (P12) | Withdraw inside the refund/dispute transaction; job enqueued | Job: release S | `mark_plan_change_released` |
 
@@ -458,7 +480,7 @@ pending ──confirm──▶ open ──accept (observe, §5.2)──▶ appli
   - `SAME_PLAN`;
   - `PRODUCT_UNAVAILABLE`;
   - `LEGACY_CONFIRMATION_REQUIRED`;
-  - `PROCESSING` (another `pending`, or a schedule attached that is not ours, e.g. our release not yet done);
+  - `PROCESSING` (another `pending`; a schedule still attached that does not belong to the request being replaced; or an earlier request whose release is unconfirmed: §4.6 invariant);
   - `RECONCILING` (stored and live Stripe state differ);
   - `FORBIDDEN`.
 - **Customer withdrawal after the cutoff:** `CUTOFF_PASSED`.
@@ -467,7 +489,7 @@ pending ──confirm──▶ open ──accept (observe, §5.2)──▶ appli
 ### 7.2 Schedule (as seen by PIF Studio; Option A)
 
 ```
-(none) ─create+update─▶ attached, phase 1 ─boundary─▶ attached, phase 2 ─our release job─▶ released (request applied)
+(none) ─create+update─▶ attached, phase 1 ─boundary─▶ attached, phase 2 (request applied, release pending) ─our release job─▶ released, confirmed (request stays applied)
                            │                                   └─natural release at next renewal (job failed) ─▶ released
                            └─release (customer withdrawal / portal cancellation / P12 job) ─▶ released (request withdrawn)
 ```
@@ -549,9 +571,9 @@ Every handler **fetches** the schedule and **never** trusts the payload.
 |---|---|---|---|---|---|
 | `subscription_schedule.created` | Detect schedules we did not create | Request by `stripe_schedule_id`, else by `metadata.pif_request_id` (pending) | None if it matches a `pending`/`open` request; otherwise review `schedule not created by PIF Studio` (no Stripe action) | Event ledger; read-only | `billing.review_required` if foreign |
 | `subscription_schedule.updated` | Detect phase edits | Request by schedule id | Phases match `open` or `pending` → none. Mismatch on an `open` request before the boundary → review; the request stays open (acceptance will fail closed if Stripe transitions to something else) | Event ledger; observation under locks | `billing.plan_change_schedule_mismatch` |
-| `subscription_schedule.released` | Completion or withdrawal (§4.1) | Request by schedule id; subscription = `released_subscription` | Observe the subscription **first**, then: `applied` → `mark_plan_change_released`; `open` before boundary → `withdrawn` (`schedule_released`); `open` at or after boundary → no change (sweep → `stalled`) | Event ledger; transitions idempotent; locks | `billing.plan_change_withdrawn` or `…_schedule_completed` |
-| `subscription_schedule.canceled` | Schedule cancelled (cancels the subscription too) | As above | Observe; `open` → `withdrawn` (`schedule_canceled`). The subscription's cancellation follows the existing path | As above | As above |
-| `subscription_schedule.aborted` | Subscription ended while scheduled | As above | Observe; `open` → `withdrawn` (`subscription_ended`) | As above | As above |
+| `subscription_schedule.released` | Completion or withdrawal (§4.1) | Request by schedule id; subscription = `released_subscription` | Observe the subscription **first**, then: `applied` or `withdrawn` → `mark_plan_change_released`; `open` before boundary → `withdrawn` (`schedule_released`) and `mark_plan_change_released`; `open` at or after boundary → no change (sweep → `stalled`) | Event ledger; transitions idempotent; locks | `billing.plan_change_withdrawn` or `…_schedule_completed` |
+| `subscription_schedule.canceled` | Schedule cancelled (cancels the subscription too) | As above | Observe; `open` → `withdrawn` (`schedule_canceled`); `mark_plan_change_released` for the owning request. The subscription's cancellation follows the existing path | As above | As above |
+| `subscription_schedule.aborted` | Subscription ended while scheduled | As above | Observe; `open` → `withdrawn` (`subscription_ended`); `mark_plan_change_released` for the owning request | As above | As above |
 | `subscription_schedule.completed`, `.expiring`, `.updated` without a request | Informational | — | None (recorded in `stripe_events`) | Event ledger | — |
 
 **Interaction with subscription events:**
@@ -565,7 +587,7 @@ All jobs run on the existing billing lane (Stage 4 lanes and deadlines).
 
 | Kind | Key | Effect |
 |---|---|---|
-| `billing_schedule_release` | `schedule_release:<request_id>` | Release after acceptance or automatic withdrawal. A schedule already released or cancelled → done. Retries with backoff; a dead job → staff alert (harmless: Stripe releases it at the next renewal [P14]) |
+| `billing_schedule_release` | `schedule_release:<request_id>` | Release after acceptance or automatic withdrawal. A schedule already released or cancelled → done. Success → `mark_plan_change_released`. Retries with backoff; a dead job → staff alert. New requests stay refused (`PROCESSING`) until the release is confirmed by reconciliation, a `released` event (Stripe is expected to release it at the following renewal [P14]) or staff (§4.6 invariant) |
 | `billing_plan_change_resolve` | `plan_change_resolve:<request_id>` | Settle `pending` requests (§6.4) |
 | `billing_plan_change_sweep` | `plan_change_sweep:<day>:<hour>` | Hourly. `sweep_plan_changes` and reconciliation R for subscriptions with open requests. Bounded batch of 50, paced reads as R-opt |
 
@@ -729,7 +751,7 @@ A new **Plan** section. Owners and admins see actions; others see the current pl
 | Refused | Inline message per refusal code (§7.1) | — |
 | Cancellation scheduled | Existing banner; "Plan changes are unavailable while cancellation is scheduled" | Portal (existing) |
 | Payment failed | Existing failed-renewal message; the accepted plan is shown with "payment due" | Portal (existing) |
-| Reconciling (`stalled`, deferral, release pending) | "Your plan change is being confirmed with our payment provider" | none |
+| Reconciling (`stalled`, deferral, or release pending after acceptance) | "Your plan change is being confirmed with our payment provider". After acceptance the new plan is shown as current; further changes stay unavailable until the release is confirmed (§4.6) | none |
 
 **Rule:** a requested plan is never displayed as active. Only `subscriptions.credit_product_id`, which changes solely on acceptance, drives "current plan".
 
@@ -776,7 +798,7 @@ All wording depends on D30, D31 and D73 [EXT]. All sends use test transports onl
 | T-12 | Portal cancellation before the transition (`released` then `updated` with `cancel_at`, and reversed order) | Request withdrawn once (`schedule_released` / `schedule_detached`); cancellation stored |
 | T-13 | Normal schedule completion (`released` one period after the transition) | No withdrawal; `stripe_released_at` set |
 | T-14 | Cancel → reactivate → cancel | No request restored; flags follow Stripe; a new request is allowed after reactivation |
-| T-15 | Release job fails; schedule still attached in phase 2 | New request refused `PROCESSING`; natural release completes it |
+| T-15 | Release job fails; schedule still attached in phase 2 | Request stays `applied`; new request refused `PROCESSING`; staff alert; a later `released` event or reconciliation sets `stripe_released_at` and unblocks; no terms, payment, allowance or ledger change |
 | T-16 | Full refund and lost dispute of the current period with an open request | Request withdrawn; release job enqueued; D6/D8 credit effects identical to today |
 | T-16b | Partial refund / won dispute / refund of an older period | Request untouched |
 | T-17 | Failed renewal after acceptance, then paid | No grant until paid; then the new quantity once |
@@ -815,7 +837,7 @@ All wording depends on D30, D31 and D73 [EXT]. All sends use test transports onl
 
 **Release gating:**
 - Steps 1 and 3 go into one deploy.
-- Steps 4–7 may follow, but the request UI (6) must not be enabled before 5. Without the release job, Option A's invariant would not hold.
+- Steps 4–7 may follow, but the request UI (6) must not be enabled before 5. Without the release job, releases after acceptance would never be confirmed, and new requests would stay refused (§4.6 invariant).
 
 ---
 
@@ -828,6 +850,7 @@ All wording depends on D30, D31 and D73 [EXT]. All sends use test transports onl
 | A legitimate change falls outside the deferral window | Stalled request + staff review; remedy OD-2; never silent |
 | A schedule we did not create (Dashboard) | Foreign-schedule review; acceptance fails at step 4 |
 | Webhook endpoint missing schedule events | Reconciliation R through subscription events and the hourly sweep |
+| Release after acceptance fails or is delayed | Fail-closed: new requests refused (`PROCESSING`) until confirmed; staff alert; confirmed by reconciliation, a `released` event or staff; history unchanged (§4.6 invariant) |
 | A refund in the window before the release job runs | The request is withdrawn in the same transaction; if Stripe still transitions, the change is unmatched → 7.4a hold and review |
 | Anchors on days 29–31 / 29 Feb on the annual → monthly path | V1-e; existing calendar functions unchanged |
 | Performance | One indexed lookup when a difference exists; one terms lookup per invoice; P-1 |
