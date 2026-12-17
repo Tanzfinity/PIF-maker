@@ -25,14 +25,37 @@ the tests, and what remains before live payments.
 There is one Product and one Price per approved item. All are GBP and `tax_behavior=inclusive`,
 so the advertised price is the price charged (ADR 0002, `TAX_MODE=off`).
 
-| Key | Price | Type | Lookup key |
-|---|---:|---|---|
-| `plan_monthly` | £2.00 | recurring, month | `pif_plan_monthly` |
-| `plan_annual` | £18.00 | recurring, year | `pif_plan_annual` |
-| `credits_1` | £1.29 | one-time | `pif_credits_1` |
-| `credits_5` | £6.45 | one-time | `pif_credits_5` |
-| `credits_10` | £12.90 | one-time | `pif_credits_10` |
-| `credits_25` | £32.25 | one-time | `pif_credits_25` |
+**Offered for new sales (Stage 7.3b, D64-A; test mode only, not final live prices):**
+
+| Key | Plan | Price | Credits per month | Type | Lookup key | Test-mode Price |
+|---|---|---:|---:|---|---|---|
+| `plan_starter` | Starter | £5.00 | 5 | recurring, month | `pif_plan_starter` | `price_1UnbxV5XA7S7R0Q0xzoH5Hh7` |
+| `plan_basic` | Basic | £7.00 | 10 | recurring, month | `pif_plan_basic` | `price_1UnbxV5XA7S7R0Q0rQWvQ2wW` |
+| `plan_professional` | Professional | £10.00 | 20 | recurring, month | `pif_plan_professional` | `price_1UnbxW5XA7S7R0Q0w2MNIW9o` |
+| `plan_business` | Business | £14.00 | 40 | recurring, month | `pif_plan_business` | `price_1UnbxW5XA7S7R0Q0JcJdMRMJ` |
+| `credits_1` | — | £1.29 | 1 (once) | one-time | `pif_credits_1` | `price_1Un0n85XA7S7R0Q0FLUqdLXT` |
+| `credits_5` | — | £6.45 | 5 (once) | one-time | `pif_credits_5` | `price_1Un0n95XA7S7R0Q0wMkDoe4x` |
+| `credits_10` | — | £12.90 | 10 (once) | one-time | `pif_credits_10` | `price_1Un0n95XA7S7R0Q0xf1FqA9l` |
+| `credits_25` | — | £32.25 | 25 (once) | one-time | `pif_credits_25` | `price_1Un0nA5XA7S7R0Q05PwAaOKY` |
+
+**Recognised, not offered (legacy, D61):**
+
+| Key | Price | Credits | Type | Lookup key | Test-mode Price |
+|---|---:|---:|---|---|---|
+| `plan_monthly` | £2.00 | 5 per month | recurring, month | `pif_plan_monthly` | `price_1Un0n75XA7S7R0Q0NnEDEGQq` |
+| `plan_annual` | £18.00 | 5 per month (60 a year) | recurring, year | `pif_plan_annual` | `price_1Un0n85XA7S7R0Q0bUuN79if` |
+
+The Price IDs are those of the development Stripe **test** account (livemode false); they are not
+secrets and differ in any other account. "Free" is not a product: it has no Stripe Price, no
+subscription and no `credit_products` row. Annual billing is not offered (D64-B); the database
+refuses a sellable product with interval `year` (`credit_products_no_annual_offer`). All tiers
+have the same features and differ only in credits per month, which `sync_subscription` copies from
+`credit_products.credits` into `subscriptions.credits_per_period`.
+
+**No plan switching (D7/D65, out of scope).** The Customer Portal's `subscription_update` stays
+disabled. A subscriber cannot move between tiers, and a legacy subscriber cannot move to a tier,
+without cancelling and subscribing again after the period ends (a second live subscription is
+refused). Live sales of the new catalogue must not start until plan switching is decided.
 
 Prices are set by the central pricing config (`lib/payments/pricing.ts`) and held as reference
 data in `credit_products`. Stripe price IDs come from env (`STRIPE_PRICE_*`). Before a Price is
@@ -47,8 +70,13 @@ be started. `sellable` implies `active`. Checkout refuses a product that is not 
 Stripe call (`product_offered`) and again when the session is recorded (`record_checkout_session`).
 Retiring a product from sale sets only `sellable = false`; existing subscriptions keep renewing and
 receiving their credits. A checkout recorded before a retirement and completed after it is
-processed normally and recorded once for review (`billing.review_required`). Every product is
-currently sellable; no product has been retired (D61 is undecided).
+processed normally and recorded once for review (`billing.review_required`). Since Stage 7.3b
+(migration 3500) `plan_monthly` and `plan_annual` are retired from sale and still recognised. Every
+change to a product's offer or recognition, and every product added or removed, is audited
+(`billing.product_added`, `billing.product_retired`, `billing.product_offered`,
+`billing.product_recognition_changed`, `billing.product_deleted`). A product's commercial terms
+(key, kind, credits, amount, currency, interval, tax behaviour) cannot change once it exists
+(`credit_products_terms_guard`): a new price is a new product.
 
 ## 3. Setting up a test account
 
@@ -329,6 +357,8 @@ Do not run the database tests at the same time as this run: they replace the cat
 same local database, and the run's events are then refused as "price is not one of our plans".
 
 Results of the Milestone 4 runs are in `docs/reviews/milestone-4-report.md` §5 and §10.
+The Stage 7.3b run (tier checkouts, legacy checkout refused, a Business-tier first invoice, the
+legacy subscriber scenarios) is in `docs/reviews/milestone-7-stage-3b-implementation-report.md` §5.
 
 ## 10. Before live payments (not done; needs the owner's approval)
 
@@ -338,7 +368,9 @@ Results of the Milestone 4 runs are in `docs/reviews/milestone-4-report.md` §5 
    user, and restricted API keys where possible.
 3. Run `scripts/stripe-setup.mts` against the live account (with the live override), and register
    the webhook endpoint with the pinned API version and the handled events (§5).
-4. Open decisions: D5 (purchased-credit dormancy and expiry wording), D7 (plan switching) and the
+4. Open decisions: D5 (purchased-credit dormancy and expiry wording), D7/D65 (plan switching, a
+   prerequisite for live sales of the Stage 7.3b tiers), live re-approval of the D64-A prices
+   (Business benchmarking), and the
    VAT questions T1–T10 (`docs/billing/tax-questions.md`). D6, D8, D27, D28 and D29 are approved.
 5. **Legal review (D30, blocking):** terms, refund and cancellation wording, the 14-day
    cancellation right and its waiver, and every disclosure and consent record listed in

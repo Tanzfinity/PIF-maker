@@ -1,6 +1,7 @@
 -- Local development and test seed only. Never run against production.
 -- Prices mirror lib/payments/pricing.ts defaults (integer minor units, GBP, tax-inclusive).
--- Stripe price IDs are configured per environment and stay null locally.
+-- Stripe price IDs are configured per environment and stay null locally. The migrations already
+-- insert every product (1700, and 3500 for the Stage 7.3b tiers); this seed changes nothing then.
 insert into public.credit_products (key, kind, credits, amount_minor, currency, interval) values
   ('plan_monthly', 'subscription', 5, 200, 'GBP', 'month'),
   ('plan_annual', 'subscription', 5, 1800, 'GBP', 'year'),

@@ -167,21 +167,39 @@ describe('Stripe test mode', () => {
       },
     };
     const sessions: Record<string, unknown>[] = [];
-    for (const k of ['credits_1', 'credits_5', 'credits_10', 'credits_25', 'plan_monthly'] as const) {
+    // Stage 7.3b: the four monthly tiers are the plans offered. One subscription checkout may be open
+    // per organisation, so each tier is tried by its own organisation.
+    const orgFor: Record<string, { orgId: string; userId: string }> = {};
+    for (const t of ['plan_starter', 'plan_basic', 'plan_professional', 'plan_business']) {
+      orgFor[t] = await createUser(`Test-mode ${t}`);
+    }
+    const tierOrgs = Object.values(orgFor).map((o) => o.orgId);
+    for (const k of [
+      'credits_1',
+      'credits_5',
+      'credits_10',
+      'credits_25',
+      'plan_starter',
+      'plan_basic',
+      'plan_professional',
+      'plan_business',
+    ] as const) {
+      const who = orgFor[k] ?? u;
       const link = await createCheckout(
-        { organisationId: u.orgId, actorId: u.userId, productKey: k, nonce: crypto.randomUUID(), ipCountry: 'GB' },
+        { organisationId: who.orgId, actorId: who.userId, productKey: k, nonce: crypto.randomUUID(), ipCountry: 'GB' },
         cdeps,
       );
       expect(link).toMatch(/^https:\/\/checkout\.stripe\.com\//);
       const row = await one<{ stripe_checkout_session_id: string }>(
         `select stripe_checkout_session_id from public.checkout_sessions where organisation_id = $1 and product_key = $2`,
-        [u.orgId, k],
+        [who.orgId, k],
       );
       const s = await client.checkout.sessions.retrieve(row.stripe_checkout_session_id);
       expect(s.livemode).toBe(false);
       expect(s.amount_total).toBe(price(k).amountMinor);
       expect(s.currency).toBe('gbp');
-      expect(s.client_reference_id).toBe(u.orgId);
+      expect(s.client_reference_id).toBe(who.orgId);
+      if (k.startsWith('plan_')) expect(s.mode).toBe('subscription');
       sessions.push({
         product: k,
         mode: s.mode,
@@ -191,18 +209,51 @@ describe('Stripe test mode', () => {
       });
       await client.checkout.sessions.expire(s.id);
     }
+    // Stage 7.3b (D61): a new legacy checkout is refused before any Stripe call.
+    const before = (await client.checkout.sessions.list({ limit: 1 })).data[0]?.id;
+    for (const k of ['plan_monthly', 'plan_annual'] as const) {
+      const err = await createCheckout(
+        { organisationId: u.orgId, actorId: u.userId, productKey: k, nonce: crypto.randomUUID(), ipCountry: 'GB' },
+        cdeps,
+      ).catch((e: unknown) => e);
+      expect((err as { code?: string }).code, k).toBe('PRODUCT_UNAVAILABLE');
+    }
+    expect((await client.checkout.sessions.list({ limit: 1 })).data[0]?.id).toBe(before);
     await feed((t) => t.has('checkout.session.expired'), 'expired sessions');
     const statuses = await sql<{ status: string }>(
-      `select status from public.checkout_sessions where organisation_id = $1`,
-      [u.orgId],
+      `select status from public.checkout_sessions where organisation_id = any($1)`,
+      [[u.orgId, ...tierOrgs]],
     );
+    expect(statuses).toHaveLength(8);
     expect(statuses.every((r) => r.status === 'expired')).toBe(true);
     // The organisation can start a new subscription checkout once the open one expired.
     expect(await svc('subscription_checkout_allowed', [u.orgId, u.userId])).toEqual({ allowed: true });
     expect((await balance(u.orgId)).purchased_available).toBe(0);
-    step('checkout', { sessions, all_expired_recorded: true, credits_granted: 0 });
+    step('checkout', { sessions, all_expired_recorded: true, credits_granted: 0, legacy_checkout_refused: true });
   }, 300_000);
 
+  it('Stage 7.3b: a tier subscription grants its own monthly credits on the first paid invoice', async () => {
+    const c = await clockedCustomer('pm_card_visa', 'Test-mode Business subscriber');
+    await setClock(iso(c.now + 60));
+    await client.subscriptions.create({
+      customer: c.customer,
+      items: [{ price: price('plan_business').stripePriceId! }],
+      metadata: { organisation_id: c.orgId },
+    });
+    await feed((t) => t.has('invoice.paid') && t.has('customer.subscription.created'), 'tier first invoice');
+    expect((await balance(c.orgId)).allowance_available).toBe(40);
+    const row = await one<{ credits_per_period: number; key: string; amount_total_minor: number }>(
+      `select s.credits_per_period, p.key, y.amount_total_minor from public.subscriptions s
+         join public.credit_products p on p.id = s.credit_product_id
+         join public.payments y on y.organisation_id = s.organisation_id
+        where s.organisation_id = $1`,
+      [c.orgId],
+    );
+    expect(row).toEqual({ credits_per_period: 40, key: 'plan_business', amount_total_minor: 1400 });
+    step('tier_first_invoice', row);
+  }, 300_000);
+
+  // Legacy (D61): an existing £2 subscriber, created directly in Stripe as before the retirement.
   it('subscription: first payment, renewal, failed renewal, refund and cancellation', async () => {
     const c = await clockedCustomer('pm_card_visa', 'Test-mode subscriber');
     await setClock(iso(c.now + 60));

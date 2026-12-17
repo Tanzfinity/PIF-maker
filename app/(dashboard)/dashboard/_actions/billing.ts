@@ -10,18 +10,9 @@ import type { ActionState } from '@/components/forms/action-form';
 import { userMessage } from '@/lib/documents/errors';
 import { createCheckout, createPortal } from '@/lib/payments/checkout';
 import { BILLING_ERROR_MESSAGES, BillingError } from '@/lib/payments/errors';
-import type { ProductKey } from '@/lib/payments/pricing';
+import { PRODUCT_KEYS, type ProductKey } from '@/lib/payments/pricing';
 import { str } from '@/lib/pif/action';
 import { aiActor } from '@/lib/pif/context';
-
-const PRODUCT_KEYS: ProductKey[] = [
-  'plan_monthly',
-  'plan_annual',
-  'credits_1',
-  'credits_5',
-  'credits_10',
-  'credits_25',
-];
 
 async function billing(fn: () => Promise<string>): Promise<ActionState> {
   let url: string;

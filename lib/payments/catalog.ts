@@ -10,7 +10,7 @@
  * Test mode only unless live payments were approved (they have not been).
  */
 import type Stripe from 'stripe';
-import { loadPricing, type PriceEntry } from './pricing';
+import { loadPricing, planLabel, type PriceEntry } from './pricing';
 
 export const PORTAL_METADATA_KEY = 'pif_studio_portal';
 
@@ -34,7 +34,11 @@ function matches(price: Stripe.Price, entry: PriceEntry): boolean {
 }
 
 function productName(e: PriceEntry): string {
-  if (e.kind === 'subscription') return `PIF Studio ${e.interval === 'year' ? 'annual' : 'monthly'} plan`;
+  // Legacy plans keep the names they were created with (Stage 7.3b creates only the tiers).
+  if (e.key === 'plan_monthly' || e.key === 'plan_annual') {
+    return `PIF Studio ${e.interval === 'year' ? 'annual' : 'monthly'} plan`;
+  }
+  if (e.kind === 'subscription') return `PIF Studio ${planLabel(e.key)} plan`;
   return `${e.credits} PIF credit${e.credits > 1 ? 's' : ''}`;
 }
 

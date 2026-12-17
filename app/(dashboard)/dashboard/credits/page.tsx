@@ -10,7 +10,7 @@ import { hasRole } from '@/lib/auth/session';
 import { userClient } from '@/lib/database/server';
 import { getCreditSummary } from '@/lib/credits';
 import { billingConfigured } from '@/lib/payments/checkout';
-import { formatGBP, loadPricing, type PriceEntry } from '@/lib/payments/pricing';
+import { formatGBP, loadPricing, planLabel, type PriceEntry, type ProductKey } from '@/lib/payments/pricing';
 import { selectedOrganisation } from '@/lib/pif/context';
 import { openBillingPortal, startCheckout } from '../_actions/billing';
 
@@ -89,7 +89,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
   const configured = billingConfigured();
   const summary = await getCreditSummary(orgId);
   const db = await userClient();
-  const [{ data: ledger }, { data: payments }] = await Promise.all([
+  const [{ data: ledger }, { data: payments }, { data: current }] = await Promise.all([
     db
       .from('credit_transactions')
       .select('id, type, source, quantity, created_at, reason')
@@ -105,24 +105,44 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
       .eq('organisation_id', orgId)
       .order('created_at', { ascending: false })
       .limit(50),
+    // The current plan (members may read their organisation's subscriptions; RLS).
+    db
+      .from('subscriptions')
+      .select('credit_product_id, credits_per_period')
+      .eq('organisation_id', orgId)
+      .not('status', 'in', '(canceled,incomplete_expired)')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
   const productNames = new Map<string, string>();
-  const { data: products } = await db.from('credit_products').select('id, key, active, sellable');
+  const { data: products } = await db
+    .from('credit_products')
+    .select('id, key, kind, credits, amount_minor, interval, active, sellable');
   for (const p of products ?? []) productNames.set(p.id as string, p.key as string);
-  // Stage 7.3a: only products that are active and sellable are shown for purchase. This is a display
-  // filter, not a control: checkout and record_checkout_session refuse anything else. If the catalogue
-  // cannot be read, nothing is offered.
-  const offered = new Set((products ?? []).filter((p) => p.active && p.sellable).map((p) => p.key as string));
-  const plans = prices.filter((p) => p.kind === 'subscription' && offered.has(p.key));
-  const packs = prices.filter((p) => p.kind === 'credit_pack' && offered.has(p.key));
+  // Stage 7.3a/7.3b: only products that are active and sellable are shown for purchase, with the price
+  // and credits of the database row (the authoritative catalogue). This is a display filter, not a
+  // control: checkout and record_checkout_session refuse anything else. If the catalogue cannot be
+  // read, nothing is offered. A product is shown only when the application also knows its key.
+  type Offer = { key: ProductKey; credits: number; amountMinor: number; entry: PriceEntry };
+  const offers: Offer[] = [];
+  for (const row of products ?? []) {
+    const entry = prices.find((e) => e.key === row.key);
+    if (!row.active || !row.sellable || !entry || entry.kind !== row.kind) continue;
+    offers.push({ key: entry.key, credits: row.credits as number, amountMinor: row.amount_minor as number, entry });
+  }
+  offers.sort((a, b) => a.amountMinor - b.amountMinor);
+  const plans = offers.filter((o) => o.entry.kind === 'subscription' && o.entry.interval === 'month');
+  const packs = offers.filter((o) => o.entry.kind === 'credit_pack');
   const describe = (key: string | undefined) => {
-    const e = prices.find((p) => p.key === key);
-    if (!e) return 'Payment';
-    return e.kind === 'subscription'
-      ? `${e.interval === 'year' ? 'Annual' : 'Monthly'} subscription`
-      : `${e.credits} PIF credit${e.credits > 1 ? 's' : ''}`;
+    const row = (products ?? []).find((p) => p.key === key);
+    if (!row) return 'Payment';
+    return row.kind === 'subscription'
+      ? `${planLabel(key)} subscription`
+      : `${row.credits} PIF credit${(row.credits as number) > 1 ? 's' : ''}`;
   };
   const subscribed = summary.subscription_status !== null;
+  const currentKey = current ? productNames.get(current.credit_product_id as string) : undefined;
 
   return (
     <div className="flex max-w-4xl flex-col gap-6">
@@ -185,7 +205,8 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
       >
         {subscribed ? (
           <p className="text-sm" data-testid="subscription-state">
-            {summary.interval === 'year' ? 'Annual' : 'Monthly'} plan,{' '}
+            {planLabel(currentKey)} plan
+            {current ? ` (${current.credits_per_period as number} PIF credits each month)` : ''},{' '}
             {summary.cancel_at_period_end
               ? 'cancelled: it ends at the end of the current period'
               : 'renews automatically'}
@@ -193,31 +214,43 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
             {summary.subscription_status === 'past_due' &&
               ' The last payment failed: update your card under “Manage subscription”. No new monthly credits are added until it is paid.'}
           </p>
-        ) : plans.length === 0 ? (
-          <p className="text-sm text-ink/70" data-testid="no-plans-offered">
-            No subscription plans are available to buy at the moment.
-          </p>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {plans.map((p) => (
-              <div key={p.key} className="flex flex-col gap-2 rounded-md border border-ink/10 p-4">
-                <p className="font-medium">
-                  {p.interval === 'year' ? 'Annual' : 'Monthly'} plan · {formatGBP(p.amountMinor)}/{p.interval}
-                </p>
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-ink/70">
+              Every plan has the same features. Plans differ only in the number of PIF credits added each month. Unused
+              monthly credits expire at the end of each month. Plans renew monthly until you cancel; cancelling takes
+              effect at the end of the paid period. Annual billing is not offered.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="flex flex-col gap-2 rounded-md border border-ink/10 p-4" data-testid="plan-free">
+                <p className="font-medium">Free · {formatGBP(0)}</p>
                 <p className="text-sm text-ink/70">
-                  5 PIF credits every month{p.interval === 'year' ? ' (60 over the year, added monthly)' : ''}. Unused
-                  monthly credits expire at the end of each month. Renews automatically until you cancel; cancelling
-                  takes effect at the end of the paid period.
+                  No subscription and no monthly credits. Buy credit packs whenever you need them. New verified accounts
+                  receive 3 one-time signup credits, valid for 12 months, when the signup offer is active; any you have
+                  are shown in your balance above.
                 </p>
-                {configured && canBuy && p.stripePriceId && (
-                  <BuyButton
-                    entry={p}
-                    organisationId={orgId}
-                    label={`Subscribe ${p.interval === 'year' ? 'annually' : 'monthly'}`}
-                  />
-                )}
               </div>
-            ))}
+              {plans.map((p) => (
+                <div
+                  key={p.key}
+                  className="flex flex-col gap-2 rounded-md border border-ink/10 p-4"
+                  data-testid={`plan-${p.key}`}
+                >
+                  <p className="font-medium">
+                    {planLabel(p.key)} · {formatGBP(p.amountMinor)}/month
+                  </p>
+                  <p className="text-sm text-ink/70">{p.credits} PIF credits every month.</p>
+                  {configured && canBuy && p.entry.stripePriceId && (
+                    <BuyButton entry={p.entry} organisationId={orgId} label={`Subscribe to ${planLabel(p.key)}`} />
+                  )}
+                </div>
+              ))}
+            </div>
+            {plans.length === 0 && (
+              <p className="text-sm text-ink/70" data-testid="no-plans-offered">
+                No subscription plans are available to buy at the moment.
+              </p>
+            )}
           </div>
         )}
       </Card>
@@ -239,7 +272,9 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
                 {p.credits} PIF credit{p.credits > 1 ? 's' : ''} ·{' '}
                 <span className="font-medium">{formatGBP(p.amountMinor)}</span>
               </span>
-              {configured && canBuy && p.stripePriceId && <BuyButton entry={p} organisationId={orgId} label="Buy" />}
+              {configured && canBuy && p.entry.stripePriceId && (
+                <BuyButton entry={p.entry} organisationId={orgId} label="Buy" />
+              )}
             </li>
           ))}
         </ul>

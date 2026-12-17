@@ -73,7 +73,10 @@ const confirmed = new Map<string, number>();
 
 export async function confirmStripePrice(entry: PriceEntry, deps: Pick<CheckoutDeps, 'api' | 'db'>) {
   if (!entry.stripePriceId) throw new BillingError('PRODUCT_UNAVAILABLE');
-  const at = confirmed.get(entry.stripePriceId);
+  // Stage 7.3b: the cache is keyed by product, price and amount, so a product configured with another
+  // product's (already confirmed) price is still checked against Stripe and sync_stripe_prices.
+  const cacheKey = `${entry.key}:${entry.stripePriceId}:${entry.amountMinor}`;
+  const at = confirmed.get(cacheKey);
   if (at && Date.now() - at < CONFIRM_TTL_MS) return;
   const price = await deps.api.retrievePrice(entry.stripePriceId);
   if (price.livemode && !livePaymentsAllowed()) throw new BillingError('BILLING_UNAVAILABLE');
@@ -93,7 +96,7 @@ export async function confirmStripePrice(entry: PriceEntry, deps: Pick<CheckoutD
     ],
   });
   if (error) throw toBillingError(error.message.startsWith('PRICING_MISMATCH') ? 'PRICING_MISMATCH' : 'UNEXPECTED');
-  confirmed.set(entry.stripePriceId, Date.now());
+  confirmed.set(cacheKey, Date.now());
 }
 
 // ---------------------------------------------------------------------------

@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { formatGBP, getPrice, loadPricing } from '@/lib/payments/pricing';
+import { formatGBP, getPrice, loadPricing, planLabel, PRODUCT_KEYS } from '@/lib/payments/pricing';
 import { buildTaxRecord } from '@/lib/payments/tax';
 
 describe('pricing configuration', () => {
   it('defaults to the approved prices in pence', () => {
     const p = Object.fromEntries(loadPricing({}).map((e) => [e.key, [e.amountMinor, e.credits, e.interval]]));
+    // Stage 7.3b (D64-A, D64-C, D61): four monthly tiers, unchanged packs, legacy plans still known.
     expect(p).toEqual({
+      plan_starter: [500, 5, 'month'],
+      plan_basic: [700, 10, 'month'],
+      plan_professional: [1000, 20, 'month'],
+      plan_business: [1400, 40, 'month'],
       plan_monthly: [200, 5, 'month'],
       plan_annual: [1800, 5, 'year'],
       credits_1: [129, 1, null],
@@ -13,6 +18,21 @@ describe('pricing configuration', () => {
       credits_10: [1290, 10, null],
       credits_25: [3225, 25, null],
     });
+  });
+
+  it('Stage 7.3b: no annual tier is configured besides the legacy annual plan; tiers have names', () => {
+    const annual = loadPricing({})
+      .filter((e) => e.interval === 'year')
+      .map((e) => e.key);
+    expect(annual).toEqual(['plan_annual']);
+    expect(PRODUCT_KEYS).toHaveLength(10);
+    expect(['plan_starter', 'plan_basic', 'plan_professional', 'plan_business'].map(planLabel)).toEqual([
+      'Starter',
+      'Basic',
+      'Professional',
+      'Business',
+    ]);
+    expect(planLabel('unknown')).toBe('Subscription');
   });
 
   it('allows environment overrides and Stripe price IDs, validated as integers', () => {

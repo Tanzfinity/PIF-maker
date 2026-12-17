@@ -26,6 +26,7 @@ const prices = loadPricing({
   STRIPE_PRICE_PLAN_MONTHLY: 'price_1',
   STRIPE_PRICE_PLAN_ANNUAL: 'price_2',
   STRIPE_PRICE_CREDITS_5: 'price_3',
+  STRIPE_PRICE_PLAN_BUSINESS: 'price_4',
 });
 const org = '6f1d2b4e-0000-4000-8000-000000000001';
 
@@ -35,7 +36,7 @@ describe('Stripe API contract (stripe-mock)', () => {
   });
 
   it('accepts the Checkout parameters for packs and plans, with and without tax collection', async () => {
-    for (const key of ['credits_5', 'plan_monthly', 'plan_annual'] as const) {
+    for (const key of ['credits_5', 'plan_business', 'plan_monthly', 'plan_annual'] as const) {
       for (const taxMode of ['off', 'stripe_tax'] as const) {
         const params = buildCheckoutParams({
           entry: prices.find((p) => p.key === key)!,

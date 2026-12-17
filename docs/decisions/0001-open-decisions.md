@@ -192,6 +192,8 @@ Recorded as **approved by the owner**. They record commercial direction only. **
 | D64-B | Annual billing for the tiers | **Approved: deferred** | Monthly billing only at first. No annual tier products or prices in Stage 7.3b. The indicative annual prices in the assessment are not approved | Annual tier billing | A separate future owner decision |
 | D64-C | Credit packs | **Approved (unchanged)** | 1 / 5 / 10 / 25 credits at £1.29 / £6.45 / £12.90 / £32.25, tax-inclusive under the existing documented position, subject to the VAT and accounting review (T1–T10). Purchased-credit expiry and quantities unchanged | `credits_1/5/10/25` | None (no change) |
 
+**Implementation (2026-12-17, Stage 7.3b, Stripe test mode only; not accepted).** Authorised by the owner's Stage 7.3b implementation instruction and implemented in migration 3500 (`docs/reviews/milestone-7-stage-3b-implementation-report.md`): the four tiers are offered, `plan_monthly` and `plan_annual` are retired from sale and still recognised, no annual product can be offered, and four test-mode Stripe prices exist for the tiers. No live object, hosted migration or deployment. Awaiting independent audit and owner acceptance. Plan switching (D7/D65) remains a blocker for live sales of the tiers.
+
 Unchanged by these decisions:
 - signup credits (D62, D63);
 - soonest-expiring first (D59);

@@ -24,7 +24,14 @@ const payloadSchema = z.object({
 });
 export type BillingEmailPayload = z.infer<typeof payloadSchema>;
 
-export const PLAN_NAMES: Record<string, string> = { plan_monthly: 'monthly plan', plan_annual: 'annual plan' };
+export const PLAN_NAMES: Record<string, string> = {
+  plan_starter: 'Starter plan',
+  plan_basic: 'Basic plan',
+  plan_professional: 'Professional plan',
+  plan_business: 'Business plan',
+  plan_monthly: 'monthly plan',
+  plan_annual: 'annual plan',
+};
 
 /** Queues one billing email. Idempotent per template and Stripe object. */
 export async function queueBillingEmail(

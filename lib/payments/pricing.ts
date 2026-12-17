@@ -7,7 +7,17 @@
  */
 import { z } from 'zod';
 
-export type ProductKey = 'plan_monthly' | 'plan_annual' | 'credits_1' | 'credits_5' | 'credits_10' | 'credits_25';
+export type ProductKey =
+  | 'plan_starter'
+  | 'plan_basic'
+  | 'plan_professional'
+  | 'plan_business'
+  | 'plan_monthly'
+  | 'plan_annual'
+  | 'credits_1'
+  | 'credits_5'
+  | 'credits_10'
+  | 'credits_25';
 
 export type PriceEntry = {
   key: ProductKey;
@@ -19,7 +29,22 @@ export type PriceEntry = {
   stripePriceId: string | null;
 };
 
+// Stage 7.3b (D61, D64): the four monthly tiers are the plans offered for new sales (test mode only;
+// not final live prices). plan_monthly and plan_annual are legacy: still recognised for existing
+// subscribers, no longer offered. Which products are offered is decided by the database
+// (credit_products.sellable), never by this list.
 const DEFAULTS: ReadonlyArray<Omit<PriceEntry, 'stripePriceId'>> = [
+  { key: 'plan_starter', kind: 'subscription', credits: 5, amountMinor: 500, currency: 'GBP', interval: 'month' },
+  { key: 'plan_basic', kind: 'subscription', credits: 10, amountMinor: 700, currency: 'GBP', interval: 'month' },
+  {
+    key: 'plan_professional',
+    kind: 'subscription',
+    credits: 20,
+    amountMinor: 1000,
+    currency: 'GBP',
+    interval: 'month',
+  },
+  { key: 'plan_business', kind: 'subscription', credits: 40, amountMinor: 1400, currency: 'GBP', interval: 'month' },
   { key: 'plan_monthly', kind: 'subscription', credits: 5, amountMinor: 200, currency: 'GBP', interval: 'month' },
   { key: 'plan_annual', kind: 'subscription', credits: 5, amountMinor: 1800, currency: 'GBP', interval: 'year' },
   { key: 'credits_1', kind: 'credit_pack', credits: 1, amountMinor: 129, currency: 'GBP', interval: null },
@@ -27,6 +52,23 @@ const DEFAULTS: ReadonlyArray<Omit<PriceEntry, 'stripePriceId'>> = [
   { key: 'credits_10', kind: 'credit_pack', credits: 10, amountMinor: 1290, currency: 'GBP', interval: null },
   { key: 'credits_25', kind: 'credit_pack', credits: 25, amountMinor: 3225, currency: 'GBP', interval: null },
 ];
+
+/** Every product key the application knows (offered or legacy). */
+export const PRODUCT_KEYS: ReadonlyArray<ProductKey> = DEFAULTS.map((d) => d.key);
+
+const PLAN_LABELS: Partial<Record<ProductKey, string>> = {
+  plan_starter: 'Starter',
+  plan_basic: 'Basic',
+  plan_professional: 'Professional',
+  plan_business: 'Business',
+  plan_monthly: 'Monthly (legacy)',
+  plan_annual: 'Annual (legacy)',
+};
+
+/** Customer-facing plan name, e.g. "Starter"; unknown keys fall back to "Subscription". */
+export function planLabel(key: string | null | undefined): string {
+  return (key && PLAN_LABELS[key as ProductKey]) || 'Subscription';
+}
 
 const minor = z.coerce.number().int().min(0).max(1_000_000);
 
