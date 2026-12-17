@@ -1,6 +1,6 @@
 # Milestone 7, Stage 7.4b — owner decision pack
 
-**Status: AWAITING OWNER DECISIONS.** No decision in this pack is approved. Stage 7.4b implementation is **not authorised**.
+**Status: OWNER DECISIONS RECORDED (2026-12-17).** The owner approved OD-1, OD-2a, OD-2b (option B), OD-3 to OD-8 and the D78 scope (§8). The recommendations below are kept as prepared. These approvals do **not** authorise Stage 7.4b implementation, V1 execution, live Stripe operations, hosted migrations, production deployment or customer e-mail delivery.
 
 | Item | Value |
 |---|---|
@@ -193,3 +193,20 @@ Label: Open — awaiting owner decision; External dependency (D30, D31); Product
 11. Stage 7.4b implementation authorisation (separate; not given).
 
 All recommendations are Claude's technical recommendations. Every decision above belongs to the platform owner.
+
+## 8. Owner decisions (recorded 2026-12-17)
+
+| # | Owner decision |
+|---|---|
+| OD-1 | **Approved:** Option A, asynchronous, idempotent schedule release |
+| OD-2a | **Approved:** historical payment records are never rewritten or automatically reclassified |
+| OD-2b | **Approved: option B**, dedicated allowance restoration, under a separate technical specification (`docs/reviews/milestone-7-stage-4b-allowance-restoration-specification.md`). Option A only in development and test mode |
+| OD-3 | **Approved:** in-app status and staff alerts; customer billing e-mails disabled until D78 is approved |
+| OD-4 | **Approved:** regular subscription invoice whose period start matches the stored current period start |
+| OD-5 | **Approved:** 24-hour retry window |
+| OD-6 | **Approved:** fail closed; staff review |
+| OD-7 | **Approved:** cancellation-specific notification idempotency |
+| OD-8 | **Approved:** V1 mandatory before Stage 7.4b acceptance |
+| D78 | **Scope approved**, separate from D73; content open; customer e-mail delivery disabled until D30, privacy and D31 are resolved |
+
+**Not authorised:** Stage 7.4b implementation, V1 execution, live Stripe operations, hosted migrations, production deployment, customer e-mail delivery.

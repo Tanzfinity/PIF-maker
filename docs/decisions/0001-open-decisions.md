@@ -302,6 +302,23 @@ Result: PASSED, with findings F-P14-1 to F-P14-6 for a future specification (`do
 | OD-7 | `cancellation_scheduled` e-mail key | `subscription:canceled_at`, so that a new cancellation is notified and repeats are not (sending with D78), subject to V1-d |
 | OD-8 | Verification run V1 (V1-a to V1-e) | Authorise before Stage 7.4b acceptance |
 
+**Stage 7.4b owner decisions (approved by the owner, 2026-12-17).** Recorded from the owner's explicit approval, in the owner's terms:
+
+| # | Owner decision | Status |
+|---|---|---|
+| OD-1 | Option A: asynchronous, idempotent Stripe schedule release after acceptance | **Approved** |
+| OD-2a | Historical payment records are never rewritten or automatically reclassified | **Approved** |
+| OD-2b | Option B: a dedicated allowance-restoration mechanism. It needs a separate technical specification (`docs/reviews/milestone-7-stage-4b-allowance-restoration-specification.md`). Option A, the existing purchased-credit adjustment, may be used in development and test mode only | **Approved** (B); separate specification and authorisation required |
+| OD-3 | In-app customer status and staff alerts only; customer billing e-mails disabled until D78 is approved | **Approved** |
+| OD-4 | The current billing period is set by the regular subscription invoice whose period start matches the stored current period start | **Approved** |
+| OD-5 | 24-hour renewal-transition retry window | **Approved** |
+| OD-6 | Unexpected Stripe subscription changes fail closed and require staff review | **Approved** |
+| OD-7 | Cancellation-specific notification idempotency | **Approved** (subject to V1-d; customer e-mail stays disabled until D78) |
+| OD-8 | V1 Stripe test-mode verification is mandatory before Stage 7.4b acceptance | **Approved** |
+| D78 | Scope of the general billing notification policy, separate from D73 | **Scope approved**; content open. Customer e-mail delivery stays disabled until the legal (D30), privacy and e-mail provider (D31) decisions are resolved |
+
+**These approvals do not authorise** Stage 7.4b implementation, V1 execution, live Stripe operations, production deployment, hosted migrations or customer e-mail delivery. Each needs separate explicit authorisation.
+
 Stage 7.4b implementation is **not authorised**.
 
 **D73 scope correction and new decision D78 (2026-12-17, documentation correction; no approval recorded).**
@@ -318,7 +335,7 @@ Stage 7.4b implementation is **not authorised**.
 
 | ID | Decision | Status | Scope |
 |---|---|---|---|
-| **D78** | General billing and subscription lifecycle notification policy | **Open — awaiting owner decision** (Com, Priv, Legal D30, Owner) | (1) Which customer notifications are sent by e-mail: the existing billing templates and the Stage 7.4b plan-change events (requested, replaced, withdrawn, applied, failed), and any notice for a portal cancellation that drops a change or a reactivation. (2) Which are in-app only: processing, reconciling, stalled and refusal states. (3) Delivery requirements: provider and sender (D31); recipients (organisation owners and administrators, or a billing contact); no addresses in job payloads (existing rule). (4) Consent and preferences: whether service messages can be switched off (D30, privacy); marketing excluded. (5) Idempotency: one delivery per template and object (`deliveryKey`, existing), including OD-7. (6) Delivery failure: job retries and dead-letter, staff alert, no billing state depends on delivery, in-app state authoritative. (7) Staff alerts (`billing_review_alert`) are separate and unaffected. **Until approved:** in-app customer status and staff alerts; customer e-mail delivery for the new events disabled; existing templates unchanged on test transports only (D31) |
+| **D78** | General billing and subscription lifecycle notification policy | **Scope approved by the owner 2026-12-17; content open** (Com, Priv, Legal D30, Owner) | (1) Which customer notifications are sent by e-mail: the existing billing templates and the Stage 7.4b plan-change events (requested, replaced, withdrawn, applied, failed), and any notice for a portal cancellation that drops a change or a reactivation. (2) Which are in-app only: processing, reconciling, stalled and refusal states. (3) Delivery requirements: provider and sender (D31); recipients (organisation owners and administrators, or a billing contact); no addresses in job payloads (existing rule). (4) Consent and preferences: whether service messages can be switched off (D30, privacy); marketing excluded. (5) Idempotency: one delivery per template and object (`deliveryKey`, existing), including OD-7. (6) Delivery failure: job retries and dead-letter, staff alert, no billing state depends on delivery, in-app state authoritative. (7) Staff alerts (`billing_review_alert`) are separate and unaffected. **Until approved:** in-app customer status and staff alerts; customer e-mail delivery for the new events disabled; existing templates unchanged on test transports only (D31) |
 
 **Still open:**
 - legal D30 (questions G1–G6), D31, D73 (credits-expiry reminder) and D78 (general billing notifications);

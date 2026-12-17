@@ -769,7 +769,7 @@ See §10.2 for credits.
    - Procedurally, one staff member prepares steps 1–4 and a second platform administrator verifies them and runs step 5. Both are named in the reason. A four-eyes control is **not** enforced by the database; enforcing it would be new work.
 9. **Permissions.** `admin_adjust_credits` requires `app.is_platform_admin(p_admin)`. Today it **trusts the caller-supplied admin id and does not check MFA (`aal`)**, which is finding **N10**. Until N10 is closed it may be run only through server-side tooling in test mode. **This mechanism does not meet the production platform-admin identity and MFA requirements.**
 
-**Credit form gap (OD-2b, owner decision; not inferred here).** The existing adjustment restores the **quantity**, but as **purchased** credits, not as the allowance that was missed. Consequences:
+**Credit form (OD-2b; owner decision 2026-12-17: option B).** Production uses a dedicated allowance-restoration mechanism, specified separately (`docs/reviews/milestone-7-stage-4b-allowance-restoration-specification.md`). The purchased-credit adjustment described in steps 5–9 may be used in development and test mode only. The comparison that informed the decision: The existing adjustment restores the **quantity**, but as **purchased** credits, not as the allowance that was missed. Consequences:
 - they do not expire at period end (D60/D62 allowance expiry does not apply);
 - they are consumed after allowance credits (D59) and survive cancellation;
 - a later refund (D6) or dispute (D8) of the original payment does not void or hold them automatically, because non-standard payments void nothing (3700). Staff must reverse them with a negative adjustment, which cannot take the balance below zero;
@@ -1016,7 +1016,7 @@ None of these is marked resolved.
 
 ## 19. Decisions requiring owner approval
 
-These are specification-level choices. None reopens P1–P13.
+These are specification-level choices. None reopens P1–P13. **Owner decisions recorded 2026-12-17:** OD-1, OD-2a, OD-3, OD-4, OD-5, OD-6, OD-7 and OD-8 approved as recommended; OD-2b approved as **option B** (dedicated allowance restoration, separate specification `docs/reviews/milestone-7-stage-4b-allowance-restoration-specification.md`; the purchased-credit adjustment only in development and test mode); D78 scope approved, content open. Implementation, V1 execution and production are **not** authorised.
 
 | # | Decision | Recommendation |
 |---|---|---|
