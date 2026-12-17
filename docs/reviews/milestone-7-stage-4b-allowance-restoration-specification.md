@@ -1,10 +1,14 @@
 # Milestone 7, Stage 7.4b — allowance restoration (OD-2b option B): technical specification
 
-**Status: SPECIFICATION — INDEPENDENT REVIEW COMPLETED; AWAITING OWNER DECISIONS.**
-- Rev. 3.3 has completed independent review, and findings F-OD2B-01 to F-OD2B-05 are resolved. It is ready for owner decision **R-D4a**. This status line was updated in a documentation-only change; no further review was performed.
-- **R-D1, R-D2 and R-D3** remain open owner decisions.
-- The specification is **not approved** (R-D4a is open).
-- Implementation is **not authorised.** R-D4b is a separate, later decision and is not approved.
+**Status: SPECIFICATION — TECHNICAL SPECIFICATION APPROVED BY THE OWNER (R-D4a, 2026-12-17); IMPLEMENTATION NOT AUTHORISED.**
+- Rev. 3.3 has completed independent review, and findings F-OD2B-01 to F-OD2B-05 are resolved. This status line was updated in documentation-only changes; no further review was performed.
+- Owner decisions of 2026-12-17:
+  - **R-D1** approved: Option II, subject to the accountant's confirmation under A7;
+  - **R-D2** approved: 120 days, as an operational limit;
+  - **R-D3** approved in principle, with final wording subject to D30;
+  - **R-D4a** approved: technical specification only, with technical content as of `d303c86` and documentation-only updates in `9a435a4`.
+- **R-D4b is NOT APPROVED:** implementation is **not authorised** and needs a separate, explicit authorisation. Stage 7.4b migration 3800 also needs its own authorisation first.
+- The §16 table below shows the decisions as they were proposed.
 - Owner decision pack: `docs/reviews/milestone-7-stage-4b-allowance-restoration-owner-decision-pack.md`.
 - No code, SQL, migration, test, database, Stripe object, switch or infrastructure was changed to produce this document.
 
@@ -582,7 +586,7 @@ This cannot deadlock, because every path first holds the same organisation balan
 
 ---
 
-## 16. Owner decisions required by this specification (none approved)
+## 16. Owner decisions required by this specification (as proposed; decided 2026-12-17, see the status block)
 
 | # | Decision | Recommendation |
 |---|---|---|

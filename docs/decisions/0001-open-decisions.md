@@ -344,6 +344,18 @@ Owner decisions it needs (none approved or recorded):
 
 N10 must close before production use. Implementation is **not authorised**.
 
+**OD-2b allowance restoration: owner decisions (approved by the owner, 2026-12-17).** Record: `docs/reviews/milestone-7-stage-4b-allowance-restoration-owner-decision-pack.md` §10. The lists above show the state before these decisions.
+
+| Decision | Owner decision (2026-12-17) | Status |
+|---|---|---|
+| R-D1 | Option II: ended entitlement periods may be restored, with credits expiring one allowance period after restoration | **Approved**, subject to the accountant's confirmation under A7 |
+| R-D2 | A restoration may be proposed up to 120 days after the payment's `paid_at`. This is an operational limit; older cases go to staff review outside this mechanism | **Approved** |
+| R-D3 | Customer-facing label "Restored allowance", with an explanation and the expiry date | **Approved in principle**; final customer wording subject to legal review (D30) |
+| R-D4a | OD-2b Allowance Restoration Specification Rev. 3.3: technical content as of `d303c86`, documentation-only updates in `9a435a4` | **Approved: technical specification only.** Authorises no implementation, SQL, migration, database change, test, Stripe operation or deployment |
+| R-D4b | Implementation authorisation | **NOT APPROVED.** Needs a separate, explicit implementation authorisation. Stage 7.4b migration 3800 also needs its own authorisation before implementation can depend on it |
+
+All existing restrictions and dependencies stay in force, including N10 (production blocker), O-1, O-2, D30, D31, D78 and T1–T10/A1–A8. No live Stripe operation, production deployment, hosted migration, customer e-mail delivery or live AI processing is authorised.
+
 **D73 scope correction and new decision D78 (2026-12-17, documentation correction; no approval recorded).**
 - **D73 keeps its original meaning:** the "credits expiring" reminder e-mail, recommended 7 days before expiry (`docs/reviews/milestone-7-commercial-billing-proposal.md`, D73). It stays open and is not a Stage 7.4b dependency.
 - The Stage 7.0 report (`docs/reviews/milestone-7-stage-0-decision-report.md` §4) proposed broadening D73 to all billing notifications. That broadening was never approved and is withdrawn.

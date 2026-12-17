@@ -1,6 +1,6 @@
 # OD-2b allowance restoration — owner decision pack (specification Rev. 3.3)
 
-**Status: FOR OWNER DECISION. No decision in this pack has been made or recorded.** Every recommendation and every piece of decision wording below is a **proposal** prepared for the owner. Nothing here is an approval.
+**Status: OWNER DECISIONS RECORDED (2026-12-17); see §10.** R-D1, R-D2, R-D3 (in principle) and R-D4a (technical specification only) are approved. **R-D4b is NOT APPROVED.** §1 to §9 are kept as they were presented to the owner; the recommendations and wording in them were proposals at the time.
 
 | Item | Value |
 |---|---|
@@ -188,4 +188,22 @@
 - Production use is blocked by N10.
 - Live payments are blocked by D30, D31, T1–T10, live pricing and production readiness.
 
-**No owner decision has been recorded. Implementation is not authorised.**
+**No owner decision had been recorded when this pack was presented. Implementation is not authorised.**
+
+---
+
+## 10. Owner decisions (recorded 2026-12-17)
+
+The owner's explicit decisions, as given:
+
+| Decision | Owner decision (2026-12-17) | Status |
+|---|---|---|
+| R-D1 | Option II: ended entitlement periods may be restored, with credits expiring one allowance period after restoration | **Approved**, subject to the accountant's confirmation under A7 |
+| R-D2 | A restoration may be proposed up to 120 days after the payment's `paid_at`. This is an operational limit; older cases go to staff review outside this mechanism | **Approved** |
+| R-D3 | Customer-facing label "Restored allowance", with an explanation and the expiry date | **Approved in principle**; final customer wording subject to legal review (D30) |
+| R-D4a | OD-2b Allowance Restoration Specification Rev. 3.3: technical content as of `d303c86`, documentation-only updates in `9a435a4` | **Approved: technical specification only.** Authorises no implementation, SQL, migration, database change, test, Stripe operation or deployment |
+| R-D4b | Implementation authorisation | **NOT APPROVED.** Needs a separate, explicit implementation authorisation. Stage 7.4b migration 3800 also needs its own authorisation before implementation can depend on it |
+
+All existing restrictions and dependencies stay in force, including N10 (production blocker), O-1, O-2, D30, D31, D78 and T1–T10/A1–A8. No live Stripe operation, production deployment, hosted migration, customer e-mail delivery or live AI processing is authorised.
+
+**Implementation is not authorised.** Nothing was implemented, migrated, tested or deployed to record these decisions.
