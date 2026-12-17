@@ -205,7 +205,10 @@ Resolved by:
 
 **Schedule invariant (Option A).** Acceptance marks the request `applied` and **enqueues** the release job (§5.2). The release happens later, outside the transaction (§6.4, §8.5), so a schedule can stay attached for a while after acceptance. The invariant is therefore:
 
-1. **Ownership.** Every schedule attached to a stored subscription belongs to exactly one recognised plan-change request, matched by `stripe_schedule_id`. Any other schedule is foreign and is reviewed (§8.4).
+1. **Ownership.** Every schedule attached to a stored subscription belongs to exactly one recognised plan-change request.
+   - **Authoritative ownership** is the request's persisted `stripe_schedule_id`. It is written immediately after Stripe's create call returns, while the request is still `pending` (§6.4), and is immutable once set (§6.1).
+   - **Creation window.** There is one narrow window: Stripe has created and attached the schedule, but its id is not yet persisted (for example, a crash right after the create call). During that window, and only for a `pending` request, the schedule is linked to its request **provisionally** by `metadata.pif_request_id`. Only the resolver may turn that link into ownership, and only after the checks in §6.4. Metadata alone never establishes ownership.
+   - **Foreign schedules.** Any other schedule is foreign and is reviewed (§8.4). This includes a schedule whose metadata names a request but fails those checks.
 2. **Allowed request states while attached.** The owning request is in one of these states:
    - `pending` (schedule being created or updated, §6.4);
    - `open`;
@@ -362,7 +365,7 @@ Invoices are classified against `app.subscription_terms_at(subscription, line_pe
 | `effective_at` | timestamptz not null | = stored `current_period_end` at request time, verified equal to Stripe's live `current_period_end` |
 | `expected_anchor` | timestamptz not null | = stored `billing_cycle_anchor` |
 | `cutoff_at` | timestamptz not null | = `effective_at - interval '1 hour'` (P8) |
-| `stripe_schedule_id` | text null | set once, when the schedule is confirmed (pending → open) |
+| `stripe_schedule_id` | text null | set once, while the request is still `pending`, immediately after Stripe's create call returns (`record_plan_change_schedule`, §6.4), or by the resolver after verified recovery. For a replacement, the replaced request's schedule id is given at confirmation. Immutable once set (guard trigger). The request stays `pending` until `confirm_plan_change` |
 | `status` | text not null check in (`pending`,`open`,`superseded`,`withdrawn`,`applied`,`failed`,`stalled`,`closed`) | |
 | `status_reason` | text null | e.g. `customer`, `schedule_released`, `schedule_detached`, `refund`, `dispute_lost`, `cancellation_scheduled`, `stripe_error`, `not_applied_by_stripe`, `staff` |
 | `supersedes_request_id` | uuid null → self | |
@@ -409,7 +412,8 @@ Delete and truncate are refused (`app.reject_mutation`, `app.reject_truncate`, a
 | Function | Purpose | Key checks |
 |---|---|---|
 | `public.begin_plan_change(p_org, p_actor, p_target_key, p_legacy_confirmation_version, p_idempotency_key, p_live jsonb)` → `{request_id, status, mode: 'create'\|'replace', schedule_id}` | Reserve a `pending` request | Locks `lock_balance(org)` → subscription row → requests. Actor is an `owner`/`admin` **member** of `p_org` (checked from `organisation_members`, not trusted from the client). Live subscription: status `active` (stored and `p_live.status`), no cancellation (stored flag and `p_live.cancel_at`/`cancel_at_period_end`), no 7.4a pending change. `p_live.price = stored price`, `p_live.anchor = stored anchor`, `p_live.current_period_end = stored current_period_end`. Schedule null or equal to the open request's. `app.now() < cutoff`. Target sellable monthly tier ≠ current. Legacy confirmation present when leaving a legacy plan. No other `pending` request. Same `idempotency_key` returns the existing row |
-| `public.confirm_plan_change(p_request, p_schedule_id)` | `pending` → `open`; supersedes the previous `open` request (status `superseded`) | Schedule id unique; request still `pending`; re-checks the cutoff |
+| `public.record_plan_change_schedule(p_request, p_schedule_id)` | Persist the schedule id on a `pending` request immediately after Stripe's create call returns; the status stays `pending` | Request still `pending`; schedule id unique; idempotent for the same id; a different id when one is already set → `SCHEDULE_MISMATCH` (never overwritten) |
+| `public.confirm_plan_change(p_request, p_schedule_id)` | `pending` → `open`; supersedes the previous `open` request (status `superseded`) | Schedule id unique; for a new request, `p_schedule_id` must equal the persisted id; request still `pending`; re-checks the cutoff |
 | `public.fail_plan_change(p_request, p_reason)` | `pending` → `failed` | No effect on the previous `open` request |
 | `public.withdraw_plan_change(p_request, p_reason, p_actor, p_stripe_event)` | `open` → `withdrawn` | Customer withdrawal needs an owner/admin actor and `now < cutoff`. System reasons need no actor. Idempotent |
 | `public.mark_plan_change_released(p_request, p_stripe_event)` | Set `stripe_released_at` once | Idempotent |
@@ -440,19 +444,42 @@ This matches the 7.4a order. No Stripe call is ever made inside a database trans
 
 | Operation | Phase 1 (database) | Stripe call (no transaction open) | Phase 2 (database) |
 |---|---|---|---|
-| New request (no schedule attached) | `begin_plan_change` → `pending` | `subscriptionSchedules.create({from_subscription}, key plan-change:create:<id>)`, then `update(phases, key plan-change:update:<id>)` | Success → `confirm_plan_change(id, schedule)`. Stripe error → `fail_plan_change` and, if the create succeeded, `release(key plan-change:release:<id>)` |
+| New request (no schedule attached) | `begin_plan_change` → `pending` | (1) `subscriptionSchedules.create({from_subscription, metadata: {pif_request_id, organisation_id}}, key plan-change:create:<id>)`. (2) **Immediately**, before any further Stripe call: `record_plan_change_schedule(id, schedule)` (database; the request stays `pending`). (3) `update(phases, key plan-change:update:<id>)` | Success of (3) → `confirm_plan_change(id, schedule)`. Stripe error in (3) → `release(key plan-change:release:<id>)`, then `fail_plan_change`. Error in (1) → `fail_plan_change`. A crash or error at any point leaves the request `pending` for the resolver |
 | Replacement (open request with schedule S) | `begin_plan_change` → `pending`, mode `replace` | `update(S, phase 2 → new target, key plan-change:update:<id>)` | Success → `confirm_plan_change(id, S)`; the old request becomes `superseded`. Error → `fail_plan_change`; the old request stays `open` after the resolver confirms phase 2 is still the old target |
 | Customer withdrawal | — (checks done in the call below) | `release(S, key plan-change:release:<id>)` | `withdraw_plan_change(id, 'customer', actor)` and `mark_plan_change_released`. If the process stops between the two, the `released` webhook withdraws it (reason `schedule_released`) and confirms the release |
 | Release after acceptance (Option A) | Job enqueued inside the acceptance transaction | Job: retrieve S. If `active` and attached to the subscription → `release(key schedule-release:<id>)` | `mark_plan_change_released` |
 | Automatic withdrawal (P12) | Withdraw inside the refund/dispute transaction; job enqueued | Job: release S | `mark_plan_change_released` |
 
 **Resolver job (`billing_plan_change_resolve`):**
-- **Runs for:** `pending` requests older than 15 minutes, a crash between phases, or a Stripe timeout.
-- **Reads:** the request's schedule from Stripe, found by `metadata.pif_request_id` on the customer's schedules or by the stored id.
-- **Outcome:**
-  - phase 2 equals the target → `confirm`;
-  - schedule absent, or phase 2 equals the previous target → `fail`;
-  - a schedule created for a failed request → release.
+- **Runs for:** `pending` requests older than 15 minutes, a crash between steps, or a Stripe timeout. It is also enqueued by a `subscription_schedule.created` event whose metadata names a `pending` request (§8.4).
+- **Step 1, the persisted id (authoritative).** If `stripe_schedule_id` is set, the resolver retrieves that schedule from Stripe and runs the verification in step 3.
+- **Step 2, metadata discovery (creation window only).** If `stripe_schedule_id` is null, the resolver:
+  - lists the customer's schedules (`listCustomerSchedules`) and selects those with `metadata.pif_request_id` equal to the request id;
+  - retrieves the live subscription.
+
+  A schedule found this way is a **candidate**, not an owned schedule.
+- **Step 3, verification.** Every check must pass before a candidate is adopted or any schedule is acted on:
+  - exactly one schedule matches;
+  - its `customer` equals the organisation's stored `stripe_customer_id`;
+  - its `subscription` equals the request's `stripe_subscription_id`;
+  - the live subscription's `schedule` is that schedule (or it is already released and `released_subscription` equals the request's subscription);
+  - its status is `not_started`, `active` or `released`;
+  - it was created no earlier than the request's `requested_at`;
+  - no other request has persisted that id.
+
+  If every check passes, a candidate is adopted by `record_plan_change_schedule` (audit `billing.plan_change_schedule_recovered`). A matching `metadata.pif_request_id` alone is never enough.
+- **Outcome after verification:**
+  - phase 2 equals the request's target, the boundary equals `effective_at` and the cutoff has not passed → `confirm_plan_change`;
+  - schedule attached but the phase update missing, different, or the cutoff passed → `release(key plan-change:release:<id>)` and `fail_plan_change` (the subscription keeps its current plan);
+  - no candidate and no schedule attached to the live subscription → `fail_plan_change` (nothing was created);
+  - replacement: phase 2 equals the new target → `confirm`; phase 2 still equals the old target → `fail`, and the old request stays `open`.
+- **Fail-closed.** These cases are failed or ambiguous recovery:
+  - more than one candidate;
+  - a customer, subscription, status or creation-time mismatch;
+  - a schedule attached to the live subscription that no request owns;
+  - any Stripe or database error after retries.
+
+  In each case the resolver adopts nothing, releases nothing it does not own, and leaves the request `pending`. New requests therefore stay refused (`PROCESSING`). It raises one `billing.review_required` (staff alert) and stops retrying that request. Staff resolve the case with the existing functions after review, and the audit log records it.
 
 ---
 
@@ -489,10 +516,12 @@ pending ──confirm──▶ open ──accept (observe, §5.2)──▶ appli
 ### 7.2 Schedule (as seen by PIF Studio; Option A)
 
 ```
-(none) ─create+update─▶ attached, phase 1 ─boundary─▶ attached, phase 2 (request applied, release pending) ─our release job─▶ released, confirmed (request stays applied)
+(none) ─create (id persisted; request pending)─▶ ─update─▶ confirm ─▶ attached, phase 1 (request open) ─boundary─▶ attached, phase 2 (request applied, release pending) ─our release job─▶ released, confirmed (request stays applied)
                            │                                   └─natural release at next renewal (job failed) ─▶ released
                            └─release (customer withdrawal / portal cancellation / P12 job) ─▶ released (request withdrawn)
 ```
+
+Creation window: if the process stops after `create` but before the id is persisted, the schedule is attached and linked only by `metadata.pif_request_id`. The request stays `pending` until the resolver verifies the schedule and either adopts it or fails closed (§6.4).
 
 ### 7.3 Subscription terms (per subscription)
 
@@ -569,7 +598,7 @@ Every handler **fetches** the schedule and **never** trusts the payload.
 
 | Event | Purpose | Lookup | State transition | Idempotency / concurrency | Audit |
 |---|---|---|---|---|---|
-| `subscription_schedule.created` | Detect schedules we did not create | Request by `stripe_schedule_id`, else by `metadata.pif_request_id` (pending) | None if it matches a `pending`/`open` request; otherwise review `schedule not created by PIF Studio` (no Stripe action) | Event ledger; read-only | `billing.review_required` if foreign |
+| `subscription_schedule.created` | Detect schedules we did not create; speed up recovery in the creation window | Request by `stripe_schedule_id` (authoritative). Otherwise a `pending` request named by `metadata.pif_request_id`, used as a hint only | Persisted id matches → none. Metadata names a `pending` request with no persisted id → enqueue `billing_plan_change_resolve` for it. The handler itself never adopts or persists the id; only the resolver does, after the §6.4 checks. Otherwise → review `schedule not created by PIF Studio` (no Stripe action) | Event ledger; read-only | `billing.review_required` if foreign |
 | `subscription_schedule.updated` | Detect phase edits | Request by schedule id | Phases match `open` or `pending` → none. Mismatch on an `open` request before the boundary → review; the request stays open (acceptance will fail closed if Stripe transitions to something else) | Event ledger; observation under locks | `billing.plan_change_schedule_mismatch` |
 | `subscription_schedule.released` | Completion or withdrawal (§4.1) | Request by schedule id; subscription = `released_subscription` | Observe the subscription **first**, then: `applied` or `withdrawn` → `mark_plan_change_released`; `open` before boundary → `withdrawn` (`schedule_released`) and `mark_plan_change_released`; `open` at or after boundary → no change (sweep → `stalled`) | Event ledger; transitions idempotent; locks | `billing.plan_change_withdrawn` or `…_schedule_completed` |
 | `subscription_schedule.canceled` | Schedule cancelled (cancels the subscription too) | As above | Observe; `open` → `withdrawn` (`schedule_canceled`); `mark_plan_change_released` for the owning request. The subscription's cancellation follows the existing path | As above | As above |
@@ -588,7 +617,7 @@ All jobs run on the existing billing lane (Stage 4 lanes and deadlines).
 | Kind | Key | Effect |
 |---|---|---|
 | `billing_schedule_release` | `schedule_release:<request_id>` | Release after acceptance or automatic withdrawal. A schedule already released or cancelled → done. Success → `mark_plan_change_released`. Retries with backoff; a dead job → staff alert. New requests stay refused (`PROCESSING`) until the release is confirmed by reconciliation, a `released` event (Stripe is expected to release it at the following renewal [P14]) or staff (§4.6 invariant) |
-| `billing_plan_change_resolve` | `plan_change_resolve:<request_id>` | Settle `pending` requests (§6.4) |
+| `billing_plan_change_resolve` | `plan_change_resolve:<request_id>` | Settle `pending` requests (§6.4): persisted id first; metadata discovery only in the creation window, with customer, subscription and schedule-state verification; failed or ambiguous recovery → request stays `pending`, staff review |
 | `billing_plan_change_sweep` | `plan_change_sweep:<day>:<hour>` | Hourly. `sweep_plan_changes` and reconciliation R for subscriptions with open requests. Bounded batch of 50, paced reads as R-opt |
 
 ### 8.6 Reconciliation
