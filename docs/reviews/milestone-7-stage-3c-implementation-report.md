@@ -1,9 +1,11 @@
 # Milestone 7, Stage 7.3c: Stripe price-link guard (audit finding F2), implementation report
 
-**Status: Implementation completed — awaiting independent audit and owner acceptance.** Stripe test
-mode only. Not accepted. No live Stripe object, live payment, hosted migration, deployment or
-production infrastructure. Switches `credit_rollover` and `signup_credits` stay **off**. AI stays
-disabled. No price, product key, credit quantity or subscription term changed.
+**Status: ACCEPTED — F2 RESOLVED (independent technical audit, 2026-12-17).** Implementation
+`88db98d`, rollback-safety correction `4ba566f`. Formal closure: §14 and
+`docs/reviews/milestone-7-stage-3c-closure.md`. Stripe test mode only. No live Stripe object, live
+payment, hosted migration, deployment or production infrastructure. Switches `credit_rollover` and
+`signup_credits` stay **off**. AI stays disabled. No price, product key, credit quantity or
+subscription term changed.
 
 ## 0. Summary
 
@@ -256,7 +258,7 @@ a second run. The migration harness (`M7_MIGRATION=1`) is local only and is not 
 - Annual billing, plan switching (D7/D65), signup credits and rollover. Both switches stay **off**.
 - No live Stripe object or payment, hosted migration, deployment, production infrastructure, AI call
   or paid service.
-- ADR 0006 stays **Proposed**. Stage 7.3b and Stage 7.3c are **not accepted**.
+- ADR 0006 stays **Proposed**. (At the time of implementation Stage 7.3b and Stage 7.3c were not accepted; Stage 7.3c was accepted on 2026-12-17, §14.)
 
 ## 13. Correction after independent review: rollback safety (2026-12-17)
 
@@ -294,5 +296,26 @@ CI), the local-only migration harness, one static unit check and documentation. 
 `[skip ci]`. The last full CI run remains 50089727005 on `88db98d` (§11), and the implementation it
 covered is unchanged.
 
-Stage 7.3c stays **not accepted** until this correction has been independently reviewed.
+Stage 7.3c stayed not accepted until this correction had been independently reviewed; it was then accepted (§14).
+
+## 14. Formal closure (2026-12-17)
+
+**Independent audit verdict: ACCEPTED — F2 RESOLVED.** The audit covered the implementation
+(`88db98d`), the rollback-safety correction (`4ba566f`), migration
+`20261217003600_price_link_guard.sql` and its rollback. It confirmed that:
+- linked Stripe prices cannot be silently reassigned while billing records depend on them;
+- historical subscription recognition is protected;
+- checkout refuses a changed price before creating a Stripe Checkout Session;
+- the rollback checks checkout sessions, subscriptions and payments before removing the guard;
+- an unsafe rollback is refused without changing the database;
+- a safe pre-sale rollback remains possible;
+- the relevant regression and migration tests passed.
+
+**Evidence.** CI run 50089727005 on `88db98d` passed on the first attempt (§11). The correction
+`4ba566f` changed only the rollback script, the local-only migration harness, one static check and
+documentation. It was validated locally (§13: harness 13/13, static 6/6, negative control), not by a
+further full CI run. The implementation CI covered is unchanged.
+
+Closure document: `docs/reviews/milestone-7-stage-3c-closure.md`. Nothing in §0–§13 was rewritten
+apart from the status lines.
 
