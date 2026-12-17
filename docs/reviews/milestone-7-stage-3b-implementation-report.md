@@ -1,6 +1,9 @@
 # Milestone 7, Stage 7.3b — Commercial Catalogue: Implementation Report
 
-**Status: Implementation completed — awaiting independent audit and owner acceptance.**
+**Status: ACCEPTED AND CLOSED (owner decision O1, 2026-12-17).** The text below is kept as
+written at implementation; see §17 for the closure record.
+
+~~Status: Implementation completed — awaiting independent audit and owner acceptance.~~
 Stage 7.3b is **not** accepted. Stripe **test mode only**. Nothing was applied to a hosted database,
 deployed, or created in a live Stripe account.
 
@@ -452,3 +455,26 @@ case of a changed `STRIPE_PRICE_*` value. It is addressed separately in Stage 7.
 7.3c work, that this stage's seed change broke the local-only `scripts/m7-template.sh` (the seed
 names `sellable`, which does not exist at its base version 3000); fixed in 7.3c (§9 there). Nothing
 in §1–§15 above is rewritten.
+
+## 17. Closure (2026-12-17): accepted by the owner (O1)
+
+The owner formally accepted and closed Stage 7.3b in the instruction "AUTHORISATION: PREPARE STAGE
+7.4a SPECIFICATION" (decision O1, `docs/decisions/0001-open-decisions.md`). This closure changes no
+implementation.
+
+- **Implementation:** migration 3500 and its rollback, the application catalogue changes and the
+  test-mode tier prices are unchanged (§3–§7).
+- **Test evidence:**
+  - §10 local runs;
+  - CI run 50037168980 on `1b90d27`, passed on the first attempt (§11.3);
+  - the earlier failed runs 50032952780 and 50033632818 stay recorded in §11.1–§11.2.
+- **Audit finding F2:** resolved by Stage 7.3c (`docs/reviews/milestone-7-stage-3c-closure.md`). The
+  latent template-script defect is recorded in §16.
+- **Restrictions still in force:**
+  - Stripe test mode only;
+  - no live Stripe object, hosted migration or deployment;
+  - switches `credit_rollover` and `signup_credits` off;
+  - tier prices approved for test mode only (D64-A, re-approval before live; Business
+    benchmarking).
+- **Production blockers:** unchanged (§14). In particular, plan switching (D7/D65, Stage 7.4b)
+  still blocks live sales of the tiers.

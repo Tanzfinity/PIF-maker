@@ -192,7 +192,7 @@ Recorded as **approved by the owner**. They record commercial direction only. **
 | D64-B | Annual billing for the tiers | **Approved: deferred** | Monthly billing only at first. No annual tier products or prices in Stage 7.3b. The indicative annual prices in the assessment are not approved | Annual tier billing | A separate future owner decision |
 | D64-C | Credit packs | **Approved (unchanged)** | 1 / 5 / 10 / 25 credits at £1.29 / £6.45 / £12.90 / £32.25, tax-inclusive under the existing documented position, subject to the VAT and accounting review (T1–T10). Purchased-credit expiry and quantities unchanged | `credits_1/5/10/25` | None (no change) |
 
-**Implementation (2026-12-17, Stage 7.3b, Stripe test mode only; not accepted).** Authorised by the owner's Stage 7.3b implementation instruction and implemented in migration 3500 (`docs/reviews/milestone-7-stage-3b-implementation-report.md`): the four tiers are offered, `plan_monthly` and `plan_annual` are retired from sale and still recognised, no annual product can be offered, and four test-mode Stripe prices exist for the tiers. No live object, hosted migration or deployment. Awaiting independent audit and owner acceptance. Plan switching (D7/D65) remains a blocker for live sales of the tiers.
+**Implementation (2026-12-17, Stage 7.3b, Stripe test mode only; accepted and closed 2026-12-17 by owner decision O1, see below; the text of this paragraph is kept as written at implementation).** Authorised by the owner's Stage 7.3b implementation instruction and implemented in migration 3500 (`docs/reviews/milestone-7-stage-3b-implementation-report.md`): the four tiers are offered, `plan_monthly` and `plan_annual` are retired from sale and still recognised, no annual product can be offered, and four test-mode Stripe prices exist for the tiers. No live object, hosted migration or deployment. Awaiting independent audit and owner acceptance. Plan switching (D7/D65) remains a blocker for live sales of the tiers.
 
 **Audit finding F2, Stripe price reassignment (2026-12-17; Stage 7.3c, Stripe test mode only; ACCEPTED, F2 RESOLVED).** The independent Stage 7.3b audit found that `sync_stripe_prices` replaced a product's Stripe price whenever a different one was configured, so subscribers still billed on the previous price would no longer be recognised (renewals reviewed without credits). On the owner's authorisation, migration 3600 adds the trigger `credit_products_price_guard`: once a product is referenced by a checkout session, subscription or payment, its `stripe_price_id` and `stripe_livemode` cannot change (`PRICE_LINKED`); checkout maps the refusal to `PRODUCT_UNAVAILABLE` before any Stripe session. Validated locally and in CI run 50089727005 on `88db98d` (passed on the first attempt; report §11) (`docs/reviews/milestone-7-stage-3c-implementation-report.md`). After source review, the 3600 rollback was corrected (`4ba566f`) to refuse while a linked product is referenced by billing records (report §13; validated locally, not by a further full CI run). **Independent audit verdict (2026-12-17): ACCEPTED — F2 RESOLVED** (`docs/reviews/milestone-7-stage-3c-closure.md`).
 
@@ -200,14 +200,22 @@ Recorded as **approved by the owner**. They record commercial direction only. **
 
 | ID | Decision | Recommendation | Needed for |
 |---|---|---|---|
-| O1 | Formal acceptance of Stage 7.3b (its audit finding F2 is resolved) | Owner to confirm | Record keeping; before 7.4b |
-| O2 | Split Stage 7.4 into 7.4a and 7.4b | Approve | 7.4a |
+| O1 | Formal acceptance of Stage 7.3b (its audit finding F2 is resolved) | **Approved 2026-12-17: Stage 7.3b accepted and closed** | Record keeping; before 7.4b |
+| O2 | Split Stage 7.4 into 7.4a and 7.4b | **Approved 2026-12-17** | 7.4a |
 | O3 | Legacy £2/£18 subscribers switching to a tier; treatment of an annual prepayment | Monthly legacy may switch as an ordinary change; annual legacy only at renewal | 7.4b |
 | O4 | Downgrade timing | At period end; existing lots unchanged | 7.4b |
 | O5 | Failed upgrade payment | `pending_if_incomplete`; no top-up until paid | 7.4b |
 | O6 | Refund of an upgrade invoice | Void only that invoice's unused top-up credits (D6 per lot) | 7.4b |
 
-D76 (anchor changes, recommendation a) now blocks 7.4a; D7 and D65 block 7.4b (unchanged). Stage 7.4 implementation is **not authorised**. A product needing a different Stripe price after its first sale is a new product; live prices are linked in a database without test-mode billing history (`docs/billing/stripe.md` §10).
+D76 (anchor changes, recommendation a) now blocks 7.4a; D7 and D65 block 7.4b (unchanged). Stage 7.4 implementation is **not authorised**.
+
+**Owner decisions (2026-12-17, "AUTHORISATION: PREPARE STAGE 7.4a SPECIFICATION").**
+
+- **O1 approved:** Stage 7.3b is formally accepted and closed. Its implementation (migration 3500), test evidence (CI run 50037168980 on `1b90d27`, first attempt; the earlier failed runs are recorded in its report §11), Stripe test-mode restrictions and production blockers (report §14) stand as recorded. The implementation was not modified.
+- **O2 approved:** Stage 7.4 is split into 7.4a (subscription change safety) and 7.4b (plan switching).
+- **D76 approved, option A:** the stored billing anchor is never moved or reset automatically when Stripe reports a change. The change is recorded and sent to review.
+
+The 7.4a specification is prepared (`docs/reviews/milestone-7-stage-4a-specification.md`; specification only). **Stage 7.4a implementation is not authorised.** D7, D65, O3, O4, O5, O6 and T10 stay open and block 7.4b; nothing treats them as approved. A new optional item, R-opt (a reconciliation pass over live subscriptions), awaits the owner (specification §K). A product needing a different Stripe price after its first sale is a new product; live prices are linked in a database without test-mode billing history (`docs/billing/stripe.md` §10).
 
 Unchanged by these decisions:
 - signup credits (D62, D63);
