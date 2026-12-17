@@ -286,6 +286,23 @@ Unchanged by these decisions:
 
 Result: PASSED, with findings F-P14-1 to F-P14-6 for a future specification (`docs/reviews/milestone-7-stage-4b-p14-stripe-test-mode-verification.md`). It awaits independent audit. The decisions P1–P13 are unchanged. The Stage 7.4b specification and implementation remain **not authorised**.
 
+**P14 audit (2026-12-17).** P14 was accepted with specification conditions (`docs/reviews/milestone-7-stage-4b-p14-independent-audit.md`).
+
+**Stage 7.4b technical specification (2026-12-17, specification only).** See `docs/reviews/milestone-7-stage-4b-technical-specification.md`. The specification's own decisions below await owner approval; none is approved. P1–P13 are not reopened.
+
+| # | Decision | Recommendation |
+|---|---|---|
+| OD-1 | Schedule lifecycle | Option A: release the schedule after acceptance, subject to verification V1-a |
+| OD-2 | Remedy for an invoice wrongly classified non-standard | No reclassification; staff use the existing audited administrative adjustment |
+| OD-3 | Customer plan-change e-mails before D73 | In-app state only until D73; staff alerts immediately |
+| OD-4 | "Current billing period" for P12 | A regular invoice payment whose period start is the stored current period start |
+| OD-5 | Deferral window for renewal invoices awaiting acceptance | 24 hours after the effective date |
+| OD-6 | Mismatch handling | Fail closed: the request is marked stalled and resolved by staff after the 7.4a review |
+| OD-7 | `cancellation_scheduled` e-mail key | `subscription:canceled_at`, so that repeated cancellations notify (with D73) |
+| OD-8 | Verification run V1 (V1-a to V1-e) | Authorise before Stage 7.4b acceptance |
+
+Stage 7.4b implementation is **not authorised**.
+
 **Still open:**
 - legal D30 (questions G1–G6), D31 and D73;
 - accountant T1–T10 (A1–A8);

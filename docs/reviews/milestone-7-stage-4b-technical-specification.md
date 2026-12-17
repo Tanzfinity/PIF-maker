@@ -1,0 +1,883 @@
+# Milestone 7, Stage 7.4b — technical specification: subscription plan changes at renewal
+
+**Status: SPECIFICATION — AWAITING INDEPENDENT TECHNICAL REVIEW AND OWNER APPROVAL.** Implementation is **not authorised**. No code, migration, database, Stripe object or configuration, switch or infrastructure was changed to produce this document.
+
+| Item | Value |
+|---|---|
+| Authorisation | Owner instruction "Stage 7.4b Technical Specification", 2026-12-17 (specification and documentation only) |
+| Branch / base | `claude/trusting-newton-z6kose` at `917ec55` |
+| Inputs | Owner decisions P1–P13 (`da15cad`; assessment §15); P14 report (`362d5c7`); P14 audit (`917ec55`, verdict *accepted with specification conditions*); Stage 7.4a (migration 3700, `60ccdfd`) |
+| Stripe | API `2026-11-18.endive`, SDK 23.3.0, test mode only |
+
+**Evidence markers used throughout:**
+
+| Marker | Meaning |
+|---|---|
+| **[SRC]** | Existing behaviour verified in the source at `917ec55` (file and function named) |
+| **[P14]** | Stripe behaviour observed in the P14 test-mode run |
+| **[NEW]** | Behaviour proposed by this specification |
+| **[OD-n]** | Needs owner approval (listed in §19) |
+| **[EXT]** | External legal or accounting dependency |
+| **[UNV]** | Stripe behaviour not verified; must be verified before acceptance (V1, §8.7) |
+
+---
+
+## 1. Executive summary
+
+A customer's organisation owner or administrator requests a plan change in PIF Studio. The request is recorded first. A Stripe **subscription schedule** then switches the price at the current period end. The schedule configuration is exactly the one P14 verified; it keeps the billing anchor and creates no proration.
+
+When Stripe reports the new price, `observe_subscription` **accepts** it only if it matches the open request on every field. These are the subscription, schedule id, target price, period boundary, anchor, and the exact set of term differences. The function then writes the new terms and appends a row to a new **terms history**. This happens inside the same transaction and locks that already serialise every billing event, and always before any invoice is classified (A1). Anything that does not match follows the unchanged Stage 7.4a path: recorded, reviewed and held (A2).
+
+Invoices are classified against the terms **in force for their own period**, read from the terms history (A3). A renewal invoice that arrives while an accepted transition is still being observed is **deferred** (retried), not classified. No invoice becomes permanently non-standard because of event order.
+
+Schedule events are handled with fetch-on-event. Each handler first observes the subscription, so acceptance happens first, and then reconciles the request. A schedule *release* therefore never withdraws a request that has taken effect (F-P14-1). After acceptance, the schedule is **released** by an idempotent job. Option A is recommended (§4.6), subject to one test-mode verification, V1.
+
+No new credit source is introduced. The new period's normal allowance is granted once, by the existing `record_invoice_paid` → `paid_through` → `allocate_current_allowance` path, and only after a paid regular invoice. The credit-lot architecture, D59, D60, LOT_DRIFT, D6, D8, the price-link guard and the 7.4a protections are unchanged.
+
+**Size:** one migration (number 3800) with a guarded rollback, plus additions to the Stripe API layer, the webhook, one server-action module, the credits page, and notification events.
+
+---
+
+## 2. Scope and approved commercial decisions
+
+**In scope:**
+- plan-change requests, replacement, withdrawal and cutoff;
+- the Stripe schedule lifecycle;
+- acceptance at renewal;
+- historical invoice classification;
+- schedule events, plus cancellation and refund/dispute interactions with requests;
+- the request UI and notification events;
+- tests, sequencing and rollback.
+
+**Out of scope:**
+- in-app cancellation (specified for the future only, §4.3);
+- proration or top-ups (rejected by P3);
+- annual tiers (D64-B);
+- live payments, deployment, and any Stripe configuration change.
+
+**Fixed owner decisions (implemented as written, not reopened):**
+
+| # | Decision | Where implemented |
+|---|---|---|
+| P1 | Changes take effect at the next renewal | §8.2 schedule phase boundary = stored period end |
+| P2 | In-app requests by owners and administrators; portal plan switching stays off | §11, §8.1; portal configuration untouched |
+| P3 | No proration, mid-period invoice or top-up | §8.2 (`proration_behavior: none`); §9 (prorated invoice stays non-standard) |
+| P4 | Immediate needs use credit packs | §12 (link to existing packs) |
+| P5 / D60 | Downgrade at renewal; granted credits keep quantity and expiry | §10 |
+| P6 | Existing failed-renewal behaviour | §5.4 |
+| P7 | One open request; latest supersedes; withdrawal before cutoff; refused when cancellation is scheduled, a 7.4a change is pending, or the subscription is not active | §6, §7 |
+| P8 | Cutoff one hour before the current period end | §6.3 |
+| P9 | Legacy £2 at monthly renewal, £18 at annual renewal, voluntary | §5.6 |
+| P10 | Legacy irreversibility confirmation (wording: D30) [EXT] | §6.3, §12 |
+| P11 | D6 and D8 unchanged | §10 |
+| P12 | Full refund or lost dispute of the current period withdraws the request; notice once D73 is approved [EXT] | §7.4, §13 |
+| P13 | A1–A8 to the accountant; specification may proceed without A4–A6 [EXT] | §17 |
+
+---
+
+## 3. Existing architecture assessment [SRC]
+
+| Fact | Source | Consequence for 7.4b |
+|---|---|---|
+| Every subscription event and every invoice re-reads the subscription from Stripe (fetch-on-event) | `lib/payments/webhook.ts` `observeSubscription` (`retrieveSubscription`, line 356) | Event order collapses to Stripe's current object state |
+| An invoice is classified **after** the subscription is observed | `applyInvoicePaid`, line 525 | Acceptance inside the observation precedes classification (A1) |
+| Billing writes are serialised per organisation: `app.lock_balance(org)`, then the subscription row `FOR UPDATE` | migration 3700 `observe_subscription`, `record_invoice_paid`, `record_invoice_non_standard` | New functions use the same lock order |
+| Protected terms (product, price, interval, credits, anchor) are never overwritten; a difference is recorded once (fingerprint) and holds credits | `observe_subscription` lines 232–305; `app.subscription_change_pending` | The acceptance branch is the **only** new way to change terms |
+| `record_invoice_paid` refuses while a change is pending (`CHANGE_PENDING`) and is the only path that extends `paid_through` | migration 3700 lines 473–512 | New-period credits still need a paid regular invoice |
+| A non-standard invoice is final: repeats return `duplicate`; a regular one is "never reclassified" | `record_invoice_non_standard` lines 352–368 | Misclassification must be prevented (deferral), not repaired by rewriting (§9.5) |
+| Allowance periods are monthly steps from the anchor whatever the interval; one allowance per `(subscription, period_index)`; grant = `credits_per_period` at grant time, only if `period_start < paid_through` | `app.period_index_at` (0600 line 64); `app.allocate_current_allowance` (3300) | The new tier's credits apply from the first period paid under the new terms; no duplicate or lost allowance |
+| Only the current period index is ever granted | `allocate_current_allowance` | A late old-period invoice grants nothing retroactively (existing behaviour) |
+| The full refund of a regular invoice voids allowances in the payment's period and truncates `paid_through`; a non-standard refund voids nothing | `record_charge_refund` (1700) → `void_allowance_for_refund` (3700 lines 514–563) | P12 hook sits next to these branches, credit-free |
+| A dispute moves to `lost` through `record_dispute` → `app.dispute_release(…, true)` | 1800, 3700 | P12 hook for a lost dispute |
+| Cancellation: `cancel_at_period_end OR cancel_at` is stored as the flag; the e-mail uses `cancel_at` as the end date | `webhook.ts` lines 393, 403–404 | F-P14-2 passes; edge cases in §4.2 |
+| `subscription_schedule.*` events reach the default "ignored event type" branch; the Stripe API layer has no schedule methods | `dispatch` lines 126–157; `lib/payments/stripe.ts` `StripeApi` | New handlers and API methods (§8) |
+| Billing actions resolve the organisation through membership (`aiActor(form organisation_id, 'admin')`) and prices on the server | `app/(dashboard)/dashboard/_actions/billing.ts` | The request action follows the same pattern |
+| `subscriptions` has no trigger guarding terms columns (only `subscriptions_updated_at`); the catalogue terms guard and price-link guard apply to `credit_products` | 0400, 3500, 3600 | Acceptance can write the terms; catalogue rows are never touched |
+| Reconciliation re-applies unrecorded paid invoices of the last 72 h; R-opt observes stored live subscriptions daily | `reconcileRecentPayments`, `checkSubscriptions` | Missed events are healed through the same observation and acceptance |
+
+---
+
+## 4. F-P14-1 to F-P14-6 resolution
+
+### 4.1 F-P14-1 — portal cancellation releases the schedule and drops the change
+
+**Problem [P14]:**
+- A portal cancellation *releases* the schedule and sets `cancel_at`.
+- The portal does not tell the customer that the change is dropped.
+- A reactivation restores the **current** plan.
+- `subscription_schedule.released` is also emitted when a schedule **completes normally** under `end_behavior: release`.
+
+**Proposed behaviour [NEW]:**
+
+1. **Detection.** Two independent signals, either sufficient:
+   - (a) `subscription_schedule.released` or `.canceled` (§8.4);
+   - (b) any observation of the subscription where an open request exists, `subscription.schedule` is null or differs from the request's schedule, and Stripe's current period start is still **before** the request's `effective_at` (§5.2, step R).
+
+   R-opt (daily) runs (b) for every stored live subscription with an open request.
+2. **Identification.**
+   - By `plan_change_requests.stripe_schedule_id`: unique across non-terminal requests, set only by our server.
+   - For a released schedule, its `released_subscription` is checked against the request's stored `stripe_subscription_id`.
+   - Metadata on the schedule is correlation only, never authority.
+3. **Verification.** The handler retrieves the schedule and the subscription from Stripe, then calls `observeSubscription` **first**, which runs acceptance (§5).
+4. **Completion versus cancellation.** After the observation:
+   - if the request is `applied`, the release is the normal completion → no request change, audit `billing.plan_change_schedule_completed`;
+   - if the request is still `open` and Stripe's current period start is before `effective_at` → withdraw with reason `schedule_released`;
+   - if the request is still `open` but Stripe's current period start is at or after `effective_at` (the transition happened but did not match) → **not** withdrawn: the request becomes `stalled` (§7.1) and the 7.4a review handles the term difference.
+5. **Withdrawal.** `public.withdraw_plan_change(p_request, p_reason, p_actor null, p_stripe_event)` under `lock_balance → subscription row → request row`. Terminal states are no-ops returning `already_closed`.
+6. **Duplicates and order:**
+   - the event-id ledger (`begin_stripe_event`);
+   - idempotent transitions;
+   - both signals converge on the same single transition.
+
+   A release processed **before** the subscription update and a subscription update processed before the release give the same result, because each re-reads Stripe.
+7. **Audit.** `billing.plan_change_withdrawn` with `{request_id, reason, stripe_schedule_id, stripe_event_id, source}`. No ledger or credit write.
+8. **Customer.**
+   - Immediately: the in-app request shows "withdrawn — cancellation scheduled" (§12).
+   - E-mail event `plan_change_withdrawn` (§13), sent to customers only after D73 [EXT, OD-3].
+   - Wording: D30 [EXT].
+9. **Reactivation [P14].** It does not restore the change. A new request is allowed once `cancel_at` is cleared (P7).
+
+**Why it is safe:**
+- A withdrawal changes no credit, ledger, payment or term.
+- The only consequential error, withdrawing a change that did happen, is excluded by observing first and by checking the period in step 4.
+
+### 4.2 F-P14-2 — `cancel_at`: verified; edge cases specified
+
+**Verified [SRC]:** `p_cancel_at_period_end = cancel_at_period_end || cancel_at !== null`, written on every observation path including while a 7.4a change is held. Reactivation clears it [P14]. **No replacement of this code.**
+
+| Case | Behaviour |
+|---|---|
+| Cancellation with an open request (portal) | §4.1. The request is withdrawn, reason `schedule_released` or `schedule_detached`. |
+| Cancellation after schedule attachment, before the boundary | Same as above (the portal releases the schedule [P14]). |
+| Cancellation after the transition (Option A: schedule already released) | Plain existing cancellation. The request is `applied`, nothing to withdraw. |
+| Cancellation after the transition, release job not yet done (schedule still attached in phase 2) | The portal releases the schedule [P14 for phase 1; **[UNV] for phase 2**]; the request is `applied` → no-op. |
+| Reactivation | `cancel_at` cleared; no request is restored; a new request is allowed. |
+| Repeated cancel / reactivate / cancel | No request exists after the first withdrawal; flags follow Stripe. **E-mail:** the `cancellation_scheduled` key `subscription:endsAt` suppresses the second notice for the same end date. Proposed key `subscription:canceled_at` (Stripe sets `canceled_at` per cancellation request [P14: `canceled_at` set on cancellation]). Customer-notice change → **[OD-7]**, D73 [EXT]. |
+| Duplicate webhook events | Event-id ledger; observation is idempotent. |
+| `cancel_at` earlier than the period end (Dashboard only) | Stored as the flag (date not stored); entitlement ends on `customer.subscription.deleted`. The request action reads `cancel_at` **live from Stripe** (§6.3), so the stored flag's missing date has no effect on 7.4b. |
+
+**Test gap (must close):** no existing test sends a non-null `cancel_at` (`tests/support/fake-stripe.ts` 148–149). Tests T-12, T-14 and T-21 add it (§14).
+
+### 4.3 F-P14-3 — future in-app cancellation (specified, not implemented)
+
+**Fact [P14]:** Stripe refuses cancellation fields on a schedule-managed subscription ("Please update the schedule instead").
+
+**Approved policy:** P2 keeps cancellation in the portal. An in-app cancellation would be a new feature needing its own owner decision. This section only fixes the contract it must follow.
+
+**Required sequence (future):**
+1. Server action (owner/admin, D27) reads the subscription live from Stripe.
+2. If an open or pending request exists, run the **customer withdrawal** sequence (§6.4): release the schedule with idempotency key `plan-change:release:<request_id>`, then mark the request `withdrawn`, reason `cancellation`. If the release fails, **stop**: nothing is cancelled and the request stays open.
+3. Only when `subscription.schedule` is null, call `subscriptions.update(cancel_at_period_end: true)` with idempotency key `cancel:<subscription>:<action_nonce>`.
+4. If step 3 fails after step 2 succeeded, the state is still consistent: the request is withdrawn and there is no cancellation. The customer may retry.
+
+**Not permitted:** ending the schedule with `end_behavior: cancel` while a request is open. That would apply the plan change and then cancel, which contradicts P7 (no request while a cancellation is scheduled).
+
+**Not verified:** schedule creation on a subscription with `cancel_at` set [UNV, V1-b]. The request action never attempts it (§6.3 refuses first).
+
+### 4.4 F-P14-4 — event ordering at renewal → A1–A3 (§5, §9)
+
+Resolved by:
+- the acceptance branch inside `observe_subscription` (A1);
+- strict matching (A2);
+- terms history and classification by period (A3);
+- **deferral** of invoices while an accepted transition is in flight (§5.4).
+
+### 4.5 F-P14-5 — schedule events → §8.4
+
+### 4.6 F-P14-6 — schedule lifecycle: Option A recommended
+
+**Background [P14]:**
+- With `end_behavior: release`, the schedule stays attached through phase 2.
+- It is released at the **following** renewal.
+- During that time Stripe refuses direct cancellation fields, but the portal still cancels.
+
+| Criterion | Option A — release after acceptance | Option B — keep and update phases |
+|---|---|---|
+| Stripe API behaviour | One `subscription_schedules.release` call after acceptance. Documented to detach the schedule and leave the subscription's current price and cycle [UNV in phase 2 → V1-a] | `subscription_schedules.update` on a schedule already in phase 2: rewrite the current phase and append new ones. Not exercised by P14 [UNV] |
+| Anchor | Release changes no billing configuration (documented; V1-a confirms) | Updating a current phase carries a risk of resetting or prorating if any current-phase field differs [UNV] |
+| Future plan changes | Always the same verified path: create from the subscription, then update two phases | Two code paths: create (no schedule) and update (schedule in phase 2) |
+| Cancellation | Plain portal cancellation (no schedule); no 7.4b interaction | Portal releases the schedule; the request is `applied` → no-op, but more states to reason about |
+| Reactivation | No schedule involved | As cancellation |
+| Release events | Exactly one release per request (ours), handled as completion | Release at an arbitrary later time |
+| Concurrency and idempotency | One job per request (`schedule_release:<request_id>`); retries are safe (a released schedule → done) | Updates must be serialised with new requests on the same schedule |
+| Failure recovery | If release fails, Stripe releases it anyway at the next renewal [P14]. Meanwhile new requests are refused ("processing") — fail-closed | A failed update leaves a phase plan that must be reconciled against two requests |
+| Operational complexity | Low: invariant "an attached schedule ⇔ exactly one open or pending request" | Higher |
+
+**Recommendation: Option A [OD-1].** It keeps a single verified path and a simple invariant. Its only failure mode is a delay that is fail-closed and self-healing.
+
+**Remaining uncertainty and minimum verification (V1, needs a separate owner authorisation):**
+- **V1-a:** `release` during phase 2 leaves price, interval, anchor and period unchanged and creates no invoice.
+- **V1-b:** `subscription_schedules.create({from_subscription})` on a subscription with `cancel_at` set (expected refused or harmless; we never attempt it).
+- **V1-c:** portal cancellation while the schedule is in phase 2.
+- **V1-d:** the full webhook → database path for A1, A2, B1 and B2 through `handleStripeWebhook`, as in `docs/billing/stripe.md` §9.
+
+If V1-a fails, fall back to Option B **only** after a new owner decision.
+
+---
+
+## 5. A1–A3 event-ordering safeguards
+
+### 5.1 A1 — acceptance inside `observe_subscription`, before classification
+
+**Problem.**
+- The update carrying the new price can arrive before or after the renewal invoice [P14: before].
+- Today an unmatched difference holds credits, and a non-standard invoice is final [SRC].
+
+**Proposed behaviour [NEW]:**
+- `observe_subscription` gains one parameter, `p_stripe_schedule_id text` (the subscription's `schedule`, or the request's schedule supplied through the released-schedule evidence path, §5.2 step E).
+- After it computes `v_diffs` and **before** it records any change, it calls a new private function:
+
+```
+app.try_accept_plan_change(s, cur, rep, v_diffs, p_price_id, p_stripe_schedule_id,
+                           p_current_period_start, p_billing_cycle_anchor, p_status, p_source, p_event_id)
+  returns text  -- 'accepted' | 'not_applicable' | 'mismatch' | 'in_transition'
+```
+
+- On `accepted`, the function has already updated `subscriptions.credit_product_id`, `interval` and `credits_per_period`, inserted the terms-history row, and marked the request `applied`. `observe_subscription` then sets `v_diffs := '[]'` and continues through the **unchanged** 7.4a body (the synced path).
+- On any other result the 7.4a body runs exactly as today.
+
+**Why it is safe:**
+- It runs in the same transaction, under `lock_balance(org)` and the subscription row lock that `observe_subscription` already holds.
+- `applyInvoicePaid` always observes before it classifies [SRC], so the acceptance is visible to the classification in the same call.
+- Concurrent events for the organisation are serialised by the balance lock.
+
+**Static guarantee (test S-1):**
+- the 3800 body of `observe_subscription` equals the 3700 body except for:
+  - the added parameter;
+  - the single `app.try_accept_plan_change` call block;
+  - the `in_transition` return;
+- the rest of the body is byte-compared after whitespace normalisation, as the 7.4a static tests do.
+
+### 5.2 A2 — strict matching algorithm (fail-closed)
+
+`app.try_accept_plan_change` evaluates the steps in order. A **price match alone never authorises a change.**
+
+| Step | Condition | If it fails |
+|---|---|---|
+| 0 | `v_diffs` is not empty | `not_applicable` (nothing to accept) |
+| 1 | Exactly one request `r` exists with `subscription_id = s.id` and `status = 'open'`, locked `FOR UPDATE` | `not_applicable` → 7.4a path |
+| 2 | `r.organisation_id = s.organisation_id` (= `p_org`, already checked by `observe_subscription`) | `mismatch` |
+| 3 | `r.stripe_subscription_id = s.stripe_subscription_id` | `mismatch` |
+| 4 | `p_stripe_schedule_id = r.stripe_schedule_id` (both non-null) | `mismatch` |
+| 5 | `rep.id = r.to_product_id` **and** `p_price_id = r.to_stripe_price_id` | `mismatch` |
+| 6 | `s.credit_product_id = r.from_product_id`, `s.interval = r.from_interval` and `s.credits_per_period = r.from_credits` (stored terms still the request's starting point) | `mismatch` |
+| 7 | The set of differing fields in `v_diffs` **equals** `r.expected_fields` (computed at request time from the two products: always `product`; `interval` if it differs; `credits_per_period` if it differs). `price` (unknown price) or `anchor` in `v_diffs` always fails | `mismatch` |
+| 8 | `date_trunc('second', p_billing_cycle_anchor) = r.expected_anchor = s.billing_cycle_anchor` | `mismatch` |
+| 9 | `app.subscription_change_pending(s.id)` is false (no unresolved 7.4a change) | `mismatch` |
+| 10 | `p_status in ('active', 'past_due', 'trialing')` (not ended) | `mismatch` |
+| 11 | `date_trunc('second', p_current_period_start) >= r.effective_at` | `in_transition` if steps 1–10 passed (target price reported, period not yet advanced); otherwise `mismatch` |
+
+**Behaviour by result:**
+- **`accepted`** (all steps pass):
+  - update `subscriptions` (`credit_product_id = r.to_product_id`, `interval = r.to_interval`, `credits_per_period = r.to_credits`);
+  - insert `subscription_terms (effective_from = r.effective_at, …, source = 'plan_change', request_id = r.id)`;
+  - set `r.status = 'applied'`, `applied_at = app.now()`, `applied_source`, `applied_stripe_event_id`;
+  - `app.audit(… 'billing.plan_change_applied' …)`;
+  - enqueue job `billing_schedule_release` with key `schedule_release:<r.id>` (same transaction; Option A).
+- **`mismatch`:**
+  - audit `billing.plan_change_mismatch` with the failed step number. The request is **not** changed; the boundary sweep makes it `stalled` (§7.1).
+  - Return to the 7.4a path: the difference is recorded, reviewed and held, exactly as for an unauthorised Stripe Dashboard change.
+- **`in_transition`:** no write. `observe_subscription` returns `status = 'in_transition'`, `held = true`, and records **no** 7.4a change. The caller defers (§5.4).
+
+**Why an unrelated Dashboard change stays protected:**
+- A Dashboard edit (price, interval, anchor or quantity) fails one of steps 4–8 unless it reproduces our schedule id, the exact target price, the exact expected difference set and the anchor, after the boundary.
+- Only our server writes `stripe_schedule_id`, and only for a schedule it created.
+- A change made by editing **our** schedule in the Dashboard to another price fails step 5. Moving the boundary fails step 11 or the cutoff. Adding proration lines is still caught by `classifyInvoice` (`proration` first) [SRC].
+
+**Step E — released-schedule evidence path:**
+- **Case:** an observation finds the target price after the boundary, but `subscription.schedule` is already null. Option A's release ran, or the natural release happened after events were missed.
+- **TypeScript layer:** `observeSubscription` (webhook layer), only when an open request exists for the subscription, retrieves `r.stripe_schedule_id` from Stripe. It passes that id as `p_stripe_schedule_id` only if **all** hold:
+  - `schedule.status in ('released','completed')`;
+  - `schedule.released_subscription = subscription.id`;
+  - the schedule's last phase price equals `r.to_stripe_price_id`;
+  - its last phase `start_date` equals `r.effective_at`.
+- Otherwise it passes the live `subscription.schedule` (null), and step 4 fails closed.
+- The open-request lookup is one indexed read (`plan_change_requests_open_idx`).
+
+### 5.3 A3 — summary
+
+Invoices are classified against `app.subscription_terms_at(subscription, line_period_start)` (§9). Old-period invoices use old terms and new-period invoices use new terms, whatever the order of arrival.
+
+### 5.4 Deferral: no permanent misclassification from ordering
+
+`applyInvoicePaid` and `applyInvoiceFailed` [NEW]:
+
+1. Observe (unchanged call). If the observation returns `in_transition`, throw `PLAN_CHANGE_IN_TRANSITION`. The webhook answers 500 and Stripe retries; reconciliation retries within 72 h. Nothing is recorded.
+2. Get the terms for the invoice line period (§9.2).
+3. Also defer when **all** of these hold:
+   - an open request exists with `effective_at <= line_period_start`;
+   - its acceptance has not happened;
+   - `app.now() < effective_at + interval '24 hours'` (the **deferral window**, [OD-5]).
+
+   This covers a Stripe read that is momentarily stale.
+4. After the window, classification proceeds as in 7.4a. The request has meanwhile become `stalled` with a staff review (§7.1). The invoice may become non-standard, and the outcome is visible and reviewed, never silent.
+
+**Failed renewal (P6) at the boundary:**
+- The transition is accepted on observation, which needs no payment.
+- `invoice.payment_failed` records a `failed` payment (existing `record_payment_failed`) against the terms for its period (§9.3).
+- No credit is granted until a paid regular invoice extends `paid_through` [SRC].
+- There is no automatic reversion. If dunning later succeeds, `record_invoice_paid` grants the period at the new `credits_per_period`.
+
+---
+
+## 6. Database schema proposal (migration `20261217003800_plan_changes.sql`)
+
+**Smallest reliable design:** two tables plus functions. Schedule identifiers live on the request (one schedule per request, Option A), so there is no separate schedule-history table. Stripe events are already recorded in `stripe_events`.
+
+### 6.1 `public.plan_change_requests`
+
+| Column | Type / constraint | Notes |
+|---|---|---|
+| `id` | uuid PK | |
+| `organisation_id` | uuid not null | FK `(subscription_id, organisation_id)` → `subscriptions (id, organisation_id)` (as 7.4a) |
+| `subscription_id` | uuid not null | |
+| `stripe_subscription_id` | text not null | copied at request time; immutable |
+| `from_product_id`, `to_product_id` | uuid not null → `credit_products(id)` | `to` must be `kind='subscription'`, `sellable`, `interval='month'`, ≠ from |
+| `from_stripe_price_id`, `to_stripe_price_id` | text not null | snapshots; price links are immutable once referenced (3600) |
+| `from_interval`, `to_interval` | `billing_interval` not null | |
+| `from_credits`, `to_credits` | int not null > 0 | |
+| `expected_fields` | text[] not null | sorted subset of `{product, interval, credits_per_period}`, always containing `product` |
+| `effective_at` | timestamptz not null | = stored `current_period_end` at request time, verified equal to Stripe's live `current_period_end` |
+| `expected_anchor` | timestamptz not null | = stored `billing_cycle_anchor` |
+| `cutoff_at` | timestamptz not null | = `effective_at - interval '1 hour'` (P8) |
+| `stripe_schedule_id` | text null | set once, when the schedule is confirmed (pending → open) |
+| `status` | text not null check in (`pending`,`open`,`superseded`,`withdrawn`,`applied`,`failed`,`stalled`,`closed`) | |
+| `status_reason` | text null | e.g. `customer`, `schedule_released`, `schedule_detached`, `refund`, `dispute_lost`, `cancellation_scheduled`, `stripe_error`, `not_applied_by_stripe`, `staff` |
+| `supersedes_request_id` | uuid null → self | |
+| `legacy_confirmation_version` | text null | required when `from` product is a retired legacy plan (P10); records which confirmation text version was accepted (D30 [EXT]) |
+| `requested_by` | uuid not null → `auth.users` | |
+| `idempotency_key` | uuid not null **unique** | client nonce per submit (as checkout) |
+| `requested_at`, `status_changed_at`, `applied_at`, `withdrawn_at` | timestamptz | |
+| `applied_source`, `applied_stripe_event_id`, `closed_stripe_event_id` | text null | |
+| `stripe_released_at` | timestamptz null | set when our release of the schedule is confirmed (Option A) or a release is observed |
+
+**Indexes and constraints:**
+- `unique (stripe_schedule_id) where stripe_schedule_id is not null`;
+- `plan_change_requests_open_idx`: `unique (subscription_id) where status = 'open'`;
+- `plan_change_requests_pending_idx`: `unique (subscription_id) where status = 'pending'`;
+- index on `(organisation_id, requested_at desc)`; FK indexes on all FK leading columns (PERF-L1).
+
+**Mutation guard trigger** (`app.plan_change_requests_guard`, before update):
+- every column except `status`, `status_reason`, `status_changed_at`, `stripe_schedule_id` (null → value once), `applied_*`, `withdrawn_at`, `closed_stripe_event_id` and `stripe_released_at` (null → value once) is **immutable**;
+- `status` may change only along §7.1 edges;
+- terminal statuses (`superseded`, `withdrawn`, `applied`, `failed`, `closed`) are final.
+
+Delete and truncate are refused (`app.reject_mutation`, `app.reject_truncate`, as 7.4a). Every transition writes `app.audit`. `audit_logs` is already append-only, which makes the history tamper-resistant.
+
+### 6.2 `public.subscription_terms` (terms history, append-only)
+
+| Column | Notes |
+|---|---|
+| `id` uuid PK; `organisation_id`, `subscription_id` | composite FK as above |
+| `effective_from` | timestamptz not null; `unique (subscription_id, effective_from)` |
+| `credit_product_id` | uuid not null → `credit_products` (terms immutable, 3500; price link immutable once referenced, 3600, so the product id fixes price, amount, currency, interval and credits) |
+| `interval`, `credits_per_period` | copied for direct reads |
+| `source` | `initial` \| `plan_change` |
+| `request_id` | uuid null → `plan_change_requests` (required when `source='plan_change'`) |
+| `created_at` | |
+
+- **Backfill (in the migration):** one `initial` row per existing subscription, with `effective_from = entitlement_start`, the subscription's current product, `interval` and `credits_per_period`. 7.4a never overwrote stored terms, so these are the terms of every past period.
+- **New subscriptions:** `observe_subscription`'s first-sight branch (after `sync_subscription`) inserts the `initial` row [NEW, a one-line addition inside the static-test allowance].
+- **Writes:** append-only (update, delete and truncate are refused). Written only by `observe_subscription` and `app.try_accept_plan_change`.
+
+**Retention:** the same as `payments` and `subscription_changes` (financial records: the accounting retention period, T-series [EXT]); nothing is deleted by 7.4b.
+
+### 6.3 Functions (all `security definer`, `search_path = ''`, executable by `service_role` only)
+
+| Function | Purpose | Key checks |
+|---|---|---|
+| `public.begin_plan_change(p_org, p_actor, p_target_key, p_legacy_confirmation_version, p_idempotency_key, p_live jsonb)` → `{request_id, status, mode: 'create'\|'replace', schedule_id}` | Reserve a `pending` request | Locks `lock_balance(org)` → subscription row → requests. Actor is an `owner`/`admin` **member** of `p_org` (checked from `organisation_members`, not trusted from the client). Live subscription: status `active` (stored and `p_live.status`), no cancellation (stored flag and `p_live.cancel_at`/`cancel_at_period_end`), no 7.4a pending change. `p_live.price = stored price`, `p_live.anchor = stored anchor`, `p_live.current_period_end = stored current_period_end`. Schedule null or equal to the open request's. `app.now() < cutoff`. Target sellable monthly tier ≠ current. Legacy confirmation present when leaving a legacy plan. No other `pending` request. Same `idempotency_key` returns the existing row |
+| `public.confirm_plan_change(p_request, p_schedule_id)` | `pending` → `open`; supersedes the previous `open` request (status `superseded`) | Schedule id unique; request still `pending`; re-checks the cutoff |
+| `public.fail_plan_change(p_request, p_reason)` | `pending` → `failed` | No effect on the previous `open` request |
+| `public.withdraw_plan_change(p_request, p_reason, p_actor, p_stripe_event)` | `open` → `withdrawn` | Customer withdrawal needs an owner/admin actor and `now < cutoff`. System reasons need no actor. Idempotent |
+| `public.mark_plan_change_released(p_request, p_stripe_event)` | Set `stripe_released_at` once | Idempotent |
+| `app.try_accept_plan_change(…)` | §5.2 | Private; called only from `observe_subscription` |
+| `public.sweep_plan_changes(p_now)` | Boundary sweep: `open` requests with `effective_at + 24 h < now` and not applied → `stalled` + `billing.review_required`; `pending` older than 15 min → returned for the resolver job | Bounded batch (50) |
+| `public.resolve_stalled_plan_change(p_request, p_admin, p_note)` | Platform admin: `stalled` → `closed` (after the 7.4a change is resolved) | Platform admin, note required (as `resolve_subscription_change`) |
+| `app.subscription_terms_at(p_subscription uuid, p_ts timestamptz)` | Terms in force at `p_ts`: the row with the greatest `effective_from <= p_ts`; if `p_ts` < the first row → the first row | Stable; indexed |
+| `public.plan_change_request_for_period(p_payment uuid)` (internal helper) | P12: the open/pending request of the payment's subscription when the payment is a **regular** subscription invoice whose `period_start` = the subscription's stored `current_period_start` [OD-4] | |
+
+**Unchanged:**
+- `record_invoice_paid` and `record_invoice_non_standard` keep their bodies, but gain an optional `p_product_key` (the product of the terms for the period, for the payment's `credit_product_id`). When omitted, behaviour is unchanged.
+- `record_payment_failed` is unchanged except that it takes the product from the terms for the invoice's period (same optional parameter).
+
+**P12 hooks:**
+- In `record_charge_refund`'s **full** refund branch (after `void_allowance_for_refund`), and in `record_dispute` when the state becomes `lost`, call `app.withdraw_plan_change_for_payment(v.id, reason)`.
+- It withdraws the request (reason `refund` or `dispute_lost`) and enqueues `billing_schedule_release` with key `schedule_release:<request_id>`.
+- These are the only additions to those functions. They write no credit; static tests prove the rest of each body is unchanged.
+
+**Lock order (all new functions):**
+1. `app.lock_balance(org)`;
+2. `subscriptions` row `FOR UPDATE`;
+3. `plan_change_requests` rows `FOR UPDATE` (by `subscription_id`);
+4. `subscription_terms` (insert only).
+
+This matches the 7.4a order. No Stripe call is ever made inside a database transaction.
+
+### 6.4 Transaction boundaries for Stripe-backed operations (two-phase)
+
+| Operation | Phase 1 (database) | Stripe call (no transaction open) | Phase 2 (database) |
+|---|---|---|---|
+| New request (no schedule attached) | `begin_plan_change` → `pending` | `subscriptionSchedules.create({from_subscription}, key plan-change:create:<id>)`, then `update(phases, key plan-change:update:<id>)` | Success → `confirm_plan_change(id, schedule)`. Stripe error → `fail_plan_change` and, if the create succeeded, `release(key plan-change:release:<id>)` |
+| Replacement (open request with schedule S) | `begin_plan_change` → `pending`, mode `replace` | `update(S, phase 2 → new target, key plan-change:update:<id>)` | Success → `confirm_plan_change(id, S)`; the old request becomes `superseded`. Error → `fail_plan_change`; the old request stays `open` after the resolver confirms phase 2 is still the old target |
+| Customer withdrawal | — (checks done in the call below) | `release(S, key plan-change:release:<id>)` | `withdraw_plan_change(id, 'customer', actor)`. If the process stops between the two, the `released` webhook withdraws it (reason `schedule_released`) |
+| Release after acceptance (Option A) | Job enqueued inside the acceptance transaction | Job: retrieve S. If `active` and attached to the subscription → `release(key schedule-release:<id>)` | `mark_plan_change_released` |
+| Automatic withdrawal (P12) | Withdraw inside the refund/dispute transaction; job enqueued | Job: release S | `mark_plan_change_released` |
+
+**Resolver job (`billing_plan_change_resolve`):**
+- **Runs for:** `pending` requests older than 15 minutes, a crash between phases, or a Stripe timeout.
+- **Reads:** the request's schedule from Stripe, found by `metadata.pif_request_id` on the customer's schedules or by the stored id.
+- **Outcome:**
+  - phase 2 equals the target → `confirm`;
+  - schedule absent, or phase 2 equals the previous target → `fail`;
+  - a schedule created for a failed request → release.
+
+---
+
+## 7. State machines and lifecycle transitions
+
+### 7.1 Request
+
+```
+pending ──confirm──▶ open ──accept (observe, §5.2)──▶ applied            (terminal)
+   │                   ├─replaced by newer confirm──▶ superseded         (terminal)
+   │                   ├─withdraw (customer before cutoff; schedule
+   │                   │  released/detached before effect; refund;
+   │                   │  lost dispute)──────────────▶ withdrawn          (terminal)
+   │                   └─boundary + 24 h without acceptance──▶ stalled
+   │                                                              └─staff──▶ closed (terminal)
+   └─fail (Stripe error / resolver)──▶ failed                              (terminal)
+```
+
+**Guards:**
+- **`begin` refused with codes:**
+  - `NOT_ACTIVE`;
+  - `CANCELLATION_SCHEDULED`;
+  - `CHANGE_PENDING` (7.4a);
+  - `CUTOFF_PASSED`;
+  - `SAME_PLAN`;
+  - `PRODUCT_UNAVAILABLE`;
+  - `LEGACY_CONFIRMATION_REQUIRED`;
+  - `PROCESSING` (another `pending`, or a schedule attached that is not ours, e.g. our release not yet done);
+  - `RECONCILING` (stored and live Stripe state differ);
+  - `FORBIDDEN`.
+- **Customer withdrawal after the cutoff:** `CUTOFF_PASSED`.
+- **System withdrawals:** allowed at any time while `open`.
+
+### 7.2 Schedule (as seen by PIF Studio; Option A)
+
+```
+(none) ─create+update─▶ attached, phase 1 ─boundary─▶ attached, phase 2 ─our release job─▶ released (request applied)
+                           │                                   └─natural release at next renewal (job failed) ─▶ released
+                           └─release (customer withdrawal / portal cancellation / P12 job) ─▶ released (request withdrawn)
+```
+
+### 7.3 Subscription terms (per subscription)
+
+```
+terms(initial, effective_from = entitlement_start) ──accepted request──▶ terms(plan_change, effective_from = r.effective_at) ──▶ …
+```
+
+The stored `subscriptions` columns always equal the latest terms row (invariant; test S-3).
+
+---
+
+## 8. Stripe API and webhook design
+
+### 8.1 `StripeApi` additions (`lib/payments/stripe.ts`) [NEW]
+
+| Method | Stripe call | Idempotency |
+|---|---|---|
+| `retrieveSubscriptionSchedule(id)` | `subscriptionSchedules.retrieve` | — |
+| `createScheduleFromSubscription(subscriptionId, metadata, key)` | `subscriptionSchedules.create({ from_subscription })` | `plan-change:create:<request_id>` |
+| `updateSchedulePhases(id, params, key)` | `subscriptionSchedules.update` | `plan-change:update:<request_id>` |
+| `releaseSchedule(id, key)` | `subscriptionSchedules.release` | `plan-change:release:<request_id>` or `schedule-release:<request_id>` |
+| `listCustomerSchedules(customer)` | `subscriptionSchedules.list({ customer })` (resolver only) | — |
+
+**Constraints:**
+- Every result is checked for `livemode === false` unless `ALLOW_LIVE_PAYMENTS` (as checkout).
+- Errors map to `BillingError` codes; no Stripe message is shown to users.
+
+### 8.2 Schedule configuration (exactly the P14-verified shape)
+
+After `create({from_subscription})`, a single `update` sets:
+
+- `end_behavior: 'release'`;
+- request-level `proration_behavior: 'none'`;
+- **phase 1:**
+  - `start_date` = the created schedule's phase-0 `start_date`;
+  - `end_date` = `r.effective_at`;
+  - `items` = the current price × 1;
+  - no `billing_cycle_anchor`;
+  - no phase `proration_behavior` (as verified);
+- **phase 2:**
+  - `items` = `r.to_stripe_price_id` × 1;
+  - `duration: { interval: 'month', interval_count: 1 }`;
+  - `proration_behavior: 'none'`;
+  - no `billing_cycle_anchor`;
+- `metadata: { pif_request_id, organisation_id }` (correlation only).
+
+Before the update, the server checks that phase 0's price equals `r.from_stripe_price_id` and its `end_date` equals `r.effective_at`. Otherwise: release, then `fail_plan_change('RECONCILING')`.
+
+**Forbidden:**
+- phase `billing_cycle_anchor: 'phase_start'` (it resets the anchor);
+- any proration;
+- `end_behavior: 'cancel'`.
+
+**Any deviation from this configuration requires a new test-mode verification.**
+
+### 8.3 Subscription webhook changes
+
+`observeSubscription`:
+1. Passes `sub.schedule` (id or null) to `observe_subscription`.
+2. Implements step E (§5.2).
+3. After the observation, when an open request exists, runs the **request reconciliation R**: if `subscription.schedule` ≠ `r.stripe_schedule_id` and Stripe's current period start < `effective_at` → `withdraw_plan_change(r, 'schedule_detached')`.
+
+`applyInvoicePaid` / `applyInvoiceFailed`: deferral (§5.4) and classification by period (§9).
+
+### 8.4 Schedule webhook events [NEW]
+
+All are dispatched through the existing `handleStripeWebhook`:
+- signature verified;
+- live events refused at a test endpoint;
+- `begin_stripe_event` de-duplicates by event id;
+- a thrown error → `failed` + HTTP 500 → Stripe retries.
+
+Every handler **fetches** the schedule and **never** trusts the payload.
+
+| Event | Purpose | Lookup | State transition | Idempotency / concurrency | Audit |
+|---|---|---|---|---|---|
+| `subscription_schedule.created` | Detect schedules we did not create | Request by `stripe_schedule_id`, else by `metadata.pif_request_id` (pending) | None if it matches a `pending`/`open` request; otherwise review `schedule not created by PIF Studio` (no Stripe action) | Event ledger; read-only | `billing.review_required` if foreign |
+| `subscription_schedule.updated` | Detect phase edits | Request by schedule id | Phases match `open` or `pending` → none. Mismatch on an `open` request before the boundary → review; the request stays open (acceptance will fail closed if Stripe transitions to something else) | Event ledger; observation under locks | `billing.plan_change_schedule_mismatch` |
+| `subscription_schedule.released` | Completion or withdrawal (§4.1) | Request by schedule id; subscription = `released_subscription` | Observe the subscription **first**, then: `applied` → `mark_plan_change_released`; `open` before boundary → `withdrawn` (`schedule_released`); `open` at or after boundary → no change (sweep → `stalled`) | Event ledger; transitions idempotent; locks | `billing.plan_change_withdrawn` or `…_schedule_completed` |
+| `subscription_schedule.canceled` | Schedule cancelled (cancels the subscription too) | As above | Observe; `open` → `withdrawn` (`schedule_canceled`). The subscription's cancellation follows the existing path | As above | As above |
+| `subscription_schedule.aborted` | Subscription ended while scheduled | As above | Observe; `open` → `withdrawn` (`subscription_ended`) | As above | As above |
+| `subscription_schedule.completed`, `.expiring`, `.updated` without a request | Informational | — | None (recorded in `stripe_events`) | Event ledger | — |
+
+**Interaction with subscription events:**
+- Every schedule handler calls `observeSubscription` before touching a request, so acceptance always precedes the completion-versus-withdrawal decision.
+- Subscription events alone are sufficient through reconciliation R (§8.3). Schedule events add speed and the foreign-schedule review. Neither depends on the other's arrival.
+- **Webhook endpoint configuration:** the test-mode endpoint must subscribe to these events. This is a Stripe configuration change made at implementation time, under that authorisation; this specification makes no change.
+
+### 8.5 Jobs [NEW]
+
+All jobs run on the existing billing lane (Stage 4 lanes and deadlines).
+
+| Kind | Key | Effect |
+|---|---|---|
+| `billing_schedule_release` | `schedule_release:<request_id>` | Release after acceptance or automatic withdrawal. A schedule already released or cancelled → done. Retries with backoff; a dead job → staff alert (harmless: Stripe releases it at the next renewal [P14]) |
+| `billing_plan_change_resolve` | `plan_change_resolve:<request_id>` | Settle `pending` requests (§6.4) |
+| `billing_plan_change_sweep` | `plan_change_sweep:<day>:<hour>` | Hourly. `sweep_plan_changes` and reconciliation R for subscriptions with open requests. Bounded batch of 50, paced reads as R-opt |
+
+### 8.6 Reconciliation
+
+- **R-opt** (`checkSubscriptions`) is unchanged in shape. Because it calls `observeSubscription`, it now also performs acceptance, step E and reconciliation R for missed events.
+- **`reconcileRecentPayments`** is unchanged. It calls `applyInvoicePaid`, so deferral and classification by period apply.
+
+### 8.7 Verification V1 (required before Stage 7.4b acceptance; separate owner authorisation) [OD-8]
+
+| Item | Purpose |
+|---|---|
+| V1-a | Release during phase 2 |
+| V1-b | Create on a subscription with `cancel_at` set |
+| V1-c | Portal cancellation in phase 2 |
+| V1-d | The full webhook → database run of A1 / A2 / B1 / B2 / replacement / withdrawal |
+| V1-e | An anchor on the 29th–31st and a 29 February annual anchor, for the annual → monthly path (existing calendar; not changed by 7.4b, but first exercised by it) |
+
+---
+
+## 9. Historical invoice classification (A3)
+
+### 9.1 Rule
+
+`classifyInvoice(inv, termsForPeriod, held, taxMode)` keeps its body [SRC]. The **terms argument** changes:
+- for a subscription invoice, the terms are `app.subscription_terms_at(subscription, P)`;
+- `P` is the period start of the invoice's own line (the line whose price is one of our plans, else the first line);
+- this terms row is returned by a new read-only RPC `subscription_terms_for_invoice(p_org, p_stripe_subscription_id, p_period_start)`, with an organisation check.
+
+`held` stays the 7.4a flag.
+
+### 9.2 Cases
+
+| Case | Terms used | Result |
+|---|---|---|
+| New-period renewal invoice after acceptance | Effective from `r.effective_at` = line start → new terms | Regular → `record_invoice_paid(p_product_key = new)` → `paid_through` extended → allowance at new `credits_per_period`, once |
+| Renewal invoice before acceptance is visible | Request open, `effective_at <= line start` | **Deferred** (§5.4); classified after acceptance |
+| Delayed old-period invoice (missed webhook, reconciled after the change) | Line start < `effective_at` → old terms | Regular against the old price. Payment product is old. `paid_through = greatest(…)`, so no shortening. No retroactive grant (only the current period is ever granted [SRC]). If no regular invoice ever recorded the old period, its allowance stays ungranted — **existing** behaviour for any late invoice, not a 7.4b regression |
+| Duplicate invoice event | — | `payments.stripe_invoice_id` unique; `duplicate` returned [SRC] |
+| Out-of-order old and new invoices | Each by its own period | Independent and correct |
+| Failed payment | Terms for the line period | `record_payment_failed` with the period's product (§6.3) |
+| Refund | Payment row (product and period fixed at recording) | Unchanged D6 path; P12 hook (§7.4 of the refund paths) |
+| Dispute | Payment row | Unchanged D8 path; P12 hook when lost |
+| Prorated or multi-line invoice | Any | Non-standard as today (`proration` checked first) |
+| Reconciliation after missed events | As the corresponding row above | Same functions, same results |
+
+### 9.3 `held` and the 7.4a defence
+
+- `record_invoice_paid` still refuses while any 7.4a change is unresolved (`CHANGE_PENDING`).
+- An accepted plan change creates no 7.4a change, so it never holds.
+
+### 9.4 Annual → monthly (legacy) classification
+
+- The annual invoice's line period `[anchor, anchor + 1 year)` starts before `effective_at` → old terms (`plan_annual`, £18): regular.
+- The first monthly invoice `[effective_at, +1 month)` → new terms: regular.
+
+See §10.2 for credits.
+
+### 9.5 Invoices previously classified non-standard because of ordering
+
+- **Before 7.4b:** none can exist for plan changes, because 7.4b does not exist yet. 7.4a non-standard records from real Dashboard changes are correct as recorded.
+- **After 7.4b:** deferral prevents new cases. If one occurs (for example, after the deferral window), it is never reclassified or rewritten. Financial history and the `payments_non_standard_grants_nothing` constraint are kept.
+- **Remedy [OD-2]:**
+  - recommended: staff review, plus the **existing** audited administrative credit adjustment (reason required) for any allowance the customer should have received;
+  - alternative, not recommended: a new privileged reclassification function.
+
+  Either way no credit is granted twice: the allowance unique key `(subscription_id, period_index)` is untouched, and an administrative adjustment is a separate ledger entry with its own idempotency key.
+
+---
+
+## 10. Credit and billing integrity
+
+### 10.1 Invariants (unchanged architecture)
+
+| Protected item | How 7.4b preserves it |
+|---|---|
+| D59 consumption order, D60 expiry | No change to consumption, `hold_credit`, lots or expiry. A downgrade lowers only **future** grants |
+| Lot sources and triggers, LOT_DRIFT (7.1) | No write to lots, allowances or the ledger outside the existing functions. Acceptance writes `subscriptions` terms columns and `subscription_terms` only |
+| Append-only ledger | No new ledger entry type. No grant outside `allocate_current_allowance` |
+| Purchased pool, signup credits | Untouched. `signup_credits` and `credit_rollover` stay off |
+| Billing calendar | Unchanged: monthly from the stored anchor; the anchor is preserved [P14] and checked (step 8) |
+| No new credit source | None added. Upgrades grant nothing until the new period's paid regular invoice |
+| No credit before payment | `paid_through` gate unchanged |
+| Price-link guard (3600), catalogue terms guard (3500) | `credit_products` never written |
+| 7.4a protections | Body unchanged except the acceptance call (S-1); unmatched changes are held as before |
+| D6 / D8 | Bodies unchanged except the credit-free P12 hook (S-2) |
+
+### 10.2 Worked credit sequences
+
+**Monthly upgrade (Starter → Business), anchor the 17th:**
+- the period that ends 17 Jan was granted 5 (Starter);
+- at 17 Jan the transition is accepted;
+- the £14 invoice for 17 Jan–17 Feb is regular → `paid_through` = 17 Feb → period index 1 is granted 40, once;
+- the 5 Starter credits expire as before (D60).
+
+**Downgrade (Business → Starter):**
+- the current period keeps its 40 credits until its normal expiry (P5, D60);
+- the next period grants 5.
+
+**Legacy annual → Starter, anchor 17 Dec 2026:**
+- periods 0–11 (monthly) were granted 5 each under the annual terms; `paid_through` = 17 Dec 2027;
+- at 17 Dec 2027 the change is accepted (`expected_fields` = `{product, interval}`, because the credits are both 5);
+- the first monthly invoice → `paid_through` = 17 Jan 2028 → period index 12 granted 5;
+- no period is skipped (index 12 was never granted under the annual terms, because `period_start = paid_through`) and none is doubled (unique index).
+
+**Failed renewal after acceptance:** no grant until paid; no reversion (P6).
+
+---
+
+## 11. Security and RLS
+
+**Authority:**
+- **Server action** `requestPlanChange(form)` / `withdrawPlanChange(form)` in `app/(dashboard)/dashboard/_actions/billing.ts`:
+  - the organisation comes from `aiActor(form organisation_id, 'admin')`, so membership and role are verified on the server and a client-supplied id alone grants nothing;
+  - the target is a **product key** validated against `PRODUCT_KEYS` and the catalogue; prices, schedule ids and boundaries are resolved on the server only, so the customer cannot supply a price or schedule id;
+  - nonce: `^[0-9a-f-]{36}$`.
+- **SQL:** `begin_plan_change` and `withdraw_plan_change` check the actor's `organisation_members` role (owner or admin; D27) independently. The subscription is bound through `organisations.stripe_customer_id` and the stored `subscriptions` row.
+- **Stripe binding:**
+  - the schedule is created from the stored `stripe_subscription_id`;
+  - the server verifies that the schedule's `customer` equals the organisation's `stripe_customer_id` and its `subscription` equals the stored id before confirming.
+
+**RLS and grants:**
+- `plan_change_requests` and `subscription_terms`: RLS enabled.
+- `select` for `authenticated` uses `app.has_org_role(organisation_id, 'admin')`, as `payments` and `subscription_changes` do.
+- No insert, update or delete grant to `anon` or `authenticated`. Writes only through `security definer` functions executable by `service_role` (existing pattern; SEC-L5: no default PUBLIC EXECUTE).
+- Editors and viewers see the current plan through the existing credits summary only.
+
+**Webhooks:**
+- signature verification and the live-event refusal are unchanged;
+- schedule events go through the same entry point.
+
+**Tamper resistance:**
+- immutable request fields (trigger);
+- append-only terms history;
+- transitions audited in `audit_logs` (append-only, Stage 2 guards).
+
+**Platform admin:**
+- `resolve_stalled_plan_change` requires platform admin (same check as `resolve_subscription_change`);
+- N10 (admin identity and MFA) stays a production blocker [EXT].
+
+**Cross-organisation:**
+- every function compares `p_org` with the subscription's and the request's organisation (FORBIDDEN);
+- `observe_subscription` already does [SRC].
+
+---
+
+## 12. Customer experience (credits page, `app/(dashboard)/dashboard/credits/page.tsx`)
+
+A new **Plan** section. Owners and admins see actions; others see the current plan only.
+
+| State | Shown | Actions |
+|---|---|---|
+| Current plan | Plan name, credits per month, renewal date (`current_period_end`) | "Change plan" (if eligible) |
+| Available plans | Sellable monthly tiers with price and monthly credits; note that the change starts at renewal, there is no partial charge, and credit packs are available now (P4) | Select → confirm |
+| Confirm | "From {current} to {target} on {effective date}"; no proration; current credits unchanged (P5); **legacy:** irreversibility confirmation checkbox (P10, wording D30 [EXT]) | Confirm |
+| Pending (`pending`) | "Processing your request…" | none |
+| Requested (`open`) | "Requested: {target} from {date}." **The current plan stays shown as active** | Replace, Withdraw (until cutoff) |
+| After cutoff | "Changes close one hour before renewal; this request will take effect on {date}" | none |
+| Change accepted (`applied`) | New plan shown as current; history line "Changed from {from} on {date}" | — |
+| Withdrawn | Reason in plain words: by you / cancellation scheduled / refund / dispute / billing change | Request again (if eligible) |
+| Refused | Inline message per refusal code (§7.1) | — |
+| Cancellation scheduled | Existing banner; "Plan changes are unavailable while cancellation is scheduled" | Portal (existing) |
+| Payment failed | Existing failed-renewal message; the accepted plan is shown with "payment due" | Portal (existing) |
+| Reconciling (`stalled`, deferral, release pending) | "Your plan change is being confirmed with our payment provider" | none |
+
+**Rule:** a requested plan is never displayed as active. Only `subscriptions.credit_product_id`, which changes solely on acceptance, drives "current plan".
+
+---
+
+## 13. Notification requirements
+
+All wording depends on D30, D31 and D73 [EXT]. All sends use test transports only.
+
+| Event | Audience | Trigger | Idempotency key |
+|---|---|---|---|
+| `plan_change_requested` | Customer (billing contacts) | `confirm_plan_change` | `request:<id>` |
+| `plan_change_replaced` | Customer | Superseded by a new confirm | `request:<old_id>` |
+| `plan_change_withdrawn` | Customer | Any withdrawal (reason in payload) | `request:<id>` |
+| `plan_change_applied` | Customer | Acceptance | `request:<id>` |
+| `plan_change_failed` | Customer | `fail_plan_change` | `request:<id>` |
+| `billing_review_alert` (existing) | Staff | Mismatch, stalled, foreign schedule, dead release job | existing |
+
+**[OD-3]:**
+- Customer e-mails are implemented as templates but **sent to customers only once D73 is approved**.
+- Until then, the in-app state (§12) is the customer's record, and staff alerts are sent.
+- This applies P12's "notice follows once D73 is approved" consistently.
+
+---
+
+## 14. Test matrix (minimum; existing patterns: `tests/integration/db/*`, `tests/support/fake-stripe.ts`, `tests/migration/*`, `tests/unit/*`)
+
+`fake-stripe.ts` gains schedules: create from subscription, update phases, release, a boundary transition with configurable event order, and `cancel_at`.
+
+| # | Test | Expected |
+|---|---|---|
+| T-1 | Subscription update before the renewal invoice | Accepted on the update; invoice regular; new credits once |
+| T-2 | Invoice before the subscription update | Accepted inside the invoice's observation; regular; update is a no-op |
+| T-2b | Target price reported, period not yet advanced (`in_transition`) | Invoice deferred (500); no payment row; next delivery regular |
+| T-3 | Correct schedule id and boundary | Accepted; terms row `plan_change` at `effective_at` |
+| T-4 | Wrong schedule id (Dashboard-made schedule to the same price) | Mismatch → 7.4a change, review, held; request untouched → stalled after 24 h |
+| T-5 | Wrong target price (our schedule edited) | Mismatch as T-4 |
+| T-6 | Anchor changed | Mismatch; 7.4a anchor change recorded |
+| T-7 | Delayed old-period invoice after acceptance | Regular against old terms; no grant; `paid_through` not shortened |
+| T-8 | Monthly → monthly upgrade and downgrade | Credits per §10.2; D60 expiry unchanged |
+| T-9 | Legacy annual → monthly (and legacy £2 monthly → tier) | Interval accepted only with a request; index 12 granted once; annual invoice regular |
+| T-10 | Duplicate schedule events (×5, concurrent) | One transition, one audit |
+| T-11 | Duplicate subscription events and 10 concurrent observes at the boundary | One acceptance, one terms row |
+| T-12 | Portal cancellation before the transition (`released` then `updated` with `cancel_at`, and reversed order) | Request withdrawn once (`schedule_released` / `schedule_detached`); cancellation stored |
+| T-13 | Normal schedule completion (`released` one period after the transition) | No withdrawal; `stripe_released_at` set |
+| T-14 | Cancel → reactivate → cancel | No request restored; flags follow Stripe; a new request is allowed after reactivation |
+| T-15 | Release job fails; schedule still attached in phase 2 | New request refused `PROCESSING`; natural release completes it |
+| T-16 | Full refund and lost dispute of the current period with an open request | Request withdrawn; release job enqueued; D6/D8 credit effects identical to today |
+| T-16b | Partial refund / won dispute / refund of an older period | Request untouched |
+| T-17 | Failed renewal after acceptance, then paid | No grant until paid; then the new quantity once |
+| T-18 | Missed webhooks; R-opt and reconciliation only (including the step E path) | Accepted and classified correctly |
+| T-19 | Concurrent replace and withdraw; two concurrent requests | One `pending` at a time; supersession correct; no orphan schedule (fake verifies) |
+| T-20 | Isolation: viewer/editor refused; another organisation's request, subscription or terms FORBIDDEN; RLS select matrix | As stated |
+| T-21 | Request refused: cancellation scheduled (stored flag and live `cancel_at`), 7.4a pending, not active, after cutoff, same plan, retired target, missing legacy confirmation | Codes per §7.1 |
+| T-22 | Stripe error on create, on update, and a timeout | `failed`; resolver settles `pending`; created schedule released |
+
+**Static and migration:**
+- **S-1:** `observe_subscription` body identity with 3700 except the allowed blocks.
+- **S-2:** refund and dispute bodies identical except the P12 hook.
+- **S-3:** the stored terms equal the latest terms row for all subscriptions after every test.
+- **S-4:** no function grants EXECUTE to customer roles.
+- **M-1:** precondition, postcondition and backfill of `initial` terms rows.
+- **M-2:** rollback refused once a request or a `plan_change` terms row exists; rollback restores 3700 bodies.
+- **P-1:** the D-R3-4 performance regression (22 measurements, both limits), plus one invoice-path measurement (the terms lookup).
+
+**Not in CI:** V1 (§8.7), opt-in and separately authorised.
+
+---
+
+## 15. Implementation sequence
+
+| Step | Content | Depends on | Must ship together |
+|---|---|---|---|
+| 1 | Migration 3800: tables, guards, RLS, backfill; `subscription_terms_at`; request functions; `try_accept_plan_change`; `observe_subscription` with the acceptance call, the `initial` terms insert and `in_transition`; optional product parameter on the invoice functions; P12 hooks; rollback | — | **Yes: terms history + acceptance + classification-by-period RPC + P12 hooks** (otherwise A3 or P12 regress) |
+| 2 | Stripe API methods and `fake-stripe` schedules | — | Independent (can run in parallel with 1) |
+| 3 | Webhook: pass `schedule`, step E, reconciliation R, deferral, classification by period | 1, 2 | **Yes, with 1 in the same release** (the invoice path must use the terms RPC as soon as acceptance exists) |
+| 4 | Request lifecycle server actions (two-phase, resolver) | 1, 2 | — |
+| 5 | Schedule event handlers; jobs (`release`, `resolve`, `sweep`) | 1–3 | — |
+| 6 | Credits page Plan section | 4 | — |
+| 7 | Notification events and templates (test transport; customer sends gated by D73, OD-3) | 4, 5 | — |
+| 8 | Tests T-1…T-22, S-1…S-4, M-1, M-2, P-1; docs (`stripe.md`, `schema.md`, `jobs.md` runbook, register) | all | — |
+| 9 | V1 test-mode run (separate authorisation), report, independent audit | 8 | — |
+
+**Release gating:**
+- Steps 1 and 3 go into one deploy.
+- Steps 4–7 may follow, but the request UI (6) must not be enabled before 5. Without the release job, Option A's invariant would not hold.
+
+---
+
+## 16. Risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Release in phase 2 behaves unexpectedly [UNV] | V1-a before acceptance; fallback Option B needs an owner decision |
+| Stripe transition not atomic (price before period) [UNV] | `in_transition` deferral; no 7.4a record; retry |
+| A legitimate change falls outside the deferral window | Stalled request + staff review; remedy OD-2; never silent |
+| A schedule we did not create (Dashboard) | Foreign-schedule review; acceptance fails at step 4 |
+| Webhook endpoint missing schedule events | Reconciliation R through subscription events and the hourly sweep |
+| A refund in the window before the release job runs | The request is withdrawn in the same transaction; if Stripe still transitions, the change is unmatched → 7.4a hold and review |
+| Anchors on days 29–31 / 29 Feb on the annual → monthly path | V1-e; existing calendar functions unchanged |
+| Performance | One indexed lookup when a difference exists; one terms lookup per invoice; P-1 |
+| Rollback after use | Refused once requests or `plan_change` terms exist (as 3700) |
+| Customer confusion: the portal drops a change silently | In-app state immediately; e-mail after D73 |
+
+---
+
+## 17. External dependencies (not resolved by this specification)
+
+| Item | Effect |
+|---|---|
+| **D30** legal review | P10 wording, all customer texts (§12, §13), launch |
+| **D31** e-mail provider | Live delivery of §13 |
+| **D73** notification policy | Customer e-mails (OD-3) |
+| **T1–T10 / A1–A8** accounting and VAT | Before live payments (P13). Specification proceeds without A4–A6 |
+| **N10** platform-admin identity and MFA | `resolve_stalled_plan_change`, production |
+| Live price re-approval, Business benchmarking | Live catalogue |
+
+None of these is marked resolved.
+
+---
+
+## 18. Acceptance criteria (for the future implementation)
+
+1. All of T-1…T-22, S-1…S-4, M-1, M-2 pass locally and in CI on the first attempt. Any failed attempt is disclosed.
+2. P-1: the D-R3-4 regression passes both limits (≤ 25 % and ≤ 5 ms) for all measurements.
+3. No change to lots, ledger types, D59/D60, the D6/D8 bodies (except S-2), `credit_products`, or switches.
+4. The rollback refuses after use and restores 3700 before use.
+5. V1-a to V1-e pass in a separately authorised Stripe test-mode run, or their failures are reported for an owner decision.
+6. An independent audit and owner acceptance.
+
+---
+
+## 19. Decisions requiring owner approval
+
+These are specification-level choices. None reopens P1–P13.
+
+| # | Decision | Recommendation |
+|---|---|---|
+| **OD-1** | Schedule lifecycle | **Option A**: release after acceptance (§4.6), subject to V1-a |
+| **OD-2** | Remedy for an invoice classified non-standard despite the safeguards | **No reclassification**; staff use the existing audited administrative adjustment (§9.5) |
+| **OD-3** | Customer plan-change e-mails before D73 | **In-app state only** for customers until D73; staff alerts immediately (§13) |
+| **OD-4** | Meaning of "current billing period" for P12 | A **regular** subscription-invoice payment whose `period_start` equals the subscription's stored `current_period_start`. Non-standard payments do not withdraw |
+| **OD-5** | Deferral window for renewal invoices awaiting acceptance | **24 hours** after `effective_at`; then normal classification and a stalled review |
+| **OD-6** | Mismatch handling | **Fail closed**: no automatic acceptance; request becomes `stalled`; staff close it after the 7.4a review |
+| **OD-7** | `cancellation_scheduled` e-mail key | Change to `subscription:canceled_at` so repeated cancellations notify (customer-facing; with D73) |
+| **OD-8** | Verification run V1 (§8.7) | Authorise before Stage 7.4b acceptance (not before implementation) |
+
+**Explicitly not decided here:**
+- in-app cancellation (§4.3, future feature);
+- annual tiers (D64-B);
+- proportional top-ups (P3).
