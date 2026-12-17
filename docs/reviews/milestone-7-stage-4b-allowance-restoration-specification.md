@@ -10,10 +10,10 @@
 | Origin | Owner decisions of 2026-12-17: OD-2a (historical payments are never rewritten or automatically reclassified) and OD-2b (option B: dedicated allowance restoration, separate specification; option A, the purchased-credit adjustment, in development and test mode only) |
 | Depends on | Stage 7.4b specification (`docs/reviews/milestone-7-stage-4b-technical-specification.md`), especially §9.5 and the terms history `subscription_terms` (migration 3800) |
 | Proposed migration | `20261217003900_allowance_restoration.sql` (after 3800), with a guarded rollback |
-| Revision | **Rev. 3** (2026-12-17): resolves F-OD2B-03 (no allowance after a terminal refund or lost dispute; §3.2, §5.1, §7A.5, §9.1, §9.3, §10.3, §14, §17) and corrects the Rev. 2 §9.3 observation, which was inaccurate. Rev. 2 (`c7b1f8f`): F-OD2B-01 (entitlement provenance of future allowances) and F-OD2B-02 (R-D4 split into R-D4a and R-D4b). Rev. 1: `66a4402` |
+| Revision | **Rev. 3.1** (2026-12-17): review clarification. Terminal-state precedence is made explicit and deterministic (§9.4), and the earlier statement that a lost dispute also records a full refund is corrected: that was the superseded 1700 behaviour (§3, §9.1, §10.3, I-27). No design change. **Rev. 3** (`a8ce87e`): resolves F-OD2B-03 (no allowance after a terminal refund or lost dispute; §3.2, §5.1, §7A.5, §9.1, §9.3, §10.3, §14, §17) and corrects the Rev. 2 §9.3 observation, which was inaccurate. Rev. 2 (`c7b1f8f`): F-OD2B-01 (entitlement provenance of future allowances) and F-OD2B-02 (R-D4 split into R-D4a and R-D4b). Rev. 1: `66a4402` |
 
 **Evidence markers:**
-- **[SRC]**: verified in the source at `c7b1f8f`;
+- **[SRC]**: verified in the source at `a8ce87e`;
 - **[NEW]**: proposed here;
 - **[R-Dn]**: needs owner approval (§16);
 - **[EXT]**: external dependency.
@@ -88,7 +88,7 @@ No new ledger type, credit source or lot source is introduced.
 | A credit lot (`credit_grants`, source `subscription`) is created and kept in step **only** by trigger T-A (`credit_lot_sync_allowance`, after insert or update). `subscription_allowances_period_guard` (before update) protects period fields | 3100 line 683; 3300 line 143 |
 | A full refund of a **regular** invoice: `void_allowance_for_refund` sets `paid_through := least(paid_through, greatest(now, period_start))`, then voids the **active** allowances in the payment's range. A **non-standard** invoice voids nothing and leaves `paid_through` | 3700 lines 514–563 |
 | A dispute of a **regular** invoice: `app.dispute_hold` restricts the unused part of the **active** allowances that exist in the range when the dispute opens. `app.dispute_release` releases (won) or releases and expires (lost) **every** allowance in the range, including allowances created after the dispute opened, then (lost) truncates `paid_through` as for a refund. **Non-standard**: nothing | 3700 lines 567–730 |
-| `record_dispute` and `record_charge_refund` take `app.lock_balance(org)` first; a lost dispute also records a full refund | 1700 lines 367, 420; 1800 lines 203, 405–460 |
+| `record_dispute` and `record_charge_refund` take `app.lock_balance(org)` first. **A lost dispute does not run the refund path.** In the current `record_dispute` (1800, which supersedes 1700), a lost dispute calls `app.dispute_hold` (if no earlier state) and `app.dispute_release(p_remove => true)`, after setting `dispute_status = 'lost'`. It does not call `record_charge_refund` or `void_allowance_for_refund`, and it leaves `amount_refunded_minor` and the refund status unchanged. The superseded 1700 version did call `record_charge_refund`. Refunds and disputes reach the database as **separate webhook events** (`charge.refunded` → `record_charge_refund`; `charge.dispute.*` → `record_dispute`), each in its own transaction | 1700 lines 367, 420, 442 (superseded); 1800 lines 203, 405–460; `lib/payments/webhook.ts` lines 147–153, 632–690 |
 | `app.is_platform_admin(p_user)` checks `platform_admins` only; caller identity and MFA are not verified (N10) | 0200 |
 | A non-standard payment carries `non_standard_reason` ∈ {`proration`, `change_pending`, `multiple_or_missing_lines`, `price_not_stored_product`, `currency_mismatch`, `amount_mismatch`} | 3700; `lib/payments/webhook.ts` |
 
@@ -144,8 +144,8 @@ full refund / lost dispute ─▶ restoration terminal_state set ─▶ T-G skip
 | `proposed_by`, `proposed_at`, `decided_by`, `decided_at`, `decision_note` | `check (decided_by is null or decided_by <> proposed_by)` |
 | `previous_paid_through`, `new_paid_through` | set at approval |
 | `approved_txid` xid8 null | `pg_current_xact_id()` of the approving transaction (§7A.2) |
-| **`terminal_state`** text null | `refunded` \| `dispute_lost`; set **once**, only on an `approved` row, by the §9.1 refund or lost-dispute block in the same transaction as the payment's status change; never cleared (F-OD2B-03) |
-| **`terminal_at`**, **`terminal_key`** | time and the refund or dispute key that set it |
+| **`terminal_state`** text null | `refunded` \| `dispute_lost`; set **once**, only on an `approved` row, only through `app.set_restoration_terminal` (§9.4), in the same transaction as the refund or lost-dispute processing; never cleared or overwritten (F-OD2B-03) |
+| **`terminal_at`**, **`terminal_event`**, **`terminal_key`** | time; the triggering event (`charge_refund` \| `dispute_lost`); and its identifier (the refund key `refund:<charge>:<amount>` or the Stripe dispute id) |
 | `idempotency_key` text not null **unique** | the proposer's key |
 
 **Constraints:**
@@ -166,7 +166,7 @@ full refund / lost dispute ─▶ restoration terminal_state set ─▶ T-G skip
 
 - **Written only by trigger T-R** (§7A.2); no function or role inserts into it directly.
 - Both tables are **append-only**: update and delete are refused (`app.reject_mutation`, `app.reject_truncate`).
-- The one exception is a guard-trigger-checked update of `allowance_restorations` that sets `status` from `proposed` to `approved`, `rejected` or `cancelled` once, with `decided_*`, `*_paid_through` and `approved_txid` set once; and, on an `approved` row only, `terminal_state`, `terminal_at` and `terminal_key` set once from null. All other columns are immutable, including the window, and no column is ever cleared.
+- The one exception is a guard-trigger-checked update of `allowance_restorations` that sets `status` from `proposed` to `approved`, `rejected` or `cancelled` once, with `decided_*`, `*_paid_through` and `approved_txid` set once; and, on an `approved` row only, `terminal_state`, `terminal_at`, `terminal_event` and `terminal_key` set once from null, together. All other columns are immutable, including the window, and no column is ever cleared.
 
 ### 5.3 Protection
 
@@ -300,6 +300,7 @@ Option D was selected because it is the only option that is both **complete** (l
 | `public.reject_allowance_restoration(p_restoration, p_admin, p_note)` | `proposed → rejected` | `p_admin ≠ proposed_by`; note required |
 | `public.cancel_allowance_restoration(p_restoration, p_admin, p_note)` | `proposed → cancelled` | |
 | `app.restoration_allowance_ids(p_payment)` | Returns the item allowance ids of the payment's approved restoration (origins `restored` and `allocated`) | Used by §9 |
+| `app.set_restoration_terminal(p_payment, p_event, p_key)` | The only writer of the terminal columns (§9.4). Under the caller's locks: `update … set terminal_state = …, terminal_at, terminal_event, terminal_key … where id = <approved restoration of p_payment> and terminal_state is null`; on a transition it writes audit `billing.allowance_restoration_terminal`. Returns whether a transition happened | Called only from the §9.1 blocks |
 | `app.assert_restoration_links(p_restoration)` | Raises `LINK_DRIFT` (errcode `PL002`) unless the set of allowances of the subscription with `period_start` in the window equals the item set of the restoration | Used by §9 and by the daily integrity sweep (read-only report form) |
 
 **Why `paid_through` becomes `window_end`.** `record_invoice_paid` would have set it for a regular invoice. It is what lets normal allocation grant the later months of the window. The payment row is not touched (OD-2a).
@@ -318,12 +319,12 @@ Option D was selected because it is the only option that is both **complete** (l
 
 | Event | Effect on linked allowances (identical to a regular invoice) |
 |---|---|
-| Full refund (D6), including a lost dispute's refund | Each **active** linked allowance: unused credits voided (ledger `subscription_expiry`, key `<refund key>:<allowance>`), status `voided`. `paid_through := least(paid_through, greatest(now(), payment.period_start))` (regular rule). **New:** the restoration's `terminal_state := 'refunded'` (if null), so T-G blocks every later allowance in the window |
+| Full refund (D6) (`charge.refunded` reaching the full amount) | Each **active** linked allowance: unused credits voided (ledger `subscription_expiry`, key `<refund key>:<allowance>`), status `voided`. `paid_through := least(paid_through, greatest(now(), payment.period_start))` (regular rule). **New:** `app.set_restoration_terminal(payment, 'charge_refund', <refund key>)` (§9.4), so T-G blocks every later allowance in the window |
 | Partial refund | Unchanged existing behaviour: `partially_refunded` plus staff review; nothing voided |
 | Dispute opened (D8) | Unused credits of each **active** linked allowance that exists at that moment are restricted |
 | Dispute open (until resolved) | Not terminal. Allocation continues in the window (regular D8 parity); new allowances are linked by T-R and are subject to the later outcome |
 | Dispute won | All linked allowances: restricted credits released. **Not terminal:** `paid_through` is not changed, so the remaining window periods are granted normally up to `window_end`, the entitlement the payment still pays for. If a full refund had already made the restoration terminal, the win does not clear it |
-| Dispute lost | All linked allowances, including those allocated while the dispute was open: released and expired, active ones voided; then `paid_through` truncated. **New:** `terminal_state := 'dispute_lost'` (if null) |
+| Dispute lost | All linked allowances, including those allocated while the dispute was open: released and expired, active ones voided; then `paid_through` truncated. **New:** `app.set_restoration_terminal(payment, 'dispute_lost', <Stripe dispute id>)` (§9.4). This is the lost-dispute path itself, not a refund |
 
 **Parity, not new policy.** Regular D8 does not hold allowances allocated while a dispute is open; they are removed if the dispute is lost. Restored payments behave identically. Changing that would be a D8 decision and is not made here.
 
@@ -357,6 +358,39 @@ The regular range loops in the same three functions gain one predicate, `and not
 **Regular payments: same issue?** Partly, and it is **not changed here** (requirement 9).
 - **O-1 (residual, regular).** Regular payments rely on the same truncation. In the normal flow it is sufficient, for the reason above. A regular refunded payment has no terminal guard, so if `paid_through` were later re-extended over its range (an overlapping regular invoice, which Stripe does not normally produce, since proration is non-standard; or a test clock moved backwards), allocation could create an allowance in the refunded range. Range attribution would then make it look like the refunded payment's, without processing. Closing this for regular payments would need an equivalent guard keyed by payment (an architectural change to the regular path) and is a **separate owner decision**. It is not part of OD-2b.
 - **O-2 (pre-existing D6 behaviour, regular).** The truncation `least(paid_through, greatest(now(), period_start))` also applies when an **old** invoice is refunded after its period has ended. It then ends the entitlement that a **later** invoice paid for (`paid_through := now()`). Whether D6 intends this is a **separate owner decision**. Restored payments follow the regular rule by parity, so this specification neither fixes nor worsens it.
+
+### 9.4 Terminal-state precedence (Rev. 3.1 clarification)
+
+**Event sequence in the existing design [SRC].** A full refund and a lost dispute are two different Stripe events, handled by two different functions in two different transactions (§3):
+- a lost dispute runs `record_dispute` → `app.dispute_release(p_remove => true)`;
+- a refund runs `record_charge_refund` → `void_allowance_for_refund`.
+
+The current `record_dispute` never executes the refund path. The opposite statement in Rev. 2 and Rev. 3 described the superseded 1700 function and is corrected here. Both functions take `app.lock_balance(org)` first, so the two transactions for one payment are serialised.
+
+**Rule.** The precedence is technical, not commercial: both states have identical credit effects (§9.1) and both activate T-G for the whole window.
+
+| # | Rule |
+|---|---|
+| P1 | A full refund sets `terminal_state = 'refunded'` (`terminal_event = 'charge_refund'`) if, and only if, it is null |
+| P2 | A lost dispute sets `terminal_state = 'dispute_lost'` (`terminal_event = 'dispute_lost'`) if, and only if, it is null |
+| P3 | **First committed terminal event wins.** The transactions are serialised by the balance lock; the second finds the value set and changes nothing. The terminal columns are never overwritten or cleared, enforced by the `where terminal_state is null` update and the guard trigger (§5.2) |
+| P4 | **Within one transaction** (not possible with the current functions; stated so that a future change cannot make it ambiguous): the label is taken from the payment's recorded dispute state at the moment of the call. If `payments.dispute_status = 'lost'`, which `record_dispute` sets before it calls `dispute_release`, the state is `dispute_lost`, with `terminal_event = 'dispute_lost'` and `terminal_key = payments.stripe_dispute_id`; otherwise `refunded`, with the refund key. One transaction therefore yields exactly one deterministic state whatever the internal call order, and the set-once update prevents a second write. Static test S-R4 asserts that `record_dispute` still does not call the refund path; any change to that needs this rule re-reviewed |
+| P5 | Every transition writes **one** audit record `billing.allowance_restoration_terminal` with: restoration id, payment id, Stripe invoice and charge ids, state, triggering event, its identifier (refund key or Stripe dispute id) and the time |
+| P6 | A later event on an already terminal restoration writes no terminal audit. It is still recorded by its own existing audit (`credit.allowance_voided`, `credit.dispute_removed`, `billing.dispute_*`) |
+
+**Combined sequences (all idempotent; no credit adjustment repeated):**
+
+| Sequence | Result |
+|---|---|
+| Lost dispute, then a full-refund event for the same charge | Lost transaction: linked allowances released, expired and voided; `paid_through` truncated; `dispute_lost` set. Refund transaction: `amount_refunded_minor` is still 0, so `record_charge_refund` proceeds as today. `void_allowance_for_refund` finds no **active** linked allowance, so it writes no ledger entry and voids 0. The truncation is unchanged, because `paid_through` is already earlier. Payment status → `refunded`, existing behaviour. `set_restoration_terminal` makes no change, so the state stays `dispute_lost` |
+| Full refund, then lost dispute | Refund transaction: voids and sets `refunded`. Lost transaction: `dispute_release` finds nothing restricted or available on the voided allowances (writes only when `n > 0`); no change; the state stays `refunded` |
+| Replay of the lost-dispute webhook | `record_dispute` returns `duplicate` (previous state `lost`): nothing runs |
+| Replay of the refund webhook | `record_charge_refund` returns `duplicate` (`amount_refunded_minor` already equals the total), and `void_allowance_for_refund` also checks its audit key: nothing runs |
+| Dispute won | Not terminal (§9.1); never clears an existing terminal state |
+
+Both states activate T-G for the **entire window** (§7A.5 checks `terminal_state is not null`, not its value), so no later allowance is created in either case.
+
+**Owner decision?** None needed. Which label is recorded does not change credits, refunds, dispute handling or customer outcome; it only records which event ended the entitlement first. D6, D8, O-1 and O-2 are unchanged.
 
 ---
 
@@ -400,7 +434,7 @@ It is checked by `app.assert_restoration_links` before any refund or dispute act
 | Approval vs allocation (`ensure_allowance_locked`) | Both hold the balance lock. If allocation commits first it cannot create a window allowance, because `paid_through <= window_start`. If the approval commits first, later allocation inserts are linked by T-R |
 | Approval vs refund or dispute | Balance lock. If the refund or dispute commits first, E3 fails the approval. If it commits after, §9.1 applies to the linked allowances |
 | Allocation vs full refund or lost dispute | Balance lock (existing). If allocation commits first, its allowance is linked (T-R) and processed by the refund in its own transaction. If the refund commits first, `terminal_state` is set before commit, so every later allocation finds T-G blocking and `paid_through` truncated. There is no interleaving in which an allowance is inserted after the terminal state without being blocked |
-| Refund or lost dispute retried, or both arriving (a lost dispute also records a full refund) | `terminal_state` is set once (`where terminal_state is null`); the first event's state and key are kept; the existing refund and dispute idempotency is unchanged |
+| Refund or lost dispute retried, or both arriving for one payment (separate events, serialised by the balance lock) | §9.4: first committed terminal event wins; the state is set once (`where terminal_state is null`) with one audit record; later and replayed events change neither the state nor credits; existing refund and dispute idempotency unchanged |
 | Dispute won vs allocation | Not terminal; normal allocation and T-R linking |
 | Retried allocation in a terminal window | T-G skips again; no row, no ledger, no audit; idempotent |
 | Two approvals of one restoration | Restoration row lock; the second returns `duplicate` |
@@ -482,10 +516,11 @@ It is checked by `app.assert_restoration_links` before any refund or dispute act
 | **I-24** | As I-23 but `paid_through` re-extended afterwards by a fixture regular invoice overlapping the window (and, separately, by a test clock moved backwards) | T-G skips; no allowance in the window; the sweep reports the entitled terminal window |
 | **I-25** | Annual restoration; dispute lost in month 4; test clock advanced to months 5–12 with `paid_through` forced past `window_end` | No allowance for months 5–12; `terminal_state = 'dispute_lost'` |
 | **I-26** | Dispute won in month 4 | Not terminal; months 5–12 allocated and linked normally up to `window_end` |
-| **I-27** | Lost dispute followed by its full refund event; duplicate refund webhook | `terminal_state` set once (`dispute_lost`); no second effect |
+| **I-27** | Annual restoration with linked allowances (one held by the dispute). (a) Lost dispute, then a full-refund event for the same charge; (b) the reverse order; (c) each webhook replayed; (d) direct SQL test that calls `set_restoration_terminal` twice in one transaction, `refunded` first with `dispute_status = 'lost'` | (a) `dispute_lost`; (b) `refunded`; each linked allowance voided or expired exactly once (ledger entries counted per allowance); the second event writes no `subscription_expiry` or `dispute_*` ledger entry; one `billing.allowance_restoration_terminal` audit; (c) `duplicate`, nothing changed; (d) `dispute_lost`, one write; after each case, allocation attempts with `paid_through` forced past `window_end` create no allowance |
 | **I-28** | Concurrency: allocation vs full refund in both commit orders | Either linked and voided, or never created; never an active linked allowance after the terminal state |
 | **I-29** | Regular payment refund, with and without restorations present | Identical to 3800 behaviour (T-G and T-R inert for unlinked windows) |
 | S-R1, S-R2 | Static body identity (§9.2) | As stated |
+| S-R4 | `record_dispute` calls neither `record_charge_refund` nor `void_allowance_for_refund`; the terminal columns are written only by `app.set_restoration_terminal` (§9.4, P4) | As stated |
 | S-R3 | `allocate_current_allowance`, `entitled_subscription`, T-A and the period guard unchanged from 3800 | As stated |
 | M-1, M-2 | Migration pre/post conditions; rollback refused once any restoration exists | As stated |
 | P-1 | D-R3-4 performance on allocation, refund and dispute paths (T-G and T-R added) | Both limits |
