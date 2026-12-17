@@ -441,3 +441,14 @@ No material architectural conflict was found.
 - No legacy Stripe price archived or modified. No subscriber migrated, repriced or cancelled.
 - Credit packs unchanged. Switches `credit_rollover` and `signup_credits` **off**.
 - ADR 0006 stays **Proposed**.
+
+## 16. Post-audit addendum (2026-12-17): finding F2
+
+The independent audit of this stage found **F2, Stripe price reassignment**: `sync_stripe_prices`
+(1700) could replace a product's Stripe price, after which subscribers still billed on the previous
+price would no longer be recognised. That contradicted §8's "legacy prices stay recognised" for the
+case of a changed `STRIPE_PRICE_*` value. It is addressed separately in Stage 7.3c (migration 3600,
+`docs/reviews/milestone-7-stage-3c-implementation-report.md`). The audit also surfaced, during the
+7.3c work, that this stage's seed change broke the local-only `scripts/m7-template.sh` (the seed
+names `sellable`, which does not exist at its base version 3000); fixed in 7.3c (§9 there). Nothing
+in §1–§15 above is rewritten.

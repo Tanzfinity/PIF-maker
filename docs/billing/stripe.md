@@ -63,6 +63,18 @@ used, the server retrieves it from Stripe and calls `sync_stripe_prices`. That f
 with `PRICING_MISMATCH` if the amount, currency, interval or tax behaviour differs, or if the
 Price is inactive. A Stripe Price can therefore never change what a customer pays or receives.
 
+**Price links are fixed once used (Stage 7.3c, migration 3600, audit finding F2).** Stripe
+subscriptions keep the Price they were created with, and `product_for_stripe_price` recognises only
+the Price linked in `credit_products`. Once a checkout session, subscription or payment references a
+product, its `stripe_price_id` and `stripe_livemode` cannot change (trigger
+`credit_products_price_guard`, error `PRICE_LINKED`), whether through `sync_stripe_prices` or
+direct SQL. Still allowed: the first link, repeating the identical link, and correcting the link of
+a product no billing record references. Checkout maps `PRICE_LINKED` to `PRODUCT_UNAVAILABLE` before
+any Stripe Checkout Session is created, so a changed `STRIPE_PRICE_*` value for a product in use
+stops new checkouts for it instead of silently orphaning its subscribers. A product that needs a
+different Stripe Price after its first sale is a new product (new key), as for its commercial terms.
+Live prices must be linked in a database without test-mode billing history.
+
 **Offered versus recognised (Stage 7.3a, migration 3400).** `credit_products.active` means
 *recognised*: `product_for_stripe_price` keeps mapping the product's Price for webhooks, invoices,
 refunds, disputes and reconciliation. `credit_products.sellable` means *offered*: a new Checkout may
@@ -321,6 +333,14 @@ The billing integration tests prove:
   - the reference products are correct;
   - every billing function is callable by the server only;
   - customers see only their own checkouts.
+- **Price-link guard (Stage 7.3c, F2):** first link, identical repeats (also concurrent) and a
+  correction of an unused product are accepted; once a checkout session, subscription or payment
+  references a product, a different price, a change to null and a live/test flip are refused
+  (`PRICE_LINKED`) through `sync_stripe_prices` and direct SQL; checkout fails with
+  `PRODUCT_UNAVAILABLE` before any Stripe session; after refused re-links, legacy and tier renewals,
+  a failed renewal, a subscription update, a late pack completion, a refund and a dispute all stay
+  recognised. Running the real test-mode project (§9) and the database suite against the same local
+  database links different price IDs: run `npx supabase db reset` between them.
 
 The existing credit-engine tests (`tests/integration/db/credits.test.ts`, `generation.test.ts`)
 continue to cover allowances, expiry, reservations, concurrency and isolation.
@@ -368,20 +388,22 @@ legacy subscriber scenarios) is in `docs/reviews/milestone-7-stage-3b-implementa
    user, and restricted API keys where possible.
 3. Run `scripts/stripe-setup.mts` against the live account (with the live override), and register
    the webhook endpoint with the pinned API version and the handled events (§5).
-4. Open decisions: D5 (purchased-credit dormancy and expiry wording), D7/D65 (plan switching, a
+4. Link the live Prices in a database with no test-mode billing history: once a product is
+   referenced, its Stripe link cannot change (Stage 7.3c, `PRICE_LINKED`).
+5. Open decisions: D5 (purchased-credit dormancy and expiry wording), D7/D65 (plan switching, a
    prerequisite for live sales of the Stage 7.3b tiers), live re-approval of the D64-A prices
    (Business benchmarking), and the
    VAT questions T1–T10 (`docs/billing/tax-questions.md`). D6, D8, D27, D28 and D29 are approved.
-5. **Legal review (D30, blocking):** terms, refund and cancellation wording, the 14-day
+6. **Legal review (D30, blocking):** terms, refund and cancellation wording, the 14-day
    cancellation right and its waiver, and every disclosure and consent record listed in
    `docs/compliance/billing-consumer-disclosures.md`. The consent capture is built only after
    that review.
-6. Customer emails: choose and approve a live provider for §11 (Resend is a paid service above
+7. Customer emails: choose and approve a live provider for §11 (Resend is a paid service above
    its free tier and needs your approval), verify the sending domain, and have the email wording
    reviewed with the terms.
-7. Monitoring of `stripe_events` with status `failed` or `needs_review`, and of the review audit
+8. Monitoring of `stripe_events` with status `failed` or `needs_review`, and of the review audit
    rows, in the admin area.
-8. Remove the test credential from the development environment if it is no longer needed (§12).
+9. Remove the test credential from the development environment if it is no longer needed (§12).
 
 ## 11. Billing emails (D31: architecture and templates, test delivery only)
 

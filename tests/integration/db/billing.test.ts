@@ -18,7 +18,20 @@ import {
   type WebhookDeps,
 } from '@/lib/payments/webhook';
 import { FakeStripe, rid } from '../../support/fake-stripe';
-import { addMember, addMonths, asUser, balance, createUser, errorOf, one, pool, setClock, sql, svc } from './helpers';
+import {
+  addMember,
+  addMonths,
+  asService,
+  asUser,
+  balance,
+  createUser,
+  errorOf,
+  one,
+  pool,
+  setClock,
+  sql,
+  svc,
+} from './helpers';
 
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
@@ -2204,7 +2217,17 @@ describe('Stage 7.3b: commercial catalogue', () => {
           ]),
         ]),
       ),
-    ).toMatch(/duplicate key|unique/i);
+      // Stage 7.3c: once plan_basic is referenced by billing records (earlier tests in a reused
+      // database), the price-link guard refuses first (PRICE_LINKED); otherwise the unique index does.
+    ).toMatch(/duplicate key|unique|^PRICE_LINKED: product plan_basic/i);
+    expect(
+      await sql(
+        `select key, stripe_price_id from public.credit_products where key in ('plan_basic', 'plan_starter') order by key`,
+      ),
+    ).toEqual([
+      { key: 'plan_basic', stripe_price_id: PRICE.plan_basic },
+      { key: 'plan_starter', stripe_price_id: PRICE.plan_starter },
+    ]);
   });
 
   it('5: a new legacy checkout is refused before any Stripe call and by the database', async () => {
@@ -2532,6 +2555,398 @@ describe('Stage 7.3b: commercial catalogue', () => {
   });
 
   it('switches stay off', async () => {
+    expect(
+      await sql(
+        `select key, enabled from app.feature_flags where key in ('credit_rollover', 'signup_credits') order by key`,
+      ),
+    ).toEqual([
+      { key: 'credit_rollover', enabled: false },
+      { key: 'signup_credits', enabled: false },
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Stage 7.3c (audit finding F2): once billing records reference a product, its Stripe price link
+// (stripe_price_id, stripe_livemode) cannot change, so subscribers billed on that price stay
+// recognised. docs/reviews/milestone-7-stage-3c-implementation-report.md §6 maps tests to proofs.
+describe('Stage 7.3c: Stripe price-link guard', () => {
+  const env: CheckoutDeps['env'] = {
+    APP_URL: 'http://localhost:3000',
+    TAX_MODE: 'off',
+    TAX_ID_COLLECTION: false,
+    TAX_REQUIRE_BILLING_ADDRESS: true,
+    CHECKOUT_EXPIRY_MINUTES: 30,
+    STRIPE_PORTAL_CONFIGURATION: undefined,
+  };
+  const prices = () =>
+    loadPricing(Object.fromEntries(Object.entries(PRICE).map(([k, v]) => [`STRIPE_PRICE_${k.toUpperCase()}`, v])));
+  const cdeps = (): CheckoutDeps => ({ api: stripe, db, env, prices: prices() });
+  type Key = keyof typeof PRICE;
+  const mapping = (key: Key, over: Record<string, unknown> = {}) => ({
+    key,
+    stripe_price_id: PRICE[key],
+    amount_minor: AMOUNT[key],
+    currency: 'gbp',
+    interval: key === 'plan_annual' ? 'year' : key.startsWith('plan_') ? 'month' : null,
+    tax_behavior: 'inclusive',
+    active: true,
+    livemode: false,
+    ...over,
+  });
+  const sync = (entries: Record<string, unknown>[]) => svc<number>('sync_stripe_prices', [JSON.stringify(entries)]);
+  const link = (key: Key) =>
+    one<{ stripe_price_id: string | null; stripe_livemode: boolean | null }>(
+      `select stripe_price_id, stripe_livemode from public.credit_products where key = $1`,
+      [key],
+    );
+  const linkAudits = () =>
+    one<{ n: number }>(`select count(*)::int as n from public.audit_logs where action = 'billing.price_linked'`);
+  const recognised = (price: string) => svc<string | null>('product_for_stripe_price', [price]);
+  const reconciliationClean = async () => {
+    expect(await sql(`select * from public.reconcile_balances()`)).toEqual([]);
+    expect(await sql(`select * from public.reconcile_lots()`)).toEqual([]);
+  };
+  const unix = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
+
+  /** Every way of moving a referenced product's link is refused, and nothing changes. */
+  async function expectLinkFixed(key: Key) {
+    const before = await link(key);
+    const audits = await linkAudits();
+    for (const over of [{ stripe_price_id: `${PRICE[key]}x73c` }, { livemode: true }]) {
+      expect(await errorOf(sync([mapping(key, over)])), JSON.stringify(over)).toMatch(/^PRICE_LINKED: product /);
+    }
+    for (const set of [`stripe_price_id = 'price_x73c'`, 'stripe_price_id = null', 'stripe_livemode = true']) {
+      expect(await errorOf(sql(`update public.credit_products set ${set} where key = $1`, [key])), set).toMatch(
+        /^PRICE_LINKED: product /,
+      );
+      expect(
+        await errorOf(asService((c) => c.query(`update public.credit_products set ${set} where key = $1`, [key]))),
+        `service_role: ${set}`,
+      ).toMatch(/PRICE_LINKED|permission denied/);
+    }
+    expect(await link(key)).toEqual(before);
+    expect(await linkAudits()).toEqual(audits);
+    expect(await recognised(PRICE[key])).toBe(key);
+    expect(await recognised(`${PRICE[key]}x73c`)).toBeNull();
+  }
+
+  async function renew(sub: { id: string }, start: string, end: string, priceId: string, amount: number) {
+    await setClock(new Date(new Date(start).getTime() + 3_600_000).toISOString());
+    const s = stripe.subscriptions.get(sub.id) as {
+      items: { data: { current_period_start: number; current_period_end: number }[] };
+    };
+    s.items.data[0].current_period_start = unix(start);
+    s.items.data[0].current_period_end = unix(end);
+    const inv = stripe.invoice({ subscription: sub.id, priceId, start, end, amount });
+    expect((await send('invoice.paid', inv)).body).toMatchObject({ outcome: 'processed' });
+    return inv;
+  }
+
+  it('first link, a correction on an unused product, then refusal once referenced (one rolled-back transaction)', async () => {
+    const c = await pool.connect();
+    try {
+      await c.query('begin');
+      await c.query(
+        `insert into public.credit_products (key, kind, credits, amount_minor, currency, interval, active, sellable)
+         values ('m73c_probe', 'credit_pack', 1, 999, 'GBP', null, true, false)`,
+      );
+      await c.query(`select set_config('role', 'service_role', true)`);
+      const probe = (price: string, livemode = false) =>
+        c.query(`select public.sync_stripe_prices($1::jsonb) as n`, [
+          JSON.stringify([
+            {
+              key: 'm73c_probe',
+              stripe_price_id: price,
+              amount_minor: 999,
+              currency: 'gbp',
+              interval: null,
+              tax_behavior: 'inclusive',
+              active: true,
+              livemode,
+            },
+          ]),
+        ]);
+      const audits = async () =>
+        (
+          await c.query(
+            `select count(*)::int as n from public.audit_logs where action = 'billing.price_linked' and target_id = 'm73c_probe'`,
+          )
+        ).rows[0].n;
+      const row = async () =>
+        (await c.query(`select stripe_price_id, stripe_livemode from public.credit_products where key = 'm73c_probe'`))
+          .rows[0];
+
+      // First link: null to a price, audited once.
+      expect((await probe('price_m73cA')).rows[0].n).toBe(1);
+      expect(await audits()).toBe(1);
+      // Identical mapping: nothing changes, nothing audited.
+      expect((await probe('price_m73cA')).rows[0].n).toBe(0);
+      expect(await audits()).toBe(1);
+      // A product no billing record references may still be corrected (audited).
+      expect((await probe('price_m73cB')).rows[0].n).toBe(1);
+      expect(await audits()).toBe(2);
+      expect((await c.query(`select public.product_for_stripe_price('price_m73cB') as k`)).rows[0].k).toBe(
+        'm73c_probe',
+      );
+
+      // Once a checkout session references it, the link is fixed.
+      await c.query(`select set_config('role', 'postgres', true)`);
+      const u = await createUser();
+      await c.query(
+        `insert into public.checkout_sessions (organisation_id, stripe_checkout_session_id, mode, product_key,
+                                              livemode, expires_at, created_by)
+         values ($1, 'cs_test_m73c_probe', 'payment', 'm73c_probe', false, now() + interval '30 minutes', $2)`,
+        [u.orgId, u.userId],
+      );
+      await c.query(`select set_config('role', 'service_role', true)`);
+      for (const [price, livemode] of [
+        ['price_m73cC', false],
+        ['price_m73cB', true],
+      ] as const) {
+        await c.query('savepoint s');
+        expect(await errorOf(probe(price, livemode))).toMatch(
+          /^PRICE_LINKED: product m73c_probe is linked to Stripe price price_m73cB/,
+        );
+        await c.query('rollback to savepoint s');
+      }
+      // The identical mapping stays accepted (idempotent) after the product is referenced.
+      expect((await probe('price_m73cB')).rows[0].n).toBe(0);
+      expect(await row()).toEqual({ stripe_price_id: 'price_m73cB', stripe_livemode: false });
+      expect(await audits()).toBe(2);
+    } finally {
+      await c.query('rollback').catch(() => {});
+      c.release();
+    }
+    expect(await sql(`select 1 from public.credit_products where key = 'm73c_probe'`)).toEqual([]);
+  });
+
+  it('repeating the configured mappings is idempotent, also concurrently', async () => {
+    const all = (Object.keys(PRICE) as Key[]).map((k) => mapping(k));
+    const audits = await linkAudits();
+    expect(await sync(all)).toBe(0);
+    expect(await Promise.all([sync(all), sync(all), sync(all)])).toEqual([0, 0, 0]);
+    expect(await linkAudits()).toEqual(audits);
+  });
+
+  it('a referenced product cannot be re-linked: open checkout session, subscription, pack payment', async () => {
+    // Open tier checkout session.
+    const a = await customerOrg();
+    await recordSession(a, rid('cs_test'), 'subscription', 'plan_starter');
+    await expectLinkFixed('plan_starter');
+    // Existing legacy subscription (D61).
+    const anchor = '2028-06-05T09:00:00.000Z';
+    await setClock(new Date(new Date(anchor).getTime() + 3_600_000).toISOString());
+    const b = await customerOrg();
+    const sub = stripe.subscription({
+      customer: b.customer,
+      org: b.orgId,
+      priceId: PRICE.plan_monthly,
+      anchor,
+      periodEnd: addMonths(anchor, 1),
+    });
+    await send('customer.subscription.created', sub);
+    expect(
+      await sql(
+        `select p.key from public.subscriptions s join public.credit_products p on p.id = s.credit_product_id
+          where s.stripe_subscription_id = $1`,
+        [sub.id],
+      ),
+    ).toEqual([{ key: 'plan_monthly' }]);
+    await expectLinkFixed('plan_monthly');
+    // Pack payment.
+    const c = await customerOrg();
+    const s = stripe.packSession({ customer: c.customer, org: c.orgId, priceId: PRICE.credits_5, amount: 645 });
+    await recordSession(c, s.id, 'payment', 'credits_5');
+    await send('checkout.session.completed', s);
+    expect((await balance(c.orgId)).purchased_available).toBe(5);
+    await expectLinkFixed('credits_5');
+  });
+
+  it('checkout with a different configured price fails with PRODUCT_UNAVAILABLE before any Stripe session', async () => {
+    const ref = await customerOrg();
+    await recordSession(ref, rid('cs_test'), 'subscription', 'plan_basic'); // plan_basic is referenced
+    stripe.addPrice('price_tplanbasic73c', { unit_amount: 700, interval: 'month' });
+    const u = await createUser();
+    const sessions = stripe.sessions.size;
+    const audits = await linkAudits();
+    const moved = prices().map((p) => (p.key === 'plan_basic' ? { ...p, stripePriceId: 'price_tplanbasic73c' } : p));
+    const err = await createCheckout(
+      {
+        organisationId: u.orgId,
+        actorId: u.userId,
+        productKey: 'plan_basic',
+        nonce: crypto.randomUUID(),
+        ipCountry: null,
+      },
+      { ...cdeps(), prices: moved },
+    ).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BillingError);
+    expect((err as BillingError).code).toBe('PRODUCT_UNAVAILABLE');
+    expect(stripe.sessions.size).toBe(sessions);
+    expect(await sql(`select 1 from public.checkout_sessions where organisation_id = $1`, [u.orgId])).toEqual([]);
+    expect(await link('plan_basic')).toEqual({ stripe_price_id: PRICE.plan_basic, stripe_livemode: false });
+    expect(await linkAudits()).toEqual(audits);
+    // The configured price still works.
+    await expect(
+      createCheckout(
+        {
+          organisationId: u.orgId,
+          actorId: u.userId,
+          productKey: 'plan_basic',
+          nonce: crypto.randomUUID(),
+          ipCountry: null,
+        },
+        cdeps(),
+      ),
+    ).resolves.toMatch(/checkout\.stripe\.test/);
+  });
+
+  it('after refused re-links, historical prices stay recognised: renewals, failures, late pack completion, refunds and disputes', async () => {
+    const anchor = '2028-07-04T09:00:00.000Z';
+    const end = addMonths(anchor, 1);
+    const end2 = addMonths(anchor, 2);
+    await setClock(new Date(new Date(anchor).getTime() + 3_600_000).toISOString());
+
+    // Legacy £2 subscriber (5 credits) and Business tier subscriber (40 credits), both on the
+    // configured prices, plus a pack checkout opened but not completed yet.
+    const legacy = await customerOrg();
+    const legacySub = stripe.subscription({
+      customer: legacy.customer,
+      org: legacy.orgId,
+      priceId: PRICE.plan_monthly,
+      anchor,
+      periodEnd: end,
+    });
+    const legacyCs = stripe.subscriptionSession({
+      customer: legacy.customer,
+      org: legacy.orgId,
+      subscription: legacySub.id,
+    });
+    // Existing legacy subscriber (D61): its checkout completed before the retirement, so it is not
+    // replayed here (replaying it is correctly reviewed as "retired during checkout", Stage 7.3a).
+    await recordLegacySession(legacy, legacyCs.id, 'plan_monthly');
+    const legacyInv1 = await renew(legacySub, anchor, end, PRICE.plan_monthly, 200);
+
+    const tier = await customerOrg();
+    const tierSub = stripe.subscription({
+      customer: tier.customer,
+      org: tier.orgId,
+      priceId: PRICE.plan_business,
+      anchor,
+      periodEnd: end,
+    });
+    const tierCs = stripe.subscriptionSession({ customer: tier.customer, org: tier.orgId, subscription: tierSub.id });
+    await recordSession(tier, tierCs.id, 'subscription', 'plan_business');
+    await send('checkout.session.completed', tierCs);
+    await renew(tierSub, anchor, end, PRICE.plan_business, 1400);
+    expect((await balance(legacy.orgId)).allowance_available).toBe(5);
+    expect((await balance(tier.orgId)).allowance_available).toBe(40);
+
+    const pack = await customerOrg();
+    const packCs = stripe.packSession({
+      customer: pack.customer,
+      org: pack.orgId,
+      priceId: PRICE.credits_10,
+      amount: 1290,
+    });
+    await recordSession(pack, packCs.id, 'payment', 'credits_10');
+
+    // An operator configures different prices: every re-link is refused.
+    for (const key of ['plan_monthly', 'plan_business', 'credits_10'] as const) {
+      expect(await errorOf(sync([mapping(key, { stripe_price_id: `${PRICE[key]}x73c` })]))).toMatch(/^PRICE_LINKED/);
+    }
+
+    // Renewals on the historical prices still grant the plan's credits.
+    await renew(legacySub, end, end2, PRICE.plan_monthly, 200);
+    const tierInv2 = await renew(tierSub, end, end2, PRICE.plan_business, 1400);
+    expect((await balance(legacy.orgId)).allowance_available).toBe(5);
+    expect((await balance(tier.orgId)).allowance_available).toBe(40);
+    // A failed renewal is still recorded for the subscriber.
+    const failed = stripe.invoice({
+      subscription: legacySub.id,
+      priceId: PRICE.plan_monthly,
+      start: end2,
+      end: addMonths(anchor, 3),
+      amount: 200,
+      status: 'open',
+    });
+    expect((await send('invoice.payment_failed', failed)).body).toMatchObject({ outcome: 'processed' });
+    expect(
+      await sql(`select status from public.payments where organisation_id = $1 and stripe_invoice_id = $2`, [
+        legacy.orgId,
+        failed.id,
+      ]),
+    ).toEqual([{ status: 'failed' }]);
+    // A subscription update still syncs (cancellation at period end).
+    (stripe.subscriptions.get(legacySub.id) as { cancel_at_period_end: boolean }).cancel_at_period_end = true;
+    expect((await send('customer.subscription.updated', legacySub)).body).toMatchObject({ outcome: 'processed' });
+    expect(
+      await sql(`select cancel_at_period_end from public.subscriptions where stripe_subscription_id = $1`, [
+        legacySub.id,
+      ]),
+    ).toEqual([{ cancel_at_period_end: true }]);
+    // The pack checkout opened on the historical price completes and grants its credits.
+    expect((await send('checkout.session.completed', packCs)).body).toMatchObject({ outcome: 'processed' });
+    expect((await balance(pack.orgId)).purchased_available).toBe(10);
+
+    // Refund of the legacy subscriber's first invoice and a dispute on the tier renewal attach to the
+    // original payments, products and subscriptions.
+    const pi1 = (legacyInv1.payments.data[0].payment as { payment_intent: string }).payment_intent;
+    await send('charge.refunded', stripe.charge({ paymentIntent: pi1, amountRefunded: 200 }));
+    const pi2 = (tierInv2.payments.data[0].payment as { payment_intent: string }).payment_intent;
+    const ch2 = stripe.charge({ paymentIntent: pi2, amountRefunded: 0 });
+    await send(
+      'charge.dispute.created',
+      stripe.dispute({ paymentIntent: pi2, charge: ch2.id, status: 'needs_response' }),
+    );
+    expect(
+      await sql(
+        `select y.stripe_invoice_id, y.status::text, p.key, s.stripe_subscription_id
+           from public.payments y join public.credit_products p on p.id = y.credit_product_id
+           join public.subscriptions s on s.id = y.subscription_id
+          where y.stripe_invoice_id in ($1, $2) order by y.stripe_invoice_id = $2`,
+        [legacyInv1.id, tierInv2.id],
+      ),
+    ).toEqual([
+      {
+        stripe_invoice_id: legacyInv1.id,
+        status: 'refunded',
+        key: 'plan_monthly',
+        stripe_subscription_id: legacySub.id,
+      },
+      { stripe_invoice_id: tierInv2.id, status: 'disputed', key: 'plan_business', stripe_subscription_id: tierSub.id },
+    ]);
+    expect(await restricted(tier.orgId)).toEqual({ purchased: 0, allowance: 40 }); // held (D8)
+
+    // No event was reviewed as an unrecognised price; the only review is the dispute itself (existing behaviour).
+    for (const o of [legacy, pack]) expect(await reviews(o.orgId)).toEqual([]);
+    expect((await reviews(tier.orgId)).map((r) => (r.metadata as { reason: string }).reason)).toEqual([
+      'dispute opened',
+    ]);
+    for (const key of ['plan_monthly', 'plan_business', 'credits_10'] as const) {
+      expect(await recognised(PRICE[key])).toBe(key);
+      expect(await link(key)).toEqual({ stripe_price_id: PRICE[key], stripe_livemode: false });
+    }
+    await reconciliationClean();
+  });
+
+  it('7.3a and 7.3b protections are unchanged; customers cannot run the guard; switches stay off', async () => {
+    expect(
+      await errorOf(sql(`update public.credit_products set amount_minor = 600 where key = 'plan_starter'`)),
+    ).toMatch(/^IMMUTABLE/);
+    expect(await errorOf(sql(`update public.credit_products set sellable = true where key = 'plan_annual'`))).toMatch(
+      /credit_products_no_annual_offer/,
+    );
+    expect(await errorOf(sql(`update public.credit_products set active = false where key = 'plan_starter'`))).toMatch(
+      /credit_products_sellable_requires_active/,
+    );
+    expect(await svc('product_offered', ['plan_monthly'])).toBe(false);
+    expect(await recognised(PRICE.plan_monthly)).toBe('plan_monthly');
+    const u = await createUser();
+    expect(await errorOf(asUser(u.userId, (c) => c.query(`select app.credit_products_price_guard()`)))).toMatch(
+      /permission denied/,
+    );
     expect(
       await sql(
         `select key, enabled from app.feature_flags where key in ('credit_rollover', 'signup_credits') order by key`,

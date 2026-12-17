@@ -95,6 +95,7 @@ export async function confirmStripePrice(entry: PriceEntry, deps: Pick<CheckoutD
       },
     ],
   });
+  if (error?.message.startsWith('PRICE_LINKED')) throw new BillingError('PRODUCT_UNAVAILABLE'); // Stage 7.3c (F2)
   if (error) throw toBillingError(error.message.startsWith('PRICING_MISMATCH') ? 'PRICING_MISMATCH' : 'UNEXPECTED');
   confirmed.set(cacheKey, Date.now());
 }

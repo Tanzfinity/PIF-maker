@@ -3,7 +3,9 @@
 # LOCAL Supabase database at migration 20261216003000 (before credit lots), for the migration tests
 # in tests/migration (spec §10). Local stack only; synthetic data only; nothing hosted is touched.
 #
-#   1. reset the local database to 3000 (the seed runs, as in CI);
+#   1. reset the local database to 3000 without the seed: seed.sql describes the current catalogue
+#      (Stage 7.3b, sellable), which does not exist at 3000; up to 3000 the seed only repeated the
+#      products migration 1700 inserts, so the data is the same as before;
 #   2. stop the services that hold connections to it, copy it with CREATE DATABASE ... TEMPLATE,
 #      and start them again;
 #   3. apply the remaining migrations (3100) to the local database again with the CLI.
@@ -19,7 +21,7 @@ esac
 BASE_VERSION=20261216003000
 SERVICES=(supabase_auth_pif-studio supabase_rest_pif-studio supabase_storage_pif-studio)
 
-npx supabase db reset --local --version "$BASE_VERSION"
+npx supabase db reset --local --no-seed --version "$BASE_VERSION"
 
 running=()
 for c in "${SERVICES[@]}"; do
