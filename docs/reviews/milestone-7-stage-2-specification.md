@@ -1,9 +1,9 @@
 # Milestone 7, Stage 7.2: technical specification (subscription rollover and signup credits)
 
-- **Status:** Specification — Awaiting Owner Approval
+- **Status:** Implementation authorised by the owner (2026-12-16) and implemented; awaiting the Stage 7.2 implementation audit. Report: `docs/reviews/milestone-7-stage-2-report.md`.
 - **Date:** 2026-12-16
 - **Starting point:** Stage 7.1 (Revision 3.3) as accepted by the owner, commit `879d8d8` (CI run 49921275529 green).
-- **Scope:** documentation only. No SQL, application code, migration or test has been written or run for this specification.
+- **Scope (as written):** documentation only. The implementation followed it; deviations are listed in the report §2.
 - **Sources inspected:** the latest definition of every credit function in `supabase/migrations/` (traced file by file to the last `create or replace`), migration 3100 and its rollback, `lib/credits/index.ts`, `components/dashboard/credit-summary.tsx`, `app/(auth)/auth/confirm/`, ADR 0006, the Milestone 7 proposal (§3.3, §4), the Stage 7.0 decision report (§2, §4) and the Stage 7.1 Revision 3 specification.
 
 ---

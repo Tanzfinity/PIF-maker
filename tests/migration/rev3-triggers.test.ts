@@ -26,10 +26,15 @@ import {
   MIGRATION_3100,
   migrationVersions,
   rollback3100,
+  stage72Files,
   type Db,
 } from './harness';
+
 import { buildAtoG } from './fixtures';
 import { postconditionsHold, saveEvidence } from './checks';
+
+/** M7_WITH_72=1: run on the Stage 7.2 schema (3100 + 3200 + 3300, switches off). */
+const with72 = process.env.M7_WITH_72 === '1';
 
 const ROLLBACK_AS = '20261216003101_credit_lots_rollback.sql';
 const REAPPLY_AS = '20261216003102_credit_lots_reapply.sql';
@@ -182,7 +187,8 @@ describe('Revision 3: lot triggers, LOT_DRIFT and trigger failures', () => {
   beforeAll(async () => {
     db = await createDb('rev3_triggers');
     await db.setGenerationEnabled(true);
-    const r = await applyWithCli(db, { [MIGRATION_3100]: await migration3100() });
+    // M7_WITH_72=1 reruns these cases unchanged on the Stage 7.2 schema (3100 + 3200 + 3300, switches off).
+    const r = await applyWithCli(db, with72 ? await stage72Files() : { [MIGRATION_3100]: await migration3100() });
     if (r.code !== 0) console.log(r.output);
     expect(r.code).toBe(0);
   });
@@ -754,7 +760,7 @@ describe('Revision 3: rollback refuses on drift, rolls back cleanly, re-applies 
     await postconditionsHold(db);
   });
   afterAll(async () => {
-    await saveEvidence('rev3-triggers', results);
+    await saveEvidence(with72 ? 'rev3-triggers-on-7.2' : 'rev3-triggers', results);
     if (db && !keep) await dropDb(db);
     await closeHarness();
   });

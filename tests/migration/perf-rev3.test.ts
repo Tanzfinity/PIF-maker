@@ -25,9 +25,13 @@ import {
   dropDb,
   migration3100,
   MIGRATION_3100,
+  stage72Files,
   type Db,
 } from './harness';
 import { saveEvidence } from './checks';
+
+/** M7_WITH_72=1: run on the Stage 7.2 schema (3100 + 3200 + 3300, switches off). */
+const with72 = process.env.M7_WITH_72 === '1';
 
 const ROUNDS = 3;
 const CYCLES = Number(process.env.M7_PERF_CYCLES ?? 100);
@@ -199,7 +203,7 @@ describe('Revision 3 performance (D-R3-4)', () => {
   let rev3: Db;
 
   afterAll(async () => {
-    await saveEvidence('perf-rev3', report);
+    await saveEvidence(with72 ? 'perf-7.2' : 'perf-rev3', report);
     if (!keep) {
       if (twin) await dropDb(twin);
       if (rev3) await dropDb(rev3);
@@ -211,7 +215,8 @@ describe('Revision 3 performance (D-R3-4)', () => {
     twin = await createDb('perf_twin');
     rev3 = await createDb('perf_rev3');
     for (const db of [twin, rev3]) await db.setGenerationEnabled(true);
-    const r = await applyWithCli(rev3, { [MIGRATION_3100]: await migration3100() });
+    // M7_WITH_72=1 measures the Stage 7.2 schema (3100 + 3200 + 3300, switches off) against the same twin.
+    const r = await applyWithCli(rev3, with72 ? await stage72Files() : { [MIGRATION_3100]: await migration3100() });
     expect(r.code).toBe(0);
 
     const merged = {

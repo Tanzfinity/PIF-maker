@@ -23,6 +23,11 @@ export type CreditSummary = {
   purchased_restricted: number;
   allowance_restricted: number;
   current_allowance_ends: string | null;
+  /** Stage 7.2 (additive): free signup credits (D63), 0 and null while none are active. */
+  signup_available: number;
+  signup_expires_at: string | null;
+  /** Stage 7.2 (additive): active subscription lots, soonest-expiring first (rollover, D59). */
+  subscription_lots: { available: number; expires_at: string }[];
 };
 
 export async function getCreditSummary(organisationId: string): Promise<CreditSummary> {

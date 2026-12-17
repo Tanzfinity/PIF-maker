@@ -27,6 +27,14 @@ const LEDGER_LABELS: Record<string, string> = {
   admin_adjustment: 'Adjustment by PIF Studio',
   dispute_hold: 'Credits on hold (payment dispute)',
   dispute_release: 'Credits released from hold',
+  signup_grant: 'Free signup credits added',
+  grant_expiry: 'Unused signup credits expired',
+};
+
+const SOURCE_LABELS: Record<string, string> = {
+  subscription: 'Included',
+  purchased: 'Purchased',
+  signup: 'Free signup',
 };
 
 const PAYMENT_STATUS: Record<string, { label: string; tone: 'neutral' | 'info' | 'warning' | 'alert' }> = {
@@ -287,7 +295,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
                   <td className="py-1">{dateTime(t.created_at as string)}</td>
                   <td>{LEDGER_LABELS[t.type as string] ?? (t.type as string)}</td>
                   <td className="tabular-nums">{(t.quantity as number) > 0 ? `+${t.quantity}` : String(t.quantity)}</td>
-                  <td className="text-ink/60">{t.source === 'subscription' ? 'Included' : 'Purchased'}</td>
+                  <td className="text-ink/60">{SOURCE_LABELS[t.source as string] ?? 'Purchased'}</td>
                 </tr>
               ))}
             </tbody>

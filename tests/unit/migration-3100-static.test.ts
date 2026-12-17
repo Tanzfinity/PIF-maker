@@ -222,13 +222,24 @@ describe('Revision 3 static checks (spec §7, S3)', () => {
     expect(migration.match(/'PL001'/g)).toHaveLength(1);
   });
 
-  it('later migrations never write credit lots (S3)', () => {
+  it('later migrations never write credit lots (S3), except the Stage 7.2 lot triggers T-A and T-S', () => {
     const dir = path.join(root, 'supabase/migrations');
     const later = readdirSync(dir).filter((f) => f.endsWith('.sql') && f.slice(0, 14) > '20261216003100');
+    // Stage 7.2 spec §8: 3300 re-creates T-A (lot_sync_allowance, expiry from expires_at) and adds T-S
+    // (lot_sync_signup). Only those two trigger bodies may write lots; everything else stays forbidden.
+    const allowed: Record<string, string[]> = {
+      '20261216003300_credit_rollover_signup.sql': ['app.lot_sync_allowance', 'app.lot_sync_signup'],
+    };
     for (const f of later) {
-      expect(readFileSync(path.join(dir, f), 'utf8'), f).not.toMatch(
-        /(?:insert\s+into|update)\s+public\.credit_grants\b/i,
-      );
+      let sql = readFileSync(path.join(dir, f), 'utf8');
+      for (const fn of allowed[f] ?? []) {
+        const body = new RegExp(
+          `create (?:or replace )?function ${fn.replace('.', '\\.')}\\(\\) returns trigger[\\s\\S]*?\\n\\$\\$;`,
+        );
+        expect(sql, `${f}: ${fn}`).toMatch(body);
+        sql = sql.replace(body, '');
+      }
+      expect(sql, f).not.toMatch(/(?:insert\s+into|update)\s+public\.credit_grants\b/i);
     }
   });
 });

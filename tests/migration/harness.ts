@@ -35,6 +35,20 @@ export const readRepo = (rel: string) => readFile(path.join(ROOT, rel), 'utf8');
 export const migration3100 = () => readRepo(`supabase/migrations/${MIGRATION_3100}`);
 export const rollback3100 = () => readRepo(`supabase/rollback/${ROLLBACK_3100}`);
 
+// Stage 7.2 (docs/reviews/milestone-7-stage-2-specification.md): enum values, then rollover and signup.
+export const MIGRATION_3200 = '20261216003200_credit_rollover_signup_enums.sql';
+export const MIGRATION_3300 = '20261216003300_credit_rollover_signup.sql';
+export const ROLLBACK_3300 = '20261216003300_rollover_signup.down.sql';
+export const rollback3300 = () => readRepo(`supabase/rollback/${ROLLBACK_3300}`);
+/** 3100, 3200 and 3300 as applyWithCli files: the repository state after Stage 7.2. */
+export async function stage72Files(): Promise<Record<string, string>> {
+  return {
+    [MIGRATION_3100]: await migration3100(),
+    [MIGRATION_3200]: await readRepo(`supabase/migrations/${MIGRATION_3200}`),
+    [MIGRATION_3300]: await readRepo(`supabase/migrations/${MIGRATION_3300}`),
+  };
+}
+
 const adminPostgres = new Pool({ connectionString: ADMIN_URL('postgres'), max: 2 });
 
 export async function closeHarness() {

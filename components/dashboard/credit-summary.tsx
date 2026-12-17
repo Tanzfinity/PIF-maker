@@ -37,6 +37,20 @@ export async function CreditSummaryCard({ organisationId }: { organisationId?: s
           {date(s.cancel_at_period_end ? s.subscription_period_end : s.next_billing_date)}
         </dd>
       </div>
+      {(s.signup_available ?? 0) > 0 && (
+        <p data-testid="signup-credits" className="col-span-full text-sm text-ink/80">
+          Free signup credits: {s.signup_available} (expire on {date(s.signup_expires_at)})
+        </p>
+      )}
+      {(s.subscription_lots ?? []).length > 1 && (
+        <ul data-testid="subscription-lots" className="col-span-full text-sm text-ink/80">
+          {s.subscription_lots.map((l) => (
+            <li key={l.expires_at}>
+              {l.available} included credit{l.available === 1 ? '' : 's'} expire on {date(l.expires_at)}
+            </li>
+          ))}
+        </ul>
+      )}
       {s.purchased_restricted + s.allowance_restricted > 0 && (
         <p data-testid="credits-on-hold" className="col-span-full text-sm text-amber-900">
           {s.purchased_restricted + s.allowance_restricted} credit

@@ -1,0 +1,152 @@
+{
+  "T1": {
+    "steps": [
+      {
+        "label": "Month 1: grant 20",
+        "available": 20,
+        "lots": [[0, 20, 0, "active"]]
+      },
+      {
+        "label": "Month 1: use 12",
+        "available": 8,
+        "lots": [[0, 8, 0, "active"]]
+      },
+      {
+        "label": "Month 2: grant 20",
+        "available": 28,
+        "lots": [
+          [0, 8, 0, "active"],
+          [1, 20, 0, "active"]
+        ]
+      },
+      {
+        "label": "Month 2: use 15 (8 from M1, 7 from M2)",
+        "available": 13,
+        "lots": [
+          [0, 0, 0, "active"],
+          [1, 13, 0, "active"]
+        ]
+      },
+      {
+        "label": "M1 expires_at - 1 µs",
+        "available": 13,
+        "lots": [
+          [0, 0, 0, "active"],
+          [1, 13, 0, "active"]
+        ]
+      },
+      {
+        "label": "M1 expires_at: expires with 0",
+        "available": 13,
+        "lots": [
+          [0, 0, 0, "expired"],
+          [1, 13, 0, "active"]
+        ]
+      },
+      {
+        "label": "Month 3: grant 20",
+        "available": 33,
+        "lots": [
+          [0, 0, 0, "expired"],
+          [1, 13, 0, "active"],
+          [2, 20, 0, "active"]
+        ]
+      },
+      {
+        "label": "M1 expires_at + 1 µs",
+        "available": 33,
+        "lots": [
+          [0, 0, 0, "expired"],
+          [1, 13, 0, "active"],
+          [2, 20, 0, "active"]
+        ]
+      },
+      {
+        "label": "Month 3: use 5 (from M2)",
+        "available": 28,
+        "lots": [
+          [0, 0, 0, "expired"],
+          [1, 8, 0, "active"],
+          [2, 20, 0, "active"]
+        ]
+      },
+      {
+        "label": "M2 expires_at - 1 µs",
+        "available": 28,
+        "lots": [
+          [0, 0, 0, "expired"],
+          [1, 8, 0, "active"],
+          [2, 20, 0, "active"]
+        ]
+      },
+      {
+        "label": "M2 expires_at: 8 expire",
+        "available": 20,
+        "lots": [
+          [0, 0, 0, "expired"],
+          [1, 0, 8, "expired"],
+          [2, 20, 0, "active"]
+        ]
+      },
+      {
+        "label": "M2 expires_at + 1 µs",
+        "available": 20,
+        "lots": [
+          [0, 0, 0, "expired"],
+          [1, 0, 8, "expired"],
+          [2, 20, 0, "active"]
+        ]
+      }
+    ],
+    "totals": {
+      "granted": 60,
+      "consumed": 32,
+      "expired": 8,
+      "remaining": 20
+    }
+  },
+  "T2": {
+    "a": [
+      "subscription",
+      "subscription",
+      "subscription",
+      "subscription",
+      "subscription",
+      "subscription",
+      "subscription",
+      "subscription",
+      "subscription",
+      "subscription",
+      "signup",
+      "signup",
+      "signup",
+      "purchased"
+    ],
+    "b": [
+      "signup",
+      "signup",
+      "signup",
+      "subscription",
+      "subscription",
+      "subscription",
+      "subscription",
+      "subscription",
+      "subscription",
+      "subscription",
+      "subscription",
+      "subscription",
+      "subscription",
+      "purchased"
+    ]
+  },
+  "T3": [5, 10, 10, 10, 10],
+  "T11": {
+    "drift": ["lot_vs_allowance:<id>", "lot_vs_signup:<id>"]
+  },
+  "T8": {
+    "grants": 1,
+    "ledger_rows": 1,
+    "lots": 1,
+    "second_org": 0
+  }
+}

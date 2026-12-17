@@ -51,6 +51,15 @@ beforeAll(async () => {
   // Populate every organisation-owned table for A.
   await subscribe(A.orgId, 'plan_monthly', new Date(Date.now() - 3_600_000).toISOString());
   await buyPack(A.orgId, 'credits_5', 645);
+  // Stage 7.2: a real signup grant for A (signup_credit_grants and its lot). The switch is on only for
+  // this call in the local test database and is switched off again at once.
+  await pool.query(`update auth.users set email_confirmed_at = now() where id = $1`, [A.userId]);
+  await pool.query(`update app.feature_flags set enabled = true where key = 'signup_credits'`);
+  try {
+    await svc('ensure_current_allowance', [A.orgId]);
+  } finally {
+    await pool.query(`update app.feature_flags set enabled = false where key = 'signup_credits'`);
+  }
   const { recordId, productId } = await createPifRecord(A.orgId);
   const rp = await one<{ id: string }>(
     `insert into public.responsible_persons (organisation_id, name, country) values ($1, 'RP Ltd', 'GB') returning id`,
@@ -141,12 +150,14 @@ describe('organisation isolation', () => {
   it('every public table has RLS enabled', async () => {
     const rows = await sql(`select tablename from pg_tables where schemaname = 'public' and not rowsecurity`);
     expect(rows).toEqual([]);
-    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(38);
+    // Table inventory: 38 after Stage 7.1, + signup_credit_grants (Stage 7.2, migration 3300).
+    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(39);
   });
 
   it('an outsider sees none of another organisation’s rows in any table', async () => {
     const tables = await orgScopedTables();
-    expect(tables.length).toBe(30);
+    // 30 after Stage 7.1, + signup_credit_grants (Stage 7.2), which is organisation-owned.
+    expect(tables.length).toBe(31);
     for (const t of tables) {
       const out = await asUser(B.userId, async (c) => {
         try {
@@ -672,6 +683,8 @@ const MATRIX: Record<string, string> = {
   regulatory_rules: '---- r--- r--- r--- r--- r---',
   responsible_persons: '---- ---- r--- riu- riu- riu-',
   retention_policies: '---- r--- r--- r--- r--- r---',
+  // Stage 7.2 signup credits: read-only for members, written only by the credit functions.
+  signup_credit_grants: '---- ---- r--- r--- r--- r---',
   stripe_events: '---- ---- ---- ---- ---- ----',
   subscription_allowances: '---- ---- r--- r--- r--- r---',
   subscriptions: '---- ---- r--- r--- r--- r---',
