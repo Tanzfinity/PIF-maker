@@ -1,7 +1,6 @@
 # Milestone 7, Stage 7.4b: commercial decisions assessment (plan switching)
 
-**Status: ASSESSMENT ONLY. No decision in this document is approved, and Stage 7.4b
-implementation is not authorised.**
+**Status: ASSESSMENT, WITH OWNER DECISIONS RECORDED.** P1–P13 were approved by the owner on 2026-12-17 (§15). **P14 is not approved. Stage 7.4b implementation is not authorised.** The assessment text in §1–§14 is kept as written; statements there that a decision is "not approved" describe its state when it was written (commit `b77f1b9`).
 
 - Prepared on 2026-12-17, after the owner accepted and closed Stage 7.4a (commit `e466b95`).
 - Nothing was implemented, migrated, configured or deployed for this document.
@@ -816,3 +815,51 @@ This section **does not give accounting advice** and invents no approval. It lis
   - switches `credit_rollover` and `signup_credits` (both **off**);
   - production infrastructure.
 - ADR 0006 stays Proposed.
+
+---
+
+## 15. Owner decision record (2026-12-17)
+
+The owner's instruction is "Formal Owner Approval of Stage 7.4b Commercial Decisions", on assessment commit `b77f1b9`. It is a decision record only.
+
+| # | Decision | Status | Owner's wording and precisions |
+|---|---|---|---|
+| P1 | Switching model | **Approved** | S3: upgrades and downgrades take effect at the next renewal; no immediate plan changes |
+| P2 | Where changes happen | **Approved** | Requested inside the application by organisation owners or administrators; Stripe Customer Portal plan switching stays disabled |
+| P3 | Proration and top-ups | **Approved** | T0: no mid-period proration, no mid-period invoices for plan changes, no immediate top-ups from plan changes. The capped full top-up and automatic billing-period resets are rejected. Any future proportional top-up needs a separate owner decision and accountant review |
+| P4 | Immediate credit needs | **Approved** | The existing credit-pack purchasing system |
+| P5 | Downgrade timing | **Approved** | At the next renewal; credits already granted keep their original quantity and expiry (D60) |
+| P6 | Failed payment after a plan change | **Approved** | Existing failed-renewal behaviour: no credits before successful payment, no automatic reversion, recovery and reconciliation unchanged |
+| P7 | Change request rules | **Approved** | One open request per subscription. The latest valid request supersedes the previous one. Withdrawal is possible before the cutoff. Requests are refused if cancellation is scheduled, a 7.4a change is pending, or the subscription is not active |
+| P8 | Cutoff | **Approved** | Requests and withdrawals are permitted until one hour before the current period ends; after that, refused until the next period |
+| P9 | Legacy switching | **Approved** | Voluntary: £2 monthly at the next monthly renewal; £18 annual at the next annual renewal. No mid-term proration, refunds or migration campaigns. Legacy terms are unchanged unless the customer voluntarily requests a change |
+| P10 | Legacy irreversibility confirmation | **Approved, with a legal qualification** | Explicit customer confirmation before leaving a legacy plan, including that the legacy price cannot be selected again. **The final customer-facing wording remains subject to legal review under D30; this approval is not legal approval of the wording** |
+| P11 | Refunds and disputes | **Approved** | D6 and D8 unchanged. Only the relevant period's allowance is affected; other periods are untouched; purchased packs are separate and unaffected by plan changes |
+| P12 | Pending request after a refund or dispute | **Approved** | Withdrawn automatically after a full refund, or a lost dispute, of the current billing period. Recorded in the audit history. A customer notice follows once the notification policy (D73) is approved |
+| P13 | Accountant review | **Approved** | All of A1–A8 are sent to the accountant. The no-proration model may proceed to technical specification without A4–A6. All applicable accounting and tax questions must be resolved before live payments are authorised. **No accountant answer has been received; nothing here is accountant-approved** |
+| P14 | Stripe test-mode verification run | **NOT approved** | Needs a separate explicit owner authorisation. No Stripe API call, subscription schedule, portal configuration, product, price or subscription change, and no test-mode billing experiment |
+
+**Effect on the open decisions:**
+- **Resolved as commercial policy:**
+  - D7 (P1, P2, P7, P8);
+  - D65 (P3, P4);
+  - O3 (P9, P10);
+  - O4 (P5);
+  - O5 (P6);
+  - O6 (P11, P12).
+- **T10 is not resolved.** Only the consultation is approved (P13).
+- **External matters stay open:**
+  - legal: D30 with questions G1–G6, D31, D73;
+  - accountant: T1–T10, A1–A8.
+
+**Authorisation status:**
+- **Stage 7.4b implementation is not authorised.** No application code, migration, database function, database state, Stripe configuration, deployment or feature activation.
+- A technical specification is not started; it needs a separate instruction.
+- The two Stripe behaviours in §8.2 stay unverified until P14 is authorised.
+
+**Unchanged:**
+- switches `credit_rollover` and `signup_credits` (**off**);
+- AI disabled;
+- final PDF generation disabled;
+- Stripe test mode only;
+- no production deployment.

@@ -58,7 +58,7 @@ This is a status review only (`docs/reviews/milestone-6-assessment.md`). **No de
 | # | Topic | Category | Status at 2026-12-15 | Blocks |
 |---|---|---|---|---|
 | D5 | Purchased-credit dormancy and expiry wording | Legal, Com, Owner | Open. No expiry in code; wording not written | Live payments |
-| D7 | Plan switching (monthly ↔ annual) | Com, Owner | Open. Switching is disabled in the portal (cancel and re-subscribe); recommendation "keep for v1" not yet confirmed | Live payments |
+| D7 | Plan switching (now: between the monthly tiers, and legacy to tier) | Com, Owner | **Approved 2026-12-17 (P1, P2, P7, P8; see the Stage 7.4b decisions below):** changes at the next renewal, requested in the application by owners and administrators; portal switching stays disabled. Not implemented: Stage 7.4b is not authorised. Legal review of the customer terms (D30) still open | Live payments (also D30, implementation) |
 | D11 | OpenAI DPA, retention, EU residency, transfer assessment | Priv, Legal, Owner | Open. AI gate off; mock only | AI activation |
 | D13 | Qualified review of regulatory profiles, rules and templates | Reg, Owner | Open. GB, NI and EU v1 are **draft** (checked in the database) | Profile approval, launch, D37 |
 | D25 | AI cost ceiling vs subscriber allowance | Com, Owner | Open. Placeholders in place | AI activation |
@@ -74,7 +74,7 @@ This is a status review only (`docs/reviews/milestone-6-assessment.md`). **No de
 | D39 | Accepted concentration syntax | — | **Approved and implemented (unchanged)** | — |
 | D40 | SCPN/CPNP review and whether to block generation | Reg, Owner | Open. Implemented as a non-blocking draft rule | Profile approval (D13) |
 | D41 | Responsible Person market arrangements | Reg, Owner | Open. Findings only; nothing changed | Profile approval (D13) |
-| T1–T10 | VAT, OSS, B2B, invoices, currency, revenue recognition (`docs/billing/tax-questions.md`) | Tax, Owner | Open. `TAX_MODE=off` | Live payments |
+| T1–T10 | VAT, OSS, B2B, invoices, currency, revenue recognition (`docs/billing/tax-questions.md`) | Tax, Owner | Open. `TAX_MODE=off`. **T10 owner decision 2026-12-17 (P13):** questions A1–A8 of the Stage 7.4b assessment are to be sent to the accountant; no answer has been received and nothing is accountant-approved | Live payments |
 
 **Other open decisions that Milestone 6 depends on**
 
@@ -202,10 +202,10 @@ Recorded as **approved by the owner**. They record commercial direction only. **
 |---|---|---|---|
 | O1 | Formal acceptance of Stage 7.3b (its audit finding F2 is resolved) | **Approved 2026-12-17: Stage 7.3b accepted and closed** | Record keeping; before 7.4b |
 | O2 | Split Stage 7.4 into 7.4a and 7.4b | **Approved 2026-12-17** | 7.4a |
-| O3 | Legacy £2/£18 subscribers switching to a tier; treatment of an annual prepayment | Monthly legacy may switch as an ordinary change; annual legacy only at renewal | 7.4b |
-| O4 | Downgrade timing | At period end; existing lots unchanged | 7.4b |
-| O5 | Failed upgrade payment | `pending_if_incomplete`; no top-up until paid | 7.4b |
-| O6 | Refund of an upgrade invoice | Void only that invoice's unused top-up credits (D6 per lot) | 7.4b |
+| O3 | Legacy £2/£18 subscribers switching to a tier; treatment of an annual prepayment | Monthly legacy may switch as an ordinary change; annual legacy only at renewal. **Approved 2026-12-17 as P9/P10** (see below) | 7.4b |
+| O4 | Downgrade timing | At period end; existing lots unchanged. **Approved 2026-12-17 as P5** | 7.4b |
+| O5 | Failed upgrade payment | `pending_if_incomplete`; no top-up until paid. **Superseded: approved 2026-12-17 as P6** (existing failed-renewal path; no proration invoice exists) | 7.4b |
+| O6 | Refund of an upgrade invoice | Void only that invoice's unused top-up credits (D6 per lot). **Superseded: approved 2026-12-17 as P11/P12** (no top-ups; D6/D8 per period) | 7.4b |
 
 D76 (anchor changes, recommendation a) now blocks 7.4a; D7 and D65 block 7.4b (unchanged). Stage 7.4 implementation is **not authorised**.
 
@@ -261,3 +261,27 @@ Unchanged by these decisions:
 | P12 | Pending request on refund or dispute | Withdrawn on a full refund or lost dispute of the current period | O6 |
 | P13 | Accounting questions | Send A1–A8 to the accountant; no proration variant before A4–A6 | T10 |
 | P14 | Stripe test-mode verification | A separately authorised run proving the anchor under schedule phases and portal cancellation with a schedule | Dependency |
+
+**Owner decisions (2026-12-17, "Formal Owner Approval of Stage 7.4b Commercial Decisions", on assessment commit `b77f1b9`).** P1–P13 above are **approved by the owner** as recommended in the table, with these precisions:
+- **P3:** any future proportional top-up needs a separate owner decision and accountant review.
+- **P6:** existing payment recovery and reconciliation stay unchanged.
+- **P8:** after the cutoff, changes are refused until the next period.
+- **P9:** existing legacy terms stay unchanged unless the customer voluntarily requests a change.
+- **P10:** the final customer wording is subject to legal review under D30. This approval is **not** legal approval of the wording.
+- **P12:** the withdrawal is recorded in the audit history; the customer notice follows once the notification policy (D73) is approved.
+- **P13:** the no-proration model may proceed to technical specification without the answers to A4–A6. All applicable accounting and tax questions must be resolved before live payments are authorised.
+
+**Resolution:**
+- D7 and D65 are resolved as commercial policy (P1–P4, P7, P8).
+- O3 (P9, P10), O4 (P5), O5 (P6) and O6 (P11, P12) are resolved as commercial policy.
+- **T10 is not resolved.** Only the decision to consult the accountant is made (P13).
+
+**Not approved:**
+- **P14**, the Stripe test-mode verification run, is **not approved**. No Stripe call, schedule, portal, product, price or subscription change is authorised.
+- **Stage 7.4b implementation is not authorised**, and neither is its specification without a separate instruction.
+
+**Still open:**
+- legal D30 (questions G1–G6), D31 and D73;
+- accountant T1–T10 (A1–A8);
+- N10;
+- live price re-approval and Business benchmarking.
