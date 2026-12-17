@@ -321,6 +321,21 @@ Result: PASSED, with findings F-P14-1 to F-P14-6 for a future specification (`do
 
 Stage 7.4b implementation is **not authorised**.
 
+**OD-2b allowance restoration: specification prepared (2026-12-17; no approval recorded).** `docs/reviews/milestone-7-stage-4b-allowance-restoration-specification.md` describes the mechanism:
+- two-administrator propose and approve;
+- restored credits are ordinary allowance credits, with no new credit source;
+- the payment record is never changed;
+- a refund or dispute of the payment voids or holds exactly the restored allowances;
+- migration 3900, after 3800.
+
+It awaits independent review and owner approval, together with its decisions:
+- **R-D1:** periods that have already ended;
+- **R-D2:** time limit;
+- **R-D3:** customer label;
+- **R-D4:** approval and implementation authorisation.
+
+N10 must close before production use. Implementation is **not authorised**.
+
 **D73 scope correction and new decision D78 (2026-12-17, documentation correction; no approval recorded).**
 - **D73 keeps its original meaning:** the "credits expiring" reminder e-mail, recommended 7 days before expiry (`docs/reviews/milestone-7-commercial-billing-proposal.md`, D73). It stays open and is not a Stage 7.4b dependency.
 - The Stage 7.0 report (`docs/reviews/milestone-7-stage-0-decision-report.md` §4) proposed broadening D73 to all billing notifications. That broadening was never approved and is withdrawn.
