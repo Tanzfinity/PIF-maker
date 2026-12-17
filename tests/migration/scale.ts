@@ -22,7 +22,10 @@ type Org = { u: U; profile: 'none' | 'packs' | 'monthly' | 'annual'; sub?: Sub; 
 export type ScaleExpect = {
   organisations: number;
   profiles: Record<string, number>;
+  /** Allowance rows the generator expects: one per paid month, less those cut by lost invoice disputes. */
   allowances: number;
+  /** Paid months that get no allowance because a lost invoice dispute cut paid_through (included above). */
+  allowancesCutByLostDisputes: number;
   orgsWithPurchasedLedger: number;
   reservations: { consumed: number; released: number; held: number };
   packs: number;
@@ -71,6 +74,7 @@ export async function buildScale(db: Db, n: number, seed = 20261216, concurrency
     organisations: n,
     profiles: {},
     allowances: 0,
+    allowancesCutByLostDisputes: 0,
     orgsWithPurchasedLedger: 0,
     reservations: { consumed: 0, released: 0, held: 0 },
     packs: 0,
@@ -172,7 +176,19 @@ export async function buildScale(db: Db, n: number, seed = 20261216, concurrency
                 if (p.disputeEnd === 'needs_response') ex.invoiceDisputes.needs_response++;
                 else
                   await db.dispute(s, id, p.disputeEnd).then(
-                    () => void ex.invoiceDisputes[p.disputeEnd]++,
+                    () => {
+                      ex.invoiceDisputes[p.disputeEnd]++;
+                      // A lost invoice dispute voids this month's allowance and cuts paid_through to now
+                      // (dispute_release, D8): the rest of the disputed paid period gets no allowance. Only
+                      // the next paid invoice restores it. For a monthly plan the period is this month; for
+                      // an annual plan it is the year, so its later months up to the renewal (or the end of
+                      // the timeline) are not allocated.
+                      if (p.disputeEnd === 'lost') {
+                        const cut = Math.min(monthly ? 1 : 12, sub.months) - 1;
+                        ex.allowances -= cut;
+                        ex.allowancesCutByLostDisputes += cut;
+                      }
+                    },
                     (e) => skip('invoice_dispute_end', e),
                   );
               },

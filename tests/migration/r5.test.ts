@@ -293,6 +293,9 @@ describe(`R5: 3100 at ${N} organisations`, () => {
 
       // Generator's expected numbers against the database before the apply.
       expect(pre.allowances, 'allowances = generator').toBe(ex.allowances);
+      // Each lost invoice dispute voids the allowance of the month it was opened in (and nothing else does).
+      const voided = (pre.allowances_by_status as { status: string; n: number }[]).find((r) => r.status === 'voided');
+      expect(voided?.n ?? 0, 'voided allowances = lost invoice disputes').toBe(ex.invoiceDisputes.lost);
       const resv = (status: string) => pre.reservations.filter((r) => r.status === status).reduce((a, r) => a + r.n, 0);
       expect(resv('consumed'), 'consumed reservations').toBe(ex.reservations.consumed);
       expect(resv('released'), 'released reservations').toBe(ex.reservations.released);
