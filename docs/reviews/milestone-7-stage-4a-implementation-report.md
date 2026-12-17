@@ -1,6 +1,6 @@
 # Milestone 7, Stage 7.4a: subscription change safety, implementation report
 
-**Status: IMPLEMENTED — AWAITING INDEPENDENT TECHNICAL AUDIT AND OWNER ACCEPTANCE (2026-12-17).**
+**Status: INDEPENDENTLY AUDITED — ACCEPTED BY THE AUDIT; READY FOR OWNER ACCEPTANCE (2026-12-17).** Owner acceptance has not been given yet. Audit record: §15.
 
 - Stripe test mode only.
 - No live Stripe object, live payment, hosted migration, deployment or paid service.
@@ -353,7 +353,7 @@ M7_MIGRATION=1 M7_PERF_74A=1 M7_PERF_CYCLES=400 M7_PERF_CONC_CYCLES=50 \
 - **Twin:** 3100–3600, i.e. 7.3c.
 - **Measured:** the same plus 3700.
 - **Rounds:** three, in alternating order, with 10 warm-up cycles.
-- **Thresholds (Stage 7.2):** p95 change ≤ 25 % **or** ≤ 5 ms added.
+- **Thresholds (Stage 7.2), both mandatory for every measurement:** relative p95 slowdown ≤ 25 % **and** additional p95 latency ≤ 5 ms. (Corrected after the independent audit: an earlier version of this line said "or". The results below are unchanged; each of the 22 measurements passes both limits, as its verdict records.)
 - **Result: all 22 measurements pass on the first run.** The largest p95 increase is +6.5 % (`grant`, concurrent) and +0.91 ms (`subscription_hold`, concurrent).
 - The single-session decreases, down to −23 % for `subscription_hold`, are run-to-run variation. 3700 changes none of the measured functions except the four branches, and none of those is on a measured path for regular payments.
 - The D-R3-4 set does not include the new webhook-path functions (`observe_subscription`, the `exists` check added to `record_invoice_paid`); specification B.8 describes their cost.
@@ -434,3 +434,28 @@ CI does not run the `migration` project (local only, §9.2) or the real Stripe t
 ## 14. Stop
 
 Implementation and the single CI run are complete. Nothing further will change until the independent technical audit and the owner's decision. Stage 7.4b is not started.
+
+## 15. Independent technical audit (2026-12-17)
+
+- **Verdict: ACCEPTED.** No blocking implementation defect was identified.
+- **Scope reviewed directly:**
+  - migration 3700 and its rollback;
+  - webhook processing;
+  - invoice classification;
+  - R-opt;
+  - the database tests;
+  - this report.
+
+  The subscription and billing protections F2–F7 were reviewed.
+- **CI:** run 50119400347 on `60ccdfd` passed on its first attempt.
+- **Accepted deviation:** one review per non-standard invoice, the existing per-event or reconciliation review, without the per-payment row of specification D.1 (§8, deviation 1).
+- **Documented limitation:** R-opt scheduling (§8, deviations 5 and 6):
+  - it runs only on the `billing_fanout` path;
+  - same-day re-plan keys can read a subscription twice in one day, which is harmless and read-only.
+- **Required documentation correction, made:** the D-R3-4 threshold wording in §9.5 now states that both limits (≤ 25 % and ≤ 5 ms at p95) are mandatory. No result changed.
+- **Outstanding, not part of 7.4a acceptance:**
+  - The pre-existing R5 migration test failure is tracked separately (§9.2). It fails identically at 3600.
+  - The real Stripe test-mode run (`stripe` project, and the optional proration and anchor-reset run) remains outstanding. It needs a separate authorisation (§9.6).
+  - **N10 remains a production blocker.** Administrator database functions trust the caller's administrator id and do not check `aal`; this includes `resolve_subscription_change`, which is service-role only and takes the platform administrator id as an argument. Every privileged entry point must enforce administrator identity and MFA before the Platform Admin Console becomes operational.
+- **Restrictions kept by this correction:** documentation only. No application code, migration, database state, Stripe object or configuration, price, credit quantity, credit-lot architecture, switch or infrastructure changed. No test suite or CI was run for it.
+- **Status:** Stage 7.4a is independently audited and ready for owner acceptance. **Owner acceptance has not been given.** Stage 7.4b is not started and not authorised; D7, D65, O3–O6 and T10 stay open.
