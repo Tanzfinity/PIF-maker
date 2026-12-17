@@ -18,7 +18,7 @@ import {
   type WebhookDeps,
 } from '@/lib/payments/webhook';
 import { FakeStripe, rid } from '../../support/fake-stripe';
-import { addMember, addMonths, balance, createUser, errorOf, one, pool, setClock, sql, svc } from './helpers';
+import { addMember, addMonths, asUser, balance, createUser, errorOf, one, pool, setClock, sql, svc } from './helpers';
 
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
@@ -1510,3 +1510,374 @@ describe('billing emails and duplicate subscriptions', () => {
     expect(stripe.createdSessions.length).toBe(before);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Stage 7.3a: "offered" (sellable) versus "recognised" (active). docs/reviews/
+// milestone-7-stage-3a-implementation-report.md §6 maps each test to the required case (1–15).
+// Products are retired only inside a test and always restored in `finally`: the catalogue is
+// shared reference data and database files run one at a time.
+// ---------------------------------------------------------------------------
+describe('Stage 7.3a: sellable versus active', () => {
+  const env: CheckoutDeps['env'] = {
+    APP_URL: 'http://localhost:3000',
+    TAX_MODE: 'off',
+    TAX_ID_COLLECTION: false,
+    TAX_REQUIRE_BILLING_ADDRESS: true,
+    CHECKOUT_EXPIRY_MINUTES: 30,
+    STRIPE_PORTAL_CONFIGURATION: undefined,
+  };
+  const prices = () =>
+    loadPricing(Object.fromEntries(Object.entries(PRICE).map(([k, v]) => [`STRIPE_PRICE_${k.toUpperCase()}`, v])));
+  const nonce = () => crypto.randomUUID();
+
+  /** A Stripe API that counts every call, so a test can prove that no Stripe call was made. */
+  function counting(hooks: Partial<Record<string, () => Promise<void>>> = {}) {
+    const calls: string[] = [];
+    const api = new Proxy(stripe, {
+      get(target, prop, receiver) {
+        const v = Reflect.get(target, prop, receiver);
+        if (typeof v !== 'function' || typeof prop !== 'string') return v;
+        return async (...args: unknown[]) => {
+          calls.push(prop);
+          await hooks[prop]?.();
+          return (v as (...a: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+    return { calls, deps: (): CheckoutDeps => ({ api, db, env, prices: prices() }) };
+  }
+
+  async function retire(keys: string[], opts: { inactive?: boolean } = {}) {
+    await sql(`update public.credit_products set sellable = false where key = any($1)`, [keys]);
+    if (opts.inactive) await sql(`update public.credit_products set active = false where key = any($1)`, [keys]);
+  }
+  async function restore(keys: string[]) {
+    await sql(`update public.credit_products set active = true where key = any($1)`, [keys]);
+    await sql(`update public.credit_products set sellable = true where key = any($1)`, [keys]);
+  }
+  const reconciliationClean = async () => {
+    expect(await sql(`select * from public.reconcile_balances()`)).toEqual([]);
+    expect(await sql(`select * from public.reconcile_lots()`)).toEqual([]);
+  };
+  const reviewJobs = (orgId: string) =>
+    sql<{ payload: Record<string, unknown> }>(
+      `select payload from public.jobs where kind = 'billing_email' and organisation_id = $1
+          and payload ->> 'template' = 'billing_review_alert'`,
+      [orgId],
+    );
+
+  it('14: every existing product keeps its data and defaults to sellable; switches stay off', async () => {
+    expect(
+      await sql(`select key, active, sellable, credits, amount_minor from public.credit_products order by key`),
+    ).toEqual([
+      { key: 'credits_1', active: true, sellable: true, credits: 1, amount_minor: 129 },
+      { key: 'credits_10', active: true, sellable: true, credits: 10, amount_minor: 1290 },
+      { key: 'credits_25', active: true, sellable: true, credits: 25, amount_minor: 3225 },
+      { key: 'credits_5', active: true, sellable: true, credits: 5, amount_minor: 645 },
+      { key: 'plan_annual', active: true, sellable: true, credits: 5, amount_minor: 1800 },
+      { key: 'plan_monthly', active: true, sellable: true, credits: 5, amount_minor: 200 },
+    ]);
+    expect(
+      await one(
+        `select column_default, is_nullable from information_schema.columns
+          where table_schema = 'public' and table_name = 'credit_products' and column_name = 'sellable'`,
+      ),
+    ).toEqual({ column_default: 'true', is_nullable: 'NO' });
+    expect(
+      await sql(
+        `select key, enabled from app.feature_flags where key in ('credit_rollover', 'signup_credits') order by key`,
+      ),
+    ).toEqual([
+      { key: 'credit_rollover', enabled: false },
+      { key: 'signup_credits', enabled: false },
+    ]);
+  });
+
+  it('15: the database rejects sellable = true with active = false', async () => {
+    expect(await errorOf(sql(`update public.credit_products set active = false where key = 'credits_1'`))).toMatch(
+      /credit_products_sellable_requires_active/,
+    );
+    expect(
+      await errorOf(
+        sql(
+          `insert into public.credit_products (key, kind, credits, amount_minor, active, sellable)
+           values ('m73a_bad', 'credit_pack', 1, 1, false, true)`,
+        ),
+      ),
+    ).toMatch(/credit_products_sellable_requires_active/);
+    expect(await one(`select active, sellable from public.credit_products where key = 'credits_1'`)).toEqual({
+      active: true,
+      sellable: true,
+    });
+  });
+
+  it('1: an active and sellable product can be bought', async () => {
+    const u = await createUser();
+    const c = counting();
+    const url = await createCheckout(
+      { organisationId: u.orgId, actorId: u.userId, productKey: 'credits_5', nonce: nonce(), ipCountry: null },
+      c.deps(),
+    );
+    expect(url).toMatch(/^https:\/\/checkout\.stripe\.test\//);
+    expect(c.calls).toContain('createCheckoutSession');
+    expect(
+      await sql(`select product_key, status from public.checkout_sessions where organisation_id = $1`, [u.orgId]),
+    ).toEqual([{ product_key: 'credits_5', status: 'open' }]);
+  });
+
+  it('2 and 3: a non-sellable or inactive product is refused before any Stripe call', async () => {
+    const u = await createUser();
+    try {
+      await retire(['plan_annual']);
+      await retire(['credits_1'], { inactive: true });
+      for (const productKey of ['plan_annual', 'credits_1'] as const) {
+        const c = counting();
+        const err = await createCheckout(
+          { organisationId: u.orgId, actorId: u.userId, productKey, nonce: nonce(), ipCountry: null },
+          c.deps(),
+        ).catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(BillingError);
+        expect((err as BillingError).code).toBe('PRODUCT_UNAVAILABLE');
+        expect(c.calls, productKey).toEqual([]);
+      }
+      expect(await sql(`select 1 from public.checkout_sessions where organisation_id = $1`, [u.orgId])).toEqual([]);
+      // Refused before the checkout rate limit too: no attempt was counted.
+      expect(await sql(`select 1 from public.rate_limit_buckets where key = $1`, [`checkout:${u.orgId}`])).toEqual([]);
+      expect(await svc('product_offered', ['plan_annual'])).toBe(false);
+      expect(await svc('product_offered', ['credits_1'])).toBe(false);
+      expect(await svc('product_offered', ['credits_5'])).toBe(true);
+      expect(await svc('product_offered', ['no_such_product'])).toBe(false);
+    } finally {
+      await restore(['plan_annual', 'credits_1']);
+    }
+  });
+
+  it('4, 5 and 13: recording a session refuses a non-sellable product, even when called directly', async () => {
+    const u = await createUser();
+    const recorded = `cs_test_${randomPart()}`;
+    await recordSession(u, recorded, 'payment', 'credits_10');
+    try {
+      await retire(['credits_10']);
+      expect(await errorOf(recordSession(u, `cs_test_${randomPart()}`, 'payment', 'credits_10'))).toMatch(
+        /PRODUCT_UNAVAILABLE: credits_10/,
+      );
+      // A replay of a session recorded while the product was sellable keeps its old behaviour.
+      expect(await errorOf(recordSession(u, recorded, 'payment', 'credits_10'))).toMatch(/CHECKOUT_OPEN/);
+      // Customers cannot call either function, read-only access to the catalogue is unchanged, and
+      // they cannot change the flag.
+      expect(await errorOf(asUser(u.userId, (c) => c.query(`select public.product_offered('credits_5')`)))).toMatch(
+        /permission denied/,
+      );
+      expect(
+        await errorOf(
+          asUser(u.userId, (c) =>
+            c.query(
+              `select public.record_checkout_session($1, $2, 'cs_test_x', 'payment', 'credits_5', false, now())`,
+              [u.orgId, u.userId],
+            ),
+          ),
+        ),
+      ).toMatch(/permission denied/);
+      expect(
+        await asUser(
+          u.userId,
+          async (c) => (await c.query(`select key from public.credit_products where key = 'credits_10'`)).rows,
+        ),
+      ).toEqual([{ key: 'credits_10' }]);
+      expect(
+        await errorOf(asUser(u.userId, (c) => c.query(`update public.credit_products set sellable = true`))),
+      ).toMatch(/permission denied/);
+      expect(
+        await sql(`select count(*)::int as n from public.checkout_sessions where organisation_id = $1`, [u.orgId]),
+      ).toEqual([{ n: 1 }]);
+    } finally {
+      await restore(['credits_10']);
+    }
+  });
+
+  it('6, 7, 8, 10 and 12: an existing subscription stays recognised and keeps its allowance after retirement', async () => {
+    const anchor = '2027-09-07T09:00:00.000Z';
+    const hour = (iso: string) => new Date(new Date(iso).getTime() + 3_600_000).toISOString();
+    await setClock(hour(anchor));
+    const org = await customerOrg();
+    const end = addMonths(anchor, 1);
+    const sub = stripe.subscription({
+      customer: org.customer,
+      org: org.orgId,
+      priceId: PRICE.plan_monthly,
+      anchor,
+      periodEnd: end,
+    });
+    const cs = stripe.subscriptionSession({ customer: org.customer, org: org.orgId, subscription: sub.id });
+    await recordSession(org, cs.id, 'subscription', 'plan_monthly');
+    await send('checkout.session.completed', cs);
+    await send(
+      'invoice.paid',
+      stripe.invoice({ subscription: sub.id, priceId: PRICE.plan_monthly, start: anchor, end, amount: 200 }),
+    );
+    expect((await balance(org.orgId)).allowance_available).toBe(5);
+    try {
+      await retire(['plan_monthly']);
+      expect(await svc('product_for_stripe_price', [PRICE.plan_monthly])).toBe('plan_monthly');
+      // 6: a subscription update is processed, not sent to review.
+      const upd = await send('customer.subscription.updated', sub);
+      expect(upd.body).toMatchObject({ outcome: 'processed' });
+      // 7, 8: the renewal is processed and grants the next period's 5 credits.
+      const end2 = addMonths(anchor, 2);
+      await setClock(hour(end));
+      const s = stripe.subscriptions.get(sub.id) as {
+        items: { data: { current_period_start: number; current_period_end: number }[] };
+      };
+      s.items.data[0].current_period_start = Math.floor(new Date(end).getTime() / 1000);
+      s.items.data[0].current_period_end = Math.floor(new Date(end2).getTime() / 1000);
+      const renewal = stripe.invoice({
+        subscription: sub.id,
+        priceId: PRICE.plan_monthly,
+        start: end,
+        end: end2,
+        amount: 200,
+      });
+      const d = stripe.delivery('invoice.paid', renewal);
+      const first = await handleStripeWebhook(d.payload, d.signature, deps);
+      expect(first.body).toMatchObject({ outcome: 'processed' });
+      // 12: the same event again is a duplicate and changes nothing.
+      const again = await handleStripeWebhook(d.payload, d.signature, deps);
+      expect(again.body).toMatchObject({ duplicate: true });
+      expect((await balance(org.orgId)).allowance_available).toBe(5);
+      expect(
+        await sql(
+          `select period_index, granted from public.subscription_allowances where organisation_id = $1 order by period_index`,
+          [org.orgId],
+        ),
+      ).toEqual([
+        { period_index: 0, granted: 5 },
+        { period_index: 1, granted: 5 },
+      ]);
+      expect(await sql(`select status from public.subscriptions where organisation_id = $1`, [org.orgId])).toEqual([
+        { status: 'active' },
+      ]);
+      // 10: a third period paid at Stripe whose webhook never arrives is applied by reconciliation.
+      const end3 = addMonths(anchor, 3);
+      await setClock(hour(end2));
+      s.items.data[0].current_period_start = Math.floor(new Date(end2).getTime() / 1000);
+      s.items.data[0].current_period_end = Math.floor(new Date(end3).getTime() / 1000);
+      stripe.invoice({ subscription: sub.id, priceId: PRICE.plan_monthly, start: end2, end: end3, amount: 200 });
+      await reconcileRecentPayments(deps);
+      expect(
+        await sql(`select count(*)::int as n from public.subscription_allowances where organisation_id = $1`, [
+          org.orgId,
+        ]),
+      ).toEqual([{ n: 3 }]);
+      expect((await balance(org.orgId)).allowance_available).toBe(5);
+      expect(await reviews(org.orgId)).toEqual([]);
+      await reconciliationClean();
+    } finally {
+      await restore(['plan_monthly']);
+    }
+  });
+
+  it('9: refunds and disputes of a retired product work as before', async () => {
+    const a = await customerOrg();
+    const sa = stripe.packSession({ customer: a.customer, org: a.orgId, priceId: PRICE.credits_5, amount: 645 });
+    await recordSession(a, sa.id, 'payment', 'credits_5');
+    await send('checkout.session.completed', sa);
+    const b = await customerOrg();
+    const sb = stripe.packSession({ customer: b.customer, org: b.orgId, priceId: PRICE.credits_5, amount: 645 });
+    await recordSession(b, sb.id, 'payment', 'credits_5');
+    await send('checkout.session.completed', sb);
+    try {
+      await retire(['credits_5']);
+      await send('charge.refunded', stripe.charge({ paymentIntent: sa.payment_intent as string, amountRefunded: 645 }));
+      expect((await balance(a.orgId)).purchased_available).toBe(0);
+      expect((await payments(a.orgId))[0]).toMatchObject({ status: 'refunded', credits_clawed_back: 5 });
+
+      const ch = stripe.charge({ paymentIntent: sb.payment_intent as string, amountRefunded: 0 });
+      const dsp = stripe.dispute({
+        paymentIntent: sb.payment_intent as string,
+        charge: ch.id,
+        status: 'needs_response',
+      });
+      await send('charge.dispute.created', dsp);
+      expect((await payments(b.orgId))[0].status).toBe('disputed');
+      expect(await restricted(b.orgId)).toEqual({ purchased: 5, allowance: 0 });
+      (stripe.disputes.get(dsp.id) as Record<string, unknown>).status = 'won';
+      await send('charge.dispute.closed', dsp);
+      expect((await payments(b.orgId))[0].status).toBe('paid');
+      expect((await balance(b.orgId)).purchased_available).toBe(5);
+      await reconciliationClean();
+    } finally {
+      await restore(['credits_5']);
+    }
+  });
+
+  it('11a: retired between the pre-check and recording: refused, nothing recorded, session expired', async () => {
+    const u = await createUser();
+    const c = counting({ createCheckoutSession: () => retire(['credits_25']) });
+    try {
+      const err = await createCheckout(
+        { organisationId: u.orgId, actorId: u.userId, productKey: 'credits_25', nonce: nonce(), ipCountry: null },
+        c.deps(),
+      ).catch((e: unknown) => e);
+      expect((err as BillingError).code).toBe('PRODUCT_UNAVAILABLE');
+      const created = stripe.createdSessions.at(-1)!.params as unknown as { __id: string };
+      expect(c.calls).toContain('expireCheckoutSession');
+      expect(stripe.expiredSessions).toContain(created.__id);
+      expect((stripe.sessions.get(created.__id) as { status: string }).status).toBe('expired');
+      expect(await sql(`select 1 from public.checkout_sessions where organisation_id = $1`, [u.orgId])).toEqual([]);
+    } finally {
+      await restore(['credits_25']);
+    }
+  });
+
+  it('11b and 12: retired while the checkout was open: processed, recognised, flagged once for review', async () => {
+    const anchor = '2027-10-04T09:00:00.000Z';
+    await setClock(new Date(new Date(anchor).getTime() + 3_600_000).toISOString());
+    const org = await customerOrg();
+    const end = addMonths(anchor, 12);
+    const sub = stripe.subscription({
+      customer: org.customer,
+      org: org.orgId,
+      priceId: PRICE.plan_annual,
+      anchor,
+      periodEnd: end,
+    });
+    const cs = stripe.subscriptionSession({ customer: org.customer, org: org.orgId, subscription: sub.id });
+    await recordSession(org, cs.id, 'subscription', 'plan_annual');
+    try {
+      await retire(['plan_annual']);
+      const d = stripe.delivery('checkout.session.completed', cs);
+      const r1 = await handleStripeWebhook(d.payload, d.signature, deps);
+      expect(r1.body).toMatchObject({ outcome: 'processed' });
+      expect((await handleStripeWebhook(d.payload, d.signature, deps)).body).toMatchObject({ duplicate: true });
+      // A different event for the same session (reconciliation, or another delivery) flags nothing new.
+      await send('checkout.session.completed', cs);
+      await reconcileRecentPayments(deps);
+      expect(await send('customer.subscription.created', sub)).toMatchObject({ body: { outcome: 'processed' } });
+      await send(
+        'invoice.paid',
+        stripe.invoice({ subscription: sub.id, priceId: PRICE.plan_annual, start: anchor, end, amount: 1800 }),
+      );
+      expect((await balance(org.orgId)).allowance_available).toBe(5);
+      expect(await sql(`select status from public.subscriptions where organisation_id = $1`, [org.orgId])).toEqual([
+        { status: 'active' },
+      ]);
+      const flagged = await reviews(org.orgId);
+      expect(flagged).toHaveLength(1);
+      expect(flagged[0]).toMatchObject({
+        target_id: cs.id,
+        metadata: { reason: 'product was retired from sale while this checkout was open (plan_annual)' },
+      });
+      expect(await reviewJobs(org.orgId)).toHaveLength(1);
+      expect(
+        await sql(`select status from public.stripe_events where object_id = $1 order by received_at`, [cs.id]),
+      ).toEqual([{ status: 'processed' }, { status: 'processed' }]);
+      await reconciliationClean();
+    } finally {
+      await restore(['plan_annual']);
+    }
+  });
+});
+
+function randomPart() {
+  return crypto.randomUUID().replace(/-/g, '');
+}

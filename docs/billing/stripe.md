@@ -40,6 +40,16 @@ used, the server retrieves it from Stripe and calls `sync_stripe_prices`. That f
 with `PRICING_MISMATCH` if the amount, currency, interval or tax behaviour differs, or if the
 Price is inactive. A Stripe Price can therefore never change what a customer pays or receives.
 
+**Offered versus recognised (Stage 7.3a, migration 3400).** `credit_products.active` means
+*recognised*: `product_for_stripe_price` keeps mapping the product's Price for webhooks, invoices,
+refunds, disputes and reconciliation. `credit_products.sellable` means *offered*: a new Checkout may
+be started. `sellable` implies `active`. Checkout refuses a product that is not offered before any
+Stripe call (`product_offered`) and again when the session is recorded (`record_checkout_session`).
+Retiring a product from sale sets only `sellable = false`; existing subscriptions keep renewing and
+receiving their credits. A checkout recorded before a retirement and completed after it is
+processed normally and recorded once for review (`billing.review_required`). Every product is
+currently sellable; no product has been retired (D61 is undecided).
+
 ## 3. Setting up a test account
 
 ```bash

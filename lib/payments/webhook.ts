@@ -197,11 +197,12 @@ async function applyCheckoutSession(id: string, deps: WebhookDeps, opts: { async
   }
   if (s.status !== 'complete') return processed(org, 'checkout still open');
 
-  const known = await rpc<{ id: string | null } | null>(deps.db, 'close_checkout_session', {
+  const known = await rpc<{ id: string | null; product_key?: string } | null>(deps.db, 'close_checkout_session', {
     p_session: s.id,
     p_status: 'complete',
   });
   if (!known?.id) return review('checkout session was not created by this application', org);
+  if (!opts.asyncFailed) await flagIfRetired(deps, org, s.id, known.product_key);
 
   if (s.mode === 'subscription') {
     const sub = idOf(s.subscription as string | { id: string } | null);
@@ -263,6 +264,25 @@ async function applyCheckoutSession(id: string, deps: WebhookDeps, opts: { async
     throw e;
   }
   return processed(org);
+}
+
+/**
+ * Stage 7.3a, retirement race: the checkout was recorded while its product was sellable, and the
+ * product stopped being sellable before the customer completed it. The customer has paid and the
+ * product is still recognised (active), so processing continues unchanged (credits, subscription
+ * sync, invoices). The session is recorded once for administrator review (`billing.review_required`,
+ * idempotent per session) and staff are alerted once. The event itself is still marked processed.
+ */
+export const RETIRED_DURING_CHECKOUT = 'product was retired from sale while this checkout was open';
+async function flagIfRetired(deps: WebhookDeps, org: string | null, session: string, key: string | undefined) {
+  if (!key) return;
+  if (await rpc<boolean>(deps.db, 'product_offered', { p_key: key })) return;
+  const first = await rpc<boolean>(deps.db, 'record_billing_review', {
+    p_org: org,
+    p_object: session,
+    p_reason: `${RETIRED_DURING_CHECKOUT} (${key})`,
+  });
+  if (first) await alertReview(deps, review(RETIRED_DURING_CHECKOUT, org), session);
 }
 
 // ---------------------------------------------------------------------------

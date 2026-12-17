@@ -145,6 +145,11 @@ export async function createCheckout(r: CheckoutRequest, deps: CheckoutDeps = de
   const { env, db } = deps;
   const entry = deps.prices.find((p) => p.key === r.productKey);
   if (!entry) throw new BillingError('PRODUCT_UNAVAILABLE');
+  // Stage 7.3a: only an active and sellable product may start a new checkout. Checked before any
+  // Stripe call; record_checkout_session checks again authoritatively.
+  const { data: offered, error: offeredError } = await db.rpc('product_offered', { p_key: entry.key });
+  if (offeredError) throw new BillingError('UNEXPECTED');
+  if (offered !== true) throw new BillingError('PRODUCT_UNAVAILABLE');
   // Before any Stripe call: limits abuse of the Stripe API through one organisation.
   const { data: allowed, error: limitError } = await db.rpc('consume_rate_limit', {
     p_key: `checkout:${r.organisationId}`,
@@ -199,6 +204,14 @@ export async function createCheckout(r: CheckoutRequest, deps: CheckoutDeps = de
     p_livemode: session.livemode,
     p_expires_at: new Date(session.expires_at * 1000).toISOString(),
   });
+  if (error && /PRODUCT_UNAVAILABLE/.test(error.message)) {
+    // Stage 7.3a, retirement race: the product stopped being sellable after the pre-check. The
+    // session was not recorded and its link is never returned; it is expired at Stripe as well, so
+    // it can never be completed. If expiring fails, the link still stays undisclosed and the session
+    // expires by itself at expires_at.
+    await deps.api.expireCheckoutSession(session.id).catch(() => undefined);
+    throw new BillingError('PRODUCT_UNAVAILABLE');
+  }
   // A replayed idempotent request returns the same session, which is already recorded.
   if (error && !/duplicate key|CHECKOUT_OPEN/.test(error.message)) throw toBillingError(error.message);
   if (!session.url) throw new BillingError('UNEXPECTED');

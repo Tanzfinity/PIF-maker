@@ -317,4 +317,12 @@ export class FakeStripe implements StripeApi {
   createPortalSession = async (params: Stripe.BillingPortal.SessionCreateParams) => ({
     url: `https://billing.stripe.test/${params.customer}`,
   });
+  expiredSessions: string[] = [];
+  expireCheckoutSession = async (id: string) => {
+    const s = this.sessions.get(id);
+    if (!s || s.status !== 'open') throw new Error(`session ${id} is not open`);
+    s.status = 'expired';
+    this.expiredSessions.push(id);
+    return { id, status: 'expired' };
+  };
 }

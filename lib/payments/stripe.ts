@@ -40,6 +40,8 @@ export interface StripeApi {
     idempotencyKey: string,
   ): Promise<{ id: string; url: string | null; livemode: boolean; expires_at: number }>;
   createPortalSession(params: Stripe.BillingPortal.SessionCreateParams): Promise<{ url: string }>;
+  /** Expires an open Checkout Session so it can never be completed (Stage 7.3a, retirement race). */
+  expireCheckoutSession(id: string): Promise<{ id: string; status: string | null }>;
 }
 
 const LIST_LIMIT = 100;
@@ -108,6 +110,7 @@ export function createStripeApi(
     createCustomer: (params, idempotencyKey) => client.customers.create(params, { idempotencyKey }),
     createCheckoutSession: (params, idempotencyKey) => client.checkout.sessions.create(params, { idempotencyKey }),
     createPortalSession: (params) => client.billingPortal.sessions.create(params),
+    expireCheckoutSession: (id) => client.checkout.sessions.expire(id),
   };
 }
 
