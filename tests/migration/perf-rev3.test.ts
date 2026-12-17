@@ -25,6 +25,7 @@ import {
   dropDb,
   migration3100,
   MIGRATION_3100,
+  readRepo,
   stage72Files,
   type Db,
 } from './harness';
@@ -32,6 +33,22 @@ import { saveEvidence } from './checks';
 
 /** M7_WITH_72=1: run on the Stage 7.2 schema (3100 + 3200 + 3300, switches off). */
 const with72 = process.env.M7_WITH_72 === '1';
+/**
+ * M7_PERF_74A=1 (Stage 7.4a, spec §H.6): the twin is the accepted Stage 7.3c schema (3100–3600,
+ * switches off); the measured database has 3700 on top. Same workload, rounds and thresholds.
+ */
+const with74a = process.env.M7_PERF_74A === '1';
+const STAGE_73C = [
+  '20261217003400_catalogue_offered.sql',
+  '20261217003500_catalogue_tiers.sql',
+  '20261217003600_price_link_guard.sql',
+];
+const M3700 = '20261217003700_subscription_change_safety.sql';
+async function stage73cFiles(): Promise<Record<string, string>> {
+  const files = await stage72Files();
+  for (const f of STAGE_73C) files[f] = await readRepo(`supabase/migrations/${f}`);
+  return files;
+}
 
 const ROUNDS = 3;
 const CYCLES = Number(process.env.M7_PERF_CYCLES ?? 100);
@@ -203,7 +220,7 @@ describe('Revision 3 performance (D-R3-4)', () => {
   let rev3: Db;
 
   afterAll(async () => {
-    await saveEvidence(with72 ? 'perf-7.2-vs-7.1' : 'perf-rev3', report);
+    await saveEvidence(with74a ? 'perf-7.4a-vs-7.3c' : with72 ? 'perf-7.2-vs-7.1' : 'perf-rev3', report);
     if (!keep) {
       if (twin) await dropDb(twin);
       if (rev3) await dropDb(rev3);
@@ -217,11 +234,21 @@ describe('Revision 3 performance (D-R3-4)', () => {
     for (const db of [twin, rev3]) await db.setGenerationEnabled(true);
     // M7_WITH_72=1 measures the Stage 7.2 schema (3100 + 3200 + 3300, switches off) against the accepted
     // Stage 7.1 baseline: the twin then gets 3100 (identical to commit 879d8d8), not 3000.
-    if (with72) {
+    if (with74a) {
+      const t = await applyWithCli(twin, await stage73cFiles());
+      expect(t.code).toBe(0);
+    } else if (with72) {
       const t = await applyWithCli(twin, { [MIGRATION_3100]: await migration3100() });
       expect(t.code).toBe(0);
     }
-    const r = await applyWithCli(rev3, with72 ? await stage72Files() : { [MIGRATION_3100]: await migration3100() });
+    const r = await applyWithCli(
+      rev3,
+      with74a
+        ? { ...(await stage73cFiles()), [M3700]: await readRepo(`supabase/migrations/${M3700}`) }
+        : with72
+          ? await stage72Files()
+          : { [MIGRATION_3100]: await migration3100() },
+    );
     expect(r.code).toBe(0);
 
     const merged = {

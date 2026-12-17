@@ -13,6 +13,7 @@ import {
   createUser,
   errorOf,
   hash,
+  makePlatformAdmin,
   one,
   pool,
   requestGen,
@@ -49,7 +50,30 @@ beforeAll(async () => {
   await addMember(A.orgId, admin.userId, 'admin');
 
   // Populate every organisation-owned table for A.
-  await subscribe(A.orgId, 'plan_monthly', new Date(Date.now() - 3_600_000).toISOString());
+  const anchor = new Date(Date.now() - 3_600_000).toISOString();
+  const sub = await subscribe(A.orgId, 'plan_monthly', anchor);
+  // Stage 7.4a: an anchor change reported by Stripe (subscription_changes) and its resolution by a
+  // platform administrator (subscription_change_resolutions). The staff user belongs to no role of A.
+  await svc('observe_subscription', [
+    A.orgId,
+    sub.subId,
+    'price_fixture',
+    'plan_monthly',
+    'active',
+    new Date(Date.now() - 1_800_000).toISOString(),
+    anchor,
+    sub.end,
+    false,
+    null,
+    'webhook',
+    null,
+  ]);
+  const staff = await createUser();
+  await makePlatformAdmin(staff.userId);
+  const change = await one<{ id: string }>(`select id from public.subscription_changes where organisation_id = $1`, [
+    A.orgId,
+  ]);
+  await svc('resolve_subscription_change', [change.id, staff.userId, 'stored_terms_kept', 'Fixture resolution']);
   await buyPack(A.orgId, 'credits_5', 645);
   // Stage 7.2: a real signup grant for A (signup_credit_grants and its lot). The switch is on only for
   // this call in the local test database and is switched off again at once.
@@ -150,14 +174,16 @@ describe('organisation isolation', () => {
   it('every public table has RLS enabled', async () => {
     const rows = await sql(`select tablename from pg_tables where schemaname = 'public' and not rowsecurity`);
     expect(rows).toEqual([]);
-    // Table inventory: 38 after Stage 7.1, + signup_credit_grants (Stage 7.2, migration 3300).
-    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(39);
+    // Table inventory: 38 after Stage 7.1, + signup_credit_grants (Stage 7.2, migration 3300),
+    // + subscription_changes and subscription_change_resolutions (Stage 7.4a, migration 3700).
+    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(41);
   });
 
   it('an outsider sees none of another organisation’s rows in any table', async () => {
     const tables = await orgScopedTables();
-    // 30 after Stage 7.1, + signup_credit_grants (Stage 7.2), which is organisation-owned.
-    expect(tables.length).toBe(31);
+    // 30 after Stage 7.1, + signup_credit_grants (Stage 7.2), which is organisation-owned,
+    // + subscription_changes and subscription_change_resolutions (Stage 7.4a), both organisation-owned.
+    expect(tables.length).toBe(33);
     for (const t of tables) {
       const out = await asUser(B.userId, async (c) => {
         try {
@@ -687,6 +713,9 @@ const MATRIX: Record<string, string> = {
   signup_credit_grants: '---- ---- r--- r--- r--- r---',
   stripe_events: '---- ---- ---- ---- ---- ----',
   subscription_allowances: '---- ---- r--- r--- r--- r---',
+  // Stage 7.4a: billing detail, organisation admins and owners only (as payments); append-only.
+  subscription_change_resolutions: '---- ---- ---- ---- r--- r---',
+  subscription_changes: '---- ---- ---- ---- r--- r---',
   subscriptions: '---- ---- r--- r--- r--- r---',
   validation_results: '---- ---- r--- r--- r--- r---',
 };

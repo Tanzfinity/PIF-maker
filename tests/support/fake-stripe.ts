@@ -199,10 +199,38 @@ export class FakeStripe implements StripeApi {
     amount: number;
     status?: 'paid' | 'open';
     id?: string;
-    billingReason?: 'subscription_create' | 'subscription_cycle' | 'manual';
+    billingReason?: 'subscription_create' | 'subscription_cycle' | 'subscription_update' | 'manual';
+    /**
+     * Stage 7.4a: explicit lines, e.g. a proration credit and debit after a plan or anchor change
+     * made in Stripe. `proration` is `parent.subscription_item_details.proration` of the pinned API.
+     */
+    lines?: { priceId: string; start: string; end: string; amount: number; proration?: boolean }[];
   }) {
     const id = o.id ?? rid('in');
     const pi = rid('pi');
+    const lineData = o.lines
+      ? o.lines.map((l) => ({
+          id: rid('il'),
+          amount: l.amount,
+          parent: {
+            type: 'subscription_item_details',
+            subscription_item_details: {
+              proration: l.proration ?? false,
+              proration_details: { credited_items: null },
+              subscription: o.subscription,
+              subscription_item: rid('si'),
+            },
+          },
+          pricing: { type: 'price_details', price_details: { price: l.priceId } },
+          period: { start: unix(l.start), end: unix(l.end) },
+        }))
+      : [
+          {
+            id: rid('il'),
+            pricing: { type: 'price_details', price_details: { price: o.priceId } },
+            period: { start: unix(o.start), end: unix(o.end) },
+          },
+        ];
     const inv = {
       id,
       object: 'invoice',
@@ -210,16 +238,7 @@ export class FakeStripe implements StripeApi {
       billing_reason: o.billingReason ?? 'subscription_cycle',
       amount_due: o.amount,
       parent: { type: 'subscription_details', subscription_details: { subscription: o.subscription } },
-      lines: {
-        object: 'list',
-        data: [
-          {
-            id: rid('il'),
-            pricing: { type: 'price_details', price_details: { price: o.priceId } },
-            period: { start: unix(o.start), end: unix(o.end) },
-          },
-        ],
-      },
+      lines: { object: 'list', data: lineData },
       subtotal: o.amount,
       total: o.amount,
       total_taxes: [],

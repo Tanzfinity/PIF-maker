@@ -7,20 +7,26 @@
  *   - `billing_allowance_batch` jobs of BILLING_BATCH_SIZE subscribed organisations (sorted by id,
  *     deterministic batches, `plan_billing_batches`): tops up the current allowance period;
  *   - one `billing_ledger_check`: compares stored balances with the ledger; drift is audited, never
- *     repaired.
+ *     repaired;
+ *   - Stage 7.4a R-opt: `billing_subscription_check` jobs of at most BILLING_BATCH_SIZE stored live
+ *     subscriptions, re-read from Stripe (read-only, paced) to detect changes of terms made without
+ *     a delivered webhook. Detection and review only: nothing is changed in Stripe, nothing is
+ *     accepted, no payment is recorded.
  * Every step is idempotent, so a batch that runs twice or overlaps another grants nothing twice.
  * With the flag off, this one job does all three steps itself (the behaviour before Stage 4.6).
  */
 import 'server-only';
 import { serviceClient } from '@/lib/database/service';
 import { billingConfigured, webhookDeps } from './checkout';
-import { applyReconcileBatch, findUnreconciledPayments, reconcileRecentPayments } from './webhook';
+import { applyReconcileBatch, checkSubscriptions, findUnreconciledPayments, reconcileRecentPayments } from './webhook';
 import { sendBillingEmail } from './emails';
 import { isStripeTestKey, serverEnv } from '@/lib/config';
 import { JobError, type ClaimedJob } from '@/lib/jobs/errors';
 import { checkDeadline, type JobContext } from '@/lib/jobs/deadline';
 
 export const BILLING_BATCH_SIZE = 50;
+/** R-opt: pause between Stripe subscription reads (at most about 10 reads a second per job). */
+export const SUBSCRIPTION_CHECK_PAUSE_MS = 100;
 
 export async function billingDailyHandler(job?: ClaimedJob): Promise<Record<string, unknown>> {
   const db = serviceClient();
@@ -54,13 +60,46 @@ export async function billingDailyHandler(job?: ClaimedJob): Promise<Record<stri
       reconcileBatches++;
     }
   }
+  const subscriptionCheckBatches = billingConfigured() ? await planSubscriptionChecks(db, day) : 0;
   return {
     planned: true,
     allowance_batches: planned.allowance_batches,
     organisations: planned.organisations,
     reconcile_batches: reconcileBatches,
+    subscription_check_batches: subscriptionCheckBatches,
     stripe: billingConfigured() ? 'planned' : 'billing not configured',
   };
+}
+
+/**
+ * Stage 7.4a R-opt: one `billing_subscription_check` job per page of stored live subscriptions
+ * (keyset by Stripe id, deterministic). Keyed per day and first id, so a re-run of the planner
+ * the same day enqueues nothing twice: one check per subscription per day.
+ */
+async function planSubscriptionChecks(db: ReturnType<typeof serviceClient>, day: string): Promise<number> {
+  let after: string | null = null;
+  let batches = 0;
+  for (;;) {
+    const page: { data: unknown; error: { message: string } | null } = await db.rpc('subscriptions_for_stripe_check', {
+      p_after: after,
+      p_limit: BILLING_BATCH_SIZE,
+    });
+    if (page.error) throw new Error(`subscriptions_for_stripe_check: ${page.error.message}`);
+    const rows = (page.data as { stripe_subscription_id: string }[] | null) ?? [];
+    if (rows.length === 0) return batches;
+    const subscriptions: string[] = rows.map((r) => r.stripe_subscription_id);
+    const { error } = await db.rpc('enqueue_job', {
+      p_kind: 'billing_subscription_check',
+      p_org: null,
+      p_payload: { day, subscriptions },
+      p_key: `billing_subscription_check:${day}:${subscriptions[0]}`,
+      p_timeout_seconds: 45,
+    });
+    if (error) throw new Error(`enqueue_job: ${error.message}`);
+    batches++;
+    if (rows.length < BILLING_BATCH_SIZE) return batches;
+    after = subscriptions[subscriptions.length - 1];
+  }
 }
 
 /** The pre-Stage-4.6 behaviour, used when `billing_fanout` is off. */
@@ -111,6 +150,23 @@ export async function billingReconcileBatchHandler(job: ClaimedJob, ctx?: JobCon
   const invoices = ids(job.payload.invoices ?? [], 500);
   checkDeadline(ctx?.signal);
   return applyReconcileBatch(webhookDeps(), sessions, invoices);
+}
+
+/**
+ * Stage 7.4a R-opt: re-reads each subscription of the batch from Stripe (read-only, paced) and
+ * observes it. Detection and review only, idempotent (a difference is recorded once). Failures
+ * are counted, listed in the job result by id and error code, and logged; a failure of one
+ * subscription does not stop the batch.
+ */
+export async function billingSubscriptionCheckHandler(job: ClaimedJob, ctx?: JobContext) {
+  if (!billingConfigured()) return { skipped: 'billing not configured' };
+  const subscriptions = ids(job.payload.subscriptions ?? [], 500);
+  const r = await checkSubscriptions(webhookDeps(), subscriptions, {
+    beforeEach: () => checkDeadline(ctx?.signal),
+    pauseMs: SUBSCRIPTION_CHECK_PAUSE_MS,
+  });
+  if (r.failed > 0) console.error('billing_subscription_check failures', JSON.stringify(r.errors));
+  return r;
 }
 
 /** Compares stored balances with the ledger; drift is audited, never repaired. */

@@ -217,6 +217,15 @@ D76 (anchor changes, recommendation a) now blocks 7.4a; D7 and D65 block 7.4b (u
 
 The 7.4a specification is prepared (`docs/reviews/milestone-7-stage-4a-specification.md`; specification only). **Stage 7.4a implementation is not authorised.** D7, D65, O3, O4, O5, O6 and T10 stay open and block 7.4b; nothing treats them as approved. A new optional item, R-opt (a reconciliation pass over live subscriptions), awaits the owner (specification §K). A product needing a different Stripe price after its first sale is a new product; live prices are linked in a database without test-mode billing history (`docs/billing/stripe.md` §10).
 
+**Stage 7.4a implemented (2026-12-17, Stripe test mode only; authorised by the owner's Stage 7.4a implementation instruction, including the optional R-opt).** Migration 3700 (`docs/reviews/milestone-7-stage-4a-implementation-report.md`):
+- a stored subscription's protected terms (product, interval, credits per period, billing anchor, entitlement start) are never overwritten from Stripe (D76-A); each difference is recorded once in the append-only `subscription_changes` and reviewed;
+- while a change is pending, no invoice extends `paid_through`, so no period's credits are granted on unreviewed terms;
+- prorated and other non-standard invoices are recorded as payments with `credits_granted = 0`, and their refunds and disputes touch no allowance;
+- staff resolve changes with `resolve_subscription_change` (append-only, audited);
+- R-opt adds a daily, read-only `billing_subscription_check` over live subscriptions, in batches of 50 with a 100 ms pause between reads.
+
+No live Stripe object, hosted migration or deployment. No price, credit quantity or switch changed. **Awaiting independent technical audit and owner acceptance.** **Stage 7.4b is not authorised.** D7, D65, O3, O4, O5, O6 and T10 stay open. R-opt is now approved and implemented, as above.
+
 Unchanged by these decisions:
 - signup credits (D62, D63);
 - soonest-expiring first (D59);

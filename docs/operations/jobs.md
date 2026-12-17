@@ -91,6 +91,37 @@ message and the record being written, the retry sends again and marks the row
 `possible_duplicate`. No real provider is connected (local mailbox only); adding one needs owner
 approval and a check of its idempotency guarantees.
 
+## 5a. Subscription change reviews (Stage 7.4a)
+
+A subscription whose terms were changed in Stripe (plan, price, interval, credits or billing
+anchor) is **held**: its stored terms stay, and it receives no new period's credits until staff
+resolve the change. Customers are not notified automatically (D73 open); contact them manually.
+
+1. List open changes (service role): `select * from public.pending_subscription_changes();`
+   (or with an organisation id). Each row names the field, the stored and the reported value, and
+   the Stripe price.
+2. Check the subscription in the Stripe Dashboard (**test mode**). Then do one of:
+   - put Stripe back to the stored price and anchor, and resolve as `stripe_reverted`;
+   - cancel the subscription in Stripe (refund under the provisional rules, D6), and resolve as
+     `subscription_ended`;
+   - **anchor changes only (D76-A):** keep the stored calendar, and resolve as
+     `stored_terms_kept`. That difference is never raised again.
+   Accepting a new plan, interval or credit quantity is plan switching (Stage 7.4b) and is not
+   possible.
+3. Resolve each change: `select public.resolve_subscription_change('<change id>',
+   '<platform admin user id>', '<outcome>', '<note>');` The resolution is append-only, audited
+   (`billing.subscription_change_resolved`) and changes no subscription field. If the difference
+   is still present after `stripe_reverted`, the next read raises a new review.
+4. Non-standard payments (`payments.billing_class = 'non_standard'`) need no resolution. Each has
+   one `billing.non_standard_invoice` audit row (target: the payment id; invoice id and reason)
+   and one review, recorded as for every reviewed invoice before 7.4a: the webhook event's
+   `billing.review_required` row (target table `stripe_events`), or, when reconciliation finds it,
+   the reconciliation review keyed by the invoice id. Credits are never adjusted automatically;
+   compensation, if any, goes through `admin_adjust_credits` (reason required).
+5. The daily `billing_subscription_check` jobs list their failures (Stripe id and error code) in
+   the job result. A repeated failure for one subscription usually means it no longer exists in
+   Stripe; check it there.
+
 ## 6. Things to check after an incident
 
 1. `job_queue_health` sections are empty or explained.

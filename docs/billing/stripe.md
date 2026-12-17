@@ -168,9 +168,9 @@ customer.
 |---|---|
 | `checkout.session.completed` / `async_payment_succeeded` / `async_payment_failed` | The customer → organisation mapping must equal `client_reference_id` and the metadata. Packs need exactly one line item, quantity 1, with one of our `credits_*` prices. Paid → `grant_purchased_credits`; unpaid → pending; failed → failed. Subscription mode → the subscription sync below. |
 | `checkout.session.expired` | Close the recorded session. An unknown session goes to review. |
-| `customer.subscription.created` / `updated` / `deleted` | Needs a single item with one of our `plan_*` prices. A second live subscription for the same organisation goes to review and is **never cancelled automatically**. Otherwise `sync_subscription` (item periods; cancellation flag = `cancel_at_period_end` or `cancel_at`). |
-| `invoice.paid` / `invoice.payment_succeeded` | Sync the subscription, find the plan line, check the amount (tax off), then `record_invoice_paid` → `ensure_current_allowance`. Credits are granted once per period, however many events arrive. |
-| `invoice.payment_failed` | Record a failed payment. No credits; `paid_through` is not moved. |
+| `customer.subscription.created` / `updated` / `deleted` | Needs a single item. A new subscription needs one of our `plan_*` prices. A second live subscription for the same organisation goes to review and is **never cancelled automatically**. Otherwise `observe_subscription` (Stage 7.4a, §5.1): a new subscription is stored by `sync_subscription`; a stored one keeps its protected terms, and any difference is recorded once and reviewed. Status, item periods and the cancellation flag (`cancel_at_period_end` or `cancel_at`) always follow Stripe. |
+| `invoice.paid` / `invoice.payment_succeeded` | Observe the subscription, then classify the invoice against the **stored** terms (`classifyInvoice`, §5.1). Regular → `record_invoice_paid` → `ensure_current_allowance`; credits are granted once per period, however many events arrive. Non-standard → `record_invoice_non_standard`: recorded and linked, no credits, `paid_through` unchanged, one review. |
+| `invoice.payment_failed` | Record a failed payment. No credits; `paid_through` is not moved. A later non-standard payment of the same invoice turns the row into a paid non-standard one. |
 | `charge.refunded` | `record_charge_refund` with the charge's **cumulative** refunded amount (§6) |
 | `charge.dispute.*` | `record_dispute` (§6) |
 
@@ -185,6 +185,40 @@ belongs to one of our Stripe customers, but whose payment is not recorded yet, n
 500 (`PAYMENT_NOT_YET_RECORDED`). Stripe retries it, and the retry applies after the payment is
 recorded by its own event or by reconciliation (§7). A charge of a customer we do not know still
 goes to review.
+
+### 5.1 Subscription changes made in Stripe (Stage 7.4a, D76-A)
+
+The application never changes a subscription's terms in Stripe, and plan switching is not
+offered (Stage 7.4b, D7/D65). Staff can still change a subscription in the Stripe Dashboard, and
+a change there may bill a proration. Since Stage 7.4a (migration 3700,
+`docs/reviews/milestone-7-stage-4a-implementation-report.md`):
+
+- **Protected terms never change after the first sync.** The product (and therefore price),
+  `interval`, `billing_cycle_anchor`, `credits_per_period` and `entitlement_start` keep their
+  stored values. `observe_subscription` compares what Stripe reports (price → plan, interval,
+  credits, anchor at second precision) with them under the organisation's balance lock.
+- **Each difference is recorded once** in the append-only `subscription_changes` (field, stored
+  and reported value, price id, event id, source), with a `billing.review_required` audit row and
+  one staff alert. Repeats of the same unresolved difference add nothing.
+- **Held until review.** While a change is pending, no invoice extends `paid_through`, so no new
+  period's credits are granted on terms nobody reviewed. Credits already granted are untouched.
+  `record_invoice_paid` refuses with `CHANGE_PENDING` as a second line of defence.
+- **Non-standard invoices.** A paid subscription invoice is regular only if no change is pending,
+  it has exactly one line, priced at the stored product's price, no line is a proration
+  (`parent.subscription_item_details.proration` or `parent.invoice_item_details.proration`), and
+  its currency and (tax off) total match the stored product. Anything else is recorded as a paid
+  `payments` row with `billing_class = 'non_standard'` and a reason (`proration`,
+  `change_pending`, `multiple_or_missing_lines`, `price_not_stored_product`, `currency_mismatch`,
+  `amount_mismatch`), linked to its PaymentIntent and charge, and reviewed once. Negative amounts
+  of credit invoices are recorded as 0. Reconciliation no longer re-applies such invoices, since
+  they now have a row.
+- **Resolution (staff, service role).** `pending_subscription_changes()` lists open changes.
+  After acting in Stripe, staff call `resolve_subscription_change(change, admin, outcome, note)`:
+  `stripe_reverted` (Stripe was put back to the stored terms), `subscription_ended`, or, for an
+  anchor change only, `stored_terms_kept` (the stored calendar continues; that difference is never
+  raised again). A resolution changes no subscription field. If the difference is still there
+  after `stripe_reverted`, the next read records a new occurrence and a new review. See the
+  runbook, `docs/operations/jobs.md` §5a.
 
 After a webhook is applied, the handler queues the matching billing email (§11). Emails are sent
 by a background job, so a delivery problem never fails or repeats a webhook.
@@ -216,6 +250,10 @@ Approved: unused credits are removed in proportion to the refunded share of the 
   reason `refund`).
 - **Partial refund:** the amount is recorded, credits are unchanged, and the payment is flagged
   for review.
+- **Non-standard invoice (Stage 7.4a, §5.1):** a full refund marks the payment `refunded` and
+  voids **nothing**: no allowance and no `paid_through` change, because the invoice granted
+  nothing and its period may contain periods paid by other invoices. A partial refund is recorded
+  and reviewed as above.
 
 ### Disputes (D8)
 
@@ -238,6 +276,9 @@ Approved policy, replacing the provisional "no freeze":
 - A refund during an open dispute first releases the held credits, then removes credits as in
   D6.
 - Every opened dispute is flagged for review and queues an alert to the platform administrators.
+- **Non-standard invoice (Stage 7.4a):** the dispute state machine and payment status work as
+  above, but no credits are held, released or removed and `paid_through` is never pulled back
+  (audited with zeros and `non_standard: true`).
 - **Unknown payment.** A refund or dispute for a payment the application never recorded goes to
   review and changes nothing.
 
@@ -247,7 +288,7 @@ the published refund policy and consumer-law wording still need legal review (§
 ## 7. Reconciliation and backstops
 
 The daily job `billing_daily` (key `billing_daily:YYYY-MM-DD`, enqueued by the cron tick)
-plans three kinds of batch job (Stage 4.6, flag `billing_fanout`), so no single job has to fit the
+plans four kinds of batch job (Stage 4.6, flag `billing_fanout`; the fourth since Stage 7.4a), so no single job has to fit the
 whole platform into one 45 s lease:
 
 1. `billing_reconcile_batch` (at most 50 Stripe ids each): paid Checkout Sessions and paid
@@ -257,9 +298,19 @@ whole platform into one 45 s lease:
    `ensure_current_allowance` for each (allowance backstop).
 3. `billing_ledger_check` (one per day): records the ledger reconciliation
    (`record_reconciliation`); drift is audited, never repaired.
+4. `billing_subscription_check` (Stage 7.4a, optional item R-opt; at most 50 stored live
+   subscriptions each, paged by Stripe id through `subscriptions_for_stripe_check`, job key
+   `billing_subscription_check:YYYY-MM-DD:<first id>`, so one check per subscription per day):
+   re-reads each subscription from Stripe (read-only, one read about every 100 ms) and observes it
+   (§5.1) with source `reconciliation`. It catches a change made without a delivered webhook. It
+   changes nothing in Stripe, accepts no change, and records no payment; a difference is recorded
+   and reviewed once, however many days it is seen. The only allowance it can create is the
+   current-period top-up that every subscription read and step 2 already perform, for periods
+   paid by regular invoices. Failures are counted and listed (Stripe id and error code) in the job
+   result and logged; one failure does not stop the batch. Not run with `billing_fanout` off.
 
 Each step is idempotent: a batch that is retried, or that overlaps another because the set of
-subscribers changed during the day, grants nothing twice. Billing rules, prices and credit amounts
+subscribers changed during the day, grants nothing twice. (Step 4 grants nothing of its own.) Billing rules, prices and credit amounts
 are unchanged. With `billing_fanout` off, the one `billing_daily` job performs all three steps
 itself (the behaviour before Stage 4.6). Webhooks are still handled inline.
 

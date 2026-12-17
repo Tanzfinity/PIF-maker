@@ -12,6 +12,7 @@ import {
   billingEmailHandler,
   billingLedgerCheckHandler,
   billingReconcileBatchHandler,
+  billingSubscriptionCheckHandler,
 } from '@/lib/payments/jobs';
 import { exportJobHandler, generationJobHandler } from '@/lib/pdf/jobs';
 
@@ -27,6 +28,7 @@ export const handlers: Record<string, JobHandler> = {
   billing_allowance_batch: billingAllowanceBatchHandler,
   billing_reconcile_batch: billingReconcileBatchHandler,
   billing_ledger_check: billingLedgerCheckHandler,
+  billing_subscription_check: billingSubscriptionCheckHandler,
   billing_email: billingEmailHandler,
   pif_generation: generationJobHandler,
   pif_export: exportJobHandler,
