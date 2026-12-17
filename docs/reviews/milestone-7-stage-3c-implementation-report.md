@@ -99,11 +99,12 @@ payments are always preceded by a checkout session recorded by this application.
   - both switches are off.
 - **Writes no data.**
 
-**`supabase/rollback/20261217003600_price_link_guard.down.sql`.**
-- Drops the trigger, then the function.
+**`supabase/rollback/20261217003600_price_link_guard.down.sql`** (as corrected after the
+independent review, §13):
+- **Pre-sale only.** It first locks `credit_products` (`SHARE ROW EXCLUSIVE`, which conflicts with the `FOR SHARE` read in `record_checkout_session`). It then refuses with `M7_3C_ROLLBACK_CHECK_FAILED`, before dropping anything, if any product with a non-null `stripe_price_id` is referenced by `checkout_sessions.product_key`, `subscriptions.credit_product_id` or `payments.credit_product_id`.
+- Otherwise it drops the trigger, then the function.
 - Postcondition: neither remains.
-- Reads and writes no data.
-- After a rollback F2 is open again, so it is meant only for rolling back together with 3500 before any sale, or for prompt re-application.
+- Reads nothing beyond the check and writes no data.
 
 ## 5. Files changed
 
@@ -256,3 +257,42 @@ a second run. The migration harness (`M7_MIGRATION=1`) is local only and is not 
 - No live Stripe object or payment, hosted migration, deployment, production infrastructure, AI call
   or paid service.
 - ADR 0006 stays **Proposed**. Stage 7.3b and Stage 7.3c are **not accepted**.
+
+## 13. Correction after independent review: rollback safety (2026-12-17)
+
+**Review finding.** The rollback as committed in `88db98d` dropped the guard unconditionally. A
+rollback after the first sale would therefore silently reopen F2 for live billing records.
+
+**Correction (rollback script only).** `supabase/rollback/20261217003600_price_link_guard.down.sql`
+now refuses before dropping anything when a product linked to a Stripe price is referenced by any of
+the three billing tables (§4). It raises
+`M7_3C_ROLLBACK_CHECK_FAILED: a product linked to a Stripe price is referenced by billing records;
+the price-link guard must stay`. Without such references it behaves as before.
+
+**Not changed:**
+- migration 3600;
+- the checkout line;
+- every billing function and business rule;
+- prices, keys, credits, terms, Stripe objects and switches.
+
+**Tests:**
+| Test | What it proves |
+|---|---|
+| `tests/migration/stage73c.test.ts`, 3 new cases (one per reference type), each on its own clone | With `plan_basic` linked and one `checkout_sessions`, `subscriptions` or `payments` reference, the rollback fails with `M7_3C_ROLLBACK_CHECK_FAILED`. The trigger and function remain; schema dump, catalogue and billing rows are byte-for-byte unchanged; the guard still refuses a re-link afterwards (`PRICE_LINKED`) |
+| Same file, 1 new case (permitted pre-sale) | A referenced product without a Stripe price plus a linked but unreferenced product is allowed. Only `app.credit_products_price_guard()` disappears from the function set; the trigger is gone; the schema equals the exact 3100–3500 schema; catalogue and billing rows are unchanged |
+| Same file, existing case | The original rollback / re-apply case still passes unchanged |
+| `tests/unit/migration-3600-static.test.ts`, 1 new check | The refusal precedes the first `drop`; all three reference conditions and `stripe_price_id is not null` are present. The existing "drops only the trigger and function, writes no data" check still holds |
+
+**Local results (executed; counts from the runner):**
+- `M7_MIGRATION=1` `stage73c` + `stage73b` + `stage73a`: **13/13** (7.3c 7, 7.3b 3, 7.3a 3). All passed on the first run.
+- **Negative control:** the same 7.3c harness run against the previous rollback script (from `88db98d`, swapped in temporarily, then restored) fails exactly the **3 refusal cases** (4 passed).
+- Static checks `migration-3600-static`: **6/6**.
+- Lint, typecheck and format: clean.
+
+**CI.** Not re-run, as instructed: the correction changes only the rollback script (never applied by
+CI), the local-only migration harness, one static unit check and documentation. The commit is marked
+`[skip ci]`. The last full CI run remains 50089727005 on `88db98d` (§11), and the implementation it
+covered is unchanged.
+
+Stage 7.3c stays **not accepted** until this correction has been independently reviewed.
+

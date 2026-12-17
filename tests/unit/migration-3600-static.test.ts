@@ -47,6 +47,22 @@ describe('migration 3600', () => {
 });
 
 describe('rollback of 3600', () => {
+  it('refuses before dropping anything while a linked product is referenced by billing records', () => {
+    const check = RB.indexOf('M7_3C_ROLLBACK_CHECK_FAILED');
+    const firstDrop = RB.search(/\ndrop /);
+    expect(check).toBeGreaterThan(0);
+    expect(check).toBeLessThan(firstDrop);
+    const guard = RB.slice(0, firstDrop);
+    expect(guard).toMatch(/p\.stripe_price_id is not null/);
+    for (const ref of [
+      'public.checkout_sessions c where c.product_key = p.key',
+      'public.subscriptions s where s.credit_product_id = p.id',
+      'public.payments y where y.credit_product_id = p.id',
+    ]) {
+      expect(guard).toContain(ref);
+    }
+  });
+
   it('drops only the trigger and its function and writes no data', () => {
     expect([...RB.matchAll(/drop (trigger|function) ([a-z_.]+)/gi)].map((m) => `${m[1]} ${m[2]}`)).toEqual([
       'trigger credit_products_price_guard',

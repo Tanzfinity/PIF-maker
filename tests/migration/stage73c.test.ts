@@ -3,9 +3,11 @@
  * price-link guard, audit finding F2) and its rollback, applied by the Supabase CLI to throwaway
  * clones of m7_base with 3100–3500 first. LOCAL stack only (M7_MIGRATION=1); not part of CI.
  */
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   applyWithCli,
+  cloneDb,
   closeHarness,
   createDb,
   dropDb,
@@ -100,5 +102,133 @@ describe('migration 3600 on the Stage 7.3b schema', () => {
     if (again.code !== 0) console.log(again.output);
     expect(again.code).toBe(0);
     expect(await functionDefs(db)).toHaveProperty(['app.credit_products_price_guard()']);
+  });
+});
+
+// Rollback-safety correction (independent review of Stage 7.3c): the rollback refuses, before
+// dropping anything, while a product linked to a Stripe price is referenced by billing records.
+// Each case runs on its own clone of `db` (3100–3600 applied; the earlier rollback and re-apply are
+// in its history), so `db` itself is never changed here.
+describe('rollback of 3600: refused once billing records depend on a linked price', () => {
+  const ROLLBACK_AGAIN_AS = '20261217003603_rollback_3600_again.sql';
+  const rollbackAgain = async () => ({
+    ...(await withRollback()),
+    [REAPPLY_AS]: await read(M3600),
+    [ROLLBACK_AGAIN_AS]: await rb3600(),
+  });
+  const guard = async (d: Db) => ({
+    fn: await d.sql(`select to_regprocedure('app.credit_products_price_guard()') is not null as present`),
+    trigger: await d.sql(
+      `select tgname from pg_trigger where tgrelid = 'public.credit_products'::regclass
+        and tgname = 'credit_products_price_guard'`,
+    ),
+  });
+  async function organisation(d: Db) {
+    const user = randomUUID();
+    await d.sql(
+      `insert into auth.users (id, instance_id, aud, role, email, raw_user_meta_data, created_at, updated_at)
+       values ($1, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', $2, '{}', now(), now())`,
+      [user, `m73c-${user}@example.test`],
+    );
+    const rows = (await d.sql(`select organisation_id from public.organisation_members where user_id = $1`, [
+      user,
+    ])) as { organisation_id: string }[];
+    return { user, org: rows[0].organisation_id };
+  }
+  const product = async (d: Db, key: string) =>
+    ((await d.sql(`select id from public.credit_products where key = $1`, [key])) as { id: string }[])[0].id;
+
+  // One reference of each type, on a product whose Stripe price is linked.
+  const references: Record<string, (d: Db) => Promise<void>> = {
+    'checkout_sessions.product_key': async (d) => {
+      const o = await organisation(d);
+      await d.sql(
+        `insert into public.checkout_sessions (organisation_id, stripe_checkout_session_id, mode, product_key,
+                                              livemode, expires_at, created_by)
+         values ($1, 'cs_test_m73c_rb', 'subscription', 'plan_basic', false, now() + interval '30 minutes', $2)`,
+        [o.org, o.user],
+      );
+    },
+    'subscriptions.credit_product_id': async (d) => {
+      const o = await organisation(d);
+      await d.sql(
+        `insert into public.subscriptions (organisation_id, stripe_subscription_id, credit_product_id, status,
+                                          interval, billing_cycle_anchor, entitlement_start, credits_per_period)
+         values ($1, 'sub_m73c_rb', $2, 'active', 'month', now(), now(), 10)`,
+        [o.org, await product(d, 'plan_basic')],
+      );
+    },
+    'payments.credit_product_id': async (d) => {
+      const o = await organisation(d);
+      await d.sql(
+        `insert into public.payments (organisation_id, kind, status, credit_product_id, stripe_checkout_session_id)
+         values ($1, 'credit_pack', 'pending', $2, 'cs_test_m73c_rb_pay')`,
+        [o.org, await product(d, 'plan_basic')],
+      );
+    },
+  };
+
+  for (const [name, addReference] of Object.entries(references)) {
+    it(`refused while ${name} references a linked product; trigger, function and schema unchanged`, async () => {
+      const c = await cloneDb(db, `s73c_rb_${name.split('.')[0]}`);
+      try {
+        await c.sql(`update public.credit_products set stripe_price_id = 'price_m73crb', stripe_livemode = false
+                      where key = 'plan_basic'`);
+        await addReference(c);
+        const before = { schema: await schemaDump(c), rows: await catalogue(c), billing: await billingRows(c) };
+        const r = await applyWithCli(c, await rollbackAgain());
+        expect(r.code).not.toBe(0);
+        expect(r.output).toMatch(
+          /ERROR: M7_3C_ROLLBACK_CHECK_FAILED: a product linked to a Stripe price is referenced by billing records/,
+        );
+        expect(await guard(c)).toEqual({
+          fn: [{ present: true }],
+          trigger: [{ tgname: 'credit_products_price_guard' }],
+        });
+        expect(await schemaDump(c)).toBe(before.schema);
+        expect(await catalogue(c)).toEqual(before.rows);
+        expect(await billingRows(c)).toEqual(before.billing);
+        // The guard still works after the refusal.
+        await expect(
+          c.sql(`update public.credit_products set stripe_price_id = 'price_m73crb2' where key = 'plan_basic'`),
+        ).rejects.toThrow(/PRICE_LINKED/);
+      } finally {
+        if (!keep) await dropDb(c);
+      }
+    });
+  }
+
+  it('permitted pre-sale: references only to unlinked products, linked products unreferenced; removes only the trigger and function', async () => {
+    const c = await cloneDb(db, 's73c_rb_presale');
+    try {
+      // plan_professional is referenced but has no Stripe price; plan_basic is linked but unreferenced.
+      const o = await organisation(c);
+      await c.sql(
+        `insert into public.checkout_sessions (organisation_id, stripe_checkout_session_id, mode, product_key,
+                                              livemode, expires_at, created_by)
+         values ($1, 'cs_test_m73c_presale', 'subscription', 'plan_professional', false, now() + interval '30 minutes', $2)`,
+        [o.org, o.user],
+      );
+      await c.sql(`update public.credit_products set stripe_price_id = 'price_m73cps', stripe_livemode = false
+                    where key = 'plan_basic'`);
+      const fnsBefore = await functionDefs(c);
+      const rows = await catalogue(c);
+      const counts = await billingRows(c);
+      const r = await applyWithCli(c, await rollbackAgain());
+      if (r.code !== 0) console.log(r.output);
+      expect(r.code).toBe(0);
+      expect(await guard(c)).toEqual({ fn: [{ present: false }], trigger: [] });
+      const fnsAfter = await functionDefs(c);
+      expect(
+        Object.keys({ ...fnsBefore, ...fnsAfter })
+          .filter((k) => fnsBefore[k] !== fnsAfter[k])
+          .sort(),
+      ).toEqual(['app.credit_products_price_guard()']);
+      expect(await schemaDump(c)).toBe(await schemaDump(ref));
+      expect(await catalogue(c)).toEqual(rows);
+      expect(await billingRows(c)).toEqual(counts);
+    } finally {
+      if (!keep) await dropDb(c);
+    }
   });
 });
