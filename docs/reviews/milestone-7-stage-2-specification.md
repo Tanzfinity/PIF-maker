@@ -1,6 +1,6 @@
 # Milestone 7, Stage 7.2: technical specification (subscription rollover and signup credits)
 
-- **Status:** Implementation authorised by the owner (2026-12-16) and implemented; awaiting the Stage 7.2 implementation audit. Report: `docs/reviews/milestone-7-stage-2-report.md`.
+- **Status:** Implemented and **accepted** (2026-12-17; accepted commit `02181d0`, CI run 49952187829). Report: `docs/reviews/milestone-7-stage-2-report.md` §0. Switches stay off; Stage 7.3 is not authorised.
 - **Date:** 2026-12-16
 - **Starting point:** Stage 7.1 (Revision 3.3) as accepted by the owner, commit `879d8d8` (CI run 49921275529 green).
 - **Scope (as written):** documentation only. The implementation followed it; deviations are listed in the report §2.

@@ -170,7 +170,7 @@ Revision 3.3 (documentation corrections) also: C-h no longer infers order from `
 
 ### Milestone 7 Stage 7.2 owner decisions (2026-12-16; `docs/reviews/milestone-7-stage-2-specification.md` §1)
 
-Recorded as **approved for Stage 7.2**. They resolve the items the Stage 7.0 report (`docs/reviews/milestone-7-stage-0-decision-report.md` §4) marked "blocks 7.2". ADR 0006 as a whole stays Proposed; D61, D64–D77 are unchanged. The Stage 7.2 specification is awaiting owner approval and authorises no implementation.
+Recorded as **approved for Stage 7.2**. They resolve the items the Stage 7.0 report (`docs/reviews/milestone-7-stage-0-decision-report.md` §4) marked "blocks 7.2". ADR 0006 as a whole stays Proposed; D61, D64–D77 are unchanged. The Stage 7.2 specification is awaiting owner approval and authorises no implementation. **Update 2026-12-17:** Stage 7.2 was implemented and accepted (commit `02181d0`, CI run 49952187829; `docs/reviews/milestone-7-stage-2-report.md` §0). Both switches stay off. D-R3-5 / M-R2, S10 / D47, S11 and CAPTCHA (D12) stay open.
 
 | # | Question | Decision |
 |---|---|---|

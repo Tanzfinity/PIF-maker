@@ -1,6 +1,7 @@
 # Milestone 7, Stage 7.2: implementation report (subscription rollover and signup credits)
 
-- **Status:** Implemented, with the performance correction applied (§7) — Awaiting Final Audit and Acceptance. Not accepted. Do not start Stage 7.3.
+- **Status:** **Accepted — Implementation Complete** (owner acceptance recorded 2026-12-17; see §0). Stage 7.3 is not authorised.
+- **Accepted commit:** `02181d0e95c110b6de4646939f9abfea5542c6bb`. **CI run:** 49952187829 (passed on that commit).
 - **Date:** 2026-12-16/17
 - **Specification:** `docs/reviews/milestone-7-stage-2-specification.md` (decisions D59, D60, D62, D63, B1, B2).
 - **Starting point:** Stage 7.1, commit `879d8d8` (accepted).
@@ -8,6 +9,51 @@
 - **Not done (restrictions):** no hosted Supabase operation, no Vercel or production deployment, no live Stripe, no real AI call, no paid service, final PDF generation stays off (D37), no price change, no Stage 7.3 work, no Admin Console.
 
 ---
+
+## 0. Formal closure (2026-12-17)
+
+The owner accepted Stage 7.2 after the final performance measurement (§7.3). This section records that acceptance. It grants no new authority.
+
+| Item | Recorded value |
+|---|---|
+| Status | **Accepted — Implementation Complete** |
+| Accepted commit | `02181d0e95c110b6de4646939f9abfea5542c6bb` (branch `claude/trusting-newton-z6kose`) |
+| CI run | 49952187829: completed, success, head SHA equals the accepted commit |
+| D-R3-4 | All **22 of 22** measurements (11 single-session, 11 concurrent) pass both thresholds (§7.3) |
+| Largest relative p95 slowdown | **+14.2 %** (concurrent expiry and concurrent subscription hold), limit 25 % |
+| Largest added p95 latency | **+2.26 ms** (concurrent subscription hold), limit 5 ms |
+| Regression after the correction | Stage 7.2 tests **18/18**, static migration checks **31/31**, credits database suite **14/14** (§7.2) |
+| Switches | `credit_rollover` and `signup_credits` remain **OFF** |
+
+**What the accepted measurement compared (§7.3):**
+- the accepted Stage 7.1 schema (a twin at migration 3100, identical to `879d8d8`) against Stage 7.2 (3100 + 3200 + 3300);
+- the same container, harness and data generator, alternating baseline and Stage 7.2 rounds;
+- 1,170 samples per single-session operation and 1,200 per concurrent operation (2,340 and 2,400 for purchased hold), with a warm-up of 10 cycles per round.
+- Evidence: `docs/reviews/evidence/milestone-7-stage-2-perf-vs-7.1.json`.
+
+**The earlier failed measurement is kept, not replaced.**
+- It is the first run on `a5030bc`: a cumulative comparison against a 3000 twin, 270 samples per operation, failing the relative threshold on 6 of 22 measurements.
+- It stays in §7.4 and in `docs/reviews/evidence/milestone-7-stage-2-perf.json`.
+- It is historical evidence and is superseded by §7.3; it is not the accepted measurement.
+
+**Test location.** The migration-harness tests (`tests/migration/`: the Stage 7.2 tests T1–T14 and T9b, and the performance run) run **locally only** (`M7_MIGRATION=1`); CI does not run them. CI run 49952187829 ran the repository's CI workflow: the dependency audit, lint and type checks, unit tests, `test:db` (every migration including 3200 and 3300 applied to a fresh local stack inside the CI runner), the production build and the end-to-end tests.
+
+**Acceptance does not authorise:**
+- turning on `credit_rollover` or `signup_credits`;
+- applying any migration to a hosted database;
+- a production or preview deployment;
+- live Stripe payments;
+- paid infrastructure or external services;
+- Stage 7.3 implementation.
+
+**Wider blockers that remain open (not completed by this acceptance):**
+- D-R3-5 / M-R2: the recovery specification (§10 item 2);
+- S10 / D47: alerting implementation and verified delivery;
+- S11: the hosted-use blocker;
+- CAPTCHA (D12) before public signup;
+- legal, privacy, VAT and accounting, e-mail provider and customer-disclosure requirements (including L-D, L-F, T10 and L3, §10 item 3).
+
+ADR 0006 stays **Proposed**.
 
 ## 1. Implementation summary
 
@@ -229,7 +275,7 @@ The local database received the two `create or replace` bodies; both reconciliat
 
 ## 8. CI
 
-The commit with this report was pushed and CI ran once; the result is in the completion message and §10. CI's `test:db` applies every migration, including 3200 and 3300, to a fresh local stack and runs all database suites. The migration-harness tests (`tests/migration/`) are local-only (`M7_MIGRATION=1`), as in 7.1.
+Implementation commit `a5030bc`: CI run 49939245990 passed. Accepted commit `02181d0` (performance correction): CI run 49952187829 passed. CI's `test:db` applies every migration, including 3200 and 3300, to a fresh local stack and runs all database suites. The migration-harness tests (`tests/migration/`) are local-only (`M7_MIGRATION=1`), as in 7.1.
 
 ## 9. Integrity areas required by the owner
 
@@ -256,3 +302,4 @@ The commit with this report was pushed and CI ran once; the result is in the com
 4. **B5 downgrade fixture:** covered with a test-only product (`plan_m7_lite`). No real downgrade product exists.
 5. **`service_role` write privileges on credit tables (§2.2):** existing posture, unchanged; recorded for a possible later decision.
 6. **ADR 0006 stays Proposed.** Both switches stay off. Activation needs a separate owner decision.
+7. **Not authorised by the acceptance (§0):** switching either feature on, hosted migrations, any deployment, live Stripe, paid services and Stage 7.3. S10 / D47 alerting and S11 hosted use also stay open.
