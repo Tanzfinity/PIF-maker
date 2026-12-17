@@ -501,7 +501,16 @@ Functions whose argument list does not change (`record_charge_refund` and `recor
 1. `drop function` the exact old signature (fully qualified argument types). The drop fails the whole migration if the signature is missing or if any object depends on it; it is never written as `drop … if exists`, so a drifted database is detected instead of silently accepted.
 2. `create function` (not `create or replace`) the one new signature.
 3. `revoke all on function <new signature> from public, anon, authenticated;` then `grant execute on function <new signature> to service_role;` (SEC-L5 pattern: no default PUBLIC EXECUTE).
-4. A post-condition block in the migration raises if, for any affected name, `pg_proc` holds anything other than exactly one row in schema `public`, or if `has_function_privilege` shows EXECUTE for `public`, `anon` or `authenticated`, or no EXECUTE for `service_role`.
+4. A post-condition block in the migration raises if, for any affected name, `pg_proc` holds anything other than exactly one row in schema `public`, or if the **EXECUTE permission check** below fails for that function.
+
+**EXECUTE permission check (used by migration step 4, rollback step 5 and S-6).** `PUBLIC` is not a database role: `has_function_privilege('public', …)` cannot be used to test it, because no role named `public` exists. The check therefore has four parts, and it fails if any forbidden privilege is present or the required one is absent:
+
+1. **PUBLIC, from the ACL directly.** Expand the function's ACL with `aclexplode(coalesce(p.proacl, acldefault('f', p.proowner)))` from `pg_catalog.pg_proc p`. The check fails if any entry has `grantee = 0` (grantee OID 0 is `PUBLIC`) and `privilege_type = 'EXECUTE'`. The `coalesce` is required: a null `proacl` means default privileges, and for functions the default grants EXECUTE to `PUBLIC`.
+2. **`anon` and `authenticated`, effective privilege.** `has_function_privilege('anon', <oid>, 'EXECUTE')` and `has_function_privilege('authenticated', <oid>, 'EXECUTE')` must both be false. This also covers privileges inherited through role membership or through `PUBLIC`.
+3. **`service_role`, effective privilege.** `has_function_privilege('service_role', <oid>, 'EXECUTE')` must be true.
+4. **Result.** Any part that fails raises an exception naming the function and the failing part. In the migration and the rollback, that rolls back the whole transaction.
+
+The function is identified by its OID from `pg_proc` (the single row from the signature check), never by a text signature that could resolve to a different overload.
 
 **Why the new parameters default to null.** Migration and application are deployed together (§15) but not atomically. During the window between the migration and the application deploy, the 7.4a application code still calls these functions without the new arguments. With one signature and a null default, those calls resolve to the single new function and behave as 7.4a: a null `p_stripe_schedule_id` fails acceptance step 4 (fail closed, 7.4a path), and a null `p_product_key` keeps today's product choice. No request can exist in that window anyway, because the plan-change switch is off (§6.5). There is never more than one candidate signature, so calls by name are never ambiguous.
 
@@ -510,7 +519,7 @@ Functions whose argument list does not change (`record_charge_refund` and `recor
 2. For each affected function: `drop function` the exact 3800 signature, then `create function` the exact pre-3800 signature with its pre-3800 body, copied verbatim from the migration named in the table above (3700 for `observe_subscription`, `record_invoice_paid` and `record_invoice_non_standard`; 0600 for `record_payment_failed`).
 3. Reapply exactly the pre-3800 permissions: `revoke all … from public, anon, authenticated;` and `grant execute … to service_role;`.
 4. Restore with `create or replace` the pre-3800 bodies of the same-signature functions changed by 3800.
-5. Drop the 3800 tables, functions, triggers and the `plan_changes` switch row (§6.5), then run the same post-condition check as migration step 4 against the 3700 signatures.
+5. Drop the 3800 tables, functions, triggers and the `plan_changes` switch row (§6.5), then run the same post-condition check as migration step 4 (one signature per name, plus the EXECUTE permission check above) against the 3700 signatures.
 
 The rollback runs as one transaction; any failure leaves the 3800 state intact.
 
@@ -1061,7 +1070,7 @@ All wording depends on D30, D31 and D78 [EXT]. All sends use test transports onl
 - **S-3:** the stored terms equal the latest terms row for all subscriptions after every test, and in particular after every acceptance (H-1: no later statement in the same transaction reverts them).
 - **S-4:** no function grants EXECUTE to customer roles.
 - **S-5 (M-1):** for each of `observe_subscription`, `record_invoice_paid`, `record_invoice_non_standard` and `record_payment_failed`, `pg_proc` holds exactly one function in schema `public`, and its argument list equals the 3800 signature in §6.3a.
-- **S-6 (M-1):** for those four functions and for every new 3800 function, EXECUTE is held by `service_role` and not by `public`, `anon` or `authenticated` (`has_function_privilege`); same-signature functions changed by 3800 keep their pre-3800 grants.
+- **S-6 (M-1):** for those four functions, for every new 3800 function and for the same-signature functions changed by 3800, the EXECUTE permission check in §6.3a passes: no `PUBLIC` EXECUTE entry in the ACL (`aclexplode(coalesce(proacl, acldefault('f', proowner)))`, grantee OID 0); `has_function_privilege` false for `anon` and `authenticated`; `has_function_privilege` true for `service_role`. S-6 fails if any forbidden privilege is present or the required one is absent. Same-signature functions changed by 3800 keep their pre-3800 grants.
 - **M-1:** precondition, postcondition and backfill of `initial` terms rows.
 - **M-2:** rollback refused once a request or a `plan_change` terms row exists; before use, rollback restores the exact pre-3800 signatures, bodies and grants (S-5 and S-6 run against the 3700 signatures afterwards), removes the `plan_changes` switch row, and leaves no 3800 overload.
 - **P-1:** the D-R3-4 performance regression (22 measurements, both limits), plus one invoice-path measurement (the terms lookup).
@@ -1181,6 +1190,8 @@ These are specification-level choices. None reopens P1–P13. **Owner decisions 
 | M-4 | Medium | Stripe operations recorded as explicit authorisation gates G-1 to G-5 | §8.4, §8.8, §15, §18 |
 | L-3 | Low | Hourly sweep enqueued by the existing five-minute tick with a per-hour idempotency key; no new cron | §8.5, §8.5a, §14 (T-26) |
 | L-4 | Low | `in_transition` on a subscription event: acknowledged, nothing written, no e-mail, reconciled by later observation, sweep R and R-opt | §5.2, §8.3, §14 (T-25) |
+
+**Clarification after independent review of `3d197f2` (2026-12-17, documentation only).** The permission verification in §6.3a step 4 and S-6 tested `PUBLIC` with `has_function_privilege`, as if `PUBLIC` were an ordinary role. It is not. The check now reads `PUBLIC` EXECUTE directly from the function ACL (`aclexplode` over `coalesce(proacl, acldefault('f', proowner))`, grantee OID 0). It checks `anon`, `authenticated` and `service_role` with `has_function_privilege`, and fails on any forbidden privilege or a missing `service_role` privilege. The same check applies to the migration post-condition, the rollback post-condition (§6.3a rollback step 5) and S-6. Signatures, grants, revokes, the rollback requirements and the security boundaries are unchanged.
 
 Not changed here: M-5 (OD-2b dependency, below), L-1 (already covered by T-12, T-14 and T-21), L-2 (the pre-existing R5 migration test, tracked separately), L-5 (`listCustomerSchedules` pagination; the implementation pages through results).
 
