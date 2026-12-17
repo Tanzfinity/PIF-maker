@@ -23,7 +23,9 @@ test('register, see an empty free account, sign out and sign back in', async ({ 
 
   await page.getByRole('link', { name: 'Credits and Subscription' }).click();
   await expect(page.getByText('£6.45')).toBeVisible();
-  await expect(page.getByText('£18.00/year')).toBeVisible();
+  // Stage 7.3b (D61, D64-A): the monthly tiers are offered; the retired £2/£18 plans are not.
+  await expect(page.getByText('Starter · £5.00/month')).toBeVisible();
+  await expect(page.getByText('£18.00/year')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/sign-in$/);

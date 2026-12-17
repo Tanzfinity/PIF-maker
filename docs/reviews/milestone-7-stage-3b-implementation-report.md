@@ -57,7 +57,7 @@ Implementation commit: see §11 (the commit carrying this report).
 | `tests/migration/stage73b.test.ts` | Migration and rollback harness (CLI-applied) |
 | `tests/integration/stripe/contract.test.ts` | Tier checkout parameters against stripe-mock |
 | `tests/stripe-test-mode/run.test.ts` | Real test-mode run: tier checkouts, legacy refusal, tier invoice |
-| `tests/e2e/billing.spec.ts` | 7.3a display test moved to a tier; new 7.3b catalogue test |
+| `tests/e2e/billing.spec.ts`, `tests/e2e/foundation.spec.ts` | 7.3a display test moved to a tier; new 7.3b catalogue test; foundation expects a tier, not the retired £18 plan (§11.2) |
 | `docs/billing/stripe.md`, `docs/database/schema.md`, `docs/decisions/0001-open-decisions.md`, `CLAUDE.md` | Catalogue, mapping, retirement, blockers, status |
 
 ## 4. Migration 3500 and rollback
@@ -333,7 +333,38 @@ in the full database run and passed.
 - Verified locally with a fresh `supabase db reset` (migrations + seed, as CI does): 10 products,
   8 offered. Then billing, credits, reconciliation and RLS **107/107** and unit **415/415**.
 
-### 11.2 Run on the fix commit
+### 11.2 Run 50033632818 (commit `45da8ac`)
+
+**Attempt 1: failed, infrastructure.**
+
+- Job 154237506845, step 12: the runner could not start `supabase_db_pif-studio`
+  ("failed to bind host port 0.0.0.0:54322/tcp: address already in use").
+- No migration was applied (0 "Applying migration" lines); unrelated to the change.
+- Re-run once (failed jobs only); no further retries.
+
+**Attempt 2: failed, a genuine stale expectation.**
+
+- Job 154239388499. Steps passed:
+  - lint, format, typecheck;
+  - unit **415/415**;
+  - Supabase start (migrations + the corrected seed);
+  - ClamAV ready;
+  - database, storage and PDF **466/466** (37 files, incl. B7, veraPDF, golden, visual);
+  - production build;
+  - fault-injection check.
+- E2E: **29 passed, 1 failed**. `tests/e2e/foundation.spec.ts` "register, see an empty free account…"
+  still expected `£18.00/year` on the credits page. That is the legacy annual plan D61 retires from
+  sale, so the assertion contradicted the approved catalogue. My earlier search for stale
+  references had missed this file.
+- Fix: the test now expects `Starter · £5.00/month` and asserts `£18.00/year` is absent. No
+  assertion was removed.
+- Local check:
+  - foundation + billing E2E **8/8**;
+  - full E2E 29 passed, 1 failed: `generation.spec.ts` "final PIF…", which timed out waiting for
+    the generation job. That is the same container-environment worker issue as §10.3, and the
+    test passed in CI attempt 2.
+
+### 11.3 Run on the E2E fix commit
 
 Recorded after the run.
 
