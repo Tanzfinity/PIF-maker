@@ -83,3 +83,25 @@ test('the Stripe webhook route refuses requests when payments are not configured
   const res = await request.post('/api/stripe/webhook', { data: '{}', headers: { 'stripe-signature': 't=1,v1=x' } });
   expect(res.status()).toBe(503);
 });
+
+test('credits page: a product that is not sellable is not shown for purchase (Stage 7.3a)', async ({ page }) => {
+  await register(page, 'E2E Catalogue Ltd');
+  await page.goto('/dashboard/credits');
+  await expect(page.getByText('Annual plan · £18.00/year')).toBeVisible();
+  await expect(page.getByText('25 PIF credits ·')).toBeVisible();
+  // Retire two products from sale (they stay active, i.e. recognised). The display filter is not a
+  // control: checkout and record_checkout_session refuse them independently.
+  await db.query(`update public.credit_products set sellable = false where key in ('plan_annual', 'credits_25')`);
+  try {
+    await page.goto('/dashboard/credits');
+    await expect(page.getByText('Monthly plan · £2.00/month')).toBeVisible();
+    await expect(page.getByText('Annual plan · £18.00/year')).toHaveCount(0);
+    await expect(page.getByText('10 PIF credits ·')).toBeVisible();
+    await expect(page.getByText('25 PIF credits ·')).toHaveCount(0);
+  } finally {
+    await db.query(`update public.credit_products set sellable = true where key in ('plan_annual', 'credits_25')`);
+  }
+  await page.goto('/dashboard/credits');
+  await expect(page.getByText('Annual plan · £18.00/year')).toBeVisible();
+  await expect(page.getByText('25 PIF credits ·')).toBeVisible();
+});

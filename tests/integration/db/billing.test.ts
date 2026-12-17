@@ -1876,6 +1876,150 @@ describe('Stage 7.3a: sellable versus active', () => {
       await restore(['plan_annual']);
     }
   });
+
+  describe('R3: recording a checkout races a retirement of the same product (row lock, both orders)', () => {
+    const RECORD = `select public.record_checkout_session($1, $2, $3, 'payment', 'credits_10', false, $4) as id`;
+    const RETIRE = `update public.credit_products set sellable = false where key = 'credits_10'`;
+    const expires = () => new Date(Date.now() + 30 * 60_000).toISOString();
+
+    /**
+     * Deterministic ordering: wait until the database itself reports that `waiter` is blocked by
+     * `holder` (pg_blocking_pids), never for a fixed time. Fails if that never happens.
+     */
+    async function blockedBy(waiter: number, holder: number) {
+      for (let i = 0; i < 500; i++) {
+        const [r] = await sql<{ b: boolean }>(`select $2::int = any(pg_blocking_pids($1::int)) as b`, [waiter, holder]);
+        if (r!.b) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      throw new Error(`backend ${waiter} was never blocked by ${holder}`);
+    }
+    async function twoConnections() {
+      const a = await pool.connect();
+      const b = await pool.connect();
+      const pid = async (c: typeof a) => (await c.query<{ p: number }>('select pg_backend_pid() as p')).rows[0]!.p;
+      return { a, b, aPid: await pid(a), bPid: await pid(b) };
+    }
+    const product = () =>
+      one<{ active: boolean; sellable: boolean }>(
+        `select active, sellable from public.credit_products where key = 'credits_10'`,
+      );
+    const sessionsOf = (orgId: string) =>
+      sql(
+        `select stripe_checkout_session_id, product_key, status from public.checkout_sessions where organisation_id = $1`,
+        [orgId],
+      );
+    async function invariants(orgId: string, other: { userId: string; orgId: string }) {
+      // Valid product state, recognition unchanged, customer roles still cannot call the guard.
+      expect(await product()).toEqual({ active: true, sellable: false });
+      expect(await svc('product_for_stripe_price', [PRICE.credits_10])).toBe('credits_10');
+      expect(
+        await one(
+          `select has_function_privilege('authenticated', 'public.record_checkout_session(uuid, uuid, text, text, text, boolean, timestamptz)', 'execute') as x`,
+        ),
+      ).toEqual({ x: false });
+      // Organisation isolation: another organisation's member sees none of this organisation's sessions.
+      expect(
+        await asUser(other.userId, (c) =>
+          c.query(`select 1 from public.checkout_sessions where organisation_id = $1`, [orgId]),
+        ).then((r) => r.rows),
+      ).toEqual([]);
+      expect(
+        await errorOf(asUser(other.userId, (c) => c.query(RECORD, [orgId, other.userId, 'cs_x', expires()]))),
+      ).toMatch(/permission denied/);
+      expect(await sessionsOf(other.orgId)).toEqual([]);
+    }
+
+    it('R3a: retirement holds the row lock first: recording waits, then is refused (PRODUCT_UNAVAILABLE)', async () => {
+      const u = await createUser();
+      const other = await createUser();
+      const { a, b, aPid, bPid } = await twoConnections();
+      try {
+        await a.query('begin');
+        await a.query(RETIRE);
+        const recording = b.query(RECORD, [u.orgId, u.userId, `cs_r3a_${randomPart()}`, expires()]).then(
+          () => null,
+          (e: Error) => e,
+        );
+        await blockedBy(bPid, aPid);
+        await a.query('commit');
+        const err = await recording;
+        expect(err?.message).toMatch(/PRODUCT_UNAVAILABLE: credits_10/);
+        expect(await sessionsOf(u.orgId)).toEqual([]);
+        expect(
+          await sql(`select 1 from public.audit_logs where organisation_id = $1 and action like 'billing.%'`, [
+            u.orgId,
+          ]),
+        ).toEqual([]);
+        await invariants(u.orgId, other);
+        expect(await reviews(u.orgId)).toEqual([]);
+        expect(await reviewJobs(u.orgId)).toEqual([]);
+      } finally {
+        await a.query('rollback').catch(() => undefined);
+        a.release();
+        b.release();
+        await restore(['credits_10']);
+      }
+    });
+
+    it('R3b: recording holds the row lock first: retirement waits; the session stands and completes under R4', async () => {
+      const org = await customerOrg();
+      const other = await createUser();
+      const cs = stripe.packSession({
+        customer: org.customer,
+        org: org.orgId,
+        priceId: PRICE.credits_10,
+        amount: 1290,
+      });
+      const { a, b, aPid, bPid } = await twoConnections();
+      try {
+        await a.query('begin');
+        await a.query(RECORD, [org.orgId, org.userId, cs.id, expires()]);
+        const retiring = b.query(RETIRE).then(
+          () => null,
+          (e: Error) => e,
+        );
+        await blockedBy(bPid, aPid);
+        // While the recording transaction is open, the product is still offered.
+        expect(await product()).toEqual({ active: true, sellable: true });
+        await a.query('commit');
+        expect(await retiring).toBeNull();
+        expect(await sessionsOf(org.orgId)).toEqual([
+          { stripe_checkout_session_id: cs.id, product_key: 'credits_10', status: 'open' },
+        ]);
+        await invariants(org.orgId, other);
+        // A new checkout for the retired product is now refused, also by a direct call.
+        expect(
+          await errorOf(
+            svc('record_checkout_session', [
+              org.orgId,
+              org.userId,
+              `cs_r3b_${randomPart()}`,
+              'payment',
+              'credits_10',
+              false,
+              expires(),
+            ]),
+          ),
+        ).toMatch(/PRODUCT_UNAVAILABLE/);
+        // The recorded session completes after the retirement: R4 (processed, credited, flagged once).
+        const d = stripe.delivery('checkout.session.completed', cs);
+        expect((await handleStripeWebhook(d.payload, d.signature, deps)).body).toMatchObject({ outcome: 'processed' });
+        expect((await handleStripeWebhook(d.payload, d.signature, deps)).body).toMatchObject({ duplicate: true });
+        await send('checkout.session.completed', cs);
+        expect((await balance(org.orgId)).purchased_available).toBe(10);
+        expect(await reviews(org.orgId)).toHaveLength(1);
+        expect(await reviewJobs(org.orgId)).toHaveLength(1);
+        expect(await sessionsOf(org.orgId)).toHaveLength(1);
+        await reconciliationClean();
+      } finally {
+        await a.query('rollback').catch(() => undefined);
+        a.release();
+        b.release();
+        await restore(['credits_10']);
+      }
+    });
+  });
 });
 
 function randomPart() {

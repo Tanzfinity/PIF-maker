@@ -66,8 +66,6 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
   const { checkout } = await searchParams;
   const { selected } = await selectedOrganisation();
   const prices = loadPricing();
-  const plans = prices.filter((p) => p.kind === 'subscription');
-  const packs = prices.filter((p) => p.kind === 'credit_pack');
 
   if (!selected) {
     return (
@@ -109,8 +107,14 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
       .limit(50),
   ]);
   const productNames = new Map<string, string>();
-  const { data: products } = await db.from('credit_products').select('id, key');
+  const { data: products } = await db.from('credit_products').select('id, key, active, sellable');
   for (const p of products ?? []) productNames.set(p.id as string, p.key as string);
+  // Stage 7.3a: only products that are active and sellable are shown for purchase. This is a display
+  // filter, not a control: checkout and record_checkout_session refuse anything else. If the catalogue
+  // cannot be read, nothing is offered.
+  const offered = new Set((products ?? []).filter((p) => p.active && p.sellable).map((p) => p.key as string));
+  const plans = prices.filter((p) => p.kind === 'subscription' && offered.has(p.key));
+  const packs = prices.filter((p) => p.kind === 'credit_pack' && offered.has(p.key));
   const describe = (key: string | undefined) => {
     const e = prices.find((p) => p.key === key);
     if (!e) return 'Payment';
@@ -189,6 +193,10 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
             {summary.subscription_status === 'past_due' &&
               ' The last payment failed: update your card under “Manage subscription”. No new monthly credits are added until it is paid.'}
           </p>
+        ) : plans.length === 0 ? (
+          <p className="text-sm text-ink/70" data-testid="no-plans-offered">
+            No subscription plans are available to buy at the moment.
+          </p>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             {plans.map((p) => (
@@ -219,6 +227,11 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
           No subscription needed. One credit generates one new major version of a final PIF. Purchased credits do not
           expire while your account is active and stay yours if a subscription ends.
         </p>
+        {packs.length === 0 && (
+          <p className="text-sm text-ink/70" data-testid="no-packs-offered">
+            No credit packs are available to buy at the moment.
+          </p>
+        )}
         <ul className="grid gap-3 sm:grid-cols-2">
           {packs.map((p) => (
             <li key={p.key} className="flex items-center justify-between gap-4 rounded-md border border-ink/10 p-3">
