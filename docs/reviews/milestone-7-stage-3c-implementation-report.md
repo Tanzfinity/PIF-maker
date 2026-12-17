@@ -233,8 +233,19 @@ migration harness tests and touches no runtime code.
 
 ## 11. CI
 
-One run against the final implementation commit. The run ID and result are recorded in a docs-only
-follow-up commit marked `[skip ci]`, so that recording them does not start a second run.
+One run against the final implementation commit, **`88db98d`**: workflow "CI", job "quality",
+**run 50089727005, passed on the first attempt** (no re-run).
+
+| Step | Result (from the job log) |
+|---|---|
+| Lint, format, typecheck | passed |
+| Unit (`npm run test:unit`) | **420/420** (38 files) |
+| Database (`npm run test:db`) | **472/472** (37 files; 466 before plus the 6 new Stage 7.3c tests); ClamAV ready; B7 webhook storm 500 deliveries, credits granted exactly once |
+| Production build | passed (22 static pages) |
+| E2E (`npm run test:e2e`) | **30/30** |
+
+This result is recorded in a docs-only commit marked `[skip ci]`, so that recording it does not start
+a second run. The migration harness (`M7_MIGRATION=1`) is local only and is not part of CI (§7.3).
 
 ## 12. Not changed
 
