@@ -1,6 +1,6 @@
 # Stage 7.4b Option O-1 — Decision pack: O1-D7 and O-4
 
-**Status:** prepared for the owner. **Nothing in this document is approved or decided.** Steps 1–8 of O1-D10 are complete (`milestone-7-stage-4b-option-o1-implementation-report.md`). Work stops before step 9 until the owner decides O1-D7 and O-4.
+**Status:** **O1-D7 APPROVED — O-4 APPROVED (owner, 2026-12-18; §6) — STEP 9 AUTHORISED.** Prepared after steps 1–8 of O1-D10 (`milestone-7-stage-4b-option-o1-implementation-report.md`). Performance acceptance pending; Stage 7.4b not accepted; production not authorised.
 
 **References:**
 - specification revision 6 (`9022374`), §14 and §18 criterion 10;
@@ -105,3 +105,46 @@ Even with a true effect of 0 ms, at least one of the 12 per-round checks fails w
 1. **O1-D7:** approve, approve with changes, or reject the §2 scope.
 2. **O-4:** approve the §3 protocol, approve a different fixed protocol, or reject.
 3. Whether, after approval, step 9 should run in full: Option B, Option A, the 22 measurements and the diagnostics.
+
+---
+
+## 6. Owner decision (2026-12-18)
+
+The owner explicitly approved:
+
+1. **O1-D7:** the temporary detached checkout of `2ec84d5`, exactly within the scope, safeguards and cleanup of §2.
+2. **O-4:** the complete measurement protocol of §3.1–§3.3, **without modification**.
+3. **Step 9:** the complete performance verification, made up of:
+   - Option B against the 7.4a baseline;
+   - Option A;
+   - all 22 standard D-R3-4 measurements;
+   - diagnostics P-D1 to P-D4;
+   - request-count verification and evidence collection.
+
+**Mandatory conditions:**
+- These decisions are recorded and pushed in a separate documentation commit before any measurement.
+- The protocol is frozen before it runs.
+- All raw results, per-round and pooled statistics, bootstrap intervals, commands, environment details and evidence are preserved.
+- No outlier removal, and no discretionary re-run of a valid measurement.
+- An invalid batch is repeated only under the objective conditions of §3.2, and at most once.
+- D-R3-4 is unchanged: every required per-round and pooled check must pass. A failed valid measurement is a failed gate. It is not averaged away, and no other comparison is substituted for it.
+- The A/A diagnostic (P-D1) is run, but it never excuses or converts a failure.
+- No competing workload may run, and this is confirmed before each batch.
+
+**O1-D7 restrictions:**
+- detached checkout of `2ec84d5` only;
+- only the approved harness and its exact dependencies are copied in, with their SHA-256 recorded;
+- local disposable databases and fake Stripe only;
+- nothing in the checkout is modified or committed;
+- everything is removed afterwards, including after a failure;
+- the branch, HEAD and working tree are verified unchanged.
+
+**Still prohibited:**
+- hosted migrations, and preview or production deployment;
+- live Stripe or real billing, customer e-mails, live AI and paid infrastructure;
+- migration 3900 and OD-2b;
+- any switch on.
+
+**After step 9:** a complete evidence report, then a stop for independent technical audit and separate owner acceptance. Finishing the measurements does not accept Stage 7.4b and does not authorise production.
+
+**Status:** O1-D7 APPROVED — O-4 APPROVED — STEP 9 AUTHORISED — PERFORMANCE ACCEPTANCE PENDING — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.

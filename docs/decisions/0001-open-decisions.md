@@ -449,10 +449,12 @@ The documents:
 | **O1-D11** | Amend the request-count acceptance criterion: eight PostgREST requests for regular `invoice.paid` and seven for `invoice.payment_failed`. The counts stay necessary but not sufficient. D-R3-4 is unchanged | **Approved** |
 
 **Not approved:**
-- **O1-D7:** temporary detached checkout of `2ec84d5` as the 7.4a measurement fixture. A separate, future measurement authorisation.
+- **O1-D7** (listed here when first proposed; **APPROVED by the owner on 2026-12-18**): temporary detached checkout of `2ec84d5` as the 7.4a measurement fixture, exactly within the scope, safeguards and cleanup of `docs/reviews/milestone-7-stage-4b-option-o1-d7-o4-decision-pack.md` §2 (owner decision §6 there).
 - **O1-D10 (listed here when first proposed; now approved, 2026-12-18):** implementation authorisation (migration 3860, its rollback, the 3850 rollback guard, the application change, the tests and the measurements). **APPROVED by the owner on 2026-12-18** (prepared in `2b615dd`, approved as worded). Review history: revision 2 reviewed (`929d509`), revision 3 reviewed (`7e7b54e`), revision 4 reviewed (`483c9da`), all APPROVE WITH CONDITIONS; revision 5 (`102e1e0`) corrected R4-01 to R4-03; revision 6 (`9022374`) clarified O-T10 and was verified by the owner (2026-12-18). **Decision:** authorise controlled implementation of O-1 against revision 6 (`9022374`), locally and with Stripe fakes only, with the scope, exclusions, safeguards, D-R3-4 performance gate, stop conditions and sequence of `docs/reviews/milestone-7-stage-4b-option-o1-d10-owner-decision.md`. **Blocker (§9.1 there):** acceptance criterion 10 (Option B against 7.4a) needs O1-D7 (detached checkout of `2ec84d5`) and a fixed O-4 method, both outside O1-D10; without them implementation would stop at the performance step. On that blocker the owner chose to decide O1-D7 and O-4 separately, before step 9; neither is approved. O1-D10 authorises local implementation and verification only (steps 1 to 8 now); it is not production authorisation and does not accept Stage 7.4b.
 
 **O1-D10 steps 1–8 completed (2026-12-18).** Implementation and verification report: `docs/reviews/milestone-7-stage-4b-option-o1-implementation-report.md` (migration 3860, rollbacks and the O1-D5 guard; O-T1 to O-T15 except the step 9 measurements; differential 0 differences; 8/7 PostgREST requests). Work stopped before step 9. **Decision pack for O1-D7 and O-4 prepared** (`docs/reviews/milestone-7-stage-4b-option-o1-d7-o4-decision-pack.md`): recommendations only; **neither is approved**. Criterion 10 is not met. Stage 7.4b NOT ACCEPTED; production not authorised.
+
+**O1-D7 and O-4 APPROVED by the owner (2026-12-18); step 9 authorised** (`docs/reviews/milestone-7-stage-4b-option-o1-d7-o4-decision-pack.md` §6). O1-D7: the detached `2ec84d5` checkout as in §2 there. O-4: the measurement protocol of §3.1–§3.3 there, without modification (3 alternating rounds, 400 one-session and 8 × 50 eight-session cycles, 10 warm-up cycles, no outlier removal, at most one repeat of an objectively invalid batch, 10,000-sample bootstrap). Step 9 covers Option B, Option A, the 22 D-R3-4 measurements, P-D1 to P-D4 and request counts. D-R3-4 is unchanged. After step 9 the work stops for independent audit and separate owner acceptance. Status: O1-D7 APPROVED — O-4 APPROVED — STEP 9 AUTHORISED — PERFORMANCE ACCEPTANCE PENDING — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
 
 **DV-1 owner decision (2026-12-18).** The independent review of revision 2 (`929d509`, R2-03) asked the owner to accept or remove DV-1, a documented deviation in which the SQL currency rule was stricter than the TypeScript oracle for non-ASCII currency strings.
 
@@ -471,7 +473,6 @@ Applied in specification revision 3 (`docs/reviews/milestone-7-stage-4b-option-o
 
 **Still open:**
 - U-3, U-4 and U-6;
-- O-4 (measurement methodology), until a fixed method is approved before formal performance testing.
 
 **Performance acceptance is unchanged.**
 - D-R3-4: added p95 ≤ 5 ms **and** relative p95 slowdown ≤ 25 %, in every round and pooled.
