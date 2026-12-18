@@ -17,7 +17,7 @@
  * Phases (M7_E2E_PHASE):
  *   setup    create both twins (CLI migrations), price ids, generation on; keep them;
  *   measure  one batch: M7_E2E_DB, M7_E2E_REST_URL, M7_E2E_LABEL, M7_E2E_MODE (single|concurrent),
- *            M7_E2E_ROUND; writes /tmp/m7-evidence/e2e/<label>.<mode>.r<round>.json;
+ *            M7_E2E_ROUND; writes $M7_E2E_OUT (default /tmp/m7-evidence/e2e)/<label>.<mode>.r<round>.json;
  *   teardown drop both twins.
  *
  * A batch reproduces the P-1 shape: purchased cycles; then per subscription cycle (after untimed
@@ -64,8 +64,25 @@ const TWINS = {
     '20261217003700_subscription_change_safety.sql',
     '20261217003800_plan_changes.sql',
     '20261218003850_invoice_read_context.sql',
+    '20261218003860_invoice_write_classification.sql',
   ],
 };
+/**
+ * Stage 7.4b Option O-1, step 9 diagnostics (docs/reviews/milestone-7-stage-4b-option-o1-step9-protocol.md):
+ * two identical O-1 twins for the A/A noise floor (P-D1), and a 3850 twin with a fresh O-1 twin for
+ * P-D2 and P-D3 (the 3850 side runs the reference invoice path through vitest.o1-diff.config.mts).
+ * Built only with M7_E2E_SET=diagnostics; the measurements of record use the two twins above.
+ */
+const O1 = [...TWINS.m7_e2e_74b];
+const DIAGNOSTIC_TWINS = {
+  m7_e2e_aa1: O1,
+  m7_e2e_aa2: O1,
+  m7_e2e_3850: O1.slice(0, -1),
+  m7_e2e_pd2: O1,
+};
+const ALL_TWINS: Record<string, string[]> = { ...TWINS, ...DIAGNOSTIC_TWINS };
+const SET: Record<string, string[]> = process.env.M7_E2E_SET === 'diagnostics' ? DIAGNOSTIC_TWINS : TWINS;
+const OUT = process.env.M7_E2E_OUT ?? '/tmp/m7-evidence/e2e';
 const hour = (iso: string, n = 1) => new Date(new Date(iso).getTime() + n * 3_600_000).toISOString();
 const unixOf = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
 
@@ -119,7 +136,7 @@ function startSampler(url: string) {
 describe('Stage 7.4b Option B: end-to-end invoice.paid', () => {
   it(`phase ${PHASE}`, async () => {
     if (PHASE === 'setup') {
-      for (const [name, extra] of Object.entries(TWINS)) {
+      for (const [name, extra] of Object.entries(SET)) {
         const db = await createDb(name.replace(/^m7_/, ''));
         const files = await stage72Files();
         for (const f of extra) files[f] = await readRepo(`supabase/migrations/${f}`);
@@ -148,17 +165,17 @@ describe('Stage 7.4b Option B: end-to-end invoice.paid', () => {
       return;
     }
     if (PHASE === 'teardown') {
-      for (const name of Object.keys(TWINS)) await dropDb(bind(name));
+      for (const name of Object.keys(SET)) await dropDb(bind(name));
       await closeHarness();
       return;
     }
 
-    const name = process.env.M7_E2E_DB as keyof typeof TWINS;
+    const name = process.env.M7_E2E_DB as string;
     const restUrl = process.env.M7_E2E_REST_URL as string;
     const label = process.env.M7_E2E_LABEL as string;
     const mode = process.env.M7_E2E_MODE as 'single' | 'concurrent';
     const round = process.env.M7_E2E_ROUND as string;
-    expect(Object.keys(TWINS)).toContain(name);
+    expect(Object.keys(ALL_TWINS)).toContain(name);
     const db = bind(name);
     const flags = await db.sql<{ key: string; enabled: boolean }>(
       `select key, enabled from app.feature_flags where key in ('plan_changes', 'credit_rollover', 'signup_credits')`,
@@ -392,8 +409,8 @@ describe('Stage 7.4b Option B: end-to-end invoice.paid', () => {
       reconciliation_rows: recon,
       ...(process.env.M7_E2E_TRACE === '1' ? { postgrest_trace: trace } : {}),
     };
-    await mkdir('/tmp/m7-evidence/e2e', { recursive: true });
-    await writeFile(`/tmp/m7-evidence/e2e/${label}.${mode}.r${round}.json`, JSON.stringify(evidence, null, 1));
+    await mkdir(OUT, { recursive: true });
+    await writeFile(`${OUT}/${label}.${mode}.r${round}.json`, JSON.stringify(evidence, null, 1));
     expect(recon).toEqual({ balances: 0, lots: 0 });
     expect(samples.renewal.length).toBe(sessions * (cycles - WARMUP));
     await db.close();

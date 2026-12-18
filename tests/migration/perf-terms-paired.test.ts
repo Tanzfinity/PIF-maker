@@ -29,6 +29,10 @@ const FILES = [
   '20261217003600_price_link_guard.sql',
   '20261217003700_subscription_change_safety.sql',
   '20261217003800_plan_changes.sql',
+  // M7_DIAG_O1=1 (Stage 7.4b Option O-1, step 9): the same database with 3850 and 3860 on top.
+  ...(process.env.M7_DIAG_O1 === '1'
+    ? ['20261218003850_invoice_read_context.sql', '20261218003860_invoice_write_classification.sql']
+    : []),
 ];
 const ROUNDS = 3;
 const WL_SINGLE = Number(process.env.M7_DIAG_WL_SINGLE ?? 200);
@@ -327,7 +331,7 @@ const summarise = (s: Samples) =>
 describe('Stage 7.4b Option A: paired incremental lookup measurement', () => {
   let db: Db;
   afterAll(async () => {
-    await saveEvidence('perf-7.4b-terms-paired', report);
+    await saveEvidence(process.env.M7_DIAG_O1 === '1' ? 'perf-7.4b-o1-terms-paired' : 'perf-7.4b-terms-paired', report);
     if (db && process.env.M7_KEEP !== '1') await dropDb(db);
     await closeHarness();
   });

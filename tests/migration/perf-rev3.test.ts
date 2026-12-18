@@ -51,8 +51,15 @@ const M3700 = '20261217003700_subscription_change_safety.sql';
  * new in 3800, so it has no "before") is timed on the measured database after each allocation and
  * reported as added latency against the 5 ms limit.
  */
-const with74b = process.env.M7_PERF_74B === '1';
+const withO1 = process.env.M7_PERF_O1 === '1';
+const with74b = process.env.M7_PERF_74B === '1' || withO1;
 const M3800 = '20261217003800_plan_changes.sql';
+/**
+ * M7_PERF_O1=1 (Stage 7.4b Option O-1, step 9; docs/reviews/milestone-7-stage-4b-option-o1-step9-protocol.md):
+ * as M7_PERF_74B, with 3850 and 3860 on top of 3800 in the measured database. Twin, workload, rounds
+ * and thresholds unchanged.
+ */
+const O1_FILES = ['20261218003850_invoice_read_context.sql', '20261218003860_invoice_write_classification.sql'];
 async function stage73cFiles(): Promise<Record<string, string>> {
   const files = await stage72Files();
   for (const f of STAGE_73C) files[f] = await readRepo(`supabase/migrations/${f}`);
@@ -232,7 +239,15 @@ describe('Revision 3 performance (D-R3-4)', () => {
 
   afterAll(async () => {
     await saveEvidence(
-      with74b ? 'perf-7.4b-vs-7.4a' : with74a ? 'perf-7.4a-vs-7.3c' : with72 ? 'perf-7.2-vs-7.1' : 'perf-rev3',
+      withO1
+        ? 'perf-7.4b-o1-vs-7.4a'
+        : with74b
+          ? 'perf-7.4b-vs-7.4a'
+          : with74a
+            ? 'perf-7.4a-vs-7.3c'
+            : with72
+              ? 'perf-7.2-vs-7.1'
+              : 'perf-rev3',
       report,
     );
     if (!keep) {
@@ -268,6 +283,11 @@ describe('Revision 3 performance (D-R3-4)', () => {
             ...(await stage73cFiles()),
             [M3700]: await readRepo(`supabase/migrations/${M3700}`),
             [M3800]: await readRepo(`supabase/migrations/${M3800}`),
+            ...(withO1
+              ? Object.fromEntries(
+                  await Promise.all(O1_FILES.map(async (f) => [f, await readRepo(`supabase/migrations/${f}`)])),
+                )
+              : {}),
           }
         : with74a
           ? { ...(await stage73cFiles()), [M3700]: await readRepo(`supabase/migrations/${M3700}`) }
