@@ -8,7 +8,7 @@
  * restored to off afterwards (spec §6.5).
  */
 import { randomUUID } from 'node:crypto';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   addMember,
   addMonths,
@@ -58,6 +58,24 @@ async function setSwitch(on: boolean) {
   await pool.query(`update app.feature_flags set enabled = $1 where key = 'plan_changes'`, [on]);
 }
 
+// The catalogue's test prices (as tests/integration/db/subscription-changes.test.ts sets them), so
+// this file does not depend on another file having run first on a fresh database.
+beforeAll(async () => {
+  await svc('sync_stripe_prices', [
+    JSON.stringify(
+      Object.entries(PRICE).map(([key, id]) => ({
+        key,
+        stripe_price_id: id,
+        amount_minor: AMOUNT[key],
+        currency: 'gbp',
+        interval: key === 'plan_annual' ? 'year' : 'month',
+        tax_behavior: 'inclusive',
+        active: true,
+        livemode: false,
+      })),
+    ),
+  ]);
+});
 afterEach(async () => {
   await setSwitch(false);
   await setClock(null);
@@ -714,6 +732,7 @@ describe('security (T-20 database part, S-4, S-5, S-6)', () => {
       confirm_plan_change: 'uuid, text',
       withdraw_plan_change: 'uuid, text, uuid, text',
       mark_plan_change_released: 'uuid, text',
+      audit_plan_change_schedule: 'uuid, text, text',
       plan_change_request_for_period: 'uuid',
       sweep_plan_changes: 'timestamp with time zone',
       resolve_stalled_plan_change: 'uuid, uuid, text',

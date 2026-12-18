@@ -24,6 +24,8 @@ export type WebhookDeps = {
   webhookSecret: string;
   taxMode: 'off' | 'stripe_tax';
   allowLive: boolean;
+  /** Stage 7.4b: the clock for the invoice deferral window (tests inject one). */
+  now?: () => Date;
 };
 
 /**
@@ -333,7 +335,72 @@ export type Observation = {
   held: boolean;
   /** Null when nothing was stored or synced (attribution, items, unknown price, duplicate). */
   terms: StoredTerms | null;
+  /**
+   * Stage 7.4b (§5.2 step 11): Stripe already reports the plan-change target but its period has
+   * not advanced. Nothing was written; an invoice defers, a subscription event is acknowledged.
+   */
+  inTransition?: boolean;
 };
+
+/** Stage 7.4b (§8.3, L-4): the note of a subscription event acknowledged during a transition. */
+export const PLAN_CHANGE_IN_TRANSITION_NOTE = 'plan change in transition; reconciliation follows';
+
+/** Stage 7.4b: the open plan-change request of a subscription (one indexed read). */
+type OpenPlanChange = {
+  id: string;
+  organisation_id: string;
+  stripe_schedule_id: string | null;
+  to_stripe_price_id: string;
+  effective_at: string;
+};
+
+async function openPlanChange(db: SupabaseClient, stripeSubscriptionId: string): Promise<OpenPlanChange | null> {
+  const { data, error } = await db
+    .from('plan_change_requests')
+    .select('id, organisation_id, stripe_schedule_id, to_stripe_price_id, effective_at')
+    .eq('stripe_subscription_id', stripeSubscriptionId)
+    .eq('status', 'open')
+    .maybeSingle();
+  if (error) throw new Error(`plan_change_requests: ${error.message}`);
+  return data as OpenPlanChange | null;
+}
+
+const unixOfIso = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
+
+/**
+ * Stage 7.4b step E (§5.2): the subscription reports the target price but no schedule (already
+ * released). The request's own schedule is passed as evidence only if Stripe shows it released
+ * from this subscription with the request's target and boundary; otherwise null, and acceptance
+ * fails closed at step 4.
+ */
+async function releasedScheduleEvidence(
+  deps: WebhookDeps,
+  r: OpenPlanChange,
+  subscriptionId: string,
+): Promise<string | null> {
+  if (!r.stripe_schedule_id) return null;
+  const sched = await deps.api.retrieveSubscriptionSchedule(r.stripe_schedule_id);
+  if (sched.livemode && !deps.allowLive) return null;
+  const last = sched.phases?.[sched.phases.length - 1];
+  const lastPrice = idOf((last?.items?.[0]?.price ?? null) as string | { id: string } | null);
+  const ok =
+    ['released', 'completed'].includes(sched.status) &&
+    idOf(sched.released_subscription as string | { id: string } | null) === subscriptionId &&
+    lastPrice === r.to_stripe_price_id &&
+    last?.start_date === unixOfIso(r.effective_at);
+  return ok ? sched.id : null;
+}
+
+/** Enqueues the release of a schedule its request still owns (idempotent per request). */
+export async function enqueueScheduleRelease(db: SupabaseClient, org: string | null, requestId: string) {
+  const { error } = await db.rpc('enqueue_job', {
+    p_kind: 'billing_schedule_release',
+    p_org: org,
+    p_payload: { request_id: requestId },
+    p_key: `schedule_release:${requestId}`,
+  });
+  if (error) throw new Error(`enqueue_job: ${error.message}`);
+}
 
 export const TERMS_CHANGED = 'subscription terms changed in Stripe; stored terms kept';
 
@@ -378,7 +445,15 @@ export async function observeSubscription(
     if (conflict) return none(review(DUPLICATE_SUBSCRIPTION, org));
   }
 
-  const res = await rpc<{ status: 'synced' | 'held'; new_changes: string[]; terms: StoredTerms }>(
+  // Stage 7.4b: the live schedule, or the released-schedule evidence of the open request (step E).
+  const liveSchedule = idOf((sub.schedule ?? null) as string | { id: string } | null);
+  const open = await openPlanChange(deps.db, sub.id);
+  let scheduleParam = liveSchedule;
+  if (open && !liveSchedule && item.price.id === open.to_stripe_price_id) {
+    scheduleParam = await releasedScheduleEvidence(deps, open, sub.id);
+  }
+
+  const res = await rpc<{ status: 'synced' | 'held' | 'in_transition'; new_changes: string[]; terms: StoredTerms }>(
     deps.db,
     'observe_subscription',
     {
@@ -394,8 +469,30 @@ export async function observeSubscription(
       p_canceled_at: isoFromUnix(sub.canceled_at),
       p_source: ctx.source,
       p_event_id: ctx.eventId,
+      p_stripe_schedule_id: scheduleParam,
     },
   );
+  // Stage 7.4b (§8.3, L-4): nothing was written; no e-mail; the event is acknowledged and the
+  // next observation (event, hourly sweep, R-opt) re-reads Stripe and captures the state.
+  if (res.status === 'in_transition') {
+    return { outcome: processed(org, PLAN_CHANGE_IN_TRANSITION_NOTE), held: true, terms: res.terms, inTransition: true };
+  }
+  // Stage 7.4b reconciliation R (§8.3): the open request's schedule is no longer attached before
+  // the boundary, so the change will not happen. Withdrawn (system); the release is confirmed by
+  // the release job, which finds the schedule released or releases a schedule it still owns.
+  if (
+    open &&
+    scheduleParam !== open.stripe_schedule_id &&
+    item.current_period_start < unixOfIso(open.effective_at)
+  ) {
+    const w = await rpc<{ outcome?: string }>(deps.db, 'withdraw_plan_change', {
+      p_request: open.id,
+      p_reason: 'schedule_detached',
+      p_actor: null,
+      p_stripe_event: ctx.eventId,
+    });
+    if (w.outcome === 'withdrawn') await enqueueScheduleRelease(deps.db, org, open.id);
+  }
   // E-mails name the stored plan: a pending change is not the customer's plan until reviewed.
   const plan = res.terms.product_key;
   if (sub.status === 'canceled') {
@@ -515,6 +612,55 @@ async function billedProductKey(db: SupabaseClient, inv: Invoice): Promise<strin
   return null;
 }
 
+/**
+ * Stage 7.4b (§9.1): the start of the invoice's own period, from the line priced at one of our
+ * plans, else the first line, else the invoice period.
+ */
+async function invoicePeriodStart(db: SupabaseClient, inv: Invoice): Promise<number> {
+  const lines = inv.lines?.data ?? [];
+  for (const l of lines) {
+    const price = linePrice(l);
+    if (!price) continue;
+    const key = await rpc<string | null>(db, 'product_for_stripe_price', { p_price: price });
+    if (key && key.startsWith('plan_')) return l.period.start;
+  }
+  return lines[0]?.period.start ?? inv.period_start;
+}
+
+/** Stage 7.4b (§9.1): the stored terms of the invoice's own period (terms history). */
+async function termsForInvoice(
+  deps: WebhookDeps,
+  org: string,
+  subId: string,
+  periodStart: number,
+  fallback: StoredTerms,
+): Promise<StoredTerms> {
+  const t = await rpc<StoredTerms | null>(deps.db, 'subscription_terms_for_invoice', {
+    p_org: org,
+    p_stripe_subscription_id: subId,
+    p_period_start: isoFromUnix(periodStart),
+  });
+  return t ?? fallback;
+}
+
+/** Stage 7.4b (§5.4, OD-5): the deferral window after the boundary while acceptance is outstanding. */
+export const DEFERRAL_WINDOW_MS = 24 * 3600 * 1000;
+
+/**
+ * Stage 7.4b (§5.4 step 3): an invoice for a period at or after an open request's boundary is not
+ * classified until the change is accepted, for at most 24 hours after the boundary. The error
+ * makes the webhook answer 500 (Stripe retries) and reconciliation retry later; nothing is recorded.
+ */
+async function deferIfAwaitingAcceptance(deps: WebhookDeps, subId: string, periodStart: number) {
+  const open = await openPlanChange(deps.db, subId);
+  if (!open) return;
+  const boundary = new Date(open.effective_at).getTime();
+  const now = (deps.now?.() ?? new Date()).getTime();
+  if (boundary <= periodStart * 1000 && now < boundary + DEFERRAL_WINDOW_MS) {
+    throw new Error('PLAN_CHANGE_IN_TRANSITION: invoice deferred until the plan change is accepted');
+  }
+}
+
 async function applyInvoicePaid(id: string, deps: WebhookDeps, ctx: EventContext = NO_EVENT): Promise<Outcome> {
   const inv = await deps.api.retrieveInvoice(id);
   const subId = invoiceSubscriptionId(inv);
@@ -523,13 +669,19 @@ async function applyInvoicePaid(id: string, deps: WebhookDeps, ctx: EventContext
 
   // Make sure the subscription is observed first: events may arrive in any order.
   const o = await observeSubscription(subId, deps, { ...ctx, source: 'invoice' });
+  if (o.inTransition) throw new Error('PLAN_CHANGE_IN_TRANSITION: invoice deferred until the plan change is accepted');
   if (!o.terms) return o.outcome; // nothing stored: no payment row, as before
   const org = o.outcome.organisationId as string;
   // A change this read detected is alerted on its own; the invoice gets its own outcome below.
   if (o.outcome.status === 'needs_review') await alertReview(deps, o.outcome, subId);
 
+  // Stage 7.4b (§9): classified against the terms of the invoice's own period.
+  const periodStart = await invoicePeriodStart(deps.db, inv);
+  await deferIfAwaitingAcceptance(deps, subId, periodStart);
+  const terms = await termsForInvoice(deps, org, subId, periodStart, o.terms);
+
   const payment = paymentJsonFromInvoice(inv, deps.taxMode);
-  let cls = classifyInvoice(inv, o.terms, o.held, deps.taxMode);
+  let cls = classifyInvoice(inv, terms, o.held, deps.taxMode);
   if (cls.regular) {
     try {
       const res = await rpc<{ payment_id: string }>(deps.db, 'record_invoice_paid', {
@@ -539,6 +691,7 @@ async function applyInvoicePaid(id: string, deps: WebhookDeps, ctx: EventContext
         p_period_start: isoFromUnix(cls.period.start),
         p_period_end: isoFromUnix(cls.period.end),
         p_payment: payment,
+        p_product_key: terms.product_key,
       });
       await rpc(deps.db, 'link_payment_charge', {
         p_payment: res.payment_id,
@@ -556,7 +709,7 @@ async function applyInvoicePaid(id: string, deps: WebhookDeps, ctx: EventContext
         await queueBillingEmail(deps.db, org, {
           template,
           object: inv.id,
-          plan: o.terms.product_key,
+          plan: terms.product_key,
           amount_minor: payment.amount_total_minor,
           period_start: isoFromUnix(cls.period.start),
           period_end: isoFromUnix(cls.period.end),
@@ -589,6 +742,7 @@ async function applyInvoicePaid(id: string, deps: WebhookDeps, ctx: EventContext
       },
       p_billed_product_key: await billedProductKey(deps.db, inv),
       p_reason: cls.reason,
+      p_product_key: terms.product_key,
     },
   );
   await rpc(deps.db, 'link_payment_charge', {
@@ -607,20 +761,26 @@ async function applyInvoiceFailed(id: string, deps: WebhookDeps, ctx: EventConte
   if (!subId) return processed(null, 'not a subscription invoice');
   if (inv.status === 'paid') return processed(null, 'invoice already paid');
   const o = await observeSubscription(subId, deps, { ...ctx, source: 'invoice' });
+  if (o.inTransition) throw new Error('PLAN_CHANGE_IN_TRANSITION: invoice deferred until the plan change is accepted');
   if (!o.terms) return o.outcome;
   const org = o.outcome.organisationId as string;
   if (o.outcome.status === 'needs_review') await alertReview(deps, o.outcome, subId);
+  // Stage 7.4b (§9.2): the failed payment names the product of its own period.
+  const periodStart = await invoicePeriodStart(deps.db, inv);
+  await deferIfAwaitingAcceptance(deps, subId, periodStart);
+  const terms = await termsForInvoice(deps, org, subId, periodStart, o.terms);
   // Recorded, never grants credits, never moves paid_through. A paid invoice later replaces it.
   await rpc(deps.db, 'record_payment_failed', {
     p_org: org,
     p_stripe_subscription_id: subId,
     p_stripe_invoice_id: inv.id,
     p_payment: paymentJsonFromInvoice(inv, deps.taxMode),
+    p_product_key: terms.product_key,
   });
   await queueBillingEmail(deps.db, org, {
     template: 'renewal_failed',
     object: inv.id,
-    plan: o.terms.product_key,
+    plan: terms.product_key,
     amount_minor: inv.amount_due ?? inv.total ?? 0,
   });
   return processed(org, 'payment failed');

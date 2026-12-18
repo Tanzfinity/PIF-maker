@@ -14,12 +14,39 @@ import {
   type Invoice,
   type Price,
   type StripeApi,
+  type SchedulePhasesUpdate,
   type StripeEvent,
   type Subscription,
+  type SubscriptionSchedule,
 } from '@/lib/payments/stripe';
 
 export const rid = (prefix: string) => `${prefix}_${randomBytes(12).toString('hex')}`;
 export const unix = (iso: string | Date) => Math.floor(new Date(iso).getTime() / 1000);
+
+/** Adds whole UTC months to unix seconds (Stripe's monthly calendar, end-of-month clamped). */
+export function addMonthsUnix(t: number, months: number): number {
+  const d = new Date(t * 1000);
+  const day = d.getUTCDate();
+  const target = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, 1, d.getUTCHours(),
+    d.getUTCMinutes(), d.getUTCSeconds()));
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(day, last));
+  return Math.floor(target.getTime() / 1000);
+}
+
+/** A Stripe API error with an HTTP status (a definite refusal), as the SDK raises it. */
+export class FakeStripeError extends Error {
+  type = 'StripeInvalidRequestError';
+  constructor(message: string, public readonly statusCode = 400) {
+    super(message);
+  }
+}
+/** A connection failure: the request may or may not have reached Stripe (no HTTP status). */
+export class FakeStripeConnectionError extends Error {
+  type = 'StripeConnectionError';
+}
+
+export type ScheduleOp = 'create' | 'update' | 'release' | 'retrieveSchedule' | 'list';
 
 const real = new Stripe('sk_test_placeholder', { apiVersion: STRIPE_API_VERSION });
 
@@ -36,6 +63,19 @@ export class FakeStripe implements StripeApi {
   createdCustomers: { params: Stripe.CustomerCreateParams; idempotencyKey: string; id: string }[] = [];
   /** Makes the next retrieve of any object fail once (simulates a Stripe outage). */
   failNextRetrieve = false;
+  // --- Stage 7.4b: subscription schedules (fake only; no real Stripe call, gate G-2) ---------
+  schedules = new Map<string, Any>();
+  /** Every schedule call, in order, for assertions (including refused ones). */
+  scheduleCalls: { op: ScheduleOp; id?: string; key?: string; params?: unknown }[] = [];
+  /** Errors to throw on the next call of an operation (one per call, in order). */
+  scheduleFailures: Partial<Record<ScheduleOp, Error[]>> = {};
+  /** The next create succeeds at "Stripe" but its response is lost (connection error). */
+  loseNextCreateResponse = false;
+  /** The next update succeeds at "Stripe" but its response is lost (connection error). */
+  loseNextUpdateResponse = false;
+  private scheduleByKey = new Map<string, Any>();
+  /** Stripe's clock for schedule timestamps (tests align it with the database clock). */
+  clock: () => number = () => Math.floor(Date.now() / 1000);
 
   constructor(public readonly webhookSecret = 'whsec_testsecret') {}
 
@@ -148,6 +188,7 @@ export class FakeStripe implements StripeApi {
       cancel_at_period_end: false,
       cancel_at: null,
       canceled_at: null,
+      schedule: null,
       created: unix(o.anchor),
       items: {
         object: 'list',
@@ -344,4 +385,192 @@ export class FakeStripe implements StripeApi {
     this.expiredSessions.push(id);
     return { id, status: 'expired' };
   };
+
+  // --- Stage 7.4b schedule API --------------------------------------------------------------
+  private failIfQueued(op: ScheduleOp) {
+    const e = this.scheduleFailures[op]?.shift();
+    if (e) throw e;
+  }
+  private item(sub: Any) {
+    return (sub.items as { data: Any[] }).data[0] as Any & {
+      price: { id: string };
+      current_period_start: number;
+      current_period_end: number;
+    };
+  }
+  private subOrThrow(id: string) {
+    const sub = this.subscriptions.get(id);
+    if (!sub) throw new FakeStripeError(`No such subscription: ${id}`, 404);
+    return sub;
+  }
+
+  retrieveSubscriptionSchedule = async (id: string) => {
+    this.scheduleCalls.push({ op: 'retrieveSchedule', id });
+    this.failIfQueued('retrieveSchedule');
+    const v = this.schedules.get(id);
+    if (!v) throw new FakeStripeError(`No such subscription_schedule: ${id}`, 404);
+    return structuredClone(v) as unknown as SubscriptionSchedule;
+  };
+
+  createScheduleFromSubscription = async (
+    subscriptionId: string,
+    metadata: { pif_request_id: string; organisation_id: string },
+    idempotencyKey: string,
+  ) => {
+    this.scheduleCalls.push({ op: 'create', id: subscriptionId, key: idempotencyKey, params: metadata });
+    this.failIfQueued('create');
+    const prior = this.scheduleByKey.get(`create:${idempotencyKey}`);
+    if (prior) return structuredClone(prior) as unknown as SubscriptionSchedule;
+    const sub = this.subOrThrow(subscriptionId);
+    if (sub.schedule) throw new FakeStripeError('The subscription is already attached to a schedule');
+    if (['canceled', 'incomplete_expired'].includes(sub.status as string)) {
+      throw new FakeStripeError('The subscription is not active');
+    }
+    const it = this.item(sub);
+    const id = rid('sub_sched');
+    const sched: Any = {
+      id,
+      object: 'subscription_schedule',
+      livemode: false,
+      created: this.clock(),
+      customer: sub.customer,
+      subscription: sub.id,
+      status: 'active',
+      end_behavior: 'release',
+      metadata: { ...metadata },
+      released_at: null,
+      released_subscription: null,
+      canceled_at: null,
+      completed_at: null,
+      current_phase: { start_date: it.current_period_start, end_date: it.current_period_end },
+      phases: [
+        {
+          start_date: it.current_period_start,
+          end_date: it.current_period_end,
+          items: [{ price: it.price.id, quantity: 1 }],
+          proration_behavior: 'create_prorations',
+          metadata: {},
+        },
+      ],
+    };
+    this.schedules.set(id, sched);
+    sub.schedule = id;
+    this.scheduleByKey.set(`create:${idempotencyKey}`, sched);
+    if (this.loseNextCreateResponse) {
+      this.loseNextCreateResponse = false;
+      throw new FakeStripeConnectionError('connection reset after create');
+    }
+    return structuredClone(sched) as unknown as SubscriptionSchedule;
+  };
+
+  updateSchedulePhases = async (id: string, params: SchedulePhasesUpdate, idempotencyKey: string) => {
+    this.scheduleCalls.push({ op: 'update', id, key: idempotencyKey, params });
+    this.failIfQueued('update');
+    const prior = this.scheduleByKey.get(`update:${idempotencyKey}`);
+    if (prior) return structuredClone(prior) as unknown as SubscriptionSchedule;
+    const sched = this.schedules.get(id);
+    if (!sched) throw new FakeStripeError(`No such subscription_schedule: ${id}`, 404);
+    if (!['active', 'not_started'].includes(sched.status as string)) {
+      throw new FakeStripeError(`You cannot update a subscription schedule in the ${sched.status} status`);
+    }
+    if (params.end_behavior) sched.end_behavior = params.end_behavior;
+    if (params.phases) {
+      let prevEnd: number | null = null;
+      sched.phases = params.phases.map((ph) => {
+        const start = typeof ph.start_date === 'number' ? ph.start_date : (prevEnd as number);
+        const end =
+          typeof ph.end_date === 'number'
+            ? ph.end_date
+            : ph.duration
+              ? addMonthsUnix(start, ph.duration.interval === 'year' ? 12 * (ph.duration.interval_count ?? 1) : (ph.duration.interval_count ?? 1))
+              : null;
+        prevEnd = end;
+        return {
+          start_date: start,
+          end_date: end,
+          items: (ph.items ?? []).map((i) => ({ price: i.price, quantity: i.quantity ?? 1 })),
+          proration_behavior: ph.proration_behavior ?? params.proration_behavior ?? 'create_prorations',
+          billing_cycle_anchor: (ph as { billing_cycle_anchor?: string }).billing_cycle_anchor ?? null,
+          metadata: ph.metadata ?? {},
+        };
+      });
+      const first = (sched.phases as Any[])[0];
+      sched.current_phase = { start_date: first.start_date, end_date: first.end_date };
+    }
+    this.scheduleByKey.set(`update:${idempotencyKey}`, sched);
+    if (this.loseNextUpdateResponse) {
+      this.loseNextUpdateResponse = false;
+      throw new FakeStripeConnectionError('connection reset after update');
+    }
+    return structuredClone(sched) as unknown as SubscriptionSchedule;
+  };
+
+  releaseSchedule = async (id: string, idempotencyKey: string) => {
+    this.scheduleCalls.push({ op: 'release', id, key: idempotencyKey });
+    this.failIfQueued('release');
+    const prior = this.scheduleByKey.get(`release:${idempotencyKey}`);
+    if (prior) return structuredClone(prior) as unknown as SubscriptionSchedule;
+    const sched = this.schedules.get(id);
+    if (!sched) throw new FakeStripeError(`No such subscription_schedule: ${id}`, 404);
+    if (!['active', 'not_started'].includes(sched.status as string)) {
+      throw new FakeStripeError(`You cannot release a subscription schedule that is currently in the ${sched.status} status`);
+    }
+    this.detachSchedule(sched, 'released');
+    this.scheduleByKey.set(`release:${idempotencyKey}`, sched);
+    return structuredClone(sched) as unknown as SubscriptionSchedule;
+  };
+
+  listCustomerSchedules = async (customer: string) => {
+    this.scheduleCalls.push({ op: 'list', id: customer });
+    this.failIfQueued('list');
+    return [...this.schedules.values()]
+      .filter((x) => x.customer === customer)
+      .map((x) => structuredClone(x)) as unknown as SubscriptionSchedule[];
+  };
+
+  /** Stripe-side release, cancellation or abort (no API call by the application). */
+  detachSchedule(sched: Any, status: 'released' | 'canceled' | 'aborted' | 'completed') {
+    const subId = sched.subscription as string | null;
+    sched.status = status;
+    if (status === 'released' || status === 'completed') {
+      sched.released_at = this.clock();
+      sched.released_subscription = subId;
+    }
+    if (status === 'canceled' || status === 'aborted') sched.canceled_at = this.clock();
+    sched.subscription = null;
+    if (subId) {
+      const sub = this.subscriptions.get(subId);
+      if (sub && sub.schedule === sched.id) sub.schedule = null;
+    }
+  }
+
+  /**
+   * Renewal of a subscription at its period end. With a schedule attached whose next phase starts
+   * at the boundary, the subscription moves to that phase's price (what Stripe did in P14); the
+   * billing anchor is kept. Returns the subscription after the renewal.
+   */
+  renew(subscriptionId: string) {
+    const sub = this.subOrThrow(subscriptionId);
+    const it = this.item(sub);
+    const boundary = it.current_period_end;
+    const sched = sub.schedule ? this.schedules.get(sub.schedule as string) : undefined;
+    const next = sched
+      ? (sched.phases as Any[]).find((ph) => ph.start_date === boundary)
+      : undefined;
+    if (next) {
+      it.price = { id: ((next.items as Any[])[0] as { price: string }).price };
+      sched!.current_phase = { start_date: next.start_date, end_date: next.end_date };
+    }
+    it.current_period_start = boundary;
+    it.current_period_end = addMonthsUnix(boundary, 1);
+    return structuredClone(sub);
+  }
+
+  /** Customer portal cancellation (P14 Test B): releases an attached schedule, cancels at period end. */
+  portalCancel(subscriptionId: string) {
+    const sub = this.subOrThrow(subscriptionId);
+    if (sub.schedule) this.detachSchedule(this.schedules.get(sub.schedule as string)!, 'released');
+    sub.cancel_at_period_end = true;
+    return structuredClone(sub);
+  }
 }

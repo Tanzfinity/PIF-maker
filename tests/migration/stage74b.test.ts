@@ -116,6 +116,7 @@ describe('migration 3800 on the Stage 7.4a schema (M-1)', () => {
         'confirm_plan_change(uuid,text)',
         'fail_plan_change(uuid,text)',
         'mark_plan_change_released(uuid,text)',
+        'audit_plan_change_schedule(uuid,text,text)',
         `observe_subscription(uuid,text,text,text,subscription_status,${T},${T},${T},boolean,${T},text,text)`,
         `observe_subscription(uuid,text,text,text,subscription_status,${T},${T},${T},boolean,${T},text,text,text)`,
         'plan_change_request_for_period(uuid)',

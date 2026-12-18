@@ -10,6 +10,16 @@ export const BILLING_ERROR_CODES = [
   'FORBIDDEN',
   'ORGANISATION_SELECTION_REQUIRED',
   'ORGANISATION_MISMATCH',
+  // Stage 7.4b plan changes (docs/reviews/milestone-7-stage-4b-technical-specification.md §6.3).
+  'FEATURE_DISABLED',
+  'NOT_ACTIVE',
+  'CANCELLATION_SCHEDULED',
+  'CHANGE_PENDING',
+  'RECONCILING',
+  'CUTOFF_PASSED',
+  'SAME_PLAN',
+  'LEGACY_CONFIRMATION_REQUIRED',
+  'PROCESSING',
   'UNEXPECTED',
 ] as const;
 export type BillingErrorCode = (typeof BILLING_ERROR_CODES)[number];
@@ -39,5 +49,19 @@ export const BILLING_ERROR_MESSAGES: Record<BillingErrorCode, string> = {
   FORBIDDEN: 'Only owners and administrators can manage billing.',
   ORGANISATION_SELECTION_REQUIRED: 'Choose the organisation you are working for in Settings first.',
   ORGANISATION_MISMATCH: 'The selected organisation changed. Reload the page and try again.',
+  FEATURE_DISABLED: 'Plan changes are not available at the moment. Your current plan is unchanged.',
+  NOT_ACTIVE: 'Plan changes need an active subscription.',
+  CANCELLATION_SCHEDULED:
+    'Your subscription is set to end at the end of this period, so the plan cannot be changed. Your current plan is unchanged.',
+  CHANGE_PENDING:
+    'A change to your subscription is being reviewed by PIF Studio. Plan changes are available again once it is resolved.',
+  RECONCILING:
+    'Your subscription is being updated. Please try again in a few minutes. Your current plan is unchanged.',
+  CUTOFF_PASSED:
+    'Plan changes close one hour before renewal. You can request a change for the following renewal once this one has completed.',
+  SAME_PLAN: 'You are already on this plan.',
+  LEGACY_CONFIRMATION_REQUIRED:
+    'Please confirm that you understand you cannot return to your current plan before requesting the change.',
+  PROCESSING: 'An earlier plan change is still being processed. Please try again in a few minutes.',
   UNEXPECTED: 'Something went wrong. Nothing has been charged. Please try again.',
 };

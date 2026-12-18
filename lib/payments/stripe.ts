@@ -20,6 +20,9 @@ export type Charge = Stripe.Charge;
 export type Dispute = Stripe.Dispute;
 export type Price = Stripe.Price;
 export type StripeEvent = Stripe.Event;
+export type SubscriptionSchedule = Stripe.SubscriptionSchedule;
+/** Stage 7.4b (§8.2): the only update shape PIF Studio sends to a subscription schedule. */
+export type SchedulePhasesUpdate = Stripe.SubscriptionScheduleUpdateParams;
 
 export interface StripeApi {
   /** Verifies the signature and parses the event. Throws on any failure. */
@@ -42,6 +45,17 @@ export interface StripeApi {
   createPortalSession(params: Stripe.BillingPortal.SessionCreateParams): Promise<{ url: string }>;
   /** Expires an open Checkout Session so it can never be completed (Stage 7.3a, retirement race). */
   expireCheckoutSession(id: string): Promise<{ id: string; status: string | null }>;
+  // Stage 7.4b (§8.1). Development and CI use the fake only; real calls need gate G-2.
+  retrieveSubscriptionSchedule(id: string): Promise<SubscriptionSchedule>;
+  createScheduleFromSubscription(
+    subscriptionId: string,
+    metadata: { pif_request_id: string; organisation_id: string },
+    idempotencyKey: string,
+  ): Promise<SubscriptionSchedule>;
+  updateSchedulePhases(id: string, params: SchedulePhasesUpdate, idempotencyKey: string): Promise<SubscriptionSchedule>;
+  releaseSchedule(id: string, idempotencyKey: string): Promise<SubscriptionSchedule>;
+  /** Resolver only (creation-window discovery, §6.4). */
+  listCustomerSchedules(customer: string): Promise<SubscriptionSchedule[]>;
 }
 
 const LIST_LIMIT = 100;
@@ -111,6 +125,23 @@ export function createStripeApi(
     createCheckoutSession: (params, idempotencyKey) => client.checkout.sessions.create(params, { idempotencyKey }),
     createPortalSession: (params) => client.billingPortal.sessions.create(params),
     expireCheckoutSession: (id) => client.checkout.sessions.expire(id),
+    retrieveSubscriptionSchedule: (id) => client.subscriptionSchedules.retrieve(id),
+    createScheduleFromSubscription: (subscriptionId, metadata, idempotencyKey) =>
+      client.subscriptionSchedules.create({ from_subscription: subscriptionId, metadata }, { idempotencyKey }),
+    updateSchedulePhases: (id, params, idempotencyKey) =>
+      client.subscriptionSchedules.update(id, params, { idempotencyKey }),
+    releaseSchedule: (id, idempotencyKey) => client.subscriptionSchedules.release(id, {}, { idempotencyKey }),
+    listCustomerSchedules: async (customer) => {
+      const out: SubscriptionSchedule[] = [];
+      let starting_after: string | undefined;
+      for (let page = 0; page < LIST_MAX_PAGES; page++) {
+        const res = await client.subscriptionSchedules.list({ customer, limit: LIST_LIMIT, starting_after });
+        out.push(...res.data);
+        if (!res.has_more || res.data.length === 0) break;
+        starting_after = res.data[res.data.length - 1].id;
+      }
+      return out;
+    },
   };
 }
 

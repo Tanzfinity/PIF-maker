@@ -702,6 +702,40 @@ begin
 end;
 $$;
 
+-- Schedule audits named by the specification (§6.4, §8.4) that no state transition writes:
+-- 'recovered' (the resolver adopted a schedule found by verified metadata discovery) and
+-- 'mismatch' (a schedule event shows phase 2 naming neither the owner's nor a pending
+-- replacement's target). A mismatch also records one staff review per request. Idempotent per
+-- (request, event, Stripe event). Changes no request, schedule, payment or credit.
+create function public.audit_plan_change_schedule(p_request uuid, p_event text, p_stripe_event text)
+returns boolean
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  r public.plan_change_requests;
+  v_action text;
+begin
+  if p_event is null or p_event not in ('recovered', 'mismatch') then
+    raise exception 'INVALID_INPUT: event %', p_event using errcode = '22023';
+  end if;
+  v_action := 'billing.plan_change_schedule_' || p_event;
+  r := app.plan_change_lock(p_request);
+  if exists (select 1 from public.audit_logs where action = v_action and target_id = r.id::text
+              and metadata ->> 'stripe_event_id' is not distinct from p_stripe_event) then
+    return false;
+  end if;
+  perform app.audit(r.organisation_id, null, 'system', v_action, 'plan_change_requests', r.id::text,
+    jsonb_build_object('status', r.status, 'schedule', r.stripe_schedule_id, 'stripe_event_id', p_stripe_event));
+  if p_event = 'mismatch' and not exists (select 1 from public.audit_logs where action = 'billing.review_required'
+       and target_id = 'plan_change_requests:' || r.id::text || ':schedule') then
+    perform app.audit(r.organisation_id, null, 'system', 'billing.review_required', 'plan_change_requests',
+      'plan_change_requests:' || r.id::text || ':schedule',
+      jsonb_build_object('reason', 'plan change schedule edited in Stripe', 'request_id', r.id));
+  end if;
+  return true;
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Acceptance (spec §5.2, A2). Called only from observe_subscription, under its locks.
 -- ---------------------------------------------------------------------------
@@ -1370,6 +1404,7 @@ begin
     'public.confirm_plan_change(uuid, text)',
     'public.withdraw_plan_change(uuid, text, uuid, text)',
     'public.mark_plan_change_released(uuid, text)',
+    'public.audit_plan_change_schedule(uuid, text, text)',
     'public.plan_change_request_for_period(uuid)',
     'public.sweep_plan_changes(timestamptz)',
     'public.resolve_stalled_plan_change(uuid, uuid, text)'
@@ -1412,6 +1447,7 @@ declare
     'confirm_plan_change', 'uuid, text',
     'withdraw_plan_change', 'uuid, text, uuid, text',
     'mark_plan_change_released', 'uuid, text',
+    'audit_plan_change_schedule', 'uuid, text, text',
     'plan_change_request_for_period', 'uuid',
     'sweep_plan_changes', 'timestamp with time zone',
     'resolve_stalled_plan_change', 'uuid, uuid, text');

@@ -439,6 +439,7 @@ drop function public.fail_plan_change(uuid, text);
 drop function public.confirm_plan_change(uuid, text);
 drop function public.withdraw_plan_change(uuid, text, uuid, text);
 drop function public.mark_plan_change_released(uuid, text);
+drop function public.audit_plan_change_schedule(uuid, text, text);
 drop function public.sweep_plan_changes(timestamptz);
 drop function public.resolve_stalled_plan_change(uuid, uuid, text);
 drop function app.withdraw_plan_change_for_payment(uuid, text);

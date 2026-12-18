@@ -8,7 +8,15 @@ import { headers } from 'next/headers';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import type { ActionState } from '@/components/forms/action-form';
 import { userMessage } from '@/lib/documents/errors';
-import { createCheckout, createPortal } from '@/lib/payments/checkout';
+import { serviceClient } from '@/lib/database/service';
+import { livePaymentsAllowed } from '@/lib/config';
+import { billingConfigured, createCheckout, createPortal, stripe } from '@/lib/payments/checkout';
+import {
+  LEGACY_CONFIRMATION_VERSION,
+  planChangesEnabled,
+  requestPlanChange as requestChange,
+  withdrawPlanChange as withdrawChange,
+} from '@/lib/payments/plan-changes';
 import { BILLING_ERROR_MESSAGES, BillingError } from '@/lib/payments/errors';
 import { PRODUCT_KEYS, type ProductKey } from '@/lib/payments/pricing';
 import { str } from '@/lib/pif/action';
@@ -51,5 +59,62 @@ export async function openBillingPortal(_: ActionState, form: FormData): Promise
   return billing(async () => {
     const { organisationId } = await aiActor(str(form, 'organisation_id'), 'admin');
     return createPortal(organisationId);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Stage 7.4b plan changes at renewal. The `plan_changes` switch is read first, before the role
+// check and before any Stripe call; the database refusal stays authoritative (spec §6.5). The
+// switch is off: these actions refuse with FEATURE_DISABLED and the controls are not rendered.
+// ---------------------------------------------------------------------------
+async function planChange(fn: () => Promise<string>): Promise<ActionState> {
+  try {
+    return { message: await fn() };
+  } catch (e) {
+    unstable_rethrow(e);
+    if (e instanceof BillingError) return { error: BILLING_ERROR_MESSAGES[e.code] };
+    if (e instanceof Error && e.message === 'FORBIDDEN') return { error: BILLING_ERROR_MESSAGES.FORBIDDEN };
+    console.error('plan change action failed', e instanceof Error ? e.name : 'unknown');
+    return { error: BILLING_ERROR_MESSAGES.UNEXPECTED };
+  }
+}
+
+async function planChangeDeps() {
+  const db = serviceClient();
+  if (!(await planChangesEnabled(db))) throw new BillingError('FEATURE_DISABLED');
+  if (!billingConfigured()) throw new BillingError('BILLING_UNAVAILABLE');
+  return { db, api: stripe(), allowLive: livePaymentsAllowed() };
+}
+
+export async function requestPlanChange(_: ActionState, form: FormData): Promise<ActionState> {
+  return planChange(async () => {
+    const deps = await planChangeDeps();
+    const key = str(form, 'target_key') as ProductKey | null;
+    const nonce = str(form, 'nonce');
+    if (!key || !PRODUCT_KEYS.includes(key) || !key.startsWith('plan_') || !nonce || !/^[0-9a-f-]{36}$/.test(nonce)) {
+      throw new BillingError('PRODUCT_UNAVAILABLE');
+    }
+    const { user, organisationId } = await aiActor(str(form, 'organisation_id'), 'admin');
+    const r = await requestChange(deps, {
+      organisationId,
+      actorId: user.id,
+      targetKey: key,
+      legacyConfirmationVersion: form.get('legacy_confirmation') === 'yes' ? LEGACY_CONFIRMATION_VERSION : null,
+      idempotencyKey: nonce,
+    });
+    return r.status === 'open'
+      ? 'Your plan change is scheduled for your next renewal.'
+      : 'Your plan change request is being processed.';
+  });
+}
+
+export async function withdrawPlanChange(_: ActionState, form: FormData): Promise<ActionState> {
+  return planChange(async () => {
+    const deps = await planChangeDeps();
+    const requestId = str(form, 'request_id');
+    if (!requestId || !/^[0-9a-f-]{36}$/.test(requestId)) throw new BillingError('RECONCILING');
+    const { user, organisationId } = await aiActor(str(form, 'organisation_id'), 'admin');
+    await withdrawChange(deps, { organisationId, actorId: user.id, requestId });
+    return 'Your plan change has been withdrawn. Your current plan continues.';
   });
 }
