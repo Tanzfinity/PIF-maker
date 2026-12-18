@@ -414,6 +414,7 @@ Migration 3900 stays **reserved for OD-2b** (R-D4b NOT APPROVED).
 - D-R3-4 applies as approved: added p95 ≤ 5 ms **and** relative p95 slowdown ≤ 25 %, in every round and pooled.
 - Option B (end-to-end `invoice.paid`) remains the decisive test.
 - Exactly nine PostgREST requests per measured `invoice.paid` is required but not sufficient.
+  - *Amended 2026-12-18 by O1-D11 (below), for an implementation of Option O-1 only:* eight requests for regular `invoice.paid` and seven for `invoice.payment_failed`, still required but not sufficient. The text above is kept as the record for the 3850 implementation.
 
 **These approvals do not authorise implementation.** Not authorised:
 - application code;
@@ -425,3 +426,50 @@ Migration 3900 stays **reserved for OD-2b** (R-D4b NOT APPROVED).
 - OD-2b and migration 3900.
 
 The switches `plan_changes`, `credit_rollover` and `signup_credits` stay **off**. Implementation needs a separate, explicit owner authorisation. Stage 7.4b remains **NOT ACCEPTED**.
+
+**Stage 7.4b Option O-1 (invoice classification inside the write call): owner design decisions (recorded by the owner, 2026-12-18).**
+
+The documents:
+- the specification `docs/reviews/milestone-7-stage-4b-option-o1-invoice-classification-specification.md`: revision 1 at `1dccf6a`, revision 2 addressing conditions C-1 to C-8;
+- the independent design review of revision 1, `docs/reviews/milestone-7-stage-4b-option-o1-independent-design-review.md` (`4a21795`, APPROVE WITH CONDITIONS).
+
+**These decisions approve the design only.** They do not authorise implementation.
+
+| Decision | Owner decision (2026-12-18) | Status |
+|---|---|---|
+| **O1-D0** | Approve O-1a conditionally, subject to all eight independent-review conditions C-1 to C-8. Design approval only, not implementation authorisation | **Approved, with conditions** |
+| **O1-D1** | Use migration `20261218003860`. Migration 3900 stays reserved for OD-2b | **Approved** |
+| **O1-D2** | SQL is the sole run-time invoice classifier. The TypeScript classifier is kept as an independent test oracle. The differential tests must prove equivalence | **Approved** |
+| **O1-D3** | Use `app.now()` for the deferral rule | **Approved** |
+| **O1-D4** | Option A: both the paid and the failed invoice functions take the organisation balance lock | **Option A approved** |
+| **O1-D5** | The 3850 rollback must refuse while either new O-1 function exists, regardless of its signature | **Approved** |
+| **O1-D6** | Keep the existing C-1 and C-2 functions unchanged | **Approved** |
+| **O1-D8** | Keep `link_payment_charge` as a separate operation | **Approved** |
+| **O1-D9** | Calling C-2 inside the database transaction satisfies U-1, provided the paid and failed paths use one shared internal implementation for the common classification and validation steps. This decision expressly includes O1-D4 Option A | **Approved**; extends the U-1 scope by exactly this |
+| **O1-D11** | Amend the request-count acceptance criterion: eight PostgREST requests for regular `invoice.paid` and seven for `invoice.payment_failed`. The counts stay necessary but not sufficient. D-R3-4 is unchanged | **Approved** |
+
+**Not approved:**
+- **O1-D7:** temporary detached checkout of `2ec84d5` as the 7.4a measurement fixture. A separate, future measurement authorisation.
+- **O1-D10:** implementation authorisation (migration 3860, its rollback, the 3850 rollback guard, the application change, the tests and the measurements). It needs an independent re-review of specification revision 2 first.
+
+**Separate unresolved technical issues (pre-existing; found by the O-1 review; not part of O-1; not implemented or changed by it):**
+
+| ID | Issue | Status |
+|---|---|---|
+| **F-13** | **Failed-then-paid payment row completeness and reconciliation.** `record_payment_failed` stores no period. When `record_invoice_paid` later finds that failed row, it updates only status, `paid_at` and amount, so the period stays null and the product stays the one recorded at failure. `known_stripe_payments` counts `failed` rows as known, so reconciliation never re-applies a paid invoice whose row is still `failed` (for example, if both `invoice.paid` and `invoice.payment_succeeded` are lost). Review §4.2 F-13 | **Open** (Low, pre-existing). Owner decision needed on whether and how to correct it. O-1 tests pin today's behaviour |
+| **F-14** | **Non-standard invoice later processed as regular.** An invoice recorded non-standard (`change_pending`) and re-delivered after the 7.4a hold clears is classified regular. `record_invoice_paid` then extends `paid_through` and grants the allowance while the row stays `billing_class = 'non_standard'`. The 7.4a §E table does not cover this case. Review §4.2 F-14 | **Open** (Low, pre-existing). Owner question: whether this is intended. O-1 tests pin today's behaviour |
+
+**Still open:**
+- U-3, U-4 and U-6;
+- O-4 (measurement methodology), until a fixed method is approved before formal performance testing.
+
+**Performance acceptance is unchanged.**
+- D-R3-4: added p95 ≤ 5 ms **and** relative p95 slowdown ≤ 25 %, in every round and pooled.
+- No failed round is discarded, and the limits are not altered.
+
+**Not authorised:**
+- implementation, application code, SQL, migrations (3860 included), rollback edits and tests;
+- any benchmark, any detached checkout, database changes or resets;
+- Stripe, hosted or deployment operations, paid services, e-mail and AI processing.
+
+The switches `plan_changes`, `credit_rollover` and `signup_credits` stay **off**. Stage 7.4b remains **NOT ACCEPTED**; production is not authorised.
