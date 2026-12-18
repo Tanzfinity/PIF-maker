@@ -1,15 +1,18 @@
 # Milestone 7 Stage 4b — V-DR34-2 supplementary D-R3-4 verification: frozen protocol
 
-**Status:** Revision 2, FROZEN at the commit that adds this revision. Not yet executed.
+**Status:** Revision 3, frozen candidate at the commit that adds this revision. **Not executed. Execution awaits the owner's written approval of the post-freeze modifications (revisions 2 and 3) under the FR-Q2 rule.**
 
 **Revision history (disclosed under the FR-Q2 rule).**
 - **Revision 1** (`7aaa325`) was frozen and committed, then given to a fresh-context independent consistency check **before any execution**. The check returned **NOT READY**: defects D1 to D4 and inconsistencies L1 to L8 (§14).
 - **Revision 2** corrects all of them. **No V-DR34-2 measurement had been taken** when the corrections were made; the only runs were the instrument checks of §12, at validation sizes.
-- Revision 2 is itself checked again by a fresh-context reviewer before execution. Any change after that check stops the run until the owner approves it in writing.
+- **Revision 2** (`5c79898`) was checked again by a new fresh-context reviewer, again **NOT READY**. It found one blocking defect (N1): the sample-count conformance check would have classed a correct run as NOT CONFORMING. It also found low-severity items N2 to N4 (§14).
+- **Revision 3** corrects N1 to N4.
+- **Governance.** Revision 1 was declared frozen at `7aaa325`, and revisions 2 and 3 modify it. No measurement was taken before or between them. Even so, the FR-Q2 standing rule ("any modification to a frozen measurement protocol … must stop the run until the owner explicitly approves the modification in writing") applies on its plain wording. Declaring revision 1 frozen before its consistency check was premature; that was the author's error.
+- **V-DR34-2 is therefore not executed.** It waits for the owner's written approval of revisions 2 and 3. Revision 3 is checked by a fresh-context reviewer for that decision.
 **Authority:** owner decision FR-Q3 (V-DR34-2 authorised, Option 3-b-i), 2026-12-18. Recorded in `docs/reviews/milestone-7-stage-4b-fresh-review-owner-decision-pack.md` §8 and `docs/decisions/0001-open-decisions.md`.
 **Scope:** local Supabase stack, local disposable databases, synthetic data and fake Stripe only. No live Stripe, no hosted database, no deployment, no customer e-mail, no live AI, no paid service. Switches `plan_changes`, `credit_rollover` and `signup_credits` stay **off** on both sides. Never run on shared CI runners.
 
-> **Standing governance rule (FR-Q2, owner decision 2026-12-18).** *Any modification to a frozen measurement protocol, measurement instrument, pre-check or analysis method must stop the run until the owner explicitly approves the modification in writing.* For V-DR34-2 this covers this document, `tests/migration/perf-vdr34-2.test.ts`, `tests/migration/harness.ts`, `scripts/vdr34-2/analyse.mjs` and the eleven migration files of §2 (3100–3860). Their SHA-256 hashes are recorded at the start of the run (§7), and the analysis compares them with the frozen commit (§9). Any mismatch makes the run NOT CONFORMING.
+> **Standing governance rule (FR-Q2, owner decision 2026-12-18).** *Any modification to a frozen measurement protocol, measurement instrument, pre-check or analysis method must stop the run until the owner explicitly approves the modification in writing.* For V-DR34-2 this covers this document, `tests/migration/perf-vdr34-2.test.ts`, `tests/migration/harness.ts`, `scripts/vdr34-2/analyse.mjs` and the ten migration files of §2 (3100–3860). Their SHA-256 hashes are recorded at the start of the run (§7), and the analysis compares them with the frozen commit (§9). Any mismatch makes the run NOT CONFORMING.
 
 ---
 
@@ -53,6 +56,7 @@ All sizes are **required environment variables with no defaults**. The harness r
 Recorded samples per operation, side and mode:
 - per round: 390 single and 8 × 40 = 320 concurrent;
 - **pooled over 4 rounds: 1,560 single and 1,280 concurrent.**
+- **Exception: `purchased_hold` has twice these counts, 3,120 and 2,560.** It is timed twice per cycle, on the success path and on the failure path, exactly as in `perf-rev3`. The step 9 era evidence shows the same doubling (`milestone-7-stage-2-perf-vs-7.1.json`: 2,340 and 2,400 against 1,170 and 1,200).
 
 **Round order (ABBA):**
 
@@ -98,7 +102,9 @@ Before each of the 16 batches, an in-process pre-check runs up to **6 attempts, 
 
 Other children of an ancestor (for example, a second command started from the same shell) are **not** own and are counted.
 
-The climb would include too much if the run were launched through `sh -c` from a long-lived node process, such as an agent's tool runner: that process and its whole subtree would count as own. **The run is therefore launched from `bash`** (§11). Each attempt records the root process (`own_root`, with its PID and command) and every own process (PID, parent, command). **The report checks that the root is a launcher started for this run (`timeout`, `npm exec` or `node` with the vitest command line) and not a long-lived parent.**
+The climb would include too much if the run were launched through `sh -c` from a long-lived node process, such as an agent's tool runner: that process and its whole subtree would count as own. **The run is therefore launched from `bash`** (§11). Each attempt records the root process (`own_root`, with its PID and command) and every own process (PID, parent, command). **The analysis checks every pre-check attempt of every used batch:**
+- the root must be a launcher started for this run: program `timeout`, `npm`, `npx`, `node` or `sh`, with a command line containing `vitest run` and `perf-vdr34-2.test.ts`;
+- otherwise the run is **NOT CONFORMING** (§9).
 
 Every attempt is stored in the batch file (`prechecks`), with its process list, own root and own process tree, zombies, containers, active backends, CPU and load average.
 
@@ -124,7 +130,8 @@ The batch file `batch-NN-rRaA-<mode>-<side>.json` keeps everything: the pre-chec
 `environment.json`, written before any database is created:
 - label and full configuration (sizes, rounds, order, pre-check limits);
 - commit SHA and whether the worktree was clean;
-- **SHA-256 of** the harness, `harness.ts`, the analysis script, this protocol, and the eleven migration files 3100, 3200, 3300, 3400, 3500, 3600, 3700, 3800, 3850 and 3860;
+- **SHA-256 of** the harness, `harness.ts`, the analysis script, this protocol, and the ten migration files 3100, 3200, 3300, 3400, 3500, 3600, 3700, 3800, 3850 and 3860 (14 files);
+- the connection pool size (`pool_max`, default 8, equal to the session count) and whether databases are kept (`keep_databases`);
 - host CPU count, model and memory; Node version; containers and images; start time.
 
 `databases.json` records the migrations, switches and PostgreSQL version of both sides. `run-log.json` records creation, batch, round, repeat and stop events with timestamps.
@@ -160,12 +167,17 @@ Rules:
 - **NOT CONFORMING:** any of the following fails. Every check and its outcome is listed in `analysis.json` (`conformance`, `non_conforming`).
   - label `V-DR34-2`;
   - configuration exactly 400 / 50 / 8 / 10 / 4, in the ABBA order of §3;
-  - `worktree_clean` true;
-  - every recorded SHA-256 equal to the file at the `--frozen` commit (`git show`); without `--frozen` the run is NOT CONFORMING;
+  - `worktree_clean` true; `pool_max` 8; `keep_databases` false;
+  - the hashed file set exactly the 14 files of §7;
+  - the run commit equal to the `--frozen` commit;
+  - every recorded SHA-256 equal to the file at the `--frozen` commit (`git show`);
+  - the analysis script, as run, equal to the frozen one;
+  - without `--frozen` the run is NOT CONFORMING;
   - latest migration `20261217003700` on the twin and `20261218003860` on the measured side;
   - `plan_changes`, `credit_rollover` and `signup_credits` absent or off on both sides;
   - on each side and in each mode, the operation set exactly equal to the 11 operations of §4;
-  - every operation's pooled n exactly 1,560 (single) or 1,280 (concurrent) on each side;
+  - every operation's pooled n exactly 1,560 (single) or 1,280 (concurrent) on each side, and twice that for `purchased_hold` (§3);
+  - every pre-check attempt of every used batch with the run's own launcher as root (§5);
   - exactly 22 decisive measurements.
 - An operation missing on either side fails closed. The union of both sides' operations is measured, and a missing side gives NaN, which never passes.
 
@@ -198,18 +210,21 @@ Rules:
 
 ## 11. Execution procedure
 
+0. Confirm the owner's written approval of revisions 2 and 3 (FR-Q2).
 1. Confirm the worktree is clean at the frozen commit, the local stack is up (`supabase_*_pif-studio`, `pif-stripe-mock`, `pif-clamav`) and nothing else is running: no other vitest, `tsc`, lint or build. Launch from `bash` (§5).
 2. Confirm `m7_base` exists and matches the latest migrations (`bash scripts/m7-template.sh` if needed, **before** the run, never during it).
 3. Run, with every size explicit:
 
    ```bash
-   M7_MIGRATION=1 M7_VDR_LABEL=V-DR34-2 M7_VDR_OUT=docs/reviews/evidence/vdr34-2/raw M7_VDR_CYCLES=400 M7_VDR_CONC_CYCLES=50 M7_VDR_SESSIONS=8 M7_VDR_WARMUP=10 M7_VDR_ROUNDS=4 npx vitest run --project migration tests/migration/perf-vdr34-2.test.ts
+   M7_MIGRATION=1 M7_VDR_LABEL=V-DR34-2 M7_VDR_OUT=docs/reviews/evidence/vdr34-2/raw M7_VDR_CYCLES=400 M7_VDR_CONC_CYCLES=50 M7_VDR_SESSIONS=8 M7_VDR_WARMUP=10 M7_VDR_ROUNDS=4 timeout 21600 npx vitest run --project migration tests/migration/perf-vdr34-2.test.ts
    ```
 
 4. Analyse:
 
    ```bash
    node scripts/vdr34-2/analyse.mjs docs/reviews/evidence/vdr34-2/raw --frozen <frozen commit> --out docs/reviews/evidence/vdr34-2/analysis.json
+
+   The report names the frozen commit SHA explicitly.
    ```
 
 5. Cleanup: the harness drops both databases in `afterAll` (unless `M7_KEEP=1`, which is not used). Verify that no `m7_vdr_%` database remains.
@@ -247,11 +262,13 @@ The revision 2 harness was re-run at validation sizes after the changes (positiv
 | `tests/migration/perf-vdr34-2.test.ts` | harness (instrument) |
 | `tests/migration/harness.ts` | shared migration harness (unchanged by V-DR34-2) |
 | `scripts/vdr34-2/analyse.mjs` | analysis |
-| `supabase/migrations/20261217003400…` to `20261218003860…` | the two sides' schemas |
+| `supabase/migrations/20261216003100…` to `20261218003860…` (ten files) | the two sides' schemas |
 
 `perf-vdr34-2.test.ts` sits in the `migration` vitest project. That project exists only when `M7_MIGRATION` is set, and the CI `o1-migration` job lists its files explicitly, so the harness never runs in CI.
 
-## 14. Findings of the revision 1 consistency check and their resolution
+## 14. Consistency checks and their resolution
+
+### 14.1 Findings of the revision 1 consistency check and their resolution
 
 The check was performed by a fresh-context reviewer of the same model family as the author, read-only, at `7aaa325`. Its verdict was **NOT READY**.
 
@@ -264,7 +281,7 @@ The author's brief to that reviewer repeated the D1 error ("p95 rounded to 0.01 
 | D3 | Medium | A crash in a concurrent batch left orphan sessions running into the next batch | wait-for-all helper on the failure path (§4 item 2) |
 | D4 | Low-Medium | Function timings not in the frozen analysis | summed in `analysis.json` (§9) |
 | L1 | Low | "RPC through PostgREST" was wrong | corrected (§4) |
-| L2 | Low | Migration hash count wrong; 3100–3300 not hashed | all eleven files and this protocol hashed (§7) |
+| L2 | Low | Migration hash count wrong; 3100–3300 not hashed | all ten migration files, the instrument files and this protocol hashed (§7) |
 | L3 | Low | Pre-check retry not disclosed as a difference from step 9 | disclosed (§5) |
 | L4 | Low | The own-process rule depends on the launcher; the audit trail was too thin | launch from bash; root and own processes recorded; report check (§5, §11) |
 | L5 | Low | Partial samples of a crashed batch were lost | preserved (§4 item 3) |
@@ -273,6 +290,29 @@ The author's brief to that reviewer repeated the D1 error ("p95 rounded to 0.01 
 | L8 | Low | Stale cross-references; unsupported creation-order claim | corrected (§3; harness and analysis headers) |
 
 The reviewer's observations (statistics reset, `track_functions` overhead, crash residue, fixed creation order) are recorded in §6, §8 and §3.
+
+### 14.2 Findings of the revision 2 consistency check (`5c79898`) and their resolution
+
+A new fresh-context reviewer of the same model family as the author performed this check, read-only. Its verdict was **NOT READY**.
+
+It confirmed several points:
+- D1, D2, D3, D4, L1, L3, L5, L6 and L7 resolved;
+- the decisive computation identical to `perf-rev3` `compare`;
+- the workload symmetric;
+- no contradiction with the owner's decisions.
+
+| ID | Severity | Finding | Revision 3 resolution |
+|---|---|---|---|
+| N1 | **High, blocking** | The sample-count check required 1,560/1,280 for every operation. `purchased_hold` is timed twice per cycle (3,120/2,560), so a correct run would have been NOT CONFORMING. The revision 2 synthetic test used equal counts on every operation, and the validation runs were non-conforming on size anyway, so neither caught it | per-operation expectation in the analysis; §3 and §9 corrected. Reproduced and confirmed by the author from a validation batch (8 samples against 4 for the other operations) |
+| N2 | Low | The own-root check had no stated consequence and no automation; the §11 command differed from the validated launch | checked by the analysis, NOT CONFORMING on failure (§5, §9); §11 uses `timeout 21600 npx vitest …` from bash |
+| N3 | Low | The hash check iterated only over the files listed in the evidence; the run commit and the analysis script were not compared with `--frozen` | exact 14-file set, run commit equal to frozen, and the analysis script's own hash checked (§9) |
+| N4 | Low | "Eleven" should be "ten" migration files; the §13 range omitted 3100–3300; stale section references in harness comments | corrected |
+| Obs. | none | `M7_POOL_MAX` and `M7_KEEP` were not recorded | recorded (`pool_max`, `keep_databases`) and checked (§7, §9) |
+
+The reviewer's other observations are not changed:
+- the pool's end may precede the backend exit, so statistics could in rare cases straddle the reset (diagnostic only);
+- the module-level size check makes an unfiltered local `--project migration` run fail (CI lists files explicitly);
+- an error before the first batch is reported by the analysis as NOT COMPLETED, while §8 calls it "did not start". Neither is ever a pass or a fail.
 
 ## 15. Revision 2 validation runs (instrument checks; not results)
 
@@ -283,3 +323,5 @@ Run on the revision 2 harness, before the freeze, at validation sizes. These are
 | Crash in the middle of a **concurrent** batch: a temporary copy throws in one session at its 40th cycle (deleted, never committed) | 14 / 8 × 12, 4 rounds requested | Batch 3 `crash`, with 126 partial samples kept; round 1 repeated. The repeat's pre-check passed on the first attempt with no active backend and no flagged process, so no orphan session ran on (D3). The second `crash` (batch 6) produced `STOPPED.json` |
 | Negative (decoy process named `vitest`, started from the same shell) | 14 / 8 × 12, 1 round | Only the decoy flagged; 6 attempts each; repeat; second invalid batch → `STOPPED.json` |
 | Positive | 14 / 8 × 12 / warm-up 10, 4 rounds | 16 valid batches in ABBA order; every pre-check passed on the first attempt; root `timeout … npx vitest run …` (the run's own launcher) |
+| Positive, **revision 3** (at a local commit of revision 3, clean worktree) | 14 / 8 × 12 / warm-up 10, 4 rounds | 16 valid batches; `pool_max` 8, `keep_databases` false, 14 files hashed. The analysis with `--frozen HEAD` flags **only** the label, the sizes and the sample counts; the launcher root, hashes, run commit, analysis script, worktree, versions and switches all conform |
+| Synthetic evidence, revision 3 analysis | real hashes at the commit, real per-operation counts (`purchased_hold` doubled), exact configuration | **PASS** (N1 fixed). The same evidence with a long-lived launcher as root gives **NOT CONFORMING**, and so does a `--frozen` naming another commit |

@@ -53,7 +53,27 @@ const EXPECTED = {
     ['meas', 'twin'],
     ['twin', 'meas'],
   ],
+  // Pooled n per operation: 4 rounds x 390 (single) or 4 x 8 x 40 (concurrent) recorded cycles.
+  // purchased_hold is timed twice per cycle (success and fatal paths, as in perf-rev3), so twice that.
   n: { single: 4 * (400 - 10), concurrent: 4 * 8 * (50 - 10) },
+  perCycle: { purchased_hold: 2 },
+  poolMax: 8,
+  files: [
+    'tests/migration/perf-vdr34-2.test.ts',
+    'tests/migration/harness.ts',
+    'scripts/vdr34-2/analyse.mjs',
+    'docs/reviews/milestone-7-stage-4b-vdr34-2-protocol.md',
+    'supabase/migrations/20261216003100_credit_lots.sql',
+    'supabase/migrations/20261216003200_credit_rollover_signup_enums.sql',
+    'supabase/migrations/20261216003300_credit_rollover_signup.sql',
+    'supabase/migrations/20261217003400_catalogue_offered.sql',
+    'supabase/migrations/20261217003500_catalogue_tiers.sql',
+    'supabase/migrations/20261217003600_price_link_guard.sql',
+    'supabase/migrations/20261217003700_subscription_change_safety.sql',
+    'supabase/migrations/20261217003800_plan_changes.sql',
+    'supabase/migrations/20261218003850_invoice_read_context.sql',
+    'supabase/migrations/20261218003860_invoice_write_classification.sql',
+  ],
   latest: { twin: '20261217003700', meas: '20261218003860' },
   switchesOff: ['plan_changes', 'credit_rollover', 'signup_credits'],
   ops: [
@@ -155,6 +175,13 @@ if (!completed || stopped) {
   process.exit(0);
 }
 const ROUNDS = env.config.rounds;
+const ANALYSIS_COMMIT = (() => {
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  } catch {
+    return null;
+  }
+})();
 const dbsInfo = JSON.parse(readFileSync(path.join(dir, 'databases.json'), 'utf8'));
 
 /** Conformance checks (protocol §9). Each failure is listed; any failure means NOT CONFORMING. */
@@ -164,8 +191,32 @@ conform('label', env.label === EXPECTED.label, env.label);
 for (const [k, v] of Object.entries(EXPECTED.config)) conform(`config.${k}`, env.config[k] === v, env.config[k]);
 conform('config.order', JSON.stringify(env.config.order) === JSON.stringify(EXPECTED.order), env.config.order);
 conform('worktree_clean', env.worktree_clean === true, env.worktree_clean);
+conform('pool_max', env.pool_max === EXPECTED.poolMax, env.pool_max);
+conform('keep_databases false', env.keep_databases === false, env.keep_databases);
+conform(
+  'hashed file set is exactly the frozen set',
+  JSON.stringify(Object.keys(env.file_sha256 ?? {}).sort()) === JSON.stringify([...EXPECTED.files].sort()),
+  Object.keys(env.file_sha256 ?? {}),
+);
 if (!FROZEN) conform('frozen commit given (--frozen)', false, null);
-else
+else {
+  let frozenFull = null;
+  try {
+    frozenFull = execFileSync('git', ['rev-parse', FROZEN], { encoding: 'utf8' }).trim();
+  } catch {
+    frozenFull = null;
+  }
+  conform('run commit equals the frozen commit', frozenFull !== null && env.commit === frozenFull, {
+    run: env.commit,
+    frozen: frozenFull,
+  });
+  // The analysis script itself, as run now, must be the frozen one.
+  const self = createHash('sha256')
+    .update(readFileSync(new URL(import.meta.url)))
+    .digest('hex');
+  conform('analysis script equals the frozen one', self === env.file_sha256?.['scripts/vdr34-2/analyse.mjs'], self);
+}
+if (FROZEN)
   for (const [f, h] of Object.entries(env.file_sha256 ?? {})) {
     let atFrozen = null;
     try {
@@ -218,8 +269,22 @@ for (const mode of MODES)
     conform(`${mode} ${side} operation set`, JSON.stringify(ops) === JSON.stringify(EXPECTED.ops), ops);
     for (const op of EXPECTED.ops) {
       const n = pooled[mode][side][op]?.length ?? 0;
-      conform(`${mode} ${side} ${op} pooled n`, n === EXPECTED.n[mode], n);
+      const want = EXPECTED.n[mode] * (EXPECTED.perCycle[op] ?? 1);
+      conform(`${mode} ${side} ${op} pooled n = ${want}`, n === want, n);
     }
+  }
+
+// Own-process root (protocol §5): a launcher started for this run, never a long-lived parent.
+const LAUNCHER = /^(timeout|npm|npx|node|sh)$/;
+for (const b of used)
+  for (const [i, p] of (b.prechecks ?? []).entries()) {
+    const args = p.own_root?.args ?? '';
+    const prog = (args.split(/\s+/)[0] ?? '').split('/').pop();
+    conform(
+      `${b.file} pre-check ${i + 1} own root is the run's launcher`,
+      LAUNCHER.test(prog) && /\bvitest run\b/.test(args) && /perf-vdr34-2\.test\.ts/.test(args),
+      args.slice(0, 160),
+    );
   }
 
 /** Server function statistics of the used batches, summed per side, mode and function (diagnostic). */
@@ -265,6 +330,8 @@ conform('22 decisive measurements', decisiveCount === 22, decisiveCount);
 const summary = {
   label: env.label,
   commit: env.commit,
+  frozen: FROZEN,
+  analysis_commit: ANALYSIS_COMMIT,
   config: env.config,
   seed: SEED,
   resamples: RESAMPLES,

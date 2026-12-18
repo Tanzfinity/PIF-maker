@@ -198,7 +198,7 @@ async function subscriptionCycle(db: Db, s: Samples, record: boolean) {
 
 /**
  * Like Promise.all, but on failure waits for every session to settle before rethrowing the first error, so
- * that no orphan session keeps running into the next batch (protocol §4: failure path only; the workload calls
+ * that no orphan session keeps running into the next batch (protocol §4 item 2: failure path only; the workload calls
  * are unchanged).
  */
 async function all<T>(ps: Promise<T>[]): Promise<T[]> {
@@ -237,7 +237,7 @@ async function runBatch(db: Db, cycles: number, sessions: number, s: Samples): P
 }
 
 // ---------------------------------------------------------------------------------------------
-// Pre-check (protocol §4): the step 9 checks, in-process, excluding this run's own process tree
+// Pre-check (protocol §5): the step 9 checks, in-process, excluding this run's own process tree
 // ---------------------------------------------------------------------------------------------
 const sh = (cmd: string, a: string[]) =>
   execFileSync(cmd, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) as string;
@@ -271,7 +271,7 @@ function processes(): Proc[] {
     });
 }
 /**
- * This run's own processes (protocol §4): (a) every ancestor of this process (launchers waiting on the run,
+ * This run's own processes (protocol §5): (a) every ancestor of this process (launchers waiting on the run,
  * e.g. the shell, `timeout`, `npm exec`), and (b) every descendant of the topmost wrapper of the run, found
  * by climbing only through node/npm/npx/vitest/sh/timeout programs (judged by the program name, not by text
  * anywhere in the command line). Other children of an ancestor (siblings of the launcher) are NOT own.
@@ -380,7 +380,7 @@ const note = (o: Record<string, unknown>) => {
 let batchSeq = 0;
 /**
  * One batch. Any error raised anywhere inside it (pre-check commands, pool handling, the workload, statistics
- * capture, reconciliation) makes it an invalid batch of kind `crash` (protocol §5); the record is written first.
+ * capture, reconciliation) makes it an invalid batch of kind `crash` (protocol §8); the record is written first.
  */
 async function batch(db: Db, side: Side, mode: 'single' | 'concurrent', round: number, attempt: number, dbs: Db[]) {
   const seq = ++batchSeq;
@@ -500,6 +500,9 @@ describe('V-DR34-2 supplementary D-R3-4 verification', () => {
       file_sha256: Object.fromEntries(harnessFiles.map((f) => [f, sha256(readFileSync(path.join(ROOT, f)))])),
       host: { cpus: os.cpus().length, cpu_model: os.cpus()[0]?.model, mem_gb: Math.round(os.totalmem() / 2 ** 30) },
       node: process.version,
+      // Recorded so that the analysis can check them (protocol §7, §9).
+      pool_max: Number(process.env.M7_POOL_MAX ?? 8),
+      keep_databases: keep,
       containers: sh('docker', ['ps', '--format', '{{.Names}} {{.Image}}']).split('\n').filter(Boolean),
       started_at: new Date().toISOString(),
     };
