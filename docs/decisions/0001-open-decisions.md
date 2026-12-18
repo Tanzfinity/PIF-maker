@@ -388,3 +388,40 @@ All existing restrictions and dependencies stay in force, including N10 (product
 - accountant T1–T10 (A1–A8);
 - N10;
 - live price re-approval and Business benchmarking.
+
+**Stage 7.4b performance correction: owner decisions U-1 and U-2 (approved by the owner, 2026-12-18).**
+
+The context:
+- The performance verification (`docs/reviews/milestone-7-stage-4b-performance-verification.md`, `b09f42e`) failed D-R3-4.
+- The correction is specified in `docs/reviews/milestone-7-stage-4b-performance-correction-specification.md`. The owner's authorisation names the specification at `5be6926f8fb36ef392c735ff03627de143a22dab` as the approved technical specification and its baseline.
+- Recording these decisions does not change that document or its technical design: the C-1 and C-2 contracts, snapshot and transaction ordering, security invoker, organisation isolation, error handling, historical terms, tests, migration number 3850 and performance criteria all stay as written.
+- Its §J.2 shows the state before these decisions.
+
+| Decision | Owner decision (2026-12-18) | Status and implementation boundary |
+|---|---|---|
+| **U-1** | Apply the same C-2 invoice classification context (`public.invoice_classification_context`) to `invoice.payment_failed` (`applyInvoiceFailed`), through the shared helpers of specification §G.3. **Reason:** both invoice paths must use the same period selection and historical terms logic; separate implementations would diverge | **Approved.** Scope: specification §G.3 only. No other change to the failed-invoice workflow (`record_payment_failed`, the `renewal_failed` notice) |
+| **U-2** | Add a precondition to `supabase/rollback/20261217003800_plan_changes.down.sql`. It refuses the rollback if either `public.subscription_observation_context(uuid, text, text)` or `public.invoice_classification_context(uuid, text, text[], timestamptz[], timestamptz)` exists, with a clear error telling the operator to roll back migration 3850 first. The check runs before any destructive statement and leaves the database unchanged when it refuses (specification §F.3) | **Approved.** Scope: this one refusal in the existing check block of that file; nothing else in the 3800 rollback changes |
+
+**Still open (not decided by this record):**
+- **U-3:** application of the 25 % relative threshold to Option A;
+- **U-4:** production latency measurement;
+- **U-6:** organisation checks on the open-request and stored-subscription reads (not proposed; unchanged);
+- **U-5:** not recorded as a separate decision. Migration number `20261218003850` stays as specified in the baseline.
+
+Migration 3900 stays **reserved for OD-2b** (R-D4b NOT APPROVED).
+
+**Performance acceptance is unchanged.**
+- D-R3-4 applies as approved: added p95 ≤ 5 ms **and** relative p95 slowdown ≤ 25 %, in every round and pooled.
+- Option B (end-to-end `invoice.paid`) remains the decisive test.
+- Exactly nine PostgREST requests per measured `invoice.paid` is required but not sufficient.
+
+**These approvals do not authorise implementation.** Not authorised:
+- application code;
+- creating migration 3850;
+- editing the 3800 rollback;
+- tests;
+- database, hosted or Stripe operations;
+- deployment, e-mail and AI processing;
+- OD-2b and migration 3900.
+
+The switches `plan_changes`, `credit_rollover` and `signup_credits` stay **off**. Implementation needs a separate, explicit owner authorisation. Stage 7.4b remains **NOT ACCEPTED**.
