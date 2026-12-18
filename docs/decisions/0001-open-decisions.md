@@ -466,6 +466,23 @@ The documents:
 
 No decision is recorded: the owner decides after the independent audit. U-3, U-4, U-6, F-13 and F-14 stay open; switches stay **off**. Status: O1-D7 APPROVED — O-4 APPROVED — STEP 9 EXECUTED — PERFORMANCE GATE FAILED (D-R3-4 21/22) — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
 
+**Step 9 reviews and fresh-review decision pack (2026-12-18).** Reviews:
+- same-session audit `docs/reviews/milestone-7-stage-4b-option-o1-step9-independent-audit.md` (`326e6e4`);
+- same-session review `docs/reviews/milestone-7-stage-4b-option-o1-step9-second-party-review.md` (`0c7c3ac`);
+- fresh-context independent review `docs/reviews/milestone-7-stage-4b-option-o1-fresh-session-independent-review.md` (`b926fd1`; independent in context, not in model family).
+
+Owner decision pack: `docs/reviews/milestone-7-stage-4b-fresh-review-owner-decision-pack.md`. **Five questions await the owner; none is decided:**
+
+| # | Question | Status |
+|---|---|---|
+| FR-Q1 | Scope of the approved O-4 sample sizes (Option B, the 22 D-R3-4 measurements, Option A) | **Awaiting owner decision** |
+| FR-Q2 | Ratification of the post-freeze pre-check correction (protocol §7, `0a1f02f`; FR-03) | **Awaiting owner decision** |
+| FR-Q3 | One supplementary, separately frozen D-R3-4 verification (V-DR34-2), its decisive checks and its interpretation rule | **Awaiting owner decision** |
+| FR-Q4 | F-14 and its unreproduced 7.4b variant (FR-10): accept, reject and correct, or defer pending targeted tests | **Awaiting owner decision** |
+| FR-Q5 | O-1 migration, rollback, race and differential coverage in CI | **Awaiting owner decision** |
+
+Recorded without a decision: FR-06 (the P-D3 server-time difference is about +0.55 ms, not +0.42 ms; diagnostic only), FR-09 (hypothesis only; no new threshold), FR-04 and FR-08 (measurement design). The step 9 result stays **21/22 FAILED**. U-3, U-4, U-6, F-13 and F-14 stay open; switches stay **off**. Status: FIVE OWNER DECISIONS PENDING — O-1 PRESERVED — OPTION B VERIFIED SUBJECT TO FR-03 RATIFICATION — D-R3-4 21/22 FAILED — F-14 UNRESOLVED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
+
 **DV-1 owner decision (2026-12-18).** The independent review of revision 2 (`929d509`, R2-03) asked the owner to accept or remove DV-1, a documented deviation in which the SQL currency rule was stricter than the TypeScript oracle for non-ASCII currency strings.
 
 | Decision | Owner decision (2026-12-18) | Status |
