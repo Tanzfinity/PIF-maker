@@ -63,6 +63,7 @@ const TWINS = {
     '20261217003600_price_link_guard.sql',
     '20261217003700_subscription_change_safety.sql',
     '20261217003800_plan_changes.sql',
+    '20261218003850_invoice_read_context.sql',
   ],
 };
 const hour = (iso: string, n = 1) => new Date(new Date(iso).getTime() + n * 3_600_000).toISOString();
