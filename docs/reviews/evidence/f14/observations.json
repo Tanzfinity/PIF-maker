@@ -1,0 +1,1184 @@
+{
+  "case1_f14": {
+    "response": {
+      "received": true,
+      "outcome": "processed"
+    },
+    "before": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "change_pending",
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-02-03 09:00:00+00",
+          "period_end": "2036-03-03 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-01-03 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-02-03 09:00:00+00",
+      "balance": {
+        "allowance_available": 0,
+        "purchased_available": 0
+      },
+      "ledger": 2
+    },
+    "after": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "change_pending",
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-02-03 09:00:00+00",
+          "period_end": "2036-03-03 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-01-03 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 0,
+          "status": "active",
+          "period_start": "2036-02-03 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-03-03 09:00:00+00",
+      "balance": {
+        "allowance_available": 5,
+        "purchased_available": 0
+      },
+      "ledger": 3
+    },
+    "nonStandardOnlyPeriods": [
+      {
+        "period_index": 1,
+        "invoice": "in_6cbb47eb1afc3c647c186bc8",
+        "reason": "change_pending"
+      }
+    ]
+  },
+  "case3_invoice.paid_first": {
+    "first": 500,
+    "second": {
+      "received": true,
+      "outcome": "needs_review"
+    },
+    "after": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "price_not_stored_product",
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-04-03 09:00:00+00",
+          "period_end": "2036-05-03 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-03-03 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-04-03 09:00:00+00",
+      "balance": {
+        "allowance_available": 0,
+        "purchased_available": 0
+      },
+      "ledger": 2
+    }
+  },
+  "case3_invoice.payment_succeeded_first": {
+    "first": 500,
+    "second": {
+      "received": true,
+      "outcome": "needs_review"
+    },
+    "after": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "price_not_stored_product",
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-04-05 09:00:00+00",
+          "period_end": "2036-05-05 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-03-05 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-04-05 09:00:00+00",
+      "balance": {
+        "allowance_available": 0,
+        "purchased_available": 0
+      },
+      "ledger": 2
+    }
+  },
+  "case4_invoice.paid_first": {
+    "updateResponse": {
+      "received": true,
+      "outcome": "processed"
+    },
+    "requestStatusAfterUpdate": "applied",
+    "secondResponse": {
+      "status": 200,
+      "body": {
+        "received": true,
+        "outcome": "processed"
+      }
+    },
+    "recorded": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "price_not_stored_product",
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-05-03 09:00:00+00",
+          "period_end": "2036-06-03 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-04-03 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-05-03 09:00:00+00",
+      "balance": {
+        "allowance_available": 0,
+        "purchased_available": 0
+      },
+      "ledger": 2
+    },
+    "accepted": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "price_not_stored_product",
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-05-03 09:00:00+00",
+          "period_end": "2036-06-03 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-04-03 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-05-03 09:00:00+00",
+      "balance": {
+        "allowance_available": 0,
+        "purchased_available": 0
+      },
+      "ledger": 2
+    },
+    "after": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "price_not_stored_product",
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-05-03 09:00:00+00",
+          "period_end": "2036-06-03 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-04-03 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 10,
+          "restricted": 0,
+          "expired": 0,
+          "status": "active",
+          "period_start": "2036-05-03 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-06-03 09:00:00+00",
+      "balance": {
+        "allowance_available": 10,
+        "purchased_available": 0
+      },
+      "ledger": 3
+    },
+    "grantedOnSecondDelivery": 1,
+    "paidThroughMoved": true,
+    "nonStandardOnlyPeriods": [
+      {
+        "period_index": 1,
+        "invoice": "in_3d84e8019847e34e58ce860d",
+        "reason": "price_not_stored_product"
+      }
+    ]
+  },
+  "case4_invoice.payment_succeeded_first": {
+    "updateResponse": {
+      "received": true,
+      "outcome": "processed"
+    },
+    "requestStatusAfterUpdate": "applied",
+    "secondResponse": {
+      "status": 200,
+      "body": {
+        "received": true,
+        "outcome": "processed"
+      }
+    },
+    "recorded": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "price_not_stored_product",
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-05-05 09:00:00+00",
+          "period_end": "2036-06-05 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-04-05 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-05-05 09:00:00+00",
+      "balance": {
+        "allowance_available": 0,
+        "purchased_available": 0
+      },
+      "ledger": 2
+    },
+    "accepted": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "price_not_stored_product",
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-05-05 09:00:00+00",
+          "period_end": "2036-06-05 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-04-05 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-05-05 09:00:00+00",
+      "balance": {
+        "allowance_available": 0,
+        "purchased_available": 0
+      },
+      "ledger": 2
+    },
+    "after": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "price_not_stored_product",
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-05-05 09:00:00+00",
+          "period_end": "2036-06-05 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-04-05 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 10,
+          "restricted": 0,
+          "expired": 0,
+          "status": "active",
+          "period_start": "2036-05-05 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-06-05 09:00:00+00",
+      "balance": {
+        "allowance_available": 10,
+        "purchased_available": 0
+      },
+      "ledger": 3
+    },
+    "grantedOnSecondDelivery": 1,
+    "paidThroughMoved": true,
+    "nonStandardOnlyPeriods": [
+      {
+        "period_index": 1,
+        "invoice": "in_f8bf8d0197a6a88e92a6f58b",
+        "reason": "price_not_stored_product"
+      }
+    ]
+  },
+  "case4_control_stalled": {
+    "updateResponse": {
+      "received": true,
+      "outcome": "needs_review"
+    },
+    "requestStatus": "stalled",
+    "secondResponse": {
+      "status": 200,
+      "body": {
+        "received": true,
+        "outcome": "processed"
+      }
+    },
+    "after": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "price_not_stored_product",
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-05-07 09:00:00+00",
+          "period_end": "2036-06-07 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-04-07 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-05-07 09:00:00+00",
+      "balance": {
+        "allowance_available": 0,
+        "purchased_available": 0
+      },
+      "ledger": 2
+    },
+    "nonStandardOnlyPeriods": []
+  },
+  "case5_duplicate": {
+    "duplicate": {
+      "received": true,
+      "duplicate": true
+    },
+    "third": {
+      "received": true,
+      "outcome": "processed"
+    }
+  },
+  "case5_reversed": {
+    "response": {
+      "received": true,
+      "outcome": "processed"
+    },
+    "before": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "change_pending",
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-06-05 09:00:00+00",
+          "period_end": "2036-07-05 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-05-05 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-06-05 09:00:00+00",
+      "balance": {
+        "allowance_available": 0,
+        "purchased_available": 0
+      },
+      "ledger": 2
+    },
+    "after": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "change_pending",
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-06-05 09:00:00+00",
+          "period_end": "2036-07-05 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-05-05 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 0,
+          "status": "active",
+          "period_start": "2036-06-05 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-07-05 09:00:00+00",
+      "balance": {
+        "allowance_available": 5,
+        "purchased_available": 0
+      },
+      "ledger": 3
+    },
+    "granted": 1,
+    "nonStandardOnlyPeriods": [
+      {
+        "period_index": 1,
+        "invoice": "in_a2f9d37ffdbc35143a0b41bc",
+        "reason": "change_pending"
+      }
+    ]
+  },
+  "case6_refund_regular (reference)": {
+    "response": {
+      "received": true,
+      "outcome": "processed"
+    },
+    "before": {
+      "payments": [
+        {
+          "billing_class": "regular",
+          "reason": null,
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-07-03 09:00:00+00",
+          "period_end": "2036-08-03 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-06-03 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 0,
+          "status": "active",
+          "period_start": "2036-07-03 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-08-03 09:00:00+00",
+      "balance": {
+        "allowance_available": 5,
+        "purchased_available": 0
+      },
+      "ledger": 3
+    },
+    "after": {
+      "payments": [
+        {
+          "billing_class": "regular",
+          "reason": null,
+          "status": "refunded",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 500,
+          "period_start": "2036-07-03 09:00:00+00",
+          "period_end": "2036-08-03 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-06-03 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "voided",
+          "period_start": "2036-07-03 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-07-03 10:00:00+00",
+      "balance": {
+        "allowance_available": 0,
+        "purchased_available": 0
+      },
+      "ledger": 4
+    },
+    "nonStandardOnlyPeriods": []
+  },
+  "case6_dispute_regular (reference)": {
+    "opened": {
+      "received": true,
+      "outcome": "processed"
+    },
+    "closed": {
+      "received": true,
+      "outcome": "processed"
+    },
+    "before": {
+      "payments": [
+        {
+          "billing_class": "regular",
+          "reason": null,
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-07-05 09:00:00+00",
+          "period_end": "2036-08-05 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-06-05 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 0,
+          "status": "active",
+          "period_start": "2036-07-05 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-08-05 09:00:00+00",
+      "balance": {
+        "allowance_available": 5,
+        "purchased_available": 0
+      },
+      "ledger": 3
+    },
+    "held": {
+      "payments": [
+        {
+          "billing_class": "regular",
+          "reason": null,
+          "status": "disputed",
+          "credits_granted": 0,
+          "credits_restricted": 5,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-07-05 09:00:00+00",
+          "period_end": "2036-08-05 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-06-05 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 5,
+          "restricted": 5,
+          "expired": 0,
+          "status": "active",
+          "period_start": "2036-07-05 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-08-05 09:00:00+00",
+      "balance": {
+        "allowance_available": 0,
+        "purchased_available": 0
+      },
+      "ledger": 4
+    },
+    "after": {
+      "payments": [
+        {
+          "billing_class": "regular",
+          "reason": null,
+          "status": "disputed",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-07-05 09:00:00+00",
+          "period_end": "2036-08-05 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-06-05 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "voided",
+          "period_start": "2036-07-05 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-07-05 10:00:00+00",
+      "balance": {
+        "allowance_available": 0,
+        "purchased_available": 0
+      },
+      "ledger": 6
+    },
+    "nonStandardOnlyPeriods": []
+  },
+  "case6_refund_F-14": {
+    "response": {
+      "received": true,
+      "outcome": "processed"
+    },
+    "before": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "change_pending",
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-07-07 09:00:00+00",
+          "period_end": "2036-08-07 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-06-07 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 0,
+          "status": "active",
+          "period_start": "2036-07-07 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-08-07 09:00:00+00",
+      "balance": {
+        "allowance_available": 5,
+        "purchased_available": 0
+      },
+      "ledger": 3
+    },
+    "after": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "change_pending",
+          "status": "refunded",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 500,
+          "period_start": "2036-07-07 09:00:00+00",
+          "period_end": "2036-08-07 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-06-07 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 0,
+          "status": "active",
+          "period_start": "2036-07-07 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-08-07 09:00:00+00",
+      "balance": {
+        "allowance_available": 5,
+        "purchased_available": 0
+      },
+      "ledger": 3
+    },
+    "nonStandardOnlyPeriods": [
+      {
+        "period_index": 1,
+        "invoice": "in_e8e56f8dce7feff4d4be02dc",
+        "reason": "change_pending"
+      }
+    ]
+  },
+  "case6_dispute_F-14": {
+    "opened": {
+      "received": true,
+      "outcome": "processed"
+    },
+    "closed": {
+      "received": true,
+      "outcome": "processed"
+    },
+    "before": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "change_pending",
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-07-09 09:00:00+00",
+          "period_end": "2036-08-09 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-06-09 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 0,
+          "status": "active",
+          "period_start": "2036-07-09 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-08-09 09:00:00+00",
+      "balance": {
+        "allowance_available": 5,
+        "purchased_available": 0
+      },
+      "ledger": 3
+    },
+    "held": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "change_pending",
+          "status": "disputed",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-07-09 09:00:00+00",
+          "period_end": "2036-08-09 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-06-09 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 0,
+          "status": "active",
+          "period_start": "2036-07-09 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-08-09 09:00:00+00",
+      "balance": {
+        "allowance_available": 5,
+        "purchased_available": 0
+      },
+      "ledger": 3
+    },
+    "after": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "change_pending",
+          "status": "disputed",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-07-09 09:00:00+00",
+          "period_end": "2036-08-09 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-06-09 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 0,
+          "status": "active",
+          "period_start": "2036-07-09 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-08-09 09:00:00+00",
+      "balance": {
+        "allowance_available": 5,
+        "purchased_available": 0
+      },
+      "ledger": 3
+    },
+    "nonStandardOnlyPeriods": [
+      {
+        "period_index": 1,
+        "invoice": "in_af65f126a0d4c3209627216a",
+        "reason": "change_pending"
+      }
+    ]
+  },
+  "case6_refund_FR-10 variant": {
+    "response": {
+      "received": true,
+      "outcome": "processed"
+    },
+    "before": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "price_not_stored_product",
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-07-11 09:00:00+00",
+          "period_end": "2036-08-11 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-06-11 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 10,
+          "restricted": 0,
+          "expired": 0,
+          "status": "active",
+          "period_start": "2036-07-11 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-08-11 09:00:00+00",
+      "balance": {
+        "allowance_available": 10,
+        "purchased_available": 0
+      },
+      "ledger": 3
+    },
+    "after": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "price_not_stored_product",
+          "status": "refunded",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 700,
+          "period_start": "2036-07-11 09:00:00+00",
+          "period_end": "2036-08-11 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-06-11 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 10,
+          "restricted": 0,
+          "expired": 0,
+          "status": "active",
+          "period_start": "2036-07-11 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-08-11 09:00:00+00",
+      "balance": {
+        "allowance_available": 10,
+        "purchased_available": 0
+      },
+      "ledger": 3
+    },
+    "nonStandardOnlyPeriods": [
+      {
+        "period_index": 1,
+        "invoice": "in_669345165f931a88ba4121e7",
+        "reason": "price_not_stored_product"
+      }
+    ]
+  },
+  "case6_dispute_FR-10 variant": {
+    "opened": {
+      "received": true,
+      "outcome": "processed"
+    },
+    "closed": {
+      "received": true,
+      "outcome": "processed"
+    },
+    "before": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "price_not_stored_product",
+          "status": "paid",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-07-13 09:00:00+00",
+          "period_end": "2036-08-13 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-06-13 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 10,
+          "restricted": 0,
+          "expired": 0,
+          "status": "active",
+          "period_start": "2036-07-13 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-08-13 09:00:00+00",
+      "balance": {
+        "allowance_available": 10,
+        "purchased_available": 0
+      },
+      "ledger": 3
+    },
+    "held": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "price_not_stored_product",
+          "status": "disputed",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-07-13 09:00:00+00",
+          "period_end": "2036-08-13 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-06-13 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 10,
+          "restricted": 0,
+          "expired": 0,
+          "status": "active",
+          "period_start": "2036-07-13 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-08-13 09:00:00+00",
+      "balance": {
+        "allowance_available": 10,
+        "purchased_available": 0
+      },
+      "ledger": 3
+    },
+    "after": {
+      "payments": [
+        {
+          "billing_class": "non_standard",
+          "reason": "price_not_stored_product",
+          "status": "disputed",
+          "credits_granted": 0,
+          "credits_restricted": 0,
+          "amount_refunded_minor": 0,
+          "period_start": "2036-07-13 09:00:00+00",
+          "period_end": "2036-08-13 09:00:00+00"
+        }
+      ],
+      "allowances": [
+        {
+          "period_index": 0,
+          "granted": 5,
+          "restricted": 0,
+          "expired": 5,
+          "status": "expired",
+          "period_start": "2036-06-13 09:00:00+00"
+        },
+        {
+          "period_index": 1,
+          "granted": 10,
+          "restricted": 0,
+          "expired": 0,
+          "status": "active",
+          "period_start": "2036-07-13 09:00:00+00"
+        }
+      ],
+      "paid_through": "2036-08-13 09:00:00+00",
+      "balance": {
+        "allowance_available": 10,
+        "purchased_available": 0
+      },
+      "ledger": 3
+    },
+    "nonStandardOnlyPeriods": [
+      {
+        "period_index": 1,
+        "invoice": "in_dd078a801ef969d05d06c8aa",
+        "reason": "price_not_stored_product"
+      }
+    ]
+  }
+}

@@ -510,15 +510,17 @@ describe('O-T12 idempotency, duplicates and reconciliation (3860 side; O-T6 comp
     ]);
   });
 
-  it('F-14 pinned (characterisation): change_pending re-delivered after the hold clears grants, row stays non-standard', async () => {
+  // FR-Q5 (2026-12-18): this test was titled "F-14 pinned", but it never ran the hold → resolution
+  // → second-delivery sequence. Retitled to what it checks; the real F-14 sequence runs in CI in
+  // tests/integration/db/f14-targeted.test.ts (case 1).
+  it('regular invoice.paid of a renewal records exactly one payment row (not F-14; see f14-targeted.test.ts)', async () => {
     const A = '2031-04-07T09:00:00.000Z';
     const s = await env.started('plan_starter', A);
     await env.at(hour(addMonths(A, 1)));
     const { inv } = env.renewal(s.sub.id, 'plan_starter');
     const held = await env.send('invoice.paid', inv, {});
     expect(held.status).toBe(200);
-    // This sequence (hold, then clear) needs a 7.4a change; covered byte for byte in O-T6, where
-    // both 3850 and 3860 run it. Here: the regular path of the same invoice is idempotent.
+    // The hold-then-clear sequence is in f14-targeted.test.ts (CI) and in O-T6 (3850 and 3860).
     expect(await env.payment(inv.id)).toHaveLength(1);
   });
 });

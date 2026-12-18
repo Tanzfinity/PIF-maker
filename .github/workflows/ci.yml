@@ -83,3 +83,43 @@ jobs:
           path: ${{ runner.temp }}/pif-samples
           if-no-files-found: warn
           retention-days: 30
+
+  # FR-Q5 (owner decision 5-A, 2026-12-18): O-1 migration, rollback, race and atomicity coverage.
+  # A separate job on its own runner, so the `quality` job's budget and local database are
+  # untouched: scripts/m7-template.sh resets THIS runner's local database to 3000 and brings it back.
+  # Trial: not a required check until the owner decides. No performance test runs here (perf-*.test.ts
+  # is excluded by the explicit file list). Synthetic data, local stack and fake Stripe only.
+  o1-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUPABASE_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Tool versions (psql, docker)
+        run: |
+          psql --version
+          docker --version
+      - name: Start local Supabase (migrations + seed, local only)
+        run: npx supabase start -x realtime,imgproxy,edge-runtime,logflare,vector,supavisor,studio,postgres-meta
+      - name: Write local environment (local demo keys only)
+        run: LOCAL_AI_MOCK=true ./scripts/local-env.sh
+      - name: Build the m7_base template (resets and restores this runner's local database)
+        run: bash scripts/m7-template.sh
+      - name: Check the local database is back at the latest migration
+        run: |
+          latest=$(ls supabase/migrations | sed -n 's/^\([0-9]\{14\}\)_.*/\1/p' | sort | tail -1)
+          at=$(psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -Atc "select max(version) from supabase_migrations.schema_migrations")
+          echo "latest=$latest at=$at"
+          test "$latest" = "$at"
+      - name: O-1 migration, rollback, race, atomicity and multiple-open-request tests
+        run: >
+          M7_MIGRATION=1 npx vitest run --project migration
+          tests/migration/stage74b-read-context.test.ts
+          tests/migration/stage74b-o1.test.ts
+          tests/migration/o1-twin-cases.test.ts

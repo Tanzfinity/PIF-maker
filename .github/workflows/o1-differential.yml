@@ -1,0 +1,52 @@
+name: O-1 differential (manual)
+
+# FR-Q5 (owner decision 5-A, 2026-12-18): the O-T6 differential (tests/migration/o1-differential.test.ts
+# with tests/o1diff/**, 725 cases): the same scenarios replayed on R (3850 + reference code) and
+# N (3860 + O-1 code), complete normalised state compared table by table. Manual trigger only:
+# there is NO schedule (a schedule needs separate owner approval). Run it before any acceptance
+# decision that relies on O-1 equivalence. Throwaway local stack inside the runner, synthetic data,
+# fake Stripe; no hosted Supabase, no real Stripe, no deployment. No performance test runs here.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: o1-differential-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  o1-differential:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SUPABASE_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Start local Supabase (migrations + seed, local only)
+        run: npx supabase start -x realtime,imgproxy,edge-runtime,logflare,vector,supavisor,studio,postgres-meta
+      - name: Write local environment (local demo keys only)
+        run: LOCAL_AI_MOCK=true ./scripts/local-env.sh
+      - name: Build the m7_base template (resets and restores this runner's local database)
+        run: bash scripts/m7-template.sh
+      - name: O-T6 differential (725 cases, R against N)
+        run: |
+          mkdir -p "$RUNNER_TEMP/o1-differential"
+          M7_MIGRATION=1 npx vitest run --project migration tests/migration/o1-differential.test.ts
+        env:
+          O1_DIFF_EVIDENCE: ${{ runner.temp }}/o1-differential/summary.json
+      - name: Upload the differential evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: o1-differential-evidence
+          path: ${{ runner.temp }}/o1-differential
+          if-no-files-found: warn
+          retention-days: 90
