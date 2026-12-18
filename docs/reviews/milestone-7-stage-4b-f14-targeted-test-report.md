@@ -17,7 +17,7 @@
 | **Pinned characterisation** | Case 1 (the real F-14 7.4a sequence) | Owner instruction FR-Q5: promote the real F-14 sequence into CI. It pins **today's** behaviour. If the behaviour changes, the test fails and must be updated deliberately with the owner's decision. The title says "current behaviour, not a decision; F-14 open" |
 | **Asserted** | Cases 2, 3, 5 (regular paths, deferral boundary, duplicates) | Established behaviour that the 7.4a and 7.4b specifications already define |
 | **Recorded, not asserted** (`[observation]`) | Case 4 (FR-10), case 6 (refunds and disputes), case 5 reversed | FR-Q5: no assumed FR-10 outcome is tested before the owner decides the intended behaviour. Outcomes are written to the evidence file |
-| **Invariants** (case 7) | After every case | What must hold under any outcome: `reconcile_balances` and `reconcile_lots` empty for the organisation; at most one payment row per invoice; no `non_standard` row with `credits_granted <> 0`; no active allowance starting at or after `paid_through`. The F-14 inconsistency itself is computed and **returned as an observation**, never asserted |
+| **Invariants** (case 7) | After every case | What must hold under any outcome: `reconcile_balances` and `reconcile_lots` empty for the organisation; at most one payment row per invoice; no `non_standard` row with `credits_granted <> 0`; no active allowance starting at or after `paid_through`. Outside case 1, the F-14 inconsistency itself is computed and **returned as an observation**, never asserted. Case 1 (the pinned characterisation, row above) is the one place where it is asserted, as current behaviour and not as a decision |
 
 ---
 
@@ -73,7 +73,7 @@ The sequence:
 | `paid_through` | **moved** (one month later) |
 | Invariant probe | period 1 paid only by a non-standard row |
 
-**Control:** if the hourly sweep stalls the request before acceptance can happen, nothing is granted, and the second delivery records only a duplicate. The `customer.subscription.updated` observation then returns `needs_review` (a 7.4a change).
+**Control:** if the hourly sweep stalls the request before acceptance can happen, nothing is granted. The second delivery returns `processed` and leaves one `non_standard` payment row, no grant and an empty invariant probe. The `customer.subscription.updated` observation then returns `needs_review` (a 7.4a change).
 
 **FR-10 is reproduced locally, under a constructed ordering:**
 - Stripe had already generated the new-period invoice at the target price;

@@ -483,6 +483,23 @@ Owner decision pack: `docs/reviews/milestone-7-stage-4b-fresh-review-owner-decis
 | FR-Q4 | **Option 4-C.** The intended-behaviour decision on F-14 and the FR-10 variant is deferred until controlled local testing establishes the actual behaviour. The seven targeted tests of pack §4.5 are authorised (disposable local databases and fake Stripe only), and the real F-14 sequence is to be promoted into an automated CI test. The FR-10 variant is investigated separately and is not described as confirmed until reproduced. **Not authorised:** a billing correction, reclassification of historical payments, any change to allowance, refund or dispute policy, or declaring the current behaviour intended | **Decided**; F-14 itself stays **open** |
 | FR-Q5 | **Option 5-A.** Authorised: a separate `o1-migration` GitHub Actions job (not a required check at first; trial run and duration measurement first; the `quality` job and its database untouched), a manual `o1-differential.yml` (`workflow_dispatch` only; no schedule without separate owner approval), and correction of the misleading F-14 CI test so that it exercises the real hold → resolution → second-delivery sequence. No assumed FR-10 outcome is tested before the owner decides it. Performance tests never run on shared CI runners | **Decided** |
 
+**Implementation of FR-Q4, FR-Q5 and FR-Q3 (2026-12-18), recorded without a new decision:**
+
+- **FR-Q4.** Done (see F-14 below).
+- **FR-Q5.** The CI trial is done. `o1-migration` passed 35/35 on five runs over four commits and is not a required check. The manual differential passed twice: 725 compared, no differences. See `docs/reviews/milestone-7-stage-4b-o1-ci-trial-report.md`.
+- **FR-Q3: V-DR34-2 is NOT executed.**
+  - Protocol revision 1 was declared frozen at `7aaa325` before its consistency check.
+  - Two fresh-context checks returned NOT READY: revision 1 (D1 rounding not as `perf-rev3`, and others), then revision 2 (N1: a correct run would have been non-conforming).
+  - **Revision 3 (`97c6d6b`)** corrects them. A third fresh-context review judged it **READY FOR OWNER APPROVAL**.
+  - Under the FR-Q2 rule, the post-freeze modifications (revisions 2 and 3) need the owner's written approval before the single run.
+  - **Open decision VD-1: approve revisions 2 and 3, with `97c6d6b` as the frozen reference, and authorise the V-DR34-2 run.**
+  - The reviewer's Low notes on revision 3, for the approval wording:
+    - a formatting slip in §11 step 4;
+    - the harness turns `pdf_generation` on after the migrations, where `perf-rev3` does it before (harmless, since no migration touches it, but not disclosed in §2);
+    - the frozen reference is checked only through the report;
+    - no implementation plan was committed before the harness.
+  - No V-DR34-2 measurement has been taken.
+
 Recorded without a decision: FR-06 (the P-D3 server-time difference is about +0.55 ms, not +0.42 ms; diagnostic only), FR-09 (hypothesis only; no new threshold), FR-04 and FR-08 (measurement design; addressed by the V-DR34-2 protocol). U-3, U-4, U-6, F-13 and F-14 stay open; switches stay **off**. Status: FR-Q1 TO FR-Q5 APPROVED — O-1 PRESERVED — F-14 TARGETED TESTING AUTHORISED — O-1 CI COVERAGE AUTHORISED — V-DR34-2 AUTHORISED — PERFORMANCE ACCEPTANCE PENDING — STEP 9 REMAINS 21/22 FAILED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
 
 **DV-1 owner decision (2026-12-18).** The independent review of revision 2 (`929d509`, R2-03) asked the owner to accept or remove DV-1, a documented deviation in which the SQL currency rule was stricter than the TypeScript oracle for non-ASCII currency strings.
@@ -498,7 +515,7 @@ Applied in specification revision 3 (`docs/reviews/milestone-7-stage-4b-option-o
 | ID | Issue | Status |
 |---|---|---|
 | **F-13** | **Failed-then-paid payment row completeness and reconciliation.** `record_payment_failed` stores no period. When `record_invoice_paid` later finds that failed row, it updates only status, `paid_at` and amount, so the period stays null and the product stays the one recorded at failure. `known_stripe_payments` counts `failed` rows as known, so reconciliation never re-applies a paid invoice whose row is still `failed` (for example, if both `invoice.paid` and `invoice.payment_succeeded` are lost). Review §4.2 F-13 | **Open** (Low, pre-existing). Owner decision needed on whether and how to correct it. O-1 tests pin today's behaviour |
-| **F-14** | **Non-standard invoice later processed as regular.** An invoice recorded non-standard (`change_pending`) and re-delivered after the 7.4a hold clears is classified regular. `record_invoice_paid` then extends `paid_through` and grants the allowance while the row stays `billing_class = 'non_standard'`. The 7.4a §E table does not cover this case. Review §4.2 F-14 | **Open** (Low, pre-existing). Owner question: whether this is intended. O-1 tests pin today's behaviour. FR-Q4 (2026-12-18): decision deferred (4-C); seven targeted local tests authorised; no correction authorised |
+| **F-14** | **Non-standard invoice later processed as regular.** An invoice recorded non-standard (`change_pending`) and re-delivered after the 7.4a hold clears is classified regular. `record_invoice_paid` then extends `paid_through` and grants the allowance while the row stays `billing_class = 'non_standard'`. The 7.4a §E table does not cover this case. Review §4.2 F-14 | **Open** (Low, pre-existing). Owner question: whether this is intended. O-1 tests pin today's behaviour. FR-Q4 (2026-12-18): decision deferred (4-C); seven targeted local tests authorised; no correction authorised. **Tests run (2026-12-18, `5676288`; `docs/reviews/milestone-7-stage-4b-f14-targeted-test-report.md`):** F-14 confirmed, and it runs in CI (`f14-targeted.test.ts`). FR-10 was reproduced locally only under a constructed fake-Stripe ordering; its real-world reachability is not established. A refund or a lost dispute of either kind of row leaves the granted credits usable and `paid_through` unchanged; for a regular row they are voided or held. Corrective approaches C-a to C-d are listed for a later owner decision; none is recommended or implemented |
 
 **Still open:**
 - U-3, U-4 and U-6;
