@@ -450,7 +450,7 @@ The documents:
 
 **Not approved:**
 - **O1-D7:** temporary detached checkout of `2ec84d5` as the 7.4a measurement fixture. A separate, future measurement authorisation.
-- **O1-D10:** implementation authorisation (migration 3860, its rollback, the 3850 rollback guard, the application change, the tests and the measurements). **Not approved.** Review history: revision 2 reviewed (`929d509`, APPROVE WITH CONDITIONS); revision 3 reviewed (`7e7b54e`, APPROVE WITH CONDITIONS; conditions N-01 to N-08). Revision 4 addresses N-01 to N-08 and needs a focused independent check of the changed passages before O1-D10 can be considered.
+- **O1-D10:** implementation authorisation (migration 3860, its rollback, the 3850 rollback guard, the application change, the tests and the measurements). **Not approved.** Review history: revision 2 reviewed (`929d509`, APPROVE WITH CONDITIONS); revision 3 reviewed (`7e7b54e`, APPROVE WITH CONDITIONS; conditions N-01 to N-08). revision 4 reviewed (`483c9da`, APPROVE WITH CONDITIONS; N-01 to N-08 pass; conditions R4-01 to R4-03, documentation only). Revision 5 addresses R4-01 to R4-03 and awaits owner verification. A specification baseline is not implementation authorisation: O1-D10 needs a separate owner decision.
 
 **DV-1 owner decision (2026-12-18).** The independent review of revision 2 (`929d509`, R2-03) asked the owner to accept or remove DV-1, a documented deviation in which the SQL currency rule was stricter than the TypeScript oracle for non-ASCII currency strings.
 
