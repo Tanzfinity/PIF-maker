@@ -243,7 +243,7 @@ What was not done: no change was made to pass it, and it was not re-run. This is
 
 - **Attempt 1 — FAILED.** Run 50197631506 on `1259b7a` failed at the "Lint, format, typecheck" step. `prettier --check` flagged four files: `lib/payments/errors.ts`, `lib/payments/webhook.ts`, `tests/migration/stage74b.test.ts` and `tests/support/fake-stripe.ts`. Locally I had run `eslint` and `tsc` but not `npm run format`. No test step ran in that attempt.
 - **Fix:** formatting only (`prettier --write` on those four files); no logic change.
-- **Attempt 2:** the result for the fix commit is reported in the hand-over message.
+- **Attempt 2 — PASSED** on its first run: run 50197964185 on `c82e175`. Every step passed: lint, format, typecheck, unit 483/483, database, storage and PDF suite 560/560 (40 files; with ClamAV, Chromium, veraPDF and stripe-mock available), production build, the fault-injection check and E2E 30 passed.
 
 ## 13. Security, including N10
 
