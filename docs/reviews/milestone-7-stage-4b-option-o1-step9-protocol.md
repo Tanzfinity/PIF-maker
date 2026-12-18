@@ -27,7 +27,7 @@ This document turns that approved protocol into exact files and commands. It add
 | `vitest.o1-diff.config.mts` | `69c69498b5a0402cb35ff6a8e4f733eaa3e3a750517f29d262b480e7d57e8927` | 3850 reference side for P-D2 and P-D3 (unchanged) |
 | `tests/o1diff/webhook-r.ts` | `3c4c95534a1a770cf6f7629caa04f374c7f29060b7b89f92572e4132c41c4b4e` | unchanged |
 | `tests/support/reference/invoice-path-3850.ts` | `ffe69b66566f02407a6fc3d32a54b5f691bce5cea6c0d4f6c42ad2b9e2dcaee6` | unchanged |
-| `scripts/o1-step9/run-pairs.mjs` | `b0afffa4f605524d7c5ed9c9fdc6a28ef7e69f2a0e851268c5d29d35d65d22fb` | batch order, pre-batch check, stop rules |
+| `scripts/o1-step9/run-pairs.mjs` | `b0afffa4f605524d7c5ed9c9fdc6a28ef7e69f2a0e851268c5d29d35d65d22fb` at the freeze (`48dc566`); `7cb82450ae50c69ca376322416bbee07be7faf981faaac94b487edcd69f11e9f` after the correction in §7 | batch order, pre-batch check, stop rules |
 | `scripts/o1-step9/rest.mjs` | `b6dc0c97ff0d070130794dbe801394d98793296e59ec792578a7cd8ede78ede8` | one PostgREST per twin |
 | `scripts/o1-step9/analyse.py` | `eb5451bf2c0dc48369f86f86b290330ffba642402c15e6629cd3305ad5d981b3` | statistics and D-R3-4 checks |
 
@@ -141,3 +141,19 @@ Raw data goes to `<scratchpad>/step9/`, and is then archived in `docs/reviews/ev
 - HEAD and the branch tip are unchanged;
 - no new commit came from the worktree;
 - no `m7_e2e_*` database and no `pif-o1s9-*` container is left.
+
+## 7. Correction after the freeze (recorded before it was used)
+
+**What happened (formal Option B, attempt 1, 2026-12-18):**
+- Round 1, single, side a (`74a`) ran and was valid.
+- The pre-batch check before round 1, single, side b (`74b`) then found `[vitest-watchdog] <defunct>`. This was a zombie child of side a's finished vitest process, not yet reaped. Host CPU was 3.5 %.
+- By the rule in §2 the check counted it. The runner stopped and recorded round 1 as **invalid** (cause: concurrent workload found by the pre-batch check).
+- A minute later the process was gone.
+
+**Correction:** `run-pairs.mjs` now reads the process state and records defunct processes (state Z) under `zombies` without counting them. A defunct process holds no CPU and no memory, so it is not a workload. Nothing else changed: the order, sizes, other rules, statistics and criterion are the same.
+
+**Consequence under O-4 §3.2:**
+- Round 1 is repeated **once**, in the same order. This is its one permitted repeat.
+- The series of record is `attempt-2`: round 1 (the repeat), then rounds 2 and 3 (their first attempts).
+- The valid attempt-1 batch (round 1, single, `74a`) is kept in the evidence and is not of record.
+- A further invalid batch in round 1 stops the run for the owner. An invalid batch in round 2 or 3 gets that round's own single repeat.

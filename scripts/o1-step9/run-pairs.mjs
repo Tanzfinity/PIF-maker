@@ -90,12 +90,19 @@ const EXPECTED_CONTAINER = /^(supabase_[a-z]+_pif-studio|pif-stripe-mock|pif-cla
 
 /** O-4 §3.1 concurrency control: no other test, build or Docker workload. Recorded every time. */
 async function precheck() {
-  const procs = sh('ps', ['-eo', 'pid=,args='])
+  // Correction after the freeze (protocol §7): a defunct (state Z) process holds no CPU or memory and
+  // is not a workload; it is recorded under `zombies` and not counted.
+  const all = sh('ps', ['-eo', 'pid=,stat=,args='])
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
-    .map((l) => ({ pid: Number(l.split(/\s+/)[0]), args: l.replace(/^\d+\s+/, '') }))
+    .map((l) => {
+      const [pid, stat] = l.split(/\s+/);
+      return { pid: Number(pid), stat, args: l.replace(/^\d+\s+\S+\s+/, '') };
+    })
     .filter((p) => p.pid !== process.pid && COMPETING.test(p.args));
+  const zombies = all.filter((p) => p.stat.startsWith('Z'));
+  const procs = all.filter((p) => !p.stat.startsWith('Z'));
   const ignored = procs.filter((p) => SESSION_TOOL.test(p.args));
   const competingProcs = procs.filter((p) => !SESSION_TOOL.test(p.args));
   const containers = sh('docker', ['ps', '--format', '{{.Names}}']).split('\n').filter(Boolean);
@@ -123,6 +130,7 @@ async function precheck() {
     competing,
     procs: competingProcs,
     ignored_session_tools: ignored,
+    zombies,
     idle_cpu_limit_pct: IDLE_CPU_LIMIT_PCT,
     unexpected_containers: unexpected,
     active_backends: active,
