@@ -363,15 +363,31 @@ type OpenPlanChange = {
   effective_at: string;
 };
 
-async function openPlanChange(db: SupabaseClient, stripeSubscriptionId: string): Promise<OpenPlanChange | null> {
-  const { data, error } = await db
-    .from('plan_change_requests')
-    .select('id, organisation_id, stripe_schedule_id, to_stripe_price_id, effective_at')
-    .eq('stripe_subscription_id', stripeSubscriptionId)
-    .eq('status', 'open')
-    .maybeSingle();
-  if (error) throw new Error(`plan_change_requests: ${error.message}`);
-  return data as OpenPlanChange | null;
+/**
+ * Stage 7.4b performance correction (migration 3850; spec §C.1, §G.1): the reads that observation
+ * makes before observe_subscription, in one request (public.subscription_observation_context).
+ */
+type ObservationContext = {
+  product_key: string | null;
+  stored: boolean;
+  conflict: boolean;
+  open_request: OpenPlanChange | null;
+  open_request_count: number;
+};
+
+/** Spec §C.2, §G.1: the invoice's own period, its open request and its terms (one request). */
+type InvoiceContext = {
+  period_line: number | null;
+  period_start: string;
+  open_request: OpenPlanChange | null;
+  open_request_count: number;
+  terms: StoredTerms | null;
+};
+
+/** The single open request; more than one is an error, as the former maybeSingle() read raised. */
+function singleOpen(c: { open_request: OpenPlanChange | null; open_request_count: number }): OpenPlanChange | null {
+  if (c.open_request_count > 1) throw new Error('plan_change_requests: multiple open requests');
+  return c.open_request;
 }
 
 const unixOfIso = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
@@ -413,16 +429,6 @@ export async function enqueueScheduleRelease(db: SupabaseClient, org: string | n
 
 export const TERMS_CHANGED = 'subscription terms changed in Stripe; stored terms kept';
 
-async function isStoredSubscription(db: SupabaseClient, stripeSubscriptionId: string): Promise<boolean> {
-  const { data, error } = await db
-    .from('subscriptions')
-    .select('id')
-    .eq('stripe_subscription_id', stripeSubscriptionId)
-    .maybeSingle();
-  if (error) throw new Error(`subscriptions: ${error.message}`);
-  return data !== null;
-}
-
 export async function observeSubscription(
   id: string,
   deps: WebhookDeps,
@@ -437,26 +443,27 @@ export async function observeSubscription(
   const items = sub.items?.data ?? [];
   if (items.length !== 1 || (items[0].quantity ?? 1) !== 1) return none(review('unexpected subscription items', org));
   const item = items[0];
-  const found = await rpc<string | null>(deps.db, 'product_for_stripe_price', { p_price: item.price.id });
+  // Spec §G.2: price recognition, stored subscription, live duplicate and open request in one
+  // read-only request, evaluated in the same order as the separate reads it replaces.
+  const c = await rpc<ObservationContext>(deps.db, 'subscription_observation_context', {
+    p_org: org,
+    p_stripe_subscription_id: sub.id,
+    p_price: item.price.id,
+  });
+  const found = c.product_key;
   const productKey = found && found.startsWith('plan_') ? found : null;
   // A price that is no plan: reviewed as today unless the subscription is already stored, in which
   // case it is recorded as a `price` change and status and cancellation still sync (C6).
-  if (!productKey && !(await isStoredSubscription(deps.db, sub.id))) {
+  if (!productKey && !c.stored) {
     return none(review('price is not one of our plans', org));
   }
 
-  if (!TERMINAL.has(sub.status)) {
-    const conflict = await rpc<boolean>(deps.db, 'live_subscription_conflict', {
-      p_org: org,
-      p_stripe_subscription_id: sub.id,
-    });
-    // Never merged or cancelled automatically: an administrator decides (and refunds).
-    if (conflict) return none(review(DUPLICATE_SUBSCRIPTION, org));
-  }
+  // Never merged or cancelled automatically: an administrator decides (and refunds).
+  if (!TERMINAL.has(sub.status) && c.conflict) return none(review(DUPLICATE_SUBSCRIPTION, org));
 
   // Stage 7.4b: the live schedule, or the released-schedule evidence of the open request (step E).
   const liveSchedule = idOf((sub.schedule ?? null) as string | { id: string } | null);
-  const open = await openPlanChange(deps.db, sub.id);
+  const open = singleOpen(c);
   let scheduleParam = liveSchedule;
   if (open && !liveSchedule && item.price.id === open.to_stripe_price_id) {
     scheduleParam = await releasedScheduleEvidence(deps, open, sub.id);
@@ -623,34 +630,30 @@ async function billedProductKey(db: SupabaseClient, inv: Invoice): Promise<strin
 }
 
 /**
- * Stage 7.4b (§9.1): the start of the invoice's own period, from the line priced at one of our
- * plans, else the first line, else the invoice period.
+ * Stage 7.4b (§9.1) with the performance correction (migration 3850; spec §C.2, §G.3; U-1): one
+ * request for the invoice's own period (the line priced at one of our plans, else the first line,
+ * else the invoice period), the open request and the stored terms of that period (terms history).
+ * Called only after observe_subscription has returned, so an acceptance it made is seen; never
+ * replaced by the observation's earlier open-request read. Shared by paid and failed invoices.
  */
-async function invoicePeriodStart(db: SupabaseClient, inv: Invoice): Promise<number> {
-  const lines = inv.lines?.data ?? [];
-  for (const l of lines) {
-    const price = linePrice(l);
-    if (!price) continue;
-    const key = await rpc<string | null>(db, 'product_for_stripe_price', { p_price: price });
-    if (key && key.startsWith('plan_')) return l.period.start;
-  }
-  return lines[0]?.period.start ?? inv.period_start;
-}
-
-/** Stage 7.4b (§9.1): the stored terms of the invoice's own period (terms history). */
-async function termsForInvoice(
+async function invoiceContext(
   deps: WebhookDeps,
   org: string,
   subId: string,
-  periodStart: number,
+  inv: Invoice,
   fallback: StoredTerms,
-): Promise<StoredTerms> {
-  const t = await rpc<StoredTerms | null>(deps.db, 'subscription_terms_for_invoice', {
+): Promise<{ periodStart: number; open: OpenPlanChange | null; terms: StoredTerms }> {
+  const lines = inv.lines?.data ?? [];
+  const fallbackStart = lines[0]?.period.start ?? inv.period_start;
+  const c = await rpc<InvoiceContext>(deps.db, 'invoice_classification_context', {
     p_org: org,
     p_stripe_subscription_id: subId,
-    p_period_start: isoFromUnix(periodStart),
+    p_line_prices: lines.map((l) => linePrice(l)),
+    p_line_starts: lines.map((l) => isoFromUnix(l.period.start)),
+    p_fallback_start: isoFromUnix(fallbackStart),
   });
-  return t ?? fallback;
+  const periodStart = c.period_line === null ? fallbackStart : lines[c.period_line - 1].period.start;
+  return { periodStart, open: singleOpen(c), terms: c.terms ?? fallback };
 }
 
 /** Stage 7.4b (§5.4, OD-5): the deferral window after the boundary while acceptance is outstanding. */
@@ -661,8 +664,7 @@ export const DEFERRAL_WINDOW_MS = 24 * 3600 * 1000;
  * classified until the change is accepted, for at most 24 hours after the boundary. The error
  * makes the webhook answer 500 (Stripe retries) and reconciliation retry later; nothing is recorded.
  */
-async function deferIfAwaitingAcceptance(deps: WebhookDeps, subId: string, periodStart: number) {
-  const open = await openPlanChange(deps.db, subId);
+function deferIfAwaitingAcceptance(deps: WebhookDeps, open: OpenPlanChange | null, periodStart: number) {
   if (!open) return;
   const boundary = new Date(open.effective_at).getTime();
   const now = (deps.now?.() ?? new Date()).getTime();
@@ -686,9 +688,8 @@ async function applyInvoicePaid(id: string, deps: WebhookDeps, ctx: EventContext
   if (o.outcome.status === 'needs_review') await alertReview(deps, o.outcome, subId);
 
   // Stage 7.4b (§9): classified against the terms of the invoice's own period.
-  const periodStart = await invoicePeriodStart(deps.db, inv);
-  await deferIfAwaitingAcceptance(deps, subId, periodStart);
-  const terms = await termsForInvoice(deps, org, subId, periodStart, o.terms);
+  const { periodStart, open, terms } = await invoiceContext(deps, org, subId, inv, o.terms);
+  deferIfAwaitingAcceptance(deps, open, periodStart);
 
   const payment = paymentJsonFromInvoice(inv, deps.taxMode);
   let cls = classifyInvoice(inv, terms, o.held, deps.taxMode);
@@ -776,9 +777,8 @@ async function applyInvoiceFailed(id: string, deps: WebhookDeps, ctx: EventConte
   const org = o.outcome.organisationId as string;
   if (o.outcome.status === 'needs_review') await alertReview(deps, o.outcome, subId);
   // Stage 7.4b (§9.2): the failed payment names the product of its own period.
-  const periodStart = await invoicePeriodStart(deps.db, inv);
-  await deferIfAwaitingAcceptance(deps, subId, periodStart);
-  const terms = await termsForInvoice(deps, org, subId, periodStart, o.terms);
+  const { periodStart, open, terms } = await invoiceContext(deps, org, subId, inv, o.terms);
+  deferIfAwaitingAcceptance(deps, open, periodStart);
   // Recorded, never grants credits, never moves paid_through. A paid invoice later replaces it.
   await rpc(deps.db, 'record_payment_failed', {
     p_org: org,
