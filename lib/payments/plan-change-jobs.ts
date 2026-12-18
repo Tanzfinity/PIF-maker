@@ -9,7 +9,8 @@
  * `StripeApi` (the fake in tests; real calls need gate G-2).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { confirmReleaseIfDone, releaseOwnedSchedule, resolvePendingPlanChange } from './plan-changes';
+import { queueBillingEmail } from './emails';
+import { confirmReleaseIfDone, releaseOwnedSchedule, resolvePendingPlanChange, reviewAndAlert } from './plan-changes';
 import { enqueueResolve, enqueueScheduleRelease, observeSubscription, type WebhookDeps } from './webhook';
 
 export const PLAN_CHANGE_SWEEP_PAUSE_MS = 100;
@@ -89,16 +90,40 @@ export async function planChangeSweep(
       if (job === null) {
         await enqueueScheduleRelease(deps.db, null, id);
       } else if (job === 'dead') {
-        const { data: row } = await deps.db.from('plan_change_requests').select('organisation_id').eq('id', id).single();
-        await deps.db.rpc('record_billing_review', {
-          p_org: (row?.organisation_id as string | undefined) ?? null,
-          p_object: `plan_change_requests:${id}:release`,
-          p_reason: 'plan change schedule release failed; new plan changes stay refused until it is confirmed',
-        });
+        const { data: row } = await deps.db
+          .from('plan_change_requests')
+          .select('organisation_id')
+          .eq('id', id)
+          .single();
+        await reviewAndAlert(
+          deps.db,
+          (row?.organisation_id as string | undefined) ?? null,
+          `plan_change_requests:${id}:release`,
+          'plan change schedule release failed; new plan changes stay refused until it is confirmed',
+        );
       }
     } catch {
       out.errors++;
     }
+  }
+  // §13: every stalled request alerts staff once. sweep_plan_changes has already recorded the review
+  // (`plan_change_requests:<id>`); the alert's job key is unique per object, so repeats are no-ops.
+  try {
+    const { data: stalled, error: e2 } = await deps.db
+      .from('plan_change_requests')
+      .select('id, organisation_id')
+      .eq('status', 'stalled')
+      .limit(100);
+    if (e2) throw new Error(e2.message);
+    for (const r of stalled ?? []) {
+      await queueBillingEmail(deps.db, r.organisation_id as string, {
+        template: 'billing_review_alert',
+        object: `plan_change_requests:${r.id as string}`,
+        reason: 'plan change not applied by Stripe at the renewal (stalled)',
+      });
+    }
+  } catch {
+    out.errors++;
   }
   return out;
 }

@@ -11,7 +11,7 @@ import { fault } from '@/lib/jobs/faults';
 import { BILLING_TEMPLATES, renderBillingEmail, TEMPLATE_AUDIENCE, type BillingTemplate } from '@/lib/email/templates';
 import { deliver, type EmailTransportConfig } from '@/lib/email/transport';
 
-const payloadSchema = z.object({
+export const billingEmailPayloadSchema = z.object({
   template: z.enum(BILLING_TEMPLATES),
   object: z.string().min(1).max(200),
   plan: z.string().max(80).optional(),
@@ -22,7 +22,7 @@ const payloadSchema = z.object({
   period_end: z.string().nullable().optional(),
   reason: z.string().max(200).optional(),
 });
-export type BillingEmailPayload = z.infer<typeof payloadSchema>;
+export type BillingEmailPayload = z.infer<typeof billingEmailPayloadSchema>;
 
 export const PLAN_NAMES: Record<string, string> = {
   plan_starter: 'Starter plan',
@@ -39,7 +39,7 @@ export async function queueBillingEmail(
   organisationId: string | null,
   payload: BillingEmailPayload,
 ): Promise<void> {
-  const p = payloadSchema.parse(payload);
+  const p = billingEmailPayloadSchema.parse(payload);
   const { error } = await db.rpc('enqueue_job', {
     p_kind: 'billing_email',
     p_org: organisationId,
@@ -59,7 +59,7 @@ export type BillingEmailDeps = {
 };
 
 export async function sendBillingEmail(job: ClaimedJob, deps: BillingEmailDeps): Promise<Record<string, unknown>> {
-  const parsed = payloadSchema.safeParse(job.payload);
+  const parsed = billingEmailPayloadSchema.safeParse(job.payload);
   if (!parsed.success) throw new JobError('INVALID_PAYLOAD', 'billing email payload is invalid', false);
   const p = parsed.data;
   const template: BillingTemplate = p.template;

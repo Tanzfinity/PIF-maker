@@ -18,6 +18,21 @@ export const BILLING_TEMPLATES = [
 ] as const;
 export type BillingTemplate = (typeof BILLING_TEMPLATES)[number];
 
+/**
+ * Stage 7.4b (§13, OD-3): plan-change notices. Templates only. They are deliberately NOT in
+ * BILLING_TEMPLATES, so the `billing_email` job schema (lib/payments/emails.ts) refuses them: no
+ * customer plan-change e-mail can be queued until D78 (and, for live delivery, D31) is approved.
+ * Wording depends on D30, D31 and D78. The in-app state (credits page) is the customer's record.
+ */
+export const PLAN_CHANGE_TEMPLATES = [
+  'plan_change_requested',
+  'plan_change_replaced',
+  'plan_change_withdrawn',
+  'plan_change_applied',
+  'plan_change_failed',
+] as const;
+export type PlanChangeTemplate = (typeof PLAN_CHANGE_TEMPLATES)[number];
+
 /** Who receives each template: the organisation's owners and admins, or PIF Studio staff. */
 export const TEMPLATE_AUDIENCE: Record<BillingTemplate, 'organisation_admins' | 'platform_admins'> = {
   subscription_started: 'organisation_admins',
@@ -43,6 +58,10 @@ export type EmailData = {
   periodEnd?: string | null;
   reason?: string;
   reference?: string;
+  /** Plan changes (Stage 7.4b): plan names and the renewal date the change takes effect. */
+  fromPlanName?: string;
+  toPlanName?: string;
+  effectiveAt?: string | null;
 };
 
 export type RenderedEmail = { subject: string; text: string; html: string };
@@ -52,7 +71,7 @@ const day = (iso: string | null | undefined) =>
     ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'Europe/London' }).format(new Date(iso))
     : 'the end of the current billing period';
 
-function body(t: BillingTemplate, d: EmailData): { subject: string; lines: string[] } {
+function body(t: BillingTemplate | PlanChangeTemplate, d: EmailData): { subject: string; lines: string[] } {
   const amount = d.amountMinor !== undefined ? formatGBP(d.amountMinor) : '';
   const billing = `${d.appUrl.replace(/\/$/, '')}/dashboard/credits`;
   switch (t) {
@@ -130,6 +149,49 @@ function body(t: BillingTemplate, d: EmailData): { subject: string; lines: strin
           `Your current subscription: ${billing}.`,
         ],
       };
+    case 'plan_change_requested':
+      return {
+        subject: 'Your PIF Studio plan change is scheduled',
+        lines: [
+          `${d.organisationName} will move from the ${d.fromPlanName} to the ${d.toPlanName} at the renewal on ${day(d.effectiveAt)}.`,
+          'Nothing is charged now. Your current plan and its credits stay as they are until then. You can withdraw or change the request until one hour before the renewal.',
+          `Details: ${billing}.`,
+        ],
+      };
+    case 'plan_change_replaced':
+      return {
+        subject: 'Your PIF Studio plan change request was replaced',
+        lines: [
+          `Your earlier request to move to the ${d.toPlanName} has been replaced by a new request. Only the new request applies.`,
+          `Details: ${billing}.`,
+        ],
+      };
+    case 'plan_change_withdrawn':
+      return {
+        subject: 'Your PIF Studio plan change was withdrawn',
+        lines: [
+          `The request to move ${d.organisationName} to the ${d.toPlanName} has been withdrawn (${d.reason ?? 'billing change'}).`,
+          `Your current plan, the ${d.fromPlanName}, continues unchanged. Nothing was charged for the request.`,
+          `Details: ${billing}.`,
+        ],
+      };
+    case 'plan_change_applied':
+      return {
+        subject: `Your PIF Studio plan is now the ${d.toPlanName}`,
+        lines: [
+          `From the renewal on ${day(d.effectiveAt)}, ${d.organisationName} is on the ${d.toPlanName} (previously the ${d.fromPlanName}).`,
+          'Included credits for the new period are added once the renewal payment succeeds. Unused included credits from the previous period expired at its end; purchased credits are not affected.',
+          `Details and invoices: ${billing}.`,
+        ],
+      };
+    case 'plan_change_failed':
+      return {
+        subject: 'Your PIF Studio plan change could not be scheduled',
+        lines: [
+          `We could not schedule the move to the ${d.toPlanName}. Your current plan, the ${d.fromPlanName}, continues unchanged, and nothing was charged.`,
+          `You can try again from ${billing}.`,
+        ],
+      };
     case 'billing_review_alert':
       return {
         subject: `[PIF Studio billing review] ${d.reason}`,
@@ -145,7 +207,7 @@ function body(t: BillingTemplate, d: EmailData): { subject: string; lines: strin
 const escape = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export function renderBillingEmail(t: BillingTemplate, d: EmailData): RenderedEmail {
+export function renderBillingEmail(t: BillingTemplate | PlanChangeTemplate, d: EmailData): RenderedEmail {
   const { subject, lines } = body(t, d);
   const testLine = d.testMode
     ? 'TEST MODE: this message relates to a Stripe test payment. No real money was taken.'

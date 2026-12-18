@@ -7,12 +7,16 @@ import { RefreshWhilePending } from '@/components/billing/refresh-while-pending'
 import { ActionForm } from '@/components/forms/action-form';
 import { Badge, Button, Card, PageTitle } from '@/components/ui/form';
 import { hasRole } from '@/lib/auth/session';
+import { serviceClient } from '@/lib/database/service';
 import { userClient } from '@/lib/database/server';
 import { getCreditSummary } from '@/lib/credits';
 import { billingConfigured } from '@/lib/payments/checkout';
 import { formatGBP, loadPricing, planLabel, type PriceEntry, type ProductKey } from '@/lib/payments/pricing';
 import { selectedOrganisation } from '@/lib/pif/context';
-import { openBillingPortal, startCheckout } from '../_actions/billing';
+import { planChangesEnabled } from '@/lib/payments/plan-changes';
+import type { PlanRequestRow } from '@/lib/payments/plan-change-view';
+import { openBillingPortal, requestPlanChange, startCheckout, withdrawPlanChange } from '../_actions/billing';
+import { PlanChangeSection } from './plan-section';
 
 export const metadata: Metadata = { title: 'Credits and Subscription' };
 
@@ -108,7 +112,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
     // The current plan (members may read their organisation's subscriptions; RLS).
     db
       .from('subscriptions')
-      .select('credit_product_id, credits_per_period')
+      .select('id, credit_product_id, credits_per_period, current_period_end')
       .eq('organisation_id', orgId)
       .not('status', 'in', '(canceled,incomplete_expired)')
       .order('created_at', { ascending: false })
@@ -143,6 +147,24 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
   };
   const subscribed = summary.subscription_status !== null;
   const currentKey = current ? productNames.get(current.credit_product_id as string) : undefined;
+
+  // Stage 7.4b (§6.5, §12): plan-change controls only when the `plan_changes` switch is on (read
+  // through the read-only service function) and for owners and administrators. When the switch is
+  // off nothing is read or rendered; the current plan above comes from `subscriptions` only.
+  const planChangesOn = canBuy && subscribed && current ? await planChangesEnabled(serviceClient()) : false;
+  let planRequests: PlanRequestRow[] = [];
+  if (planChangesOn && current) {
+    const { data } = await db
+      .from('plan_change_requests')
+      .select(
+        'id, status, status_reason, from_product_id, to_product_id, effective_at, cutoff_at, requested_at, status_changed_at, applied_at, stripe_schedule_id, stripe_released_at',
+      )
+      .eq('organisation_id', orgId)
+      .eq('subscription_id', current.id as string)
+      .order('requested_at', { ascending: false })
+      .limit(10);
+    planRequests = (data ?? []) as PlanRequestRow[];
+  }
 
   return (
     <div className="flex max-w-4xl flex-col gap-6">
@@ -214,7 +236,22 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
             {summary.subscription_status === 'past_due' &&
               ' The last payment failed: update your card under “Manage subscription”. No new monthly credits are added until it is paid.'}
           </p>
-        ) : (
+        ) : null}
+        {subscribed && planChangesOn ? (
+          <PlanChangeSection
+            organisationId={orgId}
+            currentKey={currentKey}
+            currentPeriodEnd={(current?.current_period_end as string | null) ?? null}
+            status={summary.subscription_status}
+            cancelAtPeriodEnd={summary.cancel_at_period_end === true}
+            requests={planRequests}
+            productKeys={productNames}
+            options={plans.map((p) => ({ key: p.key, credits: p.credits, amountMinor: p.amountMinor }))}
+            requestAction={requestPlanChange}
+            withdrawAction={withdrawPlanChange}
+          />
+        ) : null}
+        {subscribed ? null : (
           <div className="flex flex-col gap-4">
             <p className="text-sm text-ink/70">
               Every plan has the same features. Plans differ only in the number of PIF credits added each month. Unused

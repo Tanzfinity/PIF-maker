@@ -10,8 +10,15 @@
  * Nothing here grants, consumes, voids or moves credits. Credits follow paid regular invoices only.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { queueBillingEmail } from './emails';
 import { BillingError, toBillingError } from './errors';
-import { idOf, type SchedulePhasesUpdate, type StripeApi, type Subscription, type SubscriptionSchedule } from './stripe';
+import {
+  idOf,
+  type SchedulePhasesUpdate,
+  type StripeApi,
+  type Subscription,
+  type SubscriptionSchedule,
+} from './stripe';
 
 /**
  * Version of the legacy irreversibility confirmation the customer accepted (P11). Its wording is
@@ -72,6 +79,17 @@ export function definiteStripeRefusal(e: unknown): boolean {
 
 function assertTestMode(obj: { livemode?: boolean } | null | undefined, allowLive: boolean) {
   if (obj?.livemode && !allowLive) throw new BillingError('BILLING_UNAVAILABLE');
+}
+
+/**
+ * §13: a staff review on a plan change also alerts PIF Studio staff (`billing_review_alert`, staff
+ * audience only). `record_billing_review` is idempotent per object; the alert is queued only the
+ * first time, and its job key is unique per object as well.
+ */
+export async function reviewAndAlert(db: SupabaseClient, org: string | null, object: string, reason: string) {
+  const first = await rpc<boolean>(db, 'record_billing_review', { p_org: org, p_object: object, p_reason: reason });
+  if (first) await queueBillingEmail(db, org, { template: 'billing_review_alert', object, reason });
+  return first;
 }
 
 export async function planChangesEnabled(db: SupabaseClient): Promise<boolean> {
@@ -143,7 +161,10 @@ export type RequestPlanChangeInput = {
  * Request (or replace) a plan change taking effect at the next renewal. The switch is read first,
  * before any Stripe call; the database refusal stays authoritative (§6.5).
  */
-export async function requestPlanChange(deps: PlanChangeDeps, input: RequestPlanChangeInput): Promise<PlanChangeRequest> {
+export async function requestPlanChange(
+  deps: PlanChangeDeps,
+  input: RequestPlanChangeInput,
+): Promise<PlanChangeRequest> {
   if (!(await planChangesEnabled(deps.db))) throw new BillingError('FEATURE_DISABLED');
 
   const { data: stored, error } = await deps.db
@@ -277,7 +298,12 @@ async function confirm(deps: PlanChangeDeps, r: PlanChangeRequest, scheduleId: s
     const err = asBillingError(e);
     if (err.code === 'FEATURE_DISABLED' || err.code === 'CUTOFF_PASSED') {
       if (created) {
-        await releaseAndFail(deps, r, scheduleId, err.code === 'FEATURE_DISABLED' ? 'feature_disabled' : 'cutoff_passed');
+        await releaseAndFail(
+          deps,
+          r,
+          scheduleId,
+          err.code === 'FEATURE_DISABLED' ? 'feature_disabled' : 'cutoff_passed',
+        );
       } else {
         // A replacement created nothing; phase 2 may now name the new target. The replaced request
         // stays the owner and acceptance fails closed (step 5) if Stripe transitions (§6.4).
@@ -285,11 +311,12 @@ async function confirm(deps: PlanChangeDeps, r: PlanChangeRequest, scheduleId: s
           p_request: r.request_id,
           p_reason: err.code === 'FEATURE_DISABLED' ? 'feature_disabled' : 'cutoff_passed',
         });
-        await rpc(deps.db, 'record_billing_review', {
-          p_org: org,
-          p_object: `plan_change_requests:${r.request_id}`,
-          p_reason: 'plan change replacement not confirmed; schedule phase 2 may name the unconfirmed target',
-        });
+        await reviewAndAlert(
+          deps.db,
+          org,
+          `plan_change_requests:${r.request_id}`,
+          'plan change replacement not confirmed; schedule phase 2 may name the unconfirmed target',
+        );
       }
     }
     throw err;
@@ -354,7 +381,9 @@ export type ReleaseResult = 'released' | 'already_released' | 'not_owner' | 'not
 export async function releaseOwnedSchedule(deps: PlanChangeDeps, requestId: string): Promise<ReleaseResult> {
   const { data: r, error } = await deps.db
     .from('plan_change_requests')
-    .select('id, organisation_id, status, stripe_schedule_id, stripe_subscription_id, schedule_owned_from, schedule_owned_until')
+    .select(
+      'id, organisation_id, status, stripe_schedule_id, stripe_subscription_id, schedule_owned_from, schedule_owned_until',
+    )
     .eq('id', requestId)
     .maybeSingle();
   if (error) throw new Error(`plan_change_requests: ${error.message}`);
@@ -368,11 +397,12 @@ export async function releaseOwnedSchedule(deps: PlanChangeDeps, requestId: stri
     return 'already_released';
   }
   if (idOf(sched.subscription as string | { id: string } | null) !== r.stripe_subscription_id) {
-    await rpc(deps.db, 'record_billing_review', {
-      p_org: r.organisation_id,
-      p_object: `plan_change_requests:${r.id}`,
-      p_reason: 'owned schedule is attached to another subscription',
-    });
+    await reviewAndAlert(
+      deps.db,
+      r.organisation_id,
+      `plan_change_requests:${r.id}`,
+      'owned schedule is attached to another subscription',
+    );
     return 'review';
   }
   await deps.api.releaseSchedule(r.stripe_schedule_id as string, `schedule-release:${r.id}`);
@@ -416,11 +446,12 @@ const isOwner = (r: Pick<RequestRow, 'schedule_owned_from' | 'schedule_owned_unt
   r.schedule_owned_from !== null && r.schedule_owned_until === null;
 
 async function failClosed(deps: PlanChangeDeps, r: RequestRow, reason: string): Promise<ResolveResult> {
-  await rpc(deps.db, 'record_billing_review', {
-    p_org: r.organisation_id,
-    p_object: `plan_change_requests:${r.id}:resolve`,
-    p_reason: `plan change recovery failed closed: ${reason}`,
-  });
+  await reviewAndAlert(
+    deps.db,
+    r.organisation_id,
+    `plan_change_requests:${r.id}:resolve`,
+    `plan change recovery failed closed: ${reason}`,
+  );
   return 'review';
 }
 

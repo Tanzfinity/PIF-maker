@@ -1,7 +1,8 @@
 /** D31: billing email templates and the test-only transport guard. */
 import { describe, expect, it } from 'vitest';
 import { serverEnvSchema } from '@/lib/config';
-import { BILLING_TEMPLATES, renderBillingEmail, TEMPLATE_AUDIENCE } from '@/lib/email/templates';
+import { BILLING_TEMPLATES, PLAN_CHANGE_TEMPLATES, renderBillingEmail, TEMPLATE_AUDIENCE } from '@/lib/email/templates';
+import { billingEmailPayloadSchema } from '@/lib/payments/emails';
 import { findStatusAssertions } from '@/lib/regulatory/status';
 
 const data = {
@@ -16,19 +17,25 @@ const data = {
   periodEnd: '2027-02-01T00:00:00Z',
   reason: 'payment dispute opened',
   reference: 'dp_123',
+  fromPlanName: 'Starter plan',
+  toPlanName: 'Basic plan',
+  effectiveAt: '2027-02-01T00:00:00Z',
 };
 
 describe('billing email templates', () => {
-  it.each(BILLING_TEMPLATES)('%s renders completely, marks test mode and asserts nothing', (t) => {
-    const e = renderBillingEmail(t, data);
-    expect(e.subject.startsWith('[TEST] ')).toBe(true);
-    expect(e.text).toContain('TEST MODE');
-    for (const part of [e.subject, e.text]) {
-      expect(part).not.toMatch(/undefined|null|NaN|\[object/);
-      expect(findStatusAssertions(part), part).toEqual([]);
-    }
-    expect(e.html).not.toContain('<Botanicals>'); // escaped
-  });
+  it.each([...BILLING_TEMPLATES, ...PLAN_CHANGE_TEMPLATES])(
+    '%s renders completely, marks test mode and asserts nothing',
+    (t) => {
+      const e = renderBillingEmail(t, data);
+      expect(e.subject.startsWith('[TEST] ')).toBe(true);
+      expect(e.text).toContain('TEST MODE');
+      for (const part of [e.subject, e.text]) {
+        expect(part).not.toMatch(/undefined|null|NaN|\[object/);
+        expect(findStatusAssertions(part), part).toEqual([]);
+      }
+      expect(e.html).not.toContain('<Botanicals>'); // escaped
+    },
+  );
 
   it('live-mode rendering carries no test marker; amounts are formatted in pounds', () => {
     const e = renderBillingEmail('pack_purchased', { ...data, testMode: false });
@@ -43,6 +50,22 @@ describe('billing email templates', () => {
         .filter(([, a]) => a === 'platform_admins')
         .map(([t]) => t),
     ).toEqual(['billing_review_alert']);
+  });
+});
+
+describe('Stage 7.4b plan-change templates (OD-3, D78)', () => {
+  it('cannot be queued as billing e-mails: the job schema refuses them until D78 is approved', () => {
+    for (const t of PLAN_CHANGE_TEMPLATES) {
+      expect((BILLING_TEMPLATES as readonly string[]).includes(t)).toBe(false);
+      expect(billingEmailPayloadSchema.safeParse({ template: t, object: 'req_1' }).success).toBe(false);
+    }
+  });
+
+  it('never show a requested plan as active and state that nothing is charged now', () => {
+    const e = renderBillingEmail('plan_change_requested', data);
+    expect(e.text).toContain('Nothing is charged now');
+    expect(e.text).toContain('Starter plan');
+    expect(e.text).toContain('1 February 2027');
   });
 });
 

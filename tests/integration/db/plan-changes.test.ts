@@ -27,7 +27,8 @@ import { addMember, addMonths, createUser, one, pool, setClock, sql, svc } from 
 
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
-if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(url)) throw new Error('plan change tests need the local stack (.env.local)');
+if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(url))
+  throw new Error('plan change tests need the local stack (.env.local)');
 const db = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 
 export const PRICE = {
@@ -78,7 +79,13 @@ async function started(key: Key, anchor: string) {
   await at(hour(anchor));
   const org = await customerOrg();
   const end = addMonths(anchor, key === 'plan_annual' ? 12 : 1);
-  const sub = stripe.subscription({ customer: org.customer, org: org.orgId, priceId: PRICE[key], anchor, periodEnd: end });
+  const sub = stripe.subscription({
+    customer: org.customer,
+    org: org.orgId,
+    priceId: PRICE[key],
+    anchor,
+    periodEnd: end,
+  });
   await send('customer.subscription.created', sub);
   const first = stripe.invoice({
     subscription: sub.id,
@@ -114,7 +121,9 @@ const fakeSub = (id: string) => stripe.subscriptions.get(id) as Record<string, u
 
 /** Stripe's renewal at the boundary (the schedule moves the price) and the invoice of the new period. */
 function boundary(subId: string, newKey: Key) {
-  const renewed = stripe.renew(subId) as unknown as { items: { data: { current_period_start: number; current_period_end: number }[] } };
+  const renewed = stripe.renew(subId) as unknown as {
+    items: { data: { current_period_start: number; current_period_end: number }[] };
+  };
   const it = renewed.items.data[0];
   const start = new Date(it.current_period_start * 1000).toISOString();
   const end = new Date(it.current_period_end * 1000).toISOString();
@@ -138,8 +147,11 @@ const reqRow = (id: string) =>
     schedule_owned_from: Date | null;
     schedule_owned_until: Date | null;
     stripe_released_at: Date | null;
-  }>(`select status, status_reason, stripe_schedule_id, schedule_owned_from, schedule_owned_until, stripe_released_at
-        from public.plan_change_requests where id = $1`, [id]);
+  }>(
+    `select status, status_reason, stripe_schedule_id, schedule_owned_from, schedule_owned_until, stripe_released_at
+        from public.plan_change_requests where id = $1`,
+    [id],
+  );
 const termsRows = (stripeSubId: string) =>
   sql<{ key: string; source: string; effective_from: Date; credits_per_period: number }>(
     `select p.key, t.source, t.effective_from, t.credits_per_period from public.subscription_terms t
@@ -161,12 +173,14 @@ const payment = (invoiceId: string) =>
     [invoiceId],
   );
 const changesOf = (stripeSubId: string) =>
-  sql<{ field: string }>(`select field from public.subscription_changes where stripe_subscription_id = $1`, [stripeSubId]);
-const jobs = (kind: string, key: string) =>
-  sql<{ id: string; status: string }>(`select id, status::text from public.jobs where kind = $1 and idempotency_key = $2`, [
-    kind,
-    key,
+  sql<{ field: string }>(`select field from public.subscription_changes where stripe_subscription_id = $1`, [
+    stripeSubId,
   ]);
+const jobs = (kind: string, key: string) =>
+  sql<{ id: string; status: string }>(
+    `select id, status::text from public.jobs where kind = $1 and idempotency_key = $2`,
+    [kind, key],
+  );
 const audits = (action: string, target: string) =>
   sql(`select id from public.audit_logs where action = $1 and target_id = $2`, [action, target]);
 
@@ -236,10 +250,24 @@ describe('Stage 7.4b: request, schedule configuration and acceptance', () => {
     expect(sched.status).toBe('active');
     expect(sched.end_behavior).toBe('release');
     expect(sched.metadata).toMatchObject({ pif_request_id: r.request_id });
-    const phases = sched.phases as { start_date: number; end_date: number; items: { price: string }[]; proration_behavior: string; billing_cycle_anchor: string | null }[];
+    const phases = sched.phases as {
+      start_date: number;
+      end_date: number;
+      items: { price: string }[];
+      proration_behavior: string;
+      billing_cycle_anchor: string | null;
+    }[];
     expect(phases).toHaveLength(2);
-    expect(phases[0]).toMatchObject({ start_date: unix(A), end_date: unix(addMonths(A, 1)), items: [{ price: PRICE.plan_starter }] });
-    expect(phases[1]).toMatchObject({ start_date: unix(addMonths(A, 1)), items: [{ price: PRICE.plan_basic }], proration_behavior: 'none' });
+    expect(phases[0]).toMatchObject({
+      start_date: unix(A),
+      end_date: unix(addMonths(A, 1)),
+      items: [{ price: PRICE.plan_starter }],
+    });
+    expect(phases[1]).toMatchObject({
+      start_date: unix(addMonths(A, 1)),
+      items: [{ price: PRICE.plan_basic }],
+      proration_behavior: 'none',
+    });
     expect(phases.every((p) => p.billing_cycle_anchor === null)).toBe(true);
     const update = stripe.scheduleCalls.find((c) => c.op === 'update' && c.id === r.schedule_id)!;
     expect(update.key).toBe(`plan-change:update:${r.request_id}`);
@@ -269,7 +297,9 @@ describe('Stage 7.4b: request, schedule configuration and acceptance', () => {
     await send('customer.subscription.updated', fakeSub(sub.id));
     expect(await stored(sub.id)).toMatchObject({ key: 'plan_basic', credits_per_period: 10 });
     expect((await send('invoice.paid', inv)).body).toMatchObject({ outcome: 'processed' });
-    expect(await payment(inv.id)).toEqual([{ billing_class: 'regular', status: 'paid', key: 'plan_basic', non_standard_reason: null }]);
+    expect(await payment(inv.id)).toEqual([
+      { billing_class: 'regular', status: 'paid', key: 'plan_basic', non_standard_reason: null },
+    ]);
     expect(await stored(sub.id)).toMatchObject({ key: 'plan_basic', credits_per_period: 10 });
     expect((await allowances(org.orgId)).map((a) => [a.period_index, a.granted])).toEqual([
       [0, 5],
@@ -286,7 +316,9 @@ describe('Stage 7.4b: request, schedule configuration and acceptance', () => {
     const { inv } = boundary(sub.id, 'plan_starter');
     expect((await send('invoice.paid', inv)).body).toMatchObject({ outcome: 'processed' });
     expect((await reqRow(r.request_id)).status).toBe('applied');
-    expect(await payment(inv.id)).toEqual([{ billing_class: 'regular', status: 'paid', key: 'plan_starter', non_standard_reason: null }]);
+    expect(await payment(inv.id)).toEqual([
+      { billing_class: 'regular', status: 'paid', key: 'plan_starter', non_standard_reason: null },
+    ]);
     expect((await send('customer.subscription.updated', fakeSub(sub.id))).body).toMatchObject({ outcome: 'processed' });
     expect((await allowances(org.orgId)).map((a) => [a.period_index, a.granted])).toEqual([
       [0, 10],
@@ -319,7 +351,9 @@ describe('Stage 7.4b: request, schedule configuration and acceptance', () => {
     s.items.data[0].price = { id: PRICE.plan_starter };
     boundary(sub.id, 'plan_professional');
     expect((await send('invoice.paid', inv)).body).toMatchObject({ outcome: 'processed' });
-    expect(await payment(inv.id)).toEqual([{ billing_class: 'regular', status: 'paid', key: 'plan_professional', non_standard_reason: null }]);
+    expect(await payment(inv.id)).toEqual([
+      { billing_class: 'regular', status: 'paid', key: 'plan_professional', non_standard_reason: null },
+    ]);
     await expectTermsConsistent(sub.id);
   });
 
@@ -327,21 +361,40 @@ describe('Stage 7.4b: request, schedule configuration and acceptance', () => {
     const A = '2027-06-11T09:00:00.000Z';
     const { org, sub, r } = await openChange('plan_starter', 'plan_basic', A);
     await at(hour(addMonths(A, 1), -2)); // before the period advances in Stripe
-    const s = fakeSub(sub.id) as unknown as { cancel_at_period_end: boolean; items: { data: { price: { id: string } }[] } };
+    const s = fakeSub(sub.id) as unknown as {
+      cancel_at_period_end: boolean;
+      items: { data: { price: { id: string } }[] };
+    };
     s.items.data[0].price = { id: PRICE.plan_basic };
     s.cancel_at_period_end = true;
-    const before = await one(`select status::text, cancel_at_period_end, current_period_start from public.subscriptions
-                               where stripe_subscription_id = $1`, [sub.id]);
+    const before = await one(
+      `select status::text, cancel_at_period_end, current_period_start from public.subscriptions
+                               where stripe_subscription_id = $1`,
+      [sub.id],
+    );
     const mails = async () =>
-      (await one<{ n: number }>(`select count(*)::int n from public.jobs where kind = 'billing_email' and organisation_id = $1`, [org.orgId])).n;
+      (
+        await one<{ n: number }>(
+          `select count(*)::int n from public.jobs where kind = 'billing_email' and organisation_id = $1`,
+          [org.orgId],
+        )
+      ).n;
     const m0 = await mails();
     const evt = rid('evt');
     const res = await send('customer.subscription.updated', fakeSub(sub.id), evt);
     expect(res.status).toBe(200);
-    const e = await one<{ status: string; error: string }>(`select status::text, error from public.stripe_events where id = $1`, [evt]);
+    const e = await one<{ status: string; error: string }>(
+      `select status::text, error from public.stripe_events where id = $1`,
+      [evt],
+    );
     expect(e).toEqual({ status: 'processed', error: 'plan change in transition; reconciliation follows' });
-    expect(await one(`select status::text, cancel_at_period_end, current_period_start from public.subscriptions
-                       where stripe_subscription_id = $1`, [sub.id])).toEqual(before);
+    expect(
+      await one(
+        `select status::text, cancel_at_period_end, current_period_start from public.subscriptions
+                       where stripe_subscription_id = $1`,
+        [sub.id],
+      ),
+    ).toEqual(before);
     expect(await mails()).toBe(m0);
     expect((await reqRow(r.request_id)).status).toBe('open');
     expect(await changesOf(sub.id)).toEqual([]);
@@ -352,7 +405,14 @@ describe('Stage 7.4b: request, schedule configuration and acceptance', () => {
     await at(hour(addMonths(A, 1)));
     await checkSubscriptions(deps, [sub.id]);
     expect((await reqRow(r.request_id)).status).toBe('applied');
-    expect((await one<{ c: boolean }>(`select cancel_at_period_end c from public.subscriptions where stripe_subscription_id = $1`, [sub.id])).c).toBe(true);
+    expect(
+      (
+        await one<{ c: boolean }>(
+          `select cancel_at_period_end c from public.subscriptions where stripe_subscription_id = $1`,
+          [sub.id],
+        )
+      ).c,
+    ).toBe(true);
   });
 });
 
@@ -371,7 +431,15 @@ describe('Stage 7.4b: switch (T-24) and Stripe failures (T-22)', () => {
     const A = '2027-08-15T09:00:00.000Z';
     const { sub, r } = await openChange('plan_basic', 'plan_business', A);
     await setSwitch(false);
-    expect(await codeOf(withdrawPlanChange(pdeps, { organisationId: (await reqOrg(r.request_id)), actorId: randomUUID(), requestId: r.request_id }))).toBe('FEATURE_DISABLED');
+    expect(
+      await codeOf(
+        withdrawPlanChange(pdeps, {
+          organisationId: await reqOrg(r.request_id),
+          actorId: randomUUID(),
+          requestId: r.request_id,
+        }),
+      ),
+    ).toBe('FEATURE_DISABLED');
     await at(hour(addMonths(A, 1)));
     const { inv } = boundary(sub.id, 'plan_business');
     await send('invoice.paid', inv);
@@ -387,7 +455,10 @@ describe('Stage 7.4b: switch (T-24) and Stripe failures (T-22)', () => {
     await at(hour(A, 24));
     stripe.scheduleFailures.create = [new FakeStripeError('rate limited', 400)];
     expect(await codeOf(request(org, 'plan_basic'))).toBe('RECONCILING');
-    const rows = await sql<{ status: string }>(`select status from public.plan_change_requests where organisation_id = $1`, [org.orgId]);
+    const rows = await sql<{ status: string }>(
+      `select status from public.plan_change_requests where organisation_id = $1`,
+      [org.orgId],
+    );
     expect(rows).toEqual([{ status: 'failed' }]);
     expect(fakeSub(sub.id).schedule).toBeNull();
     // A new request is allowed afterwards.
@@ -429,14 +500,18 @@ async function reqOrg(id: string) {
   return (await one<{ o: string }>(`select organisation_id o from public.plan_change_requests where id = $1`, [id])).o;
 }
 
-
 const piOf = (inv: { payments: { data: { payment: unknown }[] } }) =>
   (inv.payments.data[0].payment as { payment_intent: string }).payment_intent;
-const fakeSched = (id: string) => stripe.schedules.get(id) as Record<string, unknown> & { phases: { items: { price: string }[] }[] };
+const fakeSched = (id: string) =>
+  stripe.schedules.get(id) as Record<string, unknown> & { phases: { items: { price: string }[] }[] };
 const balanceOf = (orgId: string) =>
-  one<{ allowance_available: number }>(`select allowance_available from public.credit_balances where organisation_id = $1`, [orgId]);
+  one<{ allowance_available: number }>(
+    `select allowance_available from public.credit_balances where organisation_id = $1`,
+    [orgId],
+  );
 const auditCount = async (action: string, target: string) => (await audits(action, target)).length;
-const scheduleCreates = (subId: string) => stripe.scheduleCalls.filter((c) => c.op === 'create' && c.id === subId).length;
+const scheduleCreates = (subId: string) =>
+  stripe.scheduleCalls.filter((c) => c.op === 'create' && c.id === subId).length;
 
 describe('Stage 7.4b: matching fails closed (T-4, T-5, T-6)', () => {
   it('T-4: a Dashboard-made schedule to the same price — mismatch, 7.4a hold, request untouched, stalled after 24 h', async () => {
@@ -450,7 +525,11 @@ describe('Stage 7.4b: matching fails closed (T-4, T-5, T-6)', () => {
     expect(await stored(sub.id)).toMatchObject({ key: 'plan_starter', credits_per_period: 5 });
     expect((await changesOf(sub.id)).map((c) => c.field).sort()).toEqual(['credits_per_period', 'product']);
     expect((await reqRow(r.request_id)).status).toBe('open');
-    expect(await sql(`select id from public.audit_logs where action = 'billing.plan_change_mismatch' and target_id = $1`, [r.request_id])).not.toHaveLength(0);
+    expect(
+      await sql(`select id from public.audit_logs where action = 'billing.plan_change_mismatch' and target_id = $1`, [
+        r.request_id,
+      ]),
+    ).not.toHaveLength(0);
     // §9: the renewal invoice is deferred while the transition is awaited (24 h, OD-5).
     expect((await send('invoice.paid', inv)).status).not.toBe(200);
     expect(await payment(inv.id)).toEqual([]);
@@ -461,7 +540,10 @@ describe('Stage 7.4b: matching fails closed (T-4, T-5, T-6)', () => {
     expect(await auditCount('billing.review_required', `plan_change_requests:${r.request_id}`)).toBe(1);
     // After the window the 7.4a hold applies: recorded as a payment, no credits.
     await send('invoice.paid', inv);
-    expect((await payment(inv.id))[0]).toMatchObject({ billing_class: 'non_standard', non_standard_reason: 'change_pending' });
+    expect((await payment(inv.id))[0]).toMatchObject({
+      billing_class: 'non_standard',
+      non_standard_reason: 'change_pending',
+    });
     expect((await allowances(await reqOrg(r.request_id))).map((a) => a.period_index)).toEqual([0]);
     await expectTermsConsistent(sub.id);
   });
@@ -471,7 +553,9 @@ describe('Stage 7.4b: matching fails closed (T-4, T-5, T-6)', () => {
     const { sub, r } = await openChange('plan_starter', 'plan_basic', A);
     fakeSched(r.schedule_id!).phases[1].items = [{ price: PRICE.plan_business }];
     const evt = rid('evt');
-    expect((await send('subscription_schedule.updated', fakeSched(r.schedule_id!), evt)).body).toMatchObject({ outcome: 'needs_review' });
+    expect((await send('subscription_schedule.updated', fakeSched(r.schedule_id!), evt)).body).toMatchObject({
+      outcome: 'needs_review',
+    });
     expect(await auditCount('billing.plan_change_schedule_mismatch', r.request_id)).toBe(1);
     expect(await auditCount('billing.review_required', `plan_change_requests:${r.request_id}:schedule`)).toBe(1);
     expect((await reqRow(r.request_id)).status).toBe('open');
@@ -502,7 +586,13 @@ describe('Stage 7.4b: classification by period and credits (T-7, T-8, T-9, T-17)
     const A = '2028-04-07T09:00:00.000Z';
     await at(hour(A));
     const org = await customerOrg();
-    const sub = stripe.subscription({ customer: org.customer, org: org.orgId, priceId: PRICE.plan_starter, anchor: A, periodEnd: addMonths(A, 1) });
+    const sub = stripe.subscription({
+      customer: org.customer,
+      org: org.orgId,
+      priceId: PRICE.plan_starter,
+      anchor: A,
+      periodEnd: addMonths(A, 1),
+    });
     await send('customer.subscription.created', sub);
     await at(hour(A, 24));
     const r = await request(org, 'plan_basic');
@@ -511,9 +601,18 @@ describe('Stage 7.4b: classification by period and credits (T-7, T-8, T-9, T-17)
     await send('customer.subscription.updated', fakeSub(sub.id));
     await send('invoice.paid', inv);
     expect((await reqRow(r.request_id)).status).toBe('applied');
-    const old = stripe.invoice({ subscription: sub.id, priceId: PRICE.plan_starter, start: A, end: addMonths(A, 1), amount: 500, billingReason: 'subscription_create' });
+    const old = stripe.invoice({
+      subscription: sub.id,
+      priceId: PRICE.plan_starter,
+      start: A,
+      end: addMonths(A, 1),
+      amount: 500,
+      billingReason: 'subscription_create',
+    });
     expect((await send('invoice.paid', old)).body).toMatchObject({ outcome: 'processed' });
-    expect(await payment(old.id)).toEqual([{ billing_class: 'regular', status: 'paid', key: 'plan_starter', non_standard_reason: null }]);
+    expect(await payment(old.id)).toEqual([
+      { billing_class: 'regular', status: 'paid', key: 'plan_starter', non_standard_reason: null },
+    ]);
     expect((await stored(sub.id)).paid_through!.toISOString()).toBe(addMonths(A, 2));
     expect((await allowances(org.orgId)).map((a) => [a.period_index, a.granted])).toEqual([[1, 10]]);
   });
@@ -527,7 +626,10 @@ describe('Stage 7.4b: classification by period and credits (T-7, T-8, T-9, T-17)
     await send('invoice.paid', b1.inv);
     expect((await balanceOf(org.orgId)).allowance_available).toBe(20);
     // Option A: the schedule is released after acceptance, then a downgrade for the next renewal.
-    const [{ id: first }] = await sql<{ id: string }>(`select id from public.plan_change_requests where organisation_id = $1`, [org.orgId]);
+    const [{ id: first }] = await sql<{ id: string }>(
+      `select id from public.plan_change_requests where organisation_id = $1`,
+      [org.orgId],
+    );
     await scheduleReleaseJob(deps, first);
     await at(hour(addMonths(A, 1), 30));
     const r2 = await request(org, 'plan_starter');
@@ -556,14 +658,23 @@ describe('Stage 7.4b: classification by period and credits (T-7, T-8, T-9, T-17)
     expect(await codeOf(request(org, 'plan_starter'))).toBe('LEGACY_CONFIRMATION_REQUIRED');
     const r = await request(org, 'plan_starter', { legacy: true });
     expect(r.status).toBe('open');
-    expect((await one<{ v: string; f: string[] }>(`select legacy_confirmation_version v, expected_fields f from public.plan_change_requests where id = $1`, [r.request_id])))
-      .toEqual({ v: LEGACY_CONFIRMATION_VERSION, f: ['credits_per_period', 'interval', 'product'].filter((x) => x !== 'credits_per_period') });
+    expect(
+      await one<{ v: string; f: string[] }>(
+        `select legacy_confirmation_version v, expected_fields f from public.plan_change_requests where id = $1`,
+        [r.request_id],
+      ),
+    ).toEqual({
+      v: LEGACY_CONFIRMATION_VERSION,
+      f: ['credits_per_period', 'interval', 'product'].filter((x) => x !== 'credits_per_period'),
+    });
     await at(hour(addMonths(A, 12)));
     const { inv } = boundary(sub.id, 'plan_starter');
     await send('invoice.paid', inv);
     expect((await reqRow(r.request_id)).status).toBe('applied');
     expect(await stored(sub.id)).toMatchObject({ key: 'plan_starter', interval: 'month', credits_per_period: 5 });
-    expect(await payment(inv.id)).toEqual([{ billing_class: 'regular', status: 'paid', key: 'plan_starter', non_standard_reason: null }]);
+    expect(await payment(inv.id)).toEqual([
+      { billing_class: 'regular', status: 'paid', key: 'plan_starter', non_standard_reason: null },
+    ]);
     const al = await allowances(org.orgId);
     expect(al.filter((a) => a.period_index === 12)).toEqual([{ period_index: 12, granted: 5, status: 'active' }]);
     await send('invoice.paid', inv);
@@ -595,7 +706,9 @@ describe('Stage 7.4b: classification by period and credits (T-7, T-8, T-9, T-17)
     (stripe.invoices.get(inv.id) as Record<string, unknown>).status = 'open';
     await send('invoice.payment_failed', inv);
     expect((await reqRow(r.request_id)).status).toBe('applied');
-    expect(await payment(inv.id)).toEqual([{ billing_class: 'regular', status: 'failed', key: 'plan_business', non_standard_reason: null }]);
+    expect(await payment(inv.id)).toEqual([
+      { billing_class: 'regular', status: 'failed', key: 'plan_business', non_standard_reason: null },
+    ]);
     expect((await allowances(org.orgId)).map((a) => a.period_index)).toEqual([0]);
     (stripe.invoices.get(inv.id) as Record<string, unknown>).status = 'paid';
     await send('invoice.paid', inv);
@@ -628,7 +741,9 @@ describe('Stage 7.4b: schedule events, concurrency and release (T-10 to T-15)', 
     const { sub, r } = await openChange('plan_starter', 'plan_basic', A);
     await at(hour(addMonths(A, 1)));
     boundary(sub.id, 'plan_basic');
-    const results = await Promise.all(Array.from({ length: 10 }, () => send('customer.subscription.updated', fakeSub(sub.id))));
+    const results = await Promise.all(
+      Array.from({ length: 10 }, () => send('customer.subscription.updated', fakeSub(sub.id))),
+    );
     expect(results.every((x) => x.status === 200)).toBe(true);
     expect((await termsRows(sub.id)).filter((t) => t.source === 'plan_change')).toHaveLength(1);
     expect(await auditCount('billing.plan_change_applied', r.request_id)).toBe(1);
@@ -657,7 +772,14 @@ describe('Stage 7.4b: schedule events, concurrency and release (T-10 to T-15)', 
       expect(['schedule_released', 'schedule_detached']).toContain(row.status_reason);
       expect(row.stripe_released_at).not.toBeNull();
       expect(await auditCount('billing.plan_change_withdrawn', r.request_id)).toBe(1);
-      expect((await one<{ c: boolean }>(`select cancel_at_period_end c from public.subscriptions where stripe_subscription_id = $1`, [sub.id])).c).toBe(true);
+      expect(
+        (
+          await one<{ c: boolean }>(
+            `select cancel_at_period_end c from public.subscriptions where stripe_subscription_id = $1`,
+            [sub.id],
+          )
+        ).c,
+      ).toBe(true);
       // The release job queued by R finds the ownership already ended by the released event:
       // no Stripe write.
       const before = stripe.scheduleCalls.filter((c) => c.op === 'release').length;
@@ -698,7 +820,14 @@ describe('Stage 7.4b: schedule events, concurrency and release (T-10 to T-15)', 
     await send('customer.subscription.updated', fakeSub(sub.id));
     expect((await reqRow(r2.request_id)).status).toBe('withdrawn');
     expect((await reqRow(r.request_id)).status).toBe('withdrawn');
-    expect((await one<{ c: boolean }>(`select cancel_at_period_end c from public.subscriptions where stripe_subscription_id = $1`, [sub.id])).c).toBe(true);
+    expect(
+      (
+        await one<{ c: boolean }>(
+          `select cancel_at_period_end c from public.subscriptions where stripe_subscription_id = $1`,
+          [sub.id],
+        )
+      ).c,
+    ).toBe(true);
   });
 
   it('T-15: release job fails with the schedule still attached — applied stays, new requests PROCESSING; a later released event unblocks', async () => {
@@ -709,9 +838,14 @@ describe('Stage 7.4b: schedule events, concurrency and release (T-10 to T-15)', 
     await send('invoice.paid', inv);
     const snapshot = async () => ({
       terms: await termsRows(sub.id),
-      payments: await sql(`select id, status::text, billing_class from public.payments where organisation_id = $1 order by id`, [org.orgId]),
+      payments: await sql(
+        `select id, status::text, billing_class from public.payments where organisation_id = $1 order by id`,
+        [org.orgId],
+      ),
       allowances: await allowances(org.orgId),
-      ledger: await one(`select count(*)::int n from public.credit_transactions where organisation_id = $1`, [org.orgId]),
+      ledger: await one(`select count(*)::int n from public.credit_transactions where organisation_id = $1`, [
+        org.orgId,
+      ]),
     });
     const before = await snapshot();
     stripe.scheduleFailures.release = [new FakeStripeConnectionError('timeout')];
@@ -737,9 +871,22 @@ describe('Stage 7.4b: refunds, disputes, reconciliation and replacement (T-16, T
   async function paidFirst(from: Key, to: Key, A: string) {
     await at(hour(A));
     const org = await customerOrg();
-    const sub = stripe.subscription({ customer: org.customer, org: org.orgId, priceId: PRICE[from], anchor: A, periodEnd: addMonths(A, 1) });
+    const sub = stripe.subscription({
+      customer: org.customer,
+      org: org.orgId,
+      priceId: PRICE[from],
+      anchor: A,
+      periodEnd: addMonths(A, 1),
+    });
     await send('customer.subscription.created', sub);
-    const first = stripe.invoice({ subscription: sub.id, priceId: PRICE[from], start: A, end: addMonths(A, 1), amount: AMOUNT[from], billingReason: 'subscription_create' });
+    const first = stripe.invoice({
+      subscription: sub.id,
+      priceId: PRICE[from],
+      start: A,
+      end: addMonths(A, 1),
+      amount: AMOUNT[from],
+      billingReason: 'subscription_create',
+    });
     await send('invoice.paid', first);
     await at(hour(A, 24));
     const r = await request(org, to);
@@ -790,7 +937,9 @@ describe('Stage 7.4b: refunds, disputes, reconciliation and replacement (T-16, T
     expect((await reqRow(r.request_id)).status).toBe('applied');
     const rec = await applyReconcileBatch(deps, [], [inv.id]);
     expect(rec).toMatchObject({ applied: 1, review: 0, failed: 0 });
-    expect(await payment(inv.id)).toEqual([{ billing_class: 'regular', status: 'paid', key: 'plan_basic', non_standard_reason: null }]);
+    expect(await payment(inv.id)).toEqual([
+      { billing_class: 'regular', status: 'paid', key: 'plan_basic', non_standard_reason: null },
+    ]);
     expect((await allowances(org.orgId)).map((a) => [a.period_index, a.granted])).toEqual([
       [0, 5],
       [1, 10],
@@ -848,7 +997,10 @@ describe('Stage 7.4b: refunds, disputes, reconciliation and replacement (T-16, T
     expect([a, b].filter((x) => x === 'resolved')).toHaveLength(1);
     expect([a, b].filter((x) => x !== 'resolved')).toEqual(['PROCESSING']);
     expect(scheduleCreates(sub.id)).toBe(1);
-    const [open] = await sql<{ id: string }>(`select id from public.plan_change_requests where organisation_id = $1 and status = 'open'`, [org.orgId]);
+    const [open] = await sql<{ id: string }>(
+      `select id from public.plan_change_requests where organisation_id = $1 and status = 'open'`,
+      [org.orgId],
+    );
     const [x, y] = await Promise.all([
       codeOf(request(org, 'plan_business')),
       codeOf(withdrawPlanChange(pdeps, { organisationId: org.orgId, actorId: org.userId, requestId: open.id })),
@@ -874,7 +1026,11 @@ describe('Stage 7.4b: refusals, isolation and resolver (T-20, T-21, T-22)', () =
       expect(await codeOf(request({ orgId: org.orgId, userId: u.userId }, 'plan_professional'))).toBe('FORBIDDEN');
     }
     const other = await customerOrg();
-    expect(await codeOf(withdrawPlanChange(pdeps, { organisationId: other.orgId, actorId: other.userId, requestId: r.request_id }))).toBe('FORBIDDEN');
+    expect(
+      await codeOf(
+        withdrawPlanChange(pdeps, { organisationId: other.orgId, actorId: other.userId, requestId: r.request_id }),
+      ),
+    ).toBe('FORBIDDEN');
     expect((await reqRow(r.request_id)).status).toBe('open');
   });
 
@@ -898,7 +1054,9 @@ describe('Stage 7.4b: refusals, isolation and resolver (T-20, T-21, T-22)', () =
     await at(hour(A, 24));
     stripe.loseNextCreateResponse = true;
     await codeOf(request(org, 'plan_basic'));
-    const [p] = await sql<{ id: string }>(`select id from public.plan_change_requests where organisation_id = $1`, [org.orgId]);
+    const [p] = await sql<{ id: string }>(`select id from public.plan_change_requests where organisation_id = $1`, [
+      org.orgId,
+    ]);
     await at(hour(A, 25));
     expect((await planChangeResolveJob(deps, p.id)).result).toBe('failed');
     const row = await reqRow(p.id);
@@ -916,7 +1074,9 @@ describe('Stage 7.4b: refusals, isolation and resolver (T-20, T-21, T-22)', () =
     await at(hour(A, 24));
     stripe.loseNextUpdateResponse = true;
     expect(await codeOf(request(org, 'plan_basic'))).toBe('PROCESSING');
-    const [p] = await sql<{ id: string }>(`select id from public.plan_change_requests where organisation_id = $1`, [org.orgId]);
+    const [p] = await sql<{ id: string }>(`select id from public.plan_change_requests where organisation_id = $1`, [
+      org.orgId,
+    ]);
     expect((await reqRow(p.id)).status).toBe('pending');
     await at(hour(A, 25));
     expect((await planChangeResolveJob(deps, p.id)).result).toBe('confirmed');
@@ -929,7 +1089,9 @@ describe('Stage 7.4b: refusals, isolation and resolver (T-20, T-21, T-22)', () =
     await at(hour(A, 24));
     stripe.loseNextCreateResponse = true;
     await codeOf(request(org, 'plan_basic'));
-    const [p] = await sql<{ id: string }>(`select id from public.plan_change_requests where organisation_id = $1`, [org.orgId]);
+    const [p] = await sql<{ id: string }>(`select id from public.plan_change_requests where organisation_id = $1`, [
+      org.orgId,
+    ]);
     const dup = rid('sub_sched');
     stripe.schedules.set(dup, { ...structuredClone(stripe.schedules.get(fakeSub(sub.id).schedule!)!), id: dup });
     const releases = stripe.scheduleCalls.filter((c) => c.op === 'release').length;
@@ -937,6 +1099,9 @@ describe('Stage 7.4b: refusals, isolation and resolver (T-20, T-21, T-22)', () =
     expect((await planChangeResolveJob(deps, p.id)).result).toBe('review');
     expect((await reqRow(p.id)).status).toBe('pending');
     expect(await auditCount('billing.review_required', `plan_change_requests:${p.id}:resolve`)).toBe(1);
+    expect(await jobs('billing_email', `email:billing_review_alert:plan_change_requests:${p.id}:resolve`)).toHaveLength(
+      1,
+    );
     expect(stripe.scheduleCalls.filter((c) => c.op === 'release').length).toBe(releases);
   });
 
@@ -946,10 +1111,14 @@ describe('Stage 7.4b: refusals, isolation and resolver (T-20, T-21, T-22)', () =
     await at(hour(A, 24));
     stripe.loseNextCreateResponse = true;
     await codeOf(request(org, 'plan_basic'));
-    const [p] = await sql<{ id: string }>(`select id from public.plan_change_requests where organisation_id = $1`, [org.orgId]);
+    const [p] = await sql<{ id: string }>(`select id from public.plan_change_requests where organisation_id = $1`, [
+      org.orgId,
+    ]);
     const s = stripe.schedules.get(fakeSub(sub.id).schedule!)!;
     expect((await send('subscription_schedule.created', s)).body).toMatchObject({ outcome: 'processed' });
-    const [job] = await sql<{ run_after: Date }>(`select run_after from public.jobs where idempotency_key = $1`, [`plan_change_resolve:${p.id}`]);
+    const [job] = await sql<{ run_after: Date }>(`select run_after from public.jobs where idempotency_key = $1`, [
+      `plan_change_resolve:${p.id}`,
+    ]);
     expect(job.run_after.getTime()).toBeGreaterThan(Date.now() + 10 * 60_000);
     expect((await reqRow(p.id)).stripe_schedule_id).toBeNull(); // the handler never adopts
     const foreign = { ...structuredClone(s), id: rid('sub_sched'), metadata: {} };
@@ -978,6 +1147,11 @@ describe('Stage 7.4b: hourly sweep (T-26)', () => {
     expect((await reqRow(r.request_id)).status).toBe('stalled');
     expect(await auditCount('billing.plan_change_stalled', r.request_id)).toBe(1);
     expect(await auditCount('billing.review_required', `plan_change_requests:${r.request_id}`)).toBe(1);
+    // §13: one staff alert for the stalled request, however many sweeps run.
+    await planChangeSweep(deps, { now: clock });
+    expect(await jobs('billing_email', `email:billing_review_alert:plan_change_requests:${r.request_id}`)).toHaveLength(
+      1,
+    );
   });
 
   it('T-26: a Stripe error on one subscription is counted and the run continues', async () => {
