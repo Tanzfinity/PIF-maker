@@ -19,7 +19,8 @@ import {
   requestGen,
   runGeneration,
   sql,
-  subscribe,
+  addMonths,
+  payInvoice,
   svc,
   type TestUser,
   setGenerationEnabled,
@@ -51,7 +52,47 @@ beforeAll(async () => {
 
   // Populate every organisation-owned table for A.
   const anchor = new Date(Date.now() - 3_600_000).toISOString();
-  const sub = await subscribe(A.orgId, 'plan_monthly', anchor);
+  // Stage 7.4b: test-mode prices, identical to tests/integration/db/plan-changes-db.test.ts. A's
+  // subscription is created as the webhook creates it (observe_subscription, first sight), which
+  // also writes its initial subscription_terms row.
+  const testPrices: Record<string, [string, number, string]> = {
+    plan_monthly: ['price_tplanmonthly', 200, 'month'],
+    plan_annual: ['price_tplanannual', 1800, 'year'],
+    plan_starter: ['price_tplanstarter', 500, 'month'],
+    plan_basic: ['price_tplanbasic', 700, 'month'],
+    plan_professional: ['price_tplanprofessional', 1000, 'month'],
+    plan_business: ['price_tplanbusiness', 1400, 'month'],
+  };
+  await svc('sync_stripe_prices', [
+    JSON.stringify(
+      Object.entries(testPrices).map(([key, [id, amount, interval]]) => ({
+        key,
+        stripe_price_id: id,
+        amount_minor: amount,
+        currency: 'gbp',
+        interval,
+        tax_behavior: 'inclusive',
+        active: true,
+        livemode: false,
+      })),
+    ),
+  ]);
+  const sub = { subId: `sub_${randomUUID()}`, end: addMonths(anchor, 1) };
+  await svc('observe_subscription', [
+    A.orgId,
+    sub.subId,
+    testPrices.plan_monthly[0],
+    'plan_monthly',
+    'active',
+    anchor,
+    anchor,
+    sub.end,
+    false,
+    null,
+    'webhook',
+    null,
+  ]);
+  await payInvoice(A.orgId, sub.subId, anchor, sub.end, 200);
   // Stage 7.4a: an anchor change reported by Stripe (subscription_changes) and its resolution by a
   // platform administrator (subscription_change_resolutions). The staff user belongs to no role of A.
   await svc('observe_subscription', [
@@ -74,6 +115,30 @@ beforeAll(async () => {
     A.orgId,
   ]);
   await svc('resolve_subscription_change', [change.id, staff.userId, 'stored_terms_kept', 'Fixture resolution']);
+  // A plan change request (plan_change_requests) through begin_plan_change. The plan_changes switch
+  // is on only for this call in the local test database and is switched off again at once.
+  await pool.query(`update app.feature_flags set enabled = true where key = 'plan_changes'`);
+  try {
+    await svc('begin_plan_change', [
+      A.orgId,
+      A.userId,
+      'plan_starter',
+      'rls-fixture-confirmation',
+      randomUUID(),
+      JSON.stringify({
+        subscription_id: sub.subId,
+        status: 'active',
+        price: testPrices.plan_monthly[0],
+        anchor,
+        current_period_end: sub.end,
+        cancel_at: null,
+        cancel_at_period_end: false,
+        schedule: null,
+      }),
+    ]);
+  } finally {
+    await pool.query(`update app.feature_flags set enabled = false where key = 'plan_changes'`);
+  }
   await buyPack(A.orgId, 'credits_5', 645);
   // Stage 7.2: a real signup grant for A (signup_credit_grants and its lot). The switch is on only for
   // this call in the local test database and is switched off again at once.
@@ -175,15 +240,17 @@ describe('organisation isolation', () => {
     const rows = await sql(`select tablename from pg_tables where schemaname = 'public' and not rowsecurity`);
     expect(rows).toEqual([]);
     // Table inventory: 38 after Stage 7.1, + signup_credit_grants (Stage 7.2, migration 3300),
-    // + subscription_changes and subscription_change_resolutions (Stage 7.4a, migration 3700).
-    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(41);
+    // + subscription_changes and subscription_change_resolutions (Stage 7.4a, migration 3700),
+    // + plan_change_requests and subscription_terms (Stage 7.4b, migration 3800).
+    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(43);
   });
 
   it('an outsider sees none of another organisation’s rows in any table', async () => {
     const tables = await orgScopedTables();
     // 30 after Stage 7.1, + signup_credit_grants (Stage 7.2), which is organisation-owned,
-    // + subscription_changes and subscription_change_resolutions (Stage 7.4a), both organisation-owned.
-    expect(tables.length).toBe(33);
+    // + subscription_changes and subscription_change_resolutions (Stage 7.4a), both organisation-owned,
+    // + plan_change_requests and subscription_terms (Stage 7.4b), both organisation-owned.
+    expect(tables.length).toBe(35);
     for (const t of tables) {
       const out = await asUser(B.userId, async (c) => {
         try {
@@ -716,6 +783,10 @@ const MATRIX: Record<string, string> = {
   // Stage 7.4a: billing detail, organisation admins and owners only (as payments); append-only.
   subscription_change_resolutions: '---- ---- ---- ---- r--- r---',
   subscription_changes: '---- ---- ---- ---- r--- r---',
+  // Stage 7.4b: plan changes and the terms history, organisation admins and owners only; written only
+  // by the plan-change functions (§11).
+  plan_change_requests: '---- ---- ---- ---- r--- r---',
+  subscription_terms: '---- ---- ---- ---- r--- r---',
   subscriptions: '---- ---- r--- r--- r--- r---',
   validation_results: '---- ---- r--- r--- r--- r---',
 };

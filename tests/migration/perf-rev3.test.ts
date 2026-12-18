@@ -44,6 +44,15 @@ const STAGE_73C = [
   '20261217003600_price_link_guard.sql',
 ];
 const M3700 = '20261217003700_subscription_change_safety.sql';
+/**
+ * M7_PERF_74B=1 (Stage 7.4b, spec §14 P-1): the twin is the accepted Stage 7.4a schema (3100–3700,
+ * switches off); the measured database has 3800 on top (switch `plan_changes` off). Same workload,
+ * rounds and thresholds. In addition, the invoice-path terms lookup (`subscription_terms_for_invoice`,
+ * new in 3800, so it has no "before") is timed on the measured database after each allocation and
+ * reported as added latency against the 5 ms limit.
+ */
+const with74b = process.env.M7_PERF_74B === '1';
+const M3800 = '20261217003800_plan_changes.sql';
 async function stage73cFiles(): Promise<Record<string, string>> {
   const files = await stage72Files();
   for (const f of STAGE_73C) files[f] = await readRepo(`supabase/migrations/${f}`);
@@ -154,6 +163,8 @@ async function subscriptionCycle(db: Db, s: Samples, record: boolean) {
   await timed(s, 'allocation', record, () =>
     db.svc('record_invoice_paid', [u.orgId, sub, `in_m7_${randomUUID()}`, T0, end, db.paymentJson(200)]),
   );
+  if (with74b && db.name.includes('rev3'))
+    await timed(s, 'terms_lookup', record, () => db.svc('subscription_terms_for_invoice', [u.orgId, sub, T0]));
   const args = [...(await db.prepareGeneration(u)), `gen_m7_perf_${randomUUID()}`];
   await timed(s, 'subscription_hold', record, () => db.svc('request_generation', args));
   return u;
@@ -220,7 +231,10 @@ describe('Revision 3 performance (D-R3-4)', () => {
   let rev3: Db;
 
   afterAll(async () => {
-    await saveEvidence(with74a ? 'perf-7.4a-vs-7.3c' : with72 ? 'perf-7.2-vs-7.1' : 'perf-rev3', report);
+    await saveEvidence(
+      with74b ? 'perf-7.4b-vs-7.4a' : with74a ? 'perf-7.4a-vs-7.3c' : with72 ? 'perf-7.2-vs-7.1' : 'perf-rev3',
+      report,
+    );
     if (!keep) {
       if (twin) await dropDb(twin);
       if (rev3) await dropDb(rev3);
@@ -234,7 +248,13 @@ describe('Revision 3 performance (D-R3-4)', () => {
     for (const db of [twin, rev3]) await db.setGenerationEnabled(true);
     // M7_WITH_72=1 measures the Stage 7.2 schema (3100 + 3200 + 3300, switches off) against the accepted
     // Stage 7.1 baseline: the twin then gets 3100 (identical to commit 879d8d8), not 3000.
-    if (with74a) {
+    if (with74b) {
+      const t = await applyWithCli(twin, {
+        ...(await stage73cFiles()),
+        [M3700]: await readRepo(`supabase/migrations/${M3700}`),
+      });
+      expect(t.code).toBe(0);
+    } else if (with74a) {
       const t = await applyWithCli(twin, await stage73cFiles());
       expect(t.code).toBe(0);
     } else if (with72) {
@@ -243,11 +263,17 @@ describe('Revision 3 performance (D-R3-4)', () => {
     }
     const r = await applyWithCli(
       rev3,
-      with74a
-        ? { ...(await stage73cFiles()), [M3700]: await readRepo(`supabase/migrations/${M3700}`) }
-        : with72
-          ? await stage72Files()
-          : { [MIGRATION_3100]: await migration3100() },
+      with74b
+        ? {
+            ...(await stage73cFiles()),
+            [M3700]: await readRepo(`supabase/migrations/${M3700}`),
+            [M3800]: await readRepo(`supabase/migrations/${M3800}`),
+          }
+        : with74a
+          ? { ...(await stage73cFiles()), [M3700]: await readRepo(`supabase/migrations/${M3700}`) }
+          : with72
+            ? await stage72Files()
+            : { [MIGRATION_3100]: await migration3100() },
     );
     expect(r.code).toBe(0);
 
@@ -298,6 +324,20 @@ describe('Revision 3 performance (D-R3-4)', () => {
       order,
       single: compare(merged.single.twin, merged.single.rev3),
       concurrent: compare(merged.concurrent.twin, merged.concurrent.rev3),
+      ...(with74b
+        ? {
+            terms_lookup_added_ms: Object.fromEntries(
+              (['single', 'concurrent'] as const).map((m) => {
+                const xs = merged[m].rev3.terms_lookup ?? [];
+                const p95 = r2(pct(xs, 95));
+                return [
+                  m,
+                  { samples: xs.length, p50: r2(pct(xs, 50)), p95, p99: r2(pct(xs, 99)), added_le_5ms: p95 <= 5 },
+                ];
+              }),
+            ),
+          }
+        : {}),
       rev3_reconciliation_after: recon,
       trigger_function_stats: triggerStats,
     });

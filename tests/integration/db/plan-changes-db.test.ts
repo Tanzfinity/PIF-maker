@@ -144,8 +144,13 @@ const live = (s: Started, over: Record<string, unknown> = {}) =>
     ...over,
   });
 
-const begin = (s: Started, target: string, over: Record<string, unknown> = {}, actor = s.userId, legacy: string | null = null) =>
-  svc<Record<string, unknown>>('begin_plan_change', [s.orgId, actor, target, legacy, randomUUID(), live(s, over)]);
+const begin = (
+  s: Started,
+  target: string,
+  over: Record<string, unknown> = {},
+  actor = s.userId,
+  legacy: string | null = null,
+) => svc<Record<string, unknown>>('begin_plan_change', [s.orgId, actor, target, legacy, randomUUID(), live(s, over)]);
 
 const schedId = () => `sub_sched_${randomUUID().replace(/-/g, '')}`;
 
@@ -161,10 +166,9 @@ async function openRequest(s: Started, target: string, legacy: string | null = n
 }
 
 const request = (id: string) =>
-  one<Record<string, unknown> & { status: string; schedule_owned_from: Date | null; schedule_owned_until: Date | null }>(
-    `select * from public.plan_change_requests where id = $1`,
-    [id],
-  );
+  one<
+    Record<string, unknown> & { status: string; schedule_owned_from: Date | null; schedule_owned_until: Date | null }
+  >(`select * from public.plan_change_requests where id = $1`, [id]);
 const storedTerms = (subId: string) =>
   one<{ key: string; interval: string; credits_per_period: number }>(
     `select p.key, s.interval::text, s.credits_per_period from public.subscriptions s
@@ -180,7 +184,12 @@ const termsRows = (subId: string) =>
     [subId],
   );
 const changeCount = async (subId: string) =>
-  (await one<{ n: number }>(`select count(*)::int as n from public.subscription_changes where stripe_subscription_id = $1`, [subId])).n;
+  (
+    await one<{ n: number }>(
+      `select count(*)::int as n from public.subscription_changes where stripe_subscription_id = $1`,
+      [subId],
+    )
+  ).n;
 const releaseJob = (id: string) =>
   sql(`select kind, payload from public.jobs where idempotency_key = $1`, [`schedule_release:${id}`]);
 
@@ -196,7 +205,9 @@ describe('switch plan_changes (M-3, T-24 database part)', () => {
     const s = await started('plan_starter');
     expect(await errorOf(begin(s, 'plan_business'))).toMatch(/^FEATURE_DISABLED/);
     expect(await errorOf(begin(s, 'plan_business', {}, randomUUID()))).toMatch(/^FEATURE_DISABLED/);
-    expect(await one(`select count(*)::int as n from public.plan_change_requests where organisation_id = $1`, [s.orgId])).toEqual({ n: 0 });
+    expect(
+      await one(`select count(*)::int as n from public.plan_change_requests where organisation_id = $1`, [s.orgId]),
+    ).toEqual({ n: 0 });
 
     // A request created while on: off blocks confirm and customer withdrawal, never lifecycle paths.
     await setSwitch(true);
@@ -206,7 +217,9 @@ describe('switch plan_changes (M-3, T-24 database part)', () => {
     await setSwitch(false);
     expect(await errorOf(svc('confirm_plan_change', [r.request_id, sched]))).toMatch(/^FEATURE_DISABLED/);
     expect((await request(r.request_id as string)).status).toBe('pending');
-    expect((await svc<Record<string, unknown>>('fail_plan_change', [r.request_id, 'feature_disabled'])).status).toBe('failed');
+    expect((await svc<Record<string, unknown>>('fail_plan_change', [r.request_id, 'feature_disabled'])).status).toBe(
+      'failed',
+    );
     expect((await svc<Record<string, unknown>>('mark_plan_change_released', [r.request_id, null])).released).toBe(true);
 
     const o = await openRequest(s, 'plan_basic');
@@ -228,12 +241,16 @@ describe('begin_plan_change refusals (T-21, §7.1)', () => {
     expect(await errorOf(begin(s, 'plan_monthly'))).toMatch(/^PRODUCT_UNAVAILABLE/);
     expect(await errorOf(begin(s, 'plan_annual'))).toMatch(/^PRODUCT_UNAVAILABLE/);
     expect(await errorOf(begin(s, 'credits_5'))).toMatch(/^PRODUCT_UNAVAILABLE/);
-    expect(await errorOf(begin(s, 'plan_business', { cancel_at: '2027-04-17T10:00:00Z' }))).toMatch(/^CANCELLATION_SCHEDULED/);
+    expect(await errorOf(begin(s, 'plan_business', { cancel_at: '2027-04-17T10:00:00Z' }))).toMatch(
+      /^CANCELLATION_SCHEDULED/,
+    );
     expect(await errorOf(begin(s, 'plan_business', { cancel_at_period_end: true }))).toMatch(/^CANCELLATION_SCHEDULED/);
     expect(await errorOf(begin(s, 'plan_business', { status: 'past_due' }))).toMatch(/^NOT_ACTIVE/);
     expect(await errorOf(begin(s, 'plan_business', { price: PRICE.plan_basic }))).toMatch(/^RECONCILING/);
     expect(await errorOf(begin(s, 'plan_business', { anchor: '2027-03-18T10:00:00Z' }))).toMatch(/^RECONCILING/);
-    expect(await errorOf(begin(s, 'plan_business', { current_period_end: '2027-04-18T10:00:00Z' }))).toMatch(/^RECONCILING/);
+    expect(await errorOf(begin(s, 'plan_business', { current_period_end: '2027-04-18T10:00:00Z' }))).toMatch(
+      /^RECONCILING/,
+    );
     expect(await errorOf(begin(s, 'plan_business', { schedule: schedId() }))).toMatch(/^PROCESSING/);
 
     // Roles and organisations.
@@ -254,11 +271,27 @@ describe('begin_plan_change refusals (T-21, §7.1)', () => {
     // The same idempotency key returns the same row; another organisation's key is refused.
     const key = randomUUID();
     const s2 = await started('plan_starter');
-    const a = await svc<Record<string, unknown>>('begin_plan_change', [s2.orgId, s2.userId, 'plan_basic', null, key, live(s2)]);
-    const b = await svc<Record<string, unknown>>('begin_plan_change', [s2.orgId, s2.userId, 'plan_basic', null, key, live(s2)]);
+    const a = await svc<Record<string, unknown>>('begin_plan_change', [
+      s2.orgId,
+      s2.userId,
+      'plan_basic',
+      null,
+      key,
+      live(s2),
+    ]);
+    const b = await svc<Record<string, unknown>>('begin_plan_change', [
+      s2.orgId,
+      s2.userId,
+      'plan_basic',
+      null,
+      key,
+      live(s2),
+    ]);
     expect(b.request_id).toBe(a.request_id);
     expect(b.duplicate).toBe(true);
-    expect(await errorOf(svc('begin_plan_change', [s.orgId, s.userId, 'plan_basic', null, key, live(s)]))).toMatch(/^FORBIDDEN/);
+    expect(await errorOf(svc('begin_plan_change', [s.orgId, s.userId, 'plan_basic', null, key, live(s)]))).toMatch(
+      /^FORBIDDEN/,
+    );
   });
 
   it('refuses after the cutoff, with a pending 7.4a change, without a subscription, and a legacy move without confirmation', async () => {
@@ -329,9 +362,13 @@ describe('request lifecycle and schedule ownership (§6.1, §6.4, T-19 database 
     expect(noop.noop).toBe(true);
     expect((await request(r3.request_id as string)).schedule_owned_until).toBeNull();
     // And a superseded request cannot be withdrawn, accepted or regain ownership.
-    expect((await svc<Record<string, unknown>>('withdraw_plan_change', [r1.id, 'schedule_released', null, null])).outcome).toBe('already_closed');
     expect(
-      await errorOf(pool.query(`update public.plan_change_requests set schedule_owned_until = null where id = $1`, [r1.id])),
+      (await svc<Record<string, unknown>>('withdraw_plan_change', [r1.id, 'schedule_released', null, null])).outcome,
+    ).toBe('already_closed');
+    expect(
+      await errorOf(
+        pool.query(`update public.plan_change_requests set schedule_owned_until = null where id = $1`, [r1.id]),
+      ),
     ).toMatch(/PLAN_CHANGE_IMMUTABLE/);
   });
 
@@ -354,16 +391,21 @@ describe('request lifecycle and schedule ownership (§6.1, §6.4, T-19 database 
   it('the guard: immutable fields, set-once fields, §7.1 edges, terminal states, no delete or truncate', async () => {
     const s = await started('plan_starter');
     const o = await openRequest(s, 'plan_business');
-    const upd = (set: string) => errorOf(pool.query(`update public.plan_change_requests set ${set} where id = $1`, [o.id]));
+    const upd = (set: string) =>
+      errorOf(pool.query(`update public.plan_change_requests set ${set} where id = $1`, [o.id]));
     expect(await upd(`to_credits = 99`)).toMatch(/PLAN_CHANGE_IMMUTABLE/);
-    expect(await upd(`effective_at = effective_at + interval '1 day', cutoff_at = cutoff_at + interval '1 day'`)).toMatch(/PLAN_CHANGE_IMMUTABLE/);
+    expect(
+      await upd(`effective_at = effective_at + interval '1 day', cutoff_at = cutoff_at + interval '1 day'`),
+    ).toMatch(/PLAN_CHANGE_IMMUTABLE/);
     expect(await upd(`stripe_schedule_id = 'sub_sched_other'`)).toMatch(/PLAN_CHANGE_IMMUTABLE/);
     expect(await upd(`status = 'pending'`)).toMatch(/PLAN_CHANGE_TRANSITION/);
     expect(await upd(`status = 'closed'`)).toMatch(/PLAN_CHANGE_TRANSITION/);
     expect(await upd(`status_reason = 'x'`)).toMatch(/PLAN_CHANGE_IMMUTABLE/);
     await svc('withdraw_plan_change', [o.id, 'refund', null, null]);
     expect(await upd(`status = 'open'`)).toMatch(/PLAN_CHANGE_TRANSITION/);
-    expect(await errorOf(pool.query(`delete from public.plan_change_requests where id = $1`, [o.id]))).toMatch(/immutable|not allowed|append-only|reject/i);
+    expect(await errorOf(pool.query(`delete from public.plan_change_requests where id = $1`, [o.id]))).toMatch(
+      /immutable|not allowed|append-only|reject/i,
+    );
     expect(await errorOf(pool.query(`truncate public.plan_change_requests`))).toBeTruthy();
     expect(await errorOf(pool.query(`update public.subscription_terms set credits_per_period = 1`))).toBeTruthy();
     expect(await errorOf(pool.query(`truncate public.subscription_terms`))).toBeTruthy();
@@ -411,7 +453,9 @@ describe('acceptance inside observe_subscription (A1, A2, H-1)', () => {
     expect(await releaseJob(o.id)).toEqual([{ kind: 'billing_schedule_release', payload: { request_id: o.id } }]);
     expect(await changeCount(s.subId)).toBe(0);
     // Period, status follow Stripe through the synced path.
-    expect(await one(`select current_period_start from public.subscriptions where stripe_subscription_id = $1`, [s.subId])).toEqual({
+    expect(
+      await one(`select current_period_start from public.subscriptions where stripe_subscription_id = $1`, [s.subId]),
+    ).toEqual({
       current_period_start: new Date(s.end),
     });
     // A second observation (the invoice's) changes nothing and returns the target.
@@ -421,7 +465,15 @@ describe('acceptance inside observe_subscription (A1, A2, H-1)', () => {
     expect(await storedTerms(s.subId)).toEqual({ key: 'plan_business', interval: 'month', credits_per_period: 40 });
     // No credit at acceptance: the new period is granted once, by the paid regular invoice.
     expect((await balance(s.orgId)).allowance_available).toBe(0);
-    await svc('record_invoice_paid', [s.orgId, s.subId, `in_${randomUUID()}`, s.end, addMonths(s.end, 1), paymentJson(1400), 'plan_business']);
+    await svc('record_invoice_paid', [
+      s.orgId,
+      s.subId,
+      `in_${randomUUID()}`,
+      s.end,
+      addMonths(s.end, 1),
+      paymentJson(1400),
+      'plan_business',
+    ]);
     expect((await balance(s.orgId)).allowance_available).toBe(40);
     expect(
       await one(
@@ -437,12 +489,19 @@ describe('acceptance inside observe_subscription (A1, A2, H-1)', () => {
     const s = await started('plan_starter');
     const o = await openRequest(s, 'plan_business');
     const before = await one(`select * from public.subscriptions where stripe_subscription_id = $1`, [s.subId]);
-    const auditBefore = await one<{ n: number }>(`select count(*)::int as n from public.audit_logs where organisation_id = $1`, [s.orgId]);
+    const auditBefore = await one<{ n: number }>(
+      `select count(*)::int as n from public.audit_logs where organisation_id = $1`,
+      [s.orgId],
+    );
     const res = await observe(s, 'plan_business', s.anchor, s.end, o.sched, { cancel: true });
     expect(res).toMatchObject({ status: 'in_transition', held: true });
     expect((res.terms as Record<string, unknown>).product_key).toBe('plan_starter');
-    expect(await one(`select * from public.subscriptions where stripe_subscription_id = $1`, [s.subId])).toEqual(before);
-    expect(await one(`select count(*)::int as n from public.audit_logs where organisation_id = $1`, [s.orgId])).toEqual(auditBefore);
+    expect(await one(`select * from public.subscriptions where stripe_subscription_id = $1`, [s.subId])).toEqual(
+      before,
+    );
+    expect(await one(`select count(*)::int as n from public.audit_logs where organisation_id = $1`, [s.orgId])).toEqual(
+      auditBefore,
+    );
     expect((await request(o.id)).status).toBe('open');
     expect(await changeCount(s.subId)).toBe(0);
   });
@@ -462,7 +521,11 @@ describe('acceptance inside observe_subscription (A1, A2, H-1)', () => {
       expect((res.terms as Record<string, unknown>).product_key, label).toBe('plan_starter');
       expect((await request(o.id)).status, label).toBe('open');
       expect(await changeCount(s.subId), label).toBeGreaterThan(0);
-      expect(await storedTerms(s.subId), label).toEqual({ key: 'plan_starter', interval: 'month', credits_per_period: 5 });
+      expect(await storedTerms(s.subId), label).toEqual({
+        key: 'plan_starter',
+        interval: 'month',
+        credits_per_period: 5,
+      });
       expect(await termsRows(s.subId), label).toHaveLength(1);
       expect(
         await one<{ n: number }>(
@@ -534,7 +597,10 @@ describe('acceptance inside observe_subscription (A1, A2, H-1)', () => {
     expect(res.every((r) => (r.terms as Record<string, unknown>).product_key === 'plan_business')).toBe(true);
     expect(await termsRows(s.subId)).toHaveLength(2);
     expect(
-      await one(`select count(*)::int as n from public.audit_logs where action = 'billing.plan_change_applied' and target_id = $1`, [o.id]),
+      await one(
+        `select count(*)::int as n from public.audit_logs where action = 'billing.plan_change_applied' and target_id = $1`,
+        [o.id],
+      ),
     ).toEqual({ n: 1 });
     expect(await releaseJob(o.id)).toHaveLength(1);
   });
@@ -556,15 +622,42 @@ describe('terms by period (A3, §9)', () => {
     expect(await errorOf(svc('subscription_terms_for_invoice', [other.orgId, s.subId, s.end]))).toMatch(/^FORBIDDEN/);
 
     // T-7 database part: a delayed old-period invoice records the old product and never shortens paid_through.
-    const paid = await one<{ p: Date }>(`select paid_through as p from public.subscriptions where stripe_subscription_id = $1`, [s.subId]);
+    const paid = await one<{ p: Date }>(
+      `select paid_through as p from public.subscriptions where stripe_subscription_id = $1`,
+      [s.subId],
+    );
     const inv = `in_${randomUUID()}`;
     await svc('record_invoice_paid', [s.orgId, s.subId, inv, s.anchor, s.end, paymentJson(500), 'plan_starter']);
-    expect(await one(`select p.key from public.payments v join public.credit_products p on p.id = v.credit_product_id where v.stripe_invoice_id = $1`, [inv])).toEqual({ key: 'plan_starter' });
-    expect(await one(`select paid_through as p from public.subscriptions where stripe_subscription_id = $1`, [s.subId])).toEqual(paid);
+    expect(
+      await one(
+        `select p.key from public.payments v join public.credit_products p on p.id = v.credit_product_id where v.stripe_invoice_id = $1`,
+        [inv],
+      ),
+    ).toEqual({ key: 'plan_starter' });
+    expect(
+      await one(`select paid_through as p from public.subscriptions where stripe_subscription_id = $1`, [s.subId]),
+    ).toEqual(paid);
     const failed = `in_${randomUUID()}`;
     await svc('record_payment_failed', [s.orgId, s.subId, failed, paymentJson(1400), 'plan_business']);
-    expect(await one(`select p.key, v.status::text from public.payments v join public.credit_products p on p.id = v.credit_product_id where v.stripe_invoice_id = $1`, [failed])).toEqual({ key: 'plan_business', status: 'failed' });
-    expect(await errorOf(svc('record_invoice_paid', [s.orgId, s.subId, `in_${randomUUID()}`, s.end, addMonths(s.end, 1), paymentJson(1400), 'nope']))).toMatch(/^UNKNOWN_PRODUCT/);
+    expect(
+      await one(
+        `select p.key, v.status::text from public.payments v join public.credit_products p on p.id = v.credit_product_id where v.stripe_invoice_id = $1`,
+        [failed],
+      ),
+    ).toEqual({ key: 'plan_business', status: 'failed' });
+    expect(
+      await errorOf(
+        svc('record_invoice_paid', [
+          s.orgId,
+          s.subId,
+          `in_${randomUUID()}`,
+          s.end,
+          addMonths(s.end, 1),
+          paymentJson(1400),
+          'nope',
+        ]),
+      ),
+    ).toMatch(/^UNKNOWN_PRODUCT/);
   });
 });
 
@@ -625,7 +718,9 @@ describe('withdrawal, release confirmation, sweep and staff (§4.6, §7.1, T-15 
     await setClock(hour(s.end, -3));
     const w = await svc<Record<string, unknown>>('withdraw_plan_change', [o.id, 'customer', s.userId, null]);
     expect(w).toMatchObject({ status: 'withdrawn', outcome: 'withdrawn', owner: true });
-    expect((await svc<Record<string, unknown>>('withdraw_plan_change', [o.id, 'customer', s.userId, null])).outcome).toBe('already_closed');
+    expect(
+      (await svc<Record<string, unknown>>('withdraw_plan_change', [o.id, 'customer', s.userId, null])).outcome,
+    ).toBe('already_closed');
     expect(await errorOf(begin(s, 'plan_basic', { schedule: o.sched }))).toMatch(/^PROCESSING/);
     expect(await errorOf(begin(s, 'plan_basic'))).toMatch(/^PROCESSING/);
     await svc('mark_plan_change_released', [o.id, 'evt_rel']);
@@ -638,7 +733,15 @@ describe('withdrawal, release confirmation, sweep and staff (§4.6, §7.1, T-15 
     const o = await openRequest(s, 'plan_business');
     await setClock(hour(s.end));
     await acceptAt(s, 'plan_business', o.sched);
-    await svc('record_invoice_paid', [s.orgId, s.subId, `in_${randomUUID()}`, s.end, addMonths(s.end, 1), paymentJson(1400), 'plan_business']);
+    await svc('record_invoice_paid', [
+      s.orgId,
+      s.subId,
+      `in_${randomUUID()}`,
+      s.end,
+      addMonths(s.end, 1),
+      paymentJson(1400),
+      'plan_business',
+    ]);
     await setSwitch(true);
     const liveNow = { price: PRICE.plan_business, current_period_end: addMonths(s.end, 1), schedule: o.sched };
     expect(await errorOf(begin(s, 'plan_basic', liveNow))).toMatch(/^PROCESSING/);
@@ -646,9 +749,17 @@ describe('withdrawal, release confirmation, sweep and staff (§4.6, §7.1, T-15 
     const snap = async () => ({
       terms: await termsRows(s.subId),
       stored: await storedTerms(s.subId),
-      payments: await sql(`select id, status::text, credits_granted from public.payments where organisation_id = $1 order by id`, [s.orgId]),
-      allowances: await sql(`select period_index, granted, consumed, expired, status::text from public.subscription_allowances where organisation_id = $1 order by period_index`, [s.orgId]),
-      ledger: await one(`select count(*)::int as n from public.credit_transactions where organisation_id = $1`, [s.orgId]),
+      payments: await sql(
+        `select id, status::text, credits_granted from public.payments where organisation_id = $1 order by id`,
+        [s.orgId],
+      ),
+      allowances: await sql(
+        `select period_index, granted, consumed, expired, status::text from public.subscription_allowances where organisation_id = $1 order by period_index`,
+        [s.orgId],
+      ),
+      ledger: await one(`select count(*)::int as n from public.credit_transactions where organisation_id = $1`, [
+        s.orgId,
+      ]),
     });
     const before = await snap();
     const m = await svc<Record<string, unknown>>('mark_plan_change_released', [o.id, 'evt_done']);
@@ -670,23 +781,38 @@ describe('withdrawal, release confirmation, sweep and staff (§4.6, §7.1, T-15 
     expect((a.stalled as number) + (b.stalled as number)).toBeGreaterThanOrEqual(1);
     expect(await request(o.id)).toMatchObject({ status: 'stalled', status_reason: 'not_applied_by_stripe' });
     expect(
-      await one(`select count(*)::int as n from public.audit_logs where action = 'billing.review_required' and target_id = $1`, [
-        `plan_change_requests:${o.id}`,
-      ]),
+      await one(
+        `select count(*)::int as n from public.audit_logs where action = 'billing.review_required' and target_id = $1`,
+        [`plan_change_requests:${o.id}`],
+      ),
     ).toEqual({ n: 1 });
     await svc('sweep_plan_changes', [hour(s.end, 26)]);
     expect(
-      await one(`select count(*)::int as n from public.audit_logs where action = 'billing.plan_change_stalled' and target_id = $1`, [o.id]),
+      await one(
+        `select count(*)::int as n from public.audit_logs where action = 'billing.plan_change_stalled' and target_id = $1`,
+        [o.id],
+      ),
     ).toEqual({ n: 1 });
-    // Stalled owner with an unconfirmed release is listed for the release check.
-    const later = await svc<Record<string, unknown>>('sweep_plan_changes', [hour(s.end, 27)]);
-    expect(later.unreleased as string[]).toContain(o.id);
+    // Stalled owner with an unconfirmed release is listed for the release check. The batch of 50
+    // rotates every hour (no head-of-line blocking), so behind other unreleased rows of this test
+    // database it is listed within a few hours.
+    let listed = false;
+    for (let h = 27; h < 27 + 168 && !listed; h++) {
+      const later = await svc<Record<string, unknown>>('sweep_plan_changes', [hour(s.end, h)]);
+      listed = (later.unreleased as string[]).includes(o.id);
+    }
+    expect(listed).toBe(true);
 
     const staff = await createUser();
-    expect(await errorOf(svc('resolve_stalled_plan_change', [o.id, staff.userId, 'checked in Stripe']))).toMatch(/^FORBIDDEN/);
+    expect(await errorOf(svc('resolve_stalled_plan_change', [o.id, staff.userId, 'checked in Stripe']))).toMatch(
+      /^FORBIDDEN/,
+    );
     await makePlatformAdmin(staff.userId);
     expect(await errorOf(svc('resolve_stalled_plan_change', [o.id, staff.userId, '']))).toMatch(/^REASON_REQUIRED/);
-    expect((await svc<Record<string, unknown>>('resolve_stalled_plan_change', [o.id, staff.userId, 'checked in Stripe'])).status).toBe('closed');
+    expect(
+      (await svc<Record<string, unknown>>('resolve_stalled_plan_change', [o.id, staff.userId, 'checked in Stripe']))
+        .status,
+    ).toBe('closed');
     expect(await errorOf(svc('resolve_stalled_plan_change', [o.id, staff.userId, 'again']))).toMatch(/^NOT_STALLED/);
   });
 });
@@ -699,20 +825,37 @@ describe('security (T-20 database part, S-4, S-5, S-6)', () => {
     await addMember(s.orgId, viewer.userId, 'viewer');
     const other = await createUser();
     const count = (who: string, t: string) =>
-      asUser(who, async (c) => (await c.query(`select count(*)::int as n from public.${t} where organisation_id = $1`, [s.orgId])).rows[0].n);
+      asUser(
+        who,
+        async (c) =>
+          (await c.query(`select count(*)::int as n from public.${t} where organisation_id = $1`, [s.orgId])).rows[0].n,
+      );
     expect(await count(s.userId, 'plan_change_requests')).toBe(1);
     expect(await count(s.userId, 'subscription_terms')).toBe(1);
     expect(await count(viewer.userId, 'plan_change_requests')).toBe(0);
     expect(await count(other.userId, 'subscription_terms')).toBe(0);
-    expect(await asAnon((c) => errorOf(c.query(`select 1 from public.plan_change_requests`)))).toMatch(/permission denied/);
+    expect(await asAnon((c) => errorOf(c.query(`select 1 from public.plan_change_requests`)))).toMatch(
+      /permission denied/,
+    );
     expect(
-      await asUser(s.userId, (c) => errorOf(c.query(`update public.plan_change_requests set status_reason = 'x' where id = $1`, [o.id]))),
+      await asUser(s.userId, (c) =>
+        errorOf(c.query(`update public.plan_change_requests set status_reason = 'x' where id = $1`, [o.id])),
+      ),
     ).toMatch(/permission denied/);
     expect(
-      await asUser(s.userId, (c) => errorOf(c.query(`select public.begin_plan_change($1, $2, 'plan_basic', null, gen_random_uuid(), '{}')`, [s.orgId, s.userId]))),
+      await asUser(s.userId, (c) =>
+        errorOf(
+          c.query(`select public.begin_plan_change($1, $2, 'plan_basic', null, gen_random_uuid(), '{}')`, [
+            s.orgId,
+            s.userId,
+          ]),
+        ),
+      ),
     ).toMatch(/permission denied/);
     // Another organisation's request through the service functions.
-    expect(await errorOf(svc('withdraw_plan_change', [o.id, 'customer', other.userId, null]))).toMatch(/^(FORBIDDEN|FEATURE_DISABLED)/);
+    expect(await errorOf(svc('withdraw_plan_change', [o.id, 'customer', other.userId, null]))).toMatch(
+      /^(FORBIDDEN|FEATURE_DISABLED)/,
+    );
   });
 
   it('S-5 / S-6: one signature per changed function; EXECUTE only for service_role (ACL and effective privilege)', async () => {
@@ -720,7 +863,8 @@ describe('security (T-20 database part, S-4, S-5, S-6)', () => {
       observe_subscription:
         'uuid, text, text, text, subscription_status, timestamp with time zone, timestamp with time zone, timestamp with time zone, boolean, timestamp with time zone, text, text, text',
       record_invoice_paid: 'uuid, text, text, timestamp with time zone, timestamp with time zone, jsonb, text',
-      record_invoice_non_standard: 'uuid, text, text, timestamp with time zone, timestamp with time zone, jsonb, text, text, text',
+      record_invoice_non_standard:
+        'uuid, text, text, timestamp with time zone, timestamp with time zone, jsonb, text, text, text',
       record_payment_failed: 'uuid, text, text, jsonb, text',
       record_charge_refund: 'text, text, integer, text',
       record_dispute: 'text, text, text, text',
@@ -737,7 +881,14 @@ describe('security (T-20 database part, S-4, S-5, S-6)', () => {
       sweep_plan_changes: 'timestamp with time zone',
       resolve_stalled_plan_change: 'uuid, uuid, text',
     };
-    const rows = await sql<{ proname: string; args: string; public_exec: boolean; anon: boolean; auth: boolean; service: boolean }>(
+    const rows = await sql<{
+      proname: string;
+      args: string;
+      public_exec: boolean;
+      anon: boolean;
+      auth: boolean;
+      service: boolean;
+    }>(
       `select p.proname,
               coalesce((select string_agg(format_type(a.t, null), ', ' order by a.o)
                           from unnest(p.proargtypes::oid[]) with ordinality a(t, o)), '') as args,
@@ -762,10 +913,21 @@ describe('security (T-20 database part, S-4, S-5, S-6)', () => {
               has_function_privilege('authenticated', p.oid, 'EXECUTE') as auth,
               has_function_privilege('service_role', p.oid, 'EXECUTE') as service
          from pg_proc p where p.pronamespace = 'app'::regnamespace and p.proname = any($1)`,
-      [['subscription_terms_at', 'plan_change_lock', 'plan_change_owner_audit', 'plan_change_json', 'try_accept_plan_change', 'withdraw_plan_change_for_payment', 'plan_change_requests_guard']],
+      [
+        [
+          'subscription_terms_at',
+          'plan_change_lock',
+          'plan_change_owner_audit',
+          'plan_change_json',
+          'try_accept_plan_change',
+          'withdraw_plan_change_for_payment',
+          'plan_change_requests_guard',
+        ],
+      ],
     );
     expect(priv).toHaveLength(7);
-    for (const r of priv) expect([r.public_exec, r.anon, r.auth, r.service], r.proname).toEqual([false, false, false, false]);
+    for (const r of priv)
+      expect([r.public_exec, r.anon, r.auth, r.service], r.proname).toEqual([false, false, false, false]);
   });
 
   it('S-3: for every subscription with a terms history, the stored terms equal its latest row', async () => {

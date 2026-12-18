@@ -806,7 +806,7 @@ begin
       'effective_at', r.effective_at, 'source', p_source, 'stripe_event_id', p_event_id));
   -- Option A (OD-1): release the schedule after acceptance, outside this transaction.
   perform public.enqueue_job('billing_schedule_release', s.organisation_id, jsonb_build_object('request_id', r.id),
-    'schedule_release:' || r.id::text);
+    'schedule_release:' || r.id::text, null, 3, 45);
   return 'accepted';
 end;
 $$;
@@ -846,7 +846,7 @@ begin
     select * into r from public.plan_change_requests where id = v_id;
     if r.schedule_owned_from is not null and r.schedule_owned_until is null then
       perform public.enqueue_job('billing_schedule_release', r.organisation_id, jsonb_build_object('request_id', r.id),
-        'schedule_release:' || r.id::text);
+        'schedule_release:' || r.id::text, null, 3, 45);
     end if;
   end loop;
 end;
