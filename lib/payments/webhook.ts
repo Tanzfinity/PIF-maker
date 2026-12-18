@@ -375,15 +375,6 @@ type ObservationContext = {
   open_request_count: number;
 };
 
-/** Spec §C.2, §G.1: the invoice's own period, its open request and its terms (one request). */
-type InvoiceContext = {
-  period_line: number | null;
-  period_start: string;
-  open_request: OpenPlanChange | null;
-  open_request_count: number;
-  terms: StoredTerms | null;
-};
-
 /** The single open request; more than one is an error, as the former maybeSingle() read raised. */
 function singleOpen(c: { open_request: OpenPlanChange | null; open_request_count: number }): OpenPlanChange | null {
   if (c.open_request_count > 1) throw new Error('plan_change_requests: multiple open requests');
@@ -618,59 +609,132 @@ export function classifyInvoice(
   return { regular: true, period };
 }
 
-/** The plan actually billed: the first charged line whose price is one of our plans. */
-async function billedProductKey(db: SupabaseClient, inv: Invoice): Promise<string | null> {
-  for (const l of inv.lines?.data ?? []) {
-    const price = linePrice(l);
-    if (!price || (l.amount ?? 0) < 0) continue;
-    const key = await rpc<string | null>(db, 'product_for_stripe_price', { p_price: price });
-    if (key && key.startsWith('plan_')) return key;
-  }
-  return null;
-}
-
-/**
- * Stage 7.4b (§9.1) with the performance correction (migration 3850; spec §C.2, §G.3; U-1): one
- * request for the invoice's own period (the line priced at one of our plans, else the first line,
- * else the invoice period), the open request and the stored terms of that period (terms history).
- * Called only after observe_subscription has returned, so an acceptance it made is seen; never
- * replaced by the observation's earlier open-request read. Shared by paid and failed invoices.
- */
-async function invoiceContext(
-  deps: WebhookDeps,
-  org: string,
-  subId: string,
-  inv: Invoice,
-  fallback: StoredTerms,
-): Promise<{ periodStart: number; open: OpenPlanChange | null; terms: StoredTerms }> {
-  const lines = inv.lines?.data ?? [];
-  const fallbackStart = lines[0]?.period.start ?? inv.period_start;
-  const c = await rpc<InvoiceContext>(deps.db, 'invoice_classification_context', {
-    p_org: org,
-    p_stripe_subscription_id: subId,
-    p_line_prices: lines.map((l) => linePrice(l)),
-    p_line_starts: lines.map((l) => isoFromUnix(l.period.start)),
-    p_fallback_start: isoFromUnix(fallbackStart),
-  });
-  const periodStart = c.period_line === null ? fallbackStart : lines[c.period_line - 1].period.start;
-  return { periodStart, open: singleOpen(c), terms: c.terms ?? fallback };
-}
-
 /** Stage 7.4b (§5.4, OD-5): the deferral window after the boundary while acceptance is outstanding. */
 export const DEFERRAL_WINDOW_MS = 24 * 3600 * 1000;
 
+// ---------------------------------------------------------------------------
+// Stage 7.4b Option O-1 (docs/reviews/milestone-7-stage-4b-option-o1-invoice-classification-
+// specification.md, revision 6): the invoice is classified and written in one database call.
+// The client completes the lines, extracts facts and applies no classification rule.
+// ---------------------------------------------------------------------------
+
+/** §12.5: at most 10 pages of at most 100 lines per invoice (fixed; reaching them is recorded). */
+export const INVOICE_LINE_PAGES_MAX = 10;
+export const INVOICE_LINE_PAGE_SIZE = 100;
+
 /**
- * Stage 7.4b (§5.4 step 3): an invoice for a period at or after an open request's boundary is not
- * classified until the change is accepted, for at most 24 hours after the boundary. The error
- * makes the webhook answer 500 (Stripe retries) and reconciliation retry later; nothing is recorded.
+ * §12.5: the invoice's lines and whether every line was obtained. Without `has_more` the embedded
+ * lines are the list (no Stripe call). Otherwise the listing is paged from the start; a guard (page
+ * bound, empty page with `has_more`, repeated cursor, repeated line id, oversized page) or a listing
+ * that is not a strict extension of the embedded lines makes the list incomplete. A Stripe error
+ * propagates (500, retried); unavailable lines are never classified.
  */
-function deferIfAwaitingAcceptance(deps: WebhookDeps, open: OpenPlanChange | null, periodStart: number) {
-  if (!open) return;
-  const boundary = new Date(open.effective_at).getTime();
-  const now = (deps.now?.() ?? new Date()).getTime();
-  if (boundary <= periodStart * 1000 && now < boundary + DEFERRAL_WINDOW_MS) {
-    throw new Error('PLAN_CHANGE_IN_TRANSITION: invoice deferred until the plan change is accepted');
+export async function completeInvoiceLines(
+  api: Pick<StripeApi, 'listInvoiceLines'>,
+  inv: Invoice,
+): Promise<{ lines: InvoiceLine[]; complete: boolean }> {
+  const embedded = inv.lines?.data ?? [];
+  if (inv.lines?.has_more !== true) return { lines: embedded, complete: true };
+
+  const obtained: InvoiceLine[] = [];
+  const ids = new Set<string>();
+  const cursors = new Set<string>();
+  let cursor: string | null = null;
+  let ended = false;
+  paging: for (let page = 0; page < INVOICE_LINE_PAGES_MAX; page++) {
+    const res = await api.listInvoiceLines(inv.id, cursor);
+    const oversized = res.data.length > INVOICE_LINE_PAGE_SIZE; // (f)
+    const rows = oversized ? res.data.slice(0, INVOICE_LINE_PAGE_SIZE) : res.data;
+    if (rows.length === 0 && res.has_more) break; // (c)
+    for (const l of rows) {
+      if (ids.has(l.id)) break paging; // (e): the repeated line is not added
+      ids.add(l.id);
+      obtained.push(l);
+    }
+    if (oversized) break;
+    if (!res.has_more) {
+      ended = true; // (a)
+      break;
+    }
+    const next = rows[rows.length - 1].id;
+    if (cursors.has(next)) break; // (d)
+    cursors.add(next);
+    cursor = next;
+  } // (b): the page bound ends the loop with `ended` false
+
+  const extends_ = obtained.length > embedded.length && embedded.every((l, i) => obtained[i].id === l.id);
+  if (ended && extends_) return { lines: obtained, complete: true };
+  return { lines: extends_ ? obtained : embedded, complete: false };
+}
+
+/** §4.1: the facts the database classifies. Extraction only: no classification rule. */
+export type InvoiceInput = {
+  p_lines: { price: string | null; start: string | null; end: string | null; proration: boolean; amount: number }[];
+  p_invoice: {
+    currency: string;
+    total: number | null;
+    period_start: string | null;
+    period_end: string | null;
+    lines_complete: boolean;
+  };
+};
+
+export function extractInvoiceInput(inv: Invoice, lines: InvoiceLine[], linesComplete: boolean): InvoiceInput {
+  return {
+    p_lines: lines.map((l) => ({
+      price: linePrice(l),
+      start: isoFromUnix(l.period.start),
+      end: isoFromUnix(l.period.end),
+      proration: isProration(l),
+      amount: l.amount ?? 0,
+    })),
+    p_invoice: {
+      // The value the oracle's rule 7 compares, computed with the same JavaScript expression (DV-1).
+      currency: (inv.currency ?? '').toUpperCase(),
+      total: inv.total ?? null,
+      period_start: isoFromUnix(inv.period_start),
+      period_end: isoFromUnix(inv.period_end),
+      lines_complete: linesComplete,
+    },
+  };
+}
+
+/** §4.3, §4.4: what the two database functions return. */
+type InvoicePaidResult =
+  | {
+      class: 'regular';
+      payment_id: string;
+      product_key: string;
+      period_start: string | null;
+      period_end: string | null;
+    }
+  | {
+      class: 'non_standard';
+      reason: NonStandardReason;
+      status: 'recorded' | 'duplicate';
+      payment_id: string;
+      product_key: string;
+      period_start: string | null;
+      period_end: string | null;
+    };
+type InvoiceFailedResult = { payment_id: string; product_key: string };
+
+/** §4.6: a JSON-serialised timestamptz as today's `isoFromUnix` string. */
+const isoOfTimestamp = (x: string | null) => (x === null ? null : new Date(x).toISOString());
+
+/**
+ * §12.3: the deferral and multiple-open-request errors keep today's exact stored text. Matched by
+ * prefix only; every other error is re-thrown unchanged.
+ */
+function mapInvoiceWriteError(fn: string, e: unknown): unknown {
+  const prefix = `${fn}: `;
+  if (!(e instanceof Error) || !e.message.startsWith(prefix)) return e;
+  const rest = e.message.slice(prefix.length);
+  if (rest.startsWith('PLAN_CHANGE_IN_TRANSITION:')) {
+    return new Error('PLAN_CHANGE_IN_TRANSITION: invoice deferred until the plan change is accepted');
   }
+  if (rest.startsWith('MULTIPLE_OPEN_REQUESTS:')) return new Error('plan_change_requests: multiple open requests');
+  return e;
 }
 
 async function applyInvoicePaid(id: string, deps: WebhookDeps, ctx: EventContext = NO_EVENT): Promise<Outcome> {
@@ -687,83 +751,55 @@ async function applyInvoicePaid(id: string, deps: WebhookDeps, ctx: EventContext
   // A change this read detected is alerted on its own; the invoice gets its own outcome below.
   if (o.outcome.status === 'needs_review') await alertReview(deps, o.outcome, subId);
 
-  // Stage 7.4b (§9): classified against the terms of the invoice's own period.
-  const { periodStart, open, terms } = await invoiceContext(deps, org, subId, inv, o.terms);
-  deferIfAwaitingAcceptance(deps, open, periodStart);
-
+  // O-1: lines completed (Stripe reads only), facts extracted, then one call that reads the
+  // invoice's own period, open request and terms under the balance lock, classifies and writes.
+  const { lines, complete } = await completeInvoiceLines(deps.api, inv);
+  const input = extractInvoiceInput(inv, lines, complete);
   const payment = paymentJsonFromInvoice(inv, deps.taxMode);
-  let cls = classifyInvoice(inv, terms, o.held, deps.taxMode);
-  if (cls.regular) {
-    try {
-      const res = await rpc<{ payment_id: string }>(deps.db, 'record_invoice_paid', {
-        p_org: org,
-        p_stripe_subscription_id: subId,
-        p_stripe_invoice_id: inv.id,
-        p_period_start: isoFromUnix(cls.period.start),
-        p_period_end: isoFromUnix(cls.period.end),
-        p_payment: payment,
-        p_product_key: terms.product_key,
-      });
-      await rpc(deps.db, 'link_payment_charge', {
-        p_payment: res.payment_id,
-        p_payment_intent: payment.payment_intent,
-        p_charge: payment.charge,
-      });
-      // First invoice: the subscription has started. Renewals: only the regular billing cycle.
-      const template =
-        inv.billing_reason === 'subscription_create'
-          ? 'subscription_started'
-          : inv.billing_reason === 'subscription_cycle'
-            ? 'subscription_renewed'
-            : null;
-      if (template) {
-        await queueBillingEmail(deps.db, org, {
-          template,
-          object: inv.id,
-          plan: terms.product_key,
-          amount_minor: payment.amount_total_minor,
-          period_start: isoFromUnix(cls.period.start),
-          period_end: isoFromUnix(cls.period.end),
-        });
-      }
-      return processed(org);
-    } catch (e) {
-      // Defence in depth: a change recorded between the read and the write holds the invoice.
-      if (!(e instanceof Error && /CHANGE_PENDING/.test(e.message))) throw e;
-      cls = { regular: false, reason: 'change_pending', period: cls.period };
-    }
-  }
-
-  // Non-standard (§E): recorded and linked for refunds and disputes, never grants, never extends
-  // paid_through. Amounts are clamped to zero for credit invoices (payments amounts are >= 0).
-  const res = await rpc<{ status: 'recorded' | 'duplicate'; billing_class?: string; payment_id: string }>(
-    deps.db,
-    'record_invoice_non_standard',
-    {
+  let res: InvoicePaidResult;
+  try {
+    res = await rpc<InvoicePaidResult>(deps.db, 'record_subscription_invoice_paid', {
       p_org: org,
       p_stripe_subscription_id: subId,
       p_stripe_invoice_id: inv.id,
-      p_period_start: isoFromUnix(cls.period.start),
-      p_period_end: isoFromUnix(cls.period.end),
-      p_payment: {
-        ...payment,
-        amount_subtotal_minor: Math.max(payment.amount_subtotal_minor, 0),
-        amount_tax_minor: Math.max(payment.amount_tax_minor, 0),
-        amount_total_minor: Math.max(payment.amount_total_minor, 0),
-      },
-      p_billed_product_key: await billedProductKey(deps.db, inv),
-      p_reason: cls.reason,
-      p_product_key: terms.product_key,
-    },
-  );
+      p_lines: input.p_lines,
+      p_invoice: input.p_invoice,
+      p_payment: payment,
+      p_held: o.held,
+      p_tax_mode: deps.taxMode,
+    });
+  } catch (e) {
+    throw mapInvoiceWriteError('record_subscription_invoice_paid', e);
+  }
   await rpc(deps.db, 'link_payment_charge', {
     p_payment: res.payment_id,
     p_payment_intent: payment.payment_intent,
     p_charge: payment.charge,
   });
-  // A repeat (invoice.paid and invoice.payment_succeeded, or reconciliation) raises no second review.
+  if (res.class === 'regular') {
+    // First invoice: the subscription has started. Renewals: only the regular billing cycle.
+    const template =
+      inv.billing_reason === 'subscription_create'
+        ? 'subscription_started'
+        : inv.billing_reason === 'subscription_cycle'
+          ? 'subscription_renewed'
+          : null;
+    if (template) {
+      await queueBillingEmail(deps.db, org, {
+        template,
+        object: inv.id,
+        plan: res.product_key,
+        amount_minor: payment.amount_total_minor,
+        period_start: isoOfTimestamp(res.period_start),
+        period_end: isoOfTimestamp(res.period_end),
+      });
+    }
+    return processed(org);
+  }
+  // Non-standard (7.4a §E): recorded and linked for refunds and disputes, never grants, never
+  // extends paid_through. A repeat raises no second review.
   if (res.status === 'duplicate') return processed(org, 'invoice already recorded');
-  return review(`non-standard subscription invoice: ${cls.reason}`, org);
+  return review(`non-standard subscription invoice: ${res.reason}`, org);
 }
 
 async function applyInvoiceFailed(id: string, deps: WebhookDeps, ctx: EventContext = NO_EVENT): Promise<Outcome> {
@@ -776,21 +812,27 @@ async function applyInvoiceFailed(id: string, deps: WebhookDeps, ctx: EventConte
   if (!o.terms) return o.outcome;
   const org = o.outcome.organisationId as string;
   if (o.outcome.status === 'needs_review') await alertReview(deps, o.outcome, subId);
-  // Stage 7.4b (§9.2): the failed payment names the product of its own period.
-  const { periodStart, open, terms } = await invoiceContext(deps, org, subId, inv, o.terms);
-  deferIfAwaitingAcceptance(deps, open, periodStart);
-  // Recorded, never grants credits, never moves paid_through. A paid invoice later replaces it.
-  await rpc(deps.db, 'record_payment_failed', {
-    p_org: org,
-    p_stripe_subscription_id: subId,
-    p_stripe_invoice_id: inv.id,
-    p_payment: paymentJsonFromInvoice(inv, deps.taxMode),
-    p_product_key: terms.product_key,
-  });
+  // O-1 (U-1, O1-D4 = A): the same helper as the paid path, under the balance lock. Recorded,
+  // never grants credits, never moves paid_through. A paid invoice later replaces it.
+  const { lines, complete } = await completeInvoiceLines(deps.api, inv);
+  const input = extractInvoiceInput(inv, lines, complete);
+  let res: InvoiceFailedResult;
+  try {
+    res = await rpc<InvoiceFailedResult>(deps.db, 'record_subscription_invoice_failed', {
+      p_org: org,
+      p_stripe_subscription_id: subId,
+      p_stripe_invoice_id: inv.id,
+      p_lines: input.p_lines,
+      p_invoice: input.p_invoice,
+      p_payment: paymentJsonFromInvoice(inv, deps.taxMode),
+    });
+  } catch (e) {
+    throw mapInvoiceWriteError('record_subscription_invoice_failed', e);
+  }
   await queueBillingEmail(deps.db, org, {
     template: 'renewal_failed',
     object: inv.id,
-    plan: terms.product_key,
+    plan: res.product_key,
     amount_minor: inv.amount_due ?? inv.total ?? 0,
   });
   return processed(org, 'payment failed');

@@ -13,6 +13,11 @@
 
 do $$
 begin
+  if exists (select 1 from pg_proc p
+              where p.pronamespace = 'public'::regnamespace
+                and p.proname in ('record_subscription_invoice_paid', 'record_subscription_invoice_failed')) then
+    raise exception 'M7_4B_PERF_ROLLBACK_CHECK_FAILED: roll back 20261218003860 first (O-1 invoice write functions exist)';
+  end if;
   if to_regprocedure('public.subscription_observation_context(uuid, text, text)') is null
      or to_regprocedure('public.invoice_classification_context(uuid, text, text[], timestamptz[], timestamptz)') is null then
     raise exception 'M7_4B_PERF_ROLLBACK_CHECK_FAILED: the 3850 read-context functions are not both present';

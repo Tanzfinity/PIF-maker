@@ -132,13 +132,13 @@ const reqStatus = async (id: string) =>
 const eventError = async (eventId: string) =>
   (await one<{ error: string | null }>(`select error from public.stripe_events where id = $1`, [eventId])).error;
 
+// Option O-1 (migration 3860, O1-D11): the C-2 read, the classification and the write are one call.
 const REGULAR_PAID = [
   'rpc/begin_stripe_event',
   'rpc/org_for_stripe_customer',
   'rpc/subscription_observation_context',
   'rpc/observe_subscription',
-  'rpc/invoice_classification_context',
-  'rpc/record_invoice_paid',
+  'rpc/record_subscription_invoice_paid',
   'rpc/link_payment_charge',
   'rpc/enqueue_job',
   'rpc/finish_stripe_event',
@@ -199,7 +199,7 @@ afterAll(async () => {
 
 // ---------------------------------------------------------------------------
 describe('request sequence (T-17 functional part)', () => {
-  it('a regular invoice.paid makes exactly nine PostgREST requests, in this order (renewal and first sight)', async () => {
+  it('a regular invoice.paid makes exactly eight PostgREST requests (O-1), in this order (renewal and first sight)', async () => {
     const A = '2030-01-03T09:00:00.000Z';
     // First sight: the invoice arrives before any subscription event.
     await at(hour(A));
@@ -243,7 +243,7 @@ describe('request sequence (T-17 functional part)', () => {
     }
   });
 
-  it('invoice.payment_failed (U-1) uses the same context: eight requests, product of its own period', async () => {
+  it('invoice.payment_failed (U-1) uses the same context: seven requests (O-1), product of its own period', async () => {
     const A = '2030-01-05T09:00:00.000Z';
     const { sub } = await started('plan_starter', A);
     await at(hour(addMonths(A, 1)));
@@ -256,8 +256,7 @@ describe('request sequence (T-17 functional part)', () => {
       'rpc/org_for_stripe_customer',
       'rpc/subscription_observation_context',
       'rpc/observe_subscription',
-      'rpc/invoice_classification_context',
-      'rpc/record_payment_failed',
+      'rpc/record_subscription_invoice_failed',
       'rpc/enqueue_job',
       'rpc/finish_stripe_event',
     ]);
@@ -275,8 +274,8 @@ describe('acceptance ordering and historical terms (T-10, T-14 under U-1)', () =
     const res = await send('invoice.paid', inv);
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ outcome: 'processed' });
-    // The context request is after observe_subscription (spec §D.2).
-    expect(res.trace.indexOf('rpc/invoice_classification_context')).toBeGreaterThan(
+    // The context (inside the O-1 call since 3860) is read after observe_subscription (spec §D.2).
+    expect(res.trace.indexOf('rpc/record_subscription_invoice_paid')).toBeGreaterThan(
       res.trace.indexOf('rpc/observe_subscription'),
     );
     expect(res.trace.indexOf('rpc/subscription_observation_context')).toBeLessThan(

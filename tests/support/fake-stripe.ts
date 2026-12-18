@@ -12,6 +12,7 @@ import {
   type Charge,
   type Dispute,
   type Invoice,
+  type InvoiceLinePage,
   type Price,
   type StripeApi,
   type SchedulePhasesUpdate,
@@ -78,6 +79,18 @@ export class FakeStripe implements StripeApi {
   /** The next update succeeds at "Stripe" but its response is lost (connection error). */
   loseNextUpdateResponse = false;
   private scheduleByKey = new Map<string, Any>();
+  // --- Stage 7.4b Option O-1 (§12.5): embedded line page and line listing ---------------------
+  /** The embedded `lines` of a retrieved invoice hold at most this many lines (Stripe: 10). */
+  embeddedLineLimit = 10;
+  /** Page size of `listInvoiceLines` (Stripe: the requested limit, 100). */
+  linePageSize = 100;
+  /** Every `listInvoiceLines` call, in order. */
+  lineListCalls: { id: string; startingAfter: string | null }[] = [];
+  /** Fault: a Stripe error on the n-th listing call (1-based) of each listing, counted per invoice. */
+  lineListErrorOnPage: number | null = null;
+  /** Fault modes: a per-invoice pager replacing the regular listing (see `lineFaultPager`). */
+  linePagers = new Map<string, (startingAfter: string | null, call: number) => InvoiceLinePage>();
+  private lineCallsByInvoice = new Map<string, number>();
   /** Stripe's clock for schedule timestamps (tests align it with the database clock). */
   clock: () => number = () => Math.floor(Date.now() / 1000);
 
@@ -335,7 +348,41 @@ export class FakeStripe implements StripeApi {
   }
   retrieveCheckoutSession = (id: string) => this.get<CheckoutSession>(this.sessions, id);
   retrieveSubscription = (id: string) => this.get<Subscription>(this.subscriptions, id);
-  retrieveInvoice = (id: string) => this.get<Invoice>(this.invoices, id);
+  /**
+   * The stored invoice holds every line; the retrieved copy embeds at most `embeddedLineLimit`
+   * of them with `has_more`, as Stripe does. A stored `has_more: true` is kept as set.
+   */
+  retrieveInvoice = async (id: string) => {
+    const inv = await this.get<Invoice>(this.invoices, id);
+    const list = inv.lines as unknown as { data: unknown[]; has_more?: boolean } | undefined;
+    if (list && Array.isArray(list.data)) {
+      const more = list.data.length > this.embeddedLineLimit || list.has_more === true;
+      list.data = list.data.slice(0, this.embeddedLineLimit);
+      list.has_more = more;
+    }
+    return inv;
+  };
+  /** Pages every stored line with `linePageSize` and `startingAfter`, or a fault pager's pages. */
+  listInvoiceLines = async (id: string, startingAfter: string | null): Promise<InvoiceLinePage> => {
+    this.lineListCalls.push({ id, startingAfter });
+    const call = (this.lineCallsByInvoice.get(id) ?? 0) + 1;
+    this.lineCallsByInvoice.set(id, startingAfter === null ? 1 : call);
+    const n = startingAfter === null ? 1 : call;
+    if (this.lineListErrorOnPage !== null && n === this.lineListErrorOnPage) {
+      throw new FakeStripeError(`line listing failed on page ${n}`, 500);
+    }
+    const pager = this.linePagers.get(id);
+    if (pager) return structuredClone(pager(startingAfter, n));
+    const stored = this.invoices.get(id);
+    if (!stored) throw new Error(`no such object ${id}`);
+    const all = ((stored.lines as { data?: { id: string }[] } | undefined)?.data ?? []) as { id: string }[];
+    const from = startingAfter === null ? 0 : all.findIndex((l) => l.id === startingAfter) + 1;
+    const data = all.slice(from, from + this.linePageSize);
+    return structuredClone({
+      data: data as unknown as InvoiceLinePage['data'],
+      has_more: from + data.length < all.length,
+    });
+  };
   retrieveCharge = (id: string) => this.get<Charge>(this.charges, id);
   retrieveDispute = (id: string) => this.get<Dispute>(this.disputes, id);
   retrievePrice = (id: string) => this.get<Price>(this.prices, id);
@@ -582,4 +629,62 @@ export class FakeStripe implements StripeApi {
     sub.cancel_at_period_end = true;
     return structuredClone(sub);
   }
+}
+
+/**
+ * Stage 7.4b Option O-1 (§12.5): pagers for the listing fault modes. `all` is the invoice's full
+ * line list (as stored), `e` the embedded count, `size` the page size.
+ *
+ *   empty_page        the first page is empty with has_more (guard c)
+ *   repeat_page       the second page repeats the first (repeated cursor / ids, guards d and e)
+ *   repeat_id         a page repeats a line id already listed (guard e)
+ *   oversized         the first page holds size + 1 lines (guard f)
+ *   inconsistent      the listing's first line differs from the embedded first line (P-5)
+ *   short             the listing ends with fewer lines than the embedded page (P-1)
+ *   equal             the listing ends with exactly the embedded lines (P-2)
+ *   endless           every page has has_more (page bound b)
+ */
+export type LineFault =
+  'empty_page' | 'repeat_page' | 'repeat_id' | 'oversized' | 'inconsistent' | 'short' | 'equal' | 'endless';
+
+export function lineFaultPager(
+  mode: LineFault,
+  all: { id: string }[],
+  e: number,
+  size = 100,
+): (startingAfter: string | null, call: number) => InvoiceLinePage {
+  const page = (rows: { id: string }[], more: boolean): InvoiceLinePage => ({
+    data: rows as unknown as InvoiceLinePage['data'],
+    has_more: more,
+  });
+  const regular = (list: { id: string }[], startingAfter: string | null) => {
+    const from = startingAfter === null ? 0 : list.findIndex((l) => l.id === startingAfter) + 1;
+    const rows = list.slice(from, from + size);
+    return page(rows, from + rows.length < list.length);
+  };
+  return (startingAfter, call) => {
+    switch (mode) {
+      case 'empty_page':
+        return page([], true);
+      case 'repeat_page':
+        return page(all.slice(0, size), true);
+      case 'repeat_id': {
+        if (call === 1) return page(all.slice(0, size), true);
+        return page([all[0], ...all.slice(size, 2 * size - 1)], true);
+      }
+      case 'oversized':
+        return page(all.slice(0, size + 1), all.length > size + 1);
+      case 'inconsistent':
+        return regular([{ ...all[0], id: `${all[0].id}_x` }, ...all.slice(1)], startingAfter);
+      case 'short':
+        return regular(all.slice(0, Math.max(e - 1, 0)), startingAfter);
+      case 'equal':
+        return regular(all.slice(0, e), startingAfter);
+      case 'endless':
+        return page(
+          Array.from({ length: size }, (_, i) => ({ ...all[i % all.length], id: `il_endless_${call}_${i}` })),
+          true,
+        );
+    }
+  };
 }

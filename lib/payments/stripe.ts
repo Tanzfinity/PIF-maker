@@ -21,6 +21,10 @@ export type Dispute = Stripe.Dispute;
 export type Price = Stripe.Price;
 export type StripeEvent = Stripe.Event;
 export type SubscriptionSchedule = Stripe.SubscriptionSchedule;
+/** Stage 7.4b Option O-1 (§12.5): one line of an invoice, as embedded or as listed. */
+export type InvoiceLineItem = Stripe.InvoiceLineItem;
+/** Stage 7.4b Option O-1 (§12.5): one page of an invoice's line listing. */
+export type InvoiceLinePage = { data: InvoiceLineItem[]; has_more: boolean };
 /** Stage 7.4b (§8.2): the only update shape PIF Studio sends to a subscription schedule. */
 export type SchedulePhasesUpdate = Stripe.SubscriptionScheduleUpdateParams;
 
@@ -30,6 +34,11 @@ export interface StripeApi {
   retrieveCheckoutSession(id: string): Promise<CheckoutSession>;
   retrieveSubscription(id: string): Promise<Subscription>;
   retrieveInvoice(id: string): Promise<Invoice>;
+  /**
+   * Stage 7.4b Option O-1 (§12.5): one page (limit 100) of an invoice's lines, after the line id
+   * `startingAfter` (null: from the start). A read only.
+   */
+  listInvoiceLines(id: string, startingAfter: string | null): Promise<InvoiceLinePage>;
   retrieveCharge(id: string): Promise<Charge>;
   retrieveDispute(id: string): Promise<Dispute>;
   retrievePrice(id: string): Promise<Price>;
@@ -80,6 +89,13 @@ export function createStripeApi(
     retrieveCheckoutSession: (id) => client.checkout.sessions.retrieve(id, { expand: ['line_items'] }),
     retrieveSubscription: (id) => client.subscriptions.retrieve(id),
     retrieveInvoice: (id) => client.invoices.retrieve(id, { expand: ['payments'] }),
+    listInvoiceLines: async (id, startingAfter) => {
+      const res = await client.invoices.listLineItems(id, {
+        limit: LIST_LIMIT,
+        ...(startingAfter ? { starting_after: startingAfter } : {}),
+      });
+      return { data: res.data, has_more: res.has_more };
+    },
     retrieveCharge: (id) => client.charges.retrieve(id),
     retrieveDispute: (id) => client.disputes.retrieve(id),
     retrievePrice: (id) => client.prices.retrieve(id),
