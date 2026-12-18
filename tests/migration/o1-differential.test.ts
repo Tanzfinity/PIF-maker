@@ -17,25 +17,16 @@
  * Local stack, synthetic data, fake Stripe only. Phases: O1_DIFF_PHASE=all (default) | keep (do not
  * drop the twins or stop the containers, for inspection).
  */
-import { spawn, execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ROOT, applyWithCli, bind, closeHarness, createDb, dropDb, readRepo, stage72Files } from './harness';
+import { ROOT, bind, closeHarness, dropDb } from './harness';
+import { buildTwin, docker, startProxy, startRest, waitReady } from './o1-twins';
 
 const KEEP = process.env.O1_DIFF_PHASE === 'keep';
-const FILES_74 = [
-  '20261217003400_catalogue_offered.sql',
-  '20261217003500_catalogue_tiers.sql',
-  '20261217003600_price_link_guard.sql',
-  '20261217003700_subscription_change_safety.sql',
-  '20261217003800_plan_changes.sql',
-  '20261218003850_invoice_read_context.sql',
-];
-const M3860 = '20261218003860_invoice_write_classification.sql';
-
 /** The suites replayed (§13 "Scenarios"): every invoice case of the existing suites, and O-1's own. */
 export const SUITES = (
   process.env.O1_DIFF_SUITES ??
@@ -55,73 +46,6 @@ const SIDES = {
   N: { db: 'm7_o1_n', container: 'pif-o1-rest-n', port: 54382, proxy: 54392 },
 } as const;
 type Side = keyof typeof SIDES;
-
-const docker = (args: string[]) => execFileSync('docker', args, { encoding: 'utf8' }).trim();
-
-/** The local stack's PostgREST configuration with only the database name changed (never printed). */
-function startRest(side: Side, dir: string) {
-  const s = SIDES[side];
-  const env = JSON.parse(
-    docker(['inspect', 'supabase_rest_pif-studio', '--format', '{{json .Config.Env}}']),
-  ) as string[];
-  const lines = env
-    .filter((e) => e.startsWith('PGRST_'))
-    .map((e) => (e.startsWith('PGRST_DB_URI=') ? e.replace(/\/[A-Za-z0-9_]+$/, `/${s.db}`) : e));
-  const envFile = path.join(dir, `${side}.env`);
-  writeFileSync(envFile, lines.join('\n') + '\n', { mode: 0o600 });
-  chmodSync(envFile, 0o600);
-  try {
-    docker(['rm', '-f', s.container]);
-  } catch {
-    /* none */
-  }
-  docker([
-    'run',
-    '-d',
-    '--name',
-    s.container,
-    '--network',
-    'supabase_network_pif-studio',
-    '-p',
-    `127.0.0.1:${s.port}:3000`,
-    '--env-file',
-    envFile,
-    'postgrest/postgrest:v16.7',
-  ]);
-  rmSync(envFile);
-}
-
-async function waitReady(port: number) {
-  for (let i = 0; i < 100; i++) {
-    const ok = await fetch(`http://127.0.0.1:${port}/`).then(
-      (r) => r.status < 500,
-      () => false,
-    );
-    if (ok) return;
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  throw new Error(`PostgREST on ${port} not ready`);
-}
-
-/** `/rest/v1/<path>` → PostgREST `/<path>`, as the local gateway does. */
-function startProxy(from: number, to: number) {
-  const server = http.createServer((req, res) => {
-    const target = (req.url ?? '/').replace(/^\/rest\/v1/, '') || '/';
-    const up = http.request(
-      { host: '127.0.0.1', port: to, path: target, method: req.method, headers: req.headers },
-      (r) => {
-        res.writeHead(r.statusCode ?? 502, r.headers);
-        r.pipe(res);
-      },
-    );
-    up.on('error', () => {
-      res.writeHead(502);
-      res.end();
-    });
-    req.pipe(up);
-  });
-  return new Promise<http.Server>((resolve) => server.listen(from, '127.0.0.1', () => resolve(server)));
-}
 
 function runSide(side: Side, out: string): Promise<{ code: number; log: string }> {
   const s = SIDES[side];
@@ -273,20 +197,9 @@ describe('O-T6 differential harness (R at 3850 + reference code, N at 3860 + O-1
     try {
       // --- twins -----------------------------------------------------------------------------
       for (const side of ['R', 'N'] as Side[]) {
-        const db = await createDb(SIDES[side].db.replace(/^m7_/, ''));
-        const files = await stage72Files();
-        for (const f of FILES_74) files[f] = await readRepo(`supabase/migrations/${f}`);
-        if (side === 'N') files[M3860] = await readRepo(`supabase/migrations/${M3860}`);
-        const r = await applyWithCli(db, files);
-        expect(r.code, r.output).toBe(0);
-        const o1 = await db.sql(`select 1 from pg_proc where proname = 'record_subscription_invoice_paid'`);
-        expect(o1.length).toBe(side === 'N' ? 1 : 0);
-        const flags = await db.sql<{ enabled: boolean }>(
-          `select enabled from app.feature_flags where key in ('plan_changes', 'credit_rollover', 'signup_credits')`,
-        );
-        expect(flags.every((f) => !f.enabled)).toBe(true);
+        const db = await buildTwin(SIDES[side].db.replace(/^m7_/, ''), side === 'N');
         await db.close();
-        startRest(side, work);
+        startRest(SIDES[side], work);
         await waitReady(SIDES[side].port);
         servers.push(await startProxy(SIDES[side].proxy, SIDES[side].port));
       }
@@ -377,7 +290,10 @@ describe('O-T6 differential harness (R at 3850 + reference code, N at 3860 + O-1
         }
       }
       await closeHarness();
-      if (existsSync(path.join(work, 'R.env'))) rmSync(path.join(work, 'R.env'));
+      for (const side of ['R', 'N'] as Side[]) {
+        const f = path.join(work, `${SIDES[side].container}.env`);
+        if (existsSync(f)) rmSync(f);
+      }
     }
   }, 3_600_000);
 });

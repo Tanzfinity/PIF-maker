@@ -55,19 +55,29 @@ export function o1Env(o: {
   taxMode?: WebhookDeps['taxMode'];
 }) {
   let trace: string[] = [];
+  /**
+   * Optional interleaving points (O-T9b): `before` runs before a traced request is sent, `after`
+   * once its response has arrived and before the caller sees it. Test code only.
+   */
+  const hooks: { before?: (p: string) => Promise<void>; after?: (p: string) => Promise<void> } = {};
   const db: SupabaseClient = createClient(o.restUrl, o.serviceKey, {
     auth: { persistSession: false },
     global: {
-      fetch: (input: RequestInfo | URL, init?: RequestInit) => {
+      fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
         const path = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
           .pathname;
-        trace.push(path.replace(/^\/rest\/v1\//, '').replace(/^\//, ''));
-        return fetch(input, init);
+        const p = path.replace(/^\/rest\/v1\//, '').replace(/^\//, '');
+        trace.push(p);
+        if (hooks.before) await hooks.before(p);
+        const res = await fetch(input, init);
+        if (hooks.after) await hooks.after(p);
+        return res;
       },
     },
   });
   const stripe = o.stripe ?? new FakeStripe();
   const env = {
+    hooks,
     pool: o.pool,
     db,
     stripe,
