@@ -122,6 +122,8 @@ migrations (`20261215001000`). The checker that evaluates them is `lib/regulator
 | `credit_products` | `key unique`, `kind` (`subscription`,`credit_pack`), `credits`, `amount_minor` (list price, tax-inclusive), `currency`, `interval`, `stripe_price_id unique`, `stripe_livemode`, `tax_behavior`, `active` (recognised), `sellable` (offered; default true; `check (not sellable or active)`, migration 3400; `check (not sellable or interval is distinct from 'year')`, migration 3500) | Approved products seeded by migration 1700; the four monthly tiers `plan_starter`/`plan_basic`/`plan_professional`/`plan_business` added and `plan_monthly`/`plan_annual` retired from sale by migration 3500 (Stage 7.3b, D61/D64). Stripe price linked only through `sync_stripe_prices`, which refuses any mismatch; the link (`stripe_price_id`, `stripe_livemode`) cannot change once a checkout session, subscription or payment references the product (`credit_products_price_guard`, `PRICE_LINKED`, migration 3600, Stage 7.3c); never deleted once referenced. `active` keeps a price recognised by webhooks and reconciliation; `sellable` only gates new checkouts (Stage 7.3a). Commercial terms are immutable (`credit_products_terms_guard`) and every change is audited (`credit_products_audit`, migration 3500) |
 | `subscriptions` | `stripe_subscription_id unique`, `credit_product_id`, `status`, `interval`, `billing_cycle_anchor`, `current_period_start/end`, `cancel_at_period_end`, `canceled_at`, `entitlement_start`, **`paid_through`**, `credits_per_period` | Partial unique: one non-terminal subscription per organisation. Since migration 3700 (Stage 7.4a) the protected terms (`credit_product_id`, `interval`, `billing_cycle_anchor`, `credits_per_period`, `entitlement_start`) are written only on insert, or by `sync_subscription` when Stripe reports the same values; a difference goes to `subscription_changes` |
 | `subscription_changes` | `organisation_id`, `subscription_id` (composite FK with the organisation), `stripe_subscription_id`, `field` (`product`,`price`,`interval`,`anchor`,`credits_per_period`), `stored_value`, `reported_value`, `stored_product_key`, `reported_price_id`, `reported_product_key`, `fingerprint`, `occurrence`, `source` (`webhook`,`invoice`,`reconciliation`), `stripe_event_id`, `detected_at` | Migration 3700. Append-only (`reject_mutation`, `reject_truncate`); `unique (subscription_id, fingerprint, occurrence)`; written only by `observe_subscription`. Pending = no resolution |
+| `plan_change_requests` | `organisation_id`, `subscription_id` (composite FK), `stripe_subscription_id`, `from_/to_product_id`, `from_/to_stripe_price_id`, `from_/to_interval`, `from_/to_credits`, `expected_fields`, `effective_at`, `expected_anchor`, `cutoff_at` (= `effective_at` − 1 h), `stripe_schedule_id`, `schedule_owned_from/until`, `status` (`pending`,`open`,`superseded`,`withdrawn`,`applied`,`failed`,`stalled`,`closed`), `status_reason`, `supersedes_request_id`, `legacy_confirmation_version`, `requested_by`, `idempotency_key unique`, `applied_*`, `withdrawn_at`, `stripe_released_at` | Migration 3800 (Stage 7.4b). Written only by the plan-change functions; guard trigger: immutable fields, set-once fields, legal transitions only, no delete or truncate. Partial unique indexes: one current schedule owner per schedule and per subscription; one creator per schedule; at most one `pending` and one `open` request per subscription |
+| `subscription_terms` | `organisation_id`, `subscription_id` (composite FK), `effective_from`, `credit_product_id`, `interval`, `credits_per_period`, `source` (`initial`,`plan_change`), `request_id unique` | Migration 3800. Append-only terms history: an `initial` row (backfilled for existing subscriptions, inserted at first sight) and one `plan_change` row per accepted request, from its renewal. Invoices are classified by the row in force at their period start |
 | `subscription_change_resolutions` | `change_id unique`, `organisation_id`, `outcome` (`stripe_reverted`,`subscription_ended`,`stored_terms_kept`), `resolved_by`, `note` (3–500), `resolved_at` | Migration 3700. Append-only; one per change; written only by `resolve_subscription_change` |
 | `subscription_allowances` | `subscription_id`, `period_index`, `period_start/end`, `granted`, `consumed`, `held`, `expired`, `restricted` (dispute hold, D8), `status` | `unique(subscription_id, period_index)`, `consumed + held + expired + restricted <= granted` |
 | `credit_balances` | `organisation_id pk`, `purchased_available`, `purchased_held`, `purchased_restricted` (dispute hold, D8), `allowance_available` (cache) | `>= 0` CHECKs. The lock row. Restricted credits are unavailable for generation. |
@@ -169,6 +171,7 @@ create policy x_update on x for update to authenticated using (…'editor') with
   `rate_limit_buckets`.
 - **Admins and owners read, nobody writes through the API (migration 3700):**
   `subscription_changes`, `subscription_change_resolutions` (as `payments`); both append-only.
+  Since migration 3800 also `plan_change_requests` and `subscription_terms`.
 - **Read-only to all authenticated users:** `regulatory_profiles`, `regulatory_rules`,
   `credit_products`.
 
@@ -208,6 +211,18 @@ use 60-second signed URLs issued after a SHA-256 re-check.
   (R-opt); internal `app.subscription_change_pending`, `app.subscription_terms`. One marked branch
   each added to `record_invoice_paid` (`CHANGE_PENDING`), `void_allowance_for_refund`,
   `app.dispute_hold` and `app.dispute_release` (non-standard payments touch no allowance).
+- Stage 7.4b (migration 3800, service role only): `plan_changes_enabled` (switch, read-only),
+  `begin_plan_change`, `record_plan_change_schedule`, `fail_plan_change`, `confirm_plan_change`,
+  `withdraw_plan_change`, `mark_plan_change_released`, `audit_plan_change_schedule`,
+  `subscription_terms_for_invoice`, `plan_change_request_for_period`, `sweep_plan_changes`,
+  `resolve_stalled_plan_change` (platform admin id supplied by the caller; N10 open). Replaced with
+  new signatures (dropped exactly and recreated, grants re-applied): `observe_subscription`
+  (+ `p_stripe_schedule_id`, acceptance), `record_invoice_paid`, `record_invoice_non_standard` and
+  `record_payment_failed` (+ `p_product_key`). One marked hook each in `record_charge_refund` and
+  `record_dispute` (P12 withdrawal). Internal: `app.try_accept_plan_change`,
+  `app.subscription_terms_at`, `app.withdraw_plan_change_for_payment`, `app.plan_change_lock`,
+  `app.plan_change_json`, `app.plan_change_owner_audit`. No function writes credits, the ledger,
+  lots or allowances. Switch row `plan_changes` (off) in `app.feature_flags`.
 - Jobs: `enqueue_job`, `claim_jobs`, `complete_job`, `fail_job`, `requeue_job`, `cancel_job`.
 - Operations: `consume_rate_limit`.
 - Milestone 6 Stage 2 (migrations 2200, 2300; service role only): `integrity_sweep_batch` (documents

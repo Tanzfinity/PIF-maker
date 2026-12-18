@@ -58,7 +58,7 @@ This is a status review only (`docs/reviews/milestone-6-assessment.md`). **No de
 | # | Topic | Category | Status at 2026-12-15 | Blocks |
 |---|---|---|---|---|
 | D5 | Purchased-credit dormancy and expiry wording | Legal, Com, Owner | Open. No expiry in code; wording not written | Live payments |
-| D7 | Plan switching (now: between the monthly tiers, and legacy to tier) | Com, Owner | **Approved 2026-12-17 (P1, P2, P7, P8; see the Stage 7.4b decisions below):** changes at the next renewal, requested in the application by owners and administrators; portal switching stays disabled. Not implemented: Stage 7.4b is not authorised. Legal review of the customer terms (D30) still open | Live payments (also D30, implementation) |
+| D7 | Plan switching (now: between the monthly tiers, and legacy to tier) | Com, Owner | **Approved 2026-12-17 (P1, P2, P7, P8; see the Stage 7.4b decisions below):** changes at the next renewal, requested in the application by owners and administrators; portal switching stays disabled. **Implemented 2026-12-18 in Stripe test mode, fakes only, behind the switch `plan_changes` (off)** (Stage 7.4b, migration 3800); awaiting independent review, V1 (OD-8) and owner acceptance. Legal review of the customer terms (D30) still open | Live payments (also D30, implementation) |
 | D11 | OpenAI DPA, retention, EU residency, transfer assessment | Priv, Legal, Owner | Open. AI gate off; mock only | AI activation |
 | D13 | Qualified review of regulatory profiles, rules and templates | Reg, Owner | Open. GB, NI and EU v1 are **draft** (checked in the database) | Profile approval, launch, D37 |
 | D25 | AI cost ceiling vs subscriber allowance | Com, Owner | Open. Placeholders in place | AI activation |
@@ -322,6 +322,15 @@ Result: PASSED, with findings F-P14-1 to F-P14-6 for a future specification (`do
 Stage 7.4b implementation is **not authorised**.
 
 **Stage 7.4b specification corrections (2026-12-17, documentation only).** After a read-only implementation readiness assessment (baseline `0532ea8`), the technical specification was corrected: H-1 (accepted plan re-read so the sync step cannot restore the old plan), M-1 (exact function signatures, grants and rollback), M-2 (status wording), M-3 (switch `plan_changes`, off by default, enforced in the database), M-4 (Stripe authorisation gates G-1 to G-5), L-3 (hourly sweep scheduling) and L-4 (subscription events during a transition); see specification §20. No decision above is changed and none is added. The corrected specification **awaits independent review and owner approval as the implementation baseline**. Implementation, migration 3800, Stripe operations and V1 stay **not authorised**; production readiness is not achieved.
+
+**Stage 7.4b implementation (2026-12-18, controlled implementation authorisation; baseline specification `2ec84d5`).** Implemented on branch `claude/trusting-newton-z6kose`: migration 3800 with its guarded rollback, application layer, schedule event handling, release, resolver and hourly sweep jobs, credits page Plan section and plan-change notice templates (test transport only; not queueable before D78). Fake Stripe only. See `docs/reviews/milestone-7-stage-4b-implementation-report.md`. Status:
+- the switch `plan_changes` stays **off**; nothing turns it on;
+- no real Stripe operation was made (gates G-1 to G-5 not used); V1 not executed;
+- no hosted migration, deployment or customer e-mail;
+- OD-2b (allowance restoration, migration 3900) is **not implemented**; R-D4b stays NOT APPROVED;
+- N10 is **not resolved**: `resolve_stalled_plan_change` takes the platform admin id from its server-side caller and does not check MFA (test mode only);
+- one implementation deviation for owner review: the sweep's `pending` and `unreleased` batches rotate hourly instead of oldest first (prevents head-of-line blocking; report §14).
+**Not accepted.** Awaiting independent review and explicit owner acceptance.
 
 **OD-2b allowance restoration: specification prepared (2026-12-17; no approval recorded).** `docs/reviews/milestone-7-stage-4b-allowance-restoration-specification.md` describes the mechanism:
 - two-administrator propose and approve;

@@ -173,6 +173,7 @@ customer.
 | `invoice.payment_failed` | Record a failed payment. No credits; `paid_through` is not moved. A later non-standard payment of the same invoice turns the row into a paid non-standard one. |
 | `charge.refunded` | `record_charge_refund` with the charge's **cumulative** refunded amount (§6) |
 | `charge.dispute.*` | `record_dispute` (§6) |
+| `subscription_schedule.created` / `updated` / `released` / `canceled` / `aborted` (Stage 7.4b, §5.2) | Retrieve the schedule, **observe its subscription first**, then act only for the schedule's current owner request: a creation-window `created` queues the resolver (15 min); a foreign schedule goes to review; an `updated` schedule that no longer matches its request is audited and reviewed; `released`/`canceled`/`aborted` confirm the release, and withdraw an `open` request before its renewal. `completed` and `expiring` are informational. **The endpoint is not subscribed to these events yet (gate G-1, not authorised).** |
 
 **Ordering.** Stripe does not guarantee event order. The test-mode run (§9) found a real case:
 `invoice.payment_succeeded` was processed after a dispute and reset the payment to `paid`. Since
@@ -188,8 +189,8 @@ goes to review.
 
 ### 5.1 Subscription changes made in Stripe (Stage 7.4a, D76-A)
 
-The application never changes a subscription's terms in Stripe, and plan switching is not
-offered (Stage 7.4b, D7/D65). Staff can still change a subscription in the Stripe Dashboard, and
+The application changes a subscription's plan only through a plan change at renewal (Stage 7.4b,
+§5.2), which is switched off. Staff can still change a subscription in the Stripe Dashboard, and
 a change there may bill a proration. Since Stage 7.4a (migration 3700,
 `docs/reviews/milestone-7-stage-4a-implementation-report.md`):
 
@@ -219,6 +220,39 @@ a change there may bill a proration. Since Stage 7.4a (migration 3700,
   raised again). A resolution changes no subscription field. If the difference is still there
   after `stripe_reverted`, the next read records a new occurrence and a new review. See the
   runbook, `docs/operations/jobs.md` §5a.
+
+### 5.2 Plan changes at renewal (Stage 7.4b; implemented, switched off)
+
+Specification: `docs/reviews/milestone-7-stage-4b-technical-specification.md` (baseline
+`2ec84d5`). Report: `docs/reviews/milestone-7-stage-4b-implementation-report.md`. Migration 3800.
+
+- **Switch `plan_changes` (off).** Read first by the server actions (`plan_changes_enabled()`,
+  before any Stripe call) and enforced again by `begin_plan_change`, customer
+  `withdraw_plan_change` and `confirm_plan_change`. With it off the credits page shows no
+  plan-change control. System paths keep working: acceptance, system withdrawals, release,
+  resolver (which never confirms while off), sweep and staff resolution.
+- **Request (owners and admins).** The target is a product key; prices, schedule ids and the
+  renewal boundary are resolved on the server. `begin_plan_change` records a `pending` request;
+  the application creates a subscription schedule from the subscription (idempotency key
+  `plan-change:create:<request>`, metadata `pif_request_id`, `organisation_id`), records its id at
+  once, sets the two phases exactly as P14 verified (current price to the renewal, then the
+  target, `proration_behavior: none`, `end_behavior: release`) and confirms (`open`). A
+  replacement updates the same schedule; ownership passes on confirm. Customer withdrawal
+  releases the schedule. Changes close one hour before renewal.
+- **Acceptance** happens inside `observe_subscription` only when the subscription, schedule id,
+  target price, interval and anchor all match the request (A2, fail closed); otherwise the 7.4a
+  hold applies. The stored terms are re-read after acceptance and must equal the target (H-1,
+  `PL003`). A `subscription_terms` row records the new terms from the renewal; invoices are
+  classified by the terms of their own period, and a renewal invoice is deferred (500, retried)
+  for up to 24 hours while acceptance is outstanding (OD-5).
+- **After acceptance** the schedule is released by the `billing_schedule_release` job (Option A,
+  OD-1). New requests are refused (`PROCESSING`) until the release is confirmed.
+- **Credits.** No new credit source. The new quantity is granted by the existing allowance path
+  for periods paid by regular invoices; downgrades take effect at renewal (D60). A full refund or
+  lost dispute of the current period withdraws an open request (P12); D6 and D8 are unchanged.
+- **Stripe operations.** Tests use `tests/support/fake-stripe.ts` only. Real schedule operations,
+  the endpoint's `subscription_schedule.*` subscription and V1 need separate authorisation
+  (gates G-1 to G-5).
 
 After a webhook is applied, the handler queues the matching billing email (§11). Emails are sent
 by a background job, so a delivery problem never fails or repeats a webhook.
@@ -308,6 +342,13 @@ whole platform into one 45 s lease:
    current-period top-up that every subscription read and step 2 already perform, for periods
    paid by regular invoices. Failures are counted and listed (Stripe id and error code) in the job
    result and logged; one failure does not stop the batch. Not run with `billing_fanout` off.
+
+Stage 7.4b adds the hourly `billing_plan_change_sweep` (key `plan_change_sweep:YYYY-MM-DD:HH`,
+enqueued by the five-minute tick; no new cron entry): it marks `open` requests still unaccepted
+24 hours after their renewal as `stalled` (one review), observes subscriptions with an open
+request (reconciliation R), queues the resolver for `pending` requests older than 15 minutes, and
+confirms or restarts unconfirmed releases (a dead release job raises one review). Batches of 50;
+the pending and unreleased lists rotate every hour so stuck rows cannot starve newer ones.
 
 Each step is idempotent: a batch that is retried, or that overlaps another because the set of
 subscribers changed during the day, grants nothing twice. (Step 4 grants nothing of its own.) Billing rules, prices and credit amounts

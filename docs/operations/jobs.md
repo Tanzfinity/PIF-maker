@@ -47,6 +47,7 @@ behaviour; this is a database update that needs the same approval as any product
 | `job_lanes` | Due order instead of billing, documents, rendering lanes with ageing (120 s). |
 | `billing_fanout` | One `billing_daily` job does all billing instead of batches of 50. |
 | `pdf_generation` | Final generation is refused. **Stays off in every non-test environment (D37).** |
+| `plan_changes` | Customers cannot request, replace, withdraw or confirm plan changes (Stage 7.4b). System paths (acceptance, release, resolver, sweep, staff) keep working. **Off; turning it on needs owner authorisation, V1 and acceptance.** |
 
 `JOB_RENDER_CAP` (default 3) limits rendering jobs per drain while other kinds are due.
 
@@ -121,6 +122,35 @@ resolve the change. Customers are not notified automatically (D78, the general b
 5. The daily `billing_subscription_check` jobs list their failures (Stripe id and error code) in
    the job result. A repeated failure for one subscription usually means it no longer exists in
    Stripe; check it there.
+
+## 5b. Plan changes at renewal (Stage 7.4b; switch `plan_changes` off)
+
+Job kinds (billing lane 0, 45 s, three attempts):
+
+| Kind | Key | Does |
+|---|---|---|
+| `billing_schedule_release` | `schedule_release:<request>` | Releases the schedule its request still owns (after acceptance or a system withdrawal) and confirms the release. Ownership ended → done, no Stripe call |
+| `billing_plan_change_resolve` | `plan_change_resolve:<request>` | Settles a `pending` request after a crash or timeout; adopts a schedule only after every check, otherwise fails closed (stays `pending`, one review) |
+| `billing_plan_change_sweep` | `plan_change_sweep:<YYYY-MM-DD>:<HH>` | Hourly, from the five-minute tick: stalls requests unaccepted 24 h after renewal, reconciliation R, resolver for old `pending` rows, release confirmation |
+
+Staff alerts (`billing_review_alert`, one per object): acceptance mismatch, `stalled`, foreign
+schedule, resolver fail-closed (`plan_change_requests:<id>:resolve`), dead release job
+(`plan_change_requests:<id>:release`). Customer plan-change e-mails are not sent (D78); the
+credits page is the customer's record.
+
+1. **Stalled request** (Stripe did not apply the change at renewal; the 7.4a hold usually applies
+   too). Check the subscription and schedule in the Stripe Dashboard (**test mode**), resolve the
+   7.4a change as in §5a, then close the request:
+   `select public.resolve_stalled_plan_change('<request>', '<platform admin user id>', '<note>');`
+   The admin id is supplied by the caller and MFA is not checked in the database (N10, production
+   blocker); use it only from server-side tooling in test mode.
+2. **Dead release job.** New plan changes for that subscription stay refused until the release is
+   confirmed. Check the schedule in Stripe; Stripe releases it at the following renewal, and the
+   `released` event or the next sweep then confirms it. Do not release real schedules by hand
+   without authorisation (gate G-3).
+3. **Resolver review** (a `pending` request that could not be settled). It stays `pending` and
+   blocks new requests for that subscription. Inspect the candidate schedules in Stripe; do not
+   delete records. A fix needs a reviewed procedure; none is automated.
 
 ## 6. Things to check after an incident
 
