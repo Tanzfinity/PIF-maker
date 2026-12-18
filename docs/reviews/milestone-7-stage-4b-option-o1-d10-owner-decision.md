@@ -1,9 +1,12 @@
 # Milestone 7 — Stage 7.4b: O1-D10 owner decision (implementation authorisation for Option O-1)
 
-**Status: PREPARED — AWAITING EXPLICIT OWNER APPROVAL.**
-- This document proposes a decision. It does not record one.
-- Nothing here authorises implementation until the owner approves O1-D10 explicitly.
+**Status: O1-D10 APPROVED BY THE OWNER (2026-12-18).**
+- The owner approved the decision of §2 exactly as worded, with the scope of §3, the exclusions of §4, the safeguards of §5, the performance gate of §6, the stop conditions of §7 and the sequence of §8 (owner approval, §11).
+- Prepared in commit `2b615dd`; approval recorded in the following documentation commit.
+- **O1-D7 and O-4 are NOT approved.** The performance gate (§6, specification §18 criterion 10) is not yet complete; work stops before step 9 with a decision pack for O1-D7 and O-4.
 - Stage 7.4b is NOT ACCEPTED. Production is not authorised.
+
+O1-D10 APPROVED — CONTROLLED LOCAL IMPLEMENTATION AUTHORISED — O1-D7 AND O-4 NOT APPROVED — PERFORMANCE GATE NOT YET COMPLETE — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
 
 **Date:** 2026-12-18
 
@@ -41,7 +44,7 @@
 > - does **not** authorise production, preview deployment, hosted database migration, live Stripe, customer e-mail or live AI processing;
 > - does not accept Stage 7.4b. Acceptance needs the independent audit and a separate owner acceptance (§18 criterion 12).
 
-**Owner response required:** approve, approve with amendments, or reject. This applies in particular to the blocker in §9.1.
+**Owner response (2026-12-18):** approved as worded. On the blocker of §9.1 the owner chose Option 1: O1-D10 now; O1-D7 and O-4 are separate decisions, to be presented in a decision pack before step 9.
 
 ---
 
@@ -261,4 +264,18 @@ Documentation only:
 **Not performed:**
 - no Stripe, database, checkout, benchmark or deployment operation.
 
-O1-D10 OWNER DECISION PREPARED — AWAITING EXPLICIT OWNER APPROVAL — O-1 REVISION 6 BASELINE — NO IMPLEMENTATION AUTHORISED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
+---
+
+## 11. Owner approval (2026-12-18)
+
+The owner formally approved O1-D10 with this wording:
+
+> **O1-D10 — Authorise controlled implementation of Option O-1 against specification revision 6 (`90223744177b92dad2642fdee38620069807854c`).** The owner authorises the implementation and local verification of Option O-1 exactly as specified in revision 6, limited to the scope of §3, under the safeguards of §5, the performance gate of §6, the stop conditions of §7 and the implementation sequence of §8 of this record. This authorisation covers only local disposable databases and Stripe fakes. It does not change any approved design decision, D-R3-4 or its thresholds, or the acceptance criteria of specification §18. It excludes all work listed in §4. It does not authorise production or preview deployment, hosted database migrations, live Stripe operations or real customer billing, customer e-mails, live AI processing, paid infrastructure or services, any feature-switch activation, OD-2b allowance restoration or migration 3900, or any unapproved design or architectural change. This approval does not accept Stage 7.4b.
+
+**Conditions given with the approval:**
+- Steps 1 to 8 of §8 are authorised, with every diagnostic and test that does not need O1-D7 or O-4.
+- **Before step 9**, work stops and a decision pack for O1-D7 (the temporary detached checkout of `2ec84d5`) and O-4 (the measurement protocol) is presented. Neither is approved by this decision.
+- No detached checkout, no formal Option B comparison, no unapproved measurement method, no substitute comparison, and acceptance criterion 10 is not marked complete.
+- The migration file name is the specification's, `20261218003860_invoice_write_classification.sql` (§9.2).
+
+O1-D10 APPROVED — CONTROLLED LOCAL IMPLEMENTATION AUTHORISED — O1-D7 AND O-4 NOT APPROVED — PERFORMANCE GATE NOT YET COMPLETE — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
