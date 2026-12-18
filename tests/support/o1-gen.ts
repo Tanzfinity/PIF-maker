@@ -225,4 +225,3 @@ export function gen(r: R, ps = PS, pe = PE): Gen {
       : null;
   return { inv, all, mode, terms, held, tax, request };
 }
-

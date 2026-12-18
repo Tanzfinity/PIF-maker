@@ -30,7 +30,10 @@ let start: string;
 
 const hashOf = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 
+const returned = () => (globalThis as { __o1Returned?: unknown[] }).__o1Returned;
+
 beforeEach(async (ctx) => {
+  returned()?.splice(0);
   const name = `${ctx.task.file?.name ?? ''} > ${ctx.task.fullName ?? ctx.task.name}`;
   const h = hashOf(name);
   seedIds(parseInt(h.slice(0, 6), 16));
@@ -40,7 +43,7 @@ beforeEach(async (ctx) => {
 afterEach(async (ctx) => {
   seedIds(null);
   const name = `${ctx.task.file?.name ?? ''} > ${ctx.task.fullName ?? ctx.task.name}`;
-  const snap = await canonicalSnapshot(pool, start);
+  const snap = await canonicalSnapshot(pool, start, [...(returned() ?? [])]);
   writeFileSync(
     path.join(out, `${hashOf(name)}.json`),
     JSON.stringify({ name, state: ctx.task.result?.state ?? 'unknown', snap }),

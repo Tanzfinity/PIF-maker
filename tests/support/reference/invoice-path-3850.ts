@@ -364,4 +364,25 @@ export async function referenceReconcileInvoices(deps: WebhookDeps, invoices: st
 
 /** The 3850 helpers, exposed for the O-T5 comparisons (C-2 period, billed product, deferral). */
 export const reference = { invoiceContext, deferIfAwaitingAcceptance, billedProductKey, linePrice };
-export const REFERENCE_COPIED = ["NO_EVENT", "review", "processed", "rpc", "alertReview", "DUPLICATE_SUBSCRIPTION", "OpenPlanChange", "singleOpen", "invoiceSubscriptionId", "InvoiceLine", "linePrice", "isProration", "DEFERRAL_WINDOW_MS", "InvoiceContext", "invoiceContext", "deferIfAwaitingAcceptance", "billedProductKey", "applyInvoicePaid", "applyInvoiceFailed", "tally"] as const;
+export const REFERENCE_COPIED = [
+  'NO_EVENT',
+  'review',
+  'processed',
+  'rpc',
+  'alertReview',
+  'DUPLICATE_SUBSCRIPTION',
+  'OpenPlanChange',
+  'singleOpen',
+  'invoiceSubscriptionId',
+  'InvoiceLine',
+  'linePrice',
+  'isProration',
+  'DEFERRAL_WINDOW_MS',
+  'InvoiceContext',
+  'invoiceContext',
+  'deferIfAwaitingAcceptance',
+  'billedProductKey',
+  'applyInvoicePaid',
+  'applyInvoiceFailed',
+  'tally',
+] as const;

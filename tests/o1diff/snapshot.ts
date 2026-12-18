@@ -117,7 +117,8 @@ function realTimeMarker(lo: number, hi: number) {
   return walk;
 }
 
-export async function canonicalSnapshot(pool: Pool, start: string) {
+/** `returned`: the webhook results and reconciliation objects the test recorded, in order (§13 O-T6). */
+export async function canonicalSnapshot(pool: Pool, start: string, returned: unknown[] = []) {
   const end = (await pool.query<{ t: string }>(`select clock_timestamp()::text as t`)).rows[0].t;
   const ms = (x: string) => new Date(x.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00')).getTime();
   const marker = realTimeMarker(ms(start) - 1000, ms(end) + 1000);
@@ -186,19 +187,26 @@ export async function canonicalSnapshot(pool: Pool, start: string) {
     ).rows,
   );
   // Organisation anchors inside other anchors (users) are themselves mapped.
-  for (const [id, a] of anchor) anchor.set(id, a.replace(UUID_G, (u) => anchor.get(u) ?? u));
+  for (const [id, a] of anchor)
+    anchor.set(
+      id,
+      a.replace(UUID_G, (u) => anchor.get(u) ?? u),
+    );
 
   const out: Record<string, unknown[]> = {};
   const raw: [string, Row[]][] = [];
   for (const [table, q] of TABLES) {
-    const rows = (await pool.query<{ r: Row }>(q, q.includes('$2') ? [orgs, start] : [orgs])).rows.map((x) => marker(x.r) as Row);
+    const rows = (await pool.query<{ r: Row }>(q, q.includes('$2') ? [orgs, start] : [orgs])).rows.map(
+      (x) => marker(x.r) as Row,
+    );
     raw.push([table, rows.map((r) => mapValue(r, (u) => anchor.get(u) ?? u) as Row)]);
   }
+  raw.push(['__returned', returned.map((r) => mapValue(marker(r), (u) => anchor.get(u) ?? u) as Row)]);
   // Remaining ids: sorted by content with those ids blanked, then numbered by first appearance.
   const rest = new Map<string, string>();
   for (const [table, rows] of raw) {
     const key = (r: Row) => JSON.stringify(mapValue(r, (u) => (isId(u) ? '#' : u)));
-    rows.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+    if (table !== '__returned') rows.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
     out[table] = rows.map(
       (r) =>
         mapValue(r, (u) => {

@@ -7,9 +7,12 @@
  * Only imports from test code are redirected on R; an application module that imports webhook.ts
  * itself (lib/payments/jobs.ts, plan-change-jobs.ts) keeps the production module, so a
  * reconciliation run through the job runner would fail on R and show as a difference.
- * The setup file seeds Stripe ids, fixes the clocks and writes a canonical snapshot per test.
+ * The setup file seeds Stripe ids and writes a canonical snapshot per test. Files run one at a time
+ * in the order of O1_DIFF_FILES on both sides (never vitest's duration cache, which differs
+ * between the two runs): a test may read global state that earlier files left (platform admins).
  */
 import { defineConfig, type Plugin } from 'vitest/config';
+import { BaseSequencer, type TestSpecification } from 'vitest/node';
 import path from 'node:path';
 
 const root = import.meta.dirname;
@@ -32,6 +35,17 @@ function referenceSide(): Plugin {
   };
 }
 
+const FILES = (process.env.O1_DIFF_FILES ?? '').split(',').filter(Boolean);
+
+/** The same file order on R and N: the order of O1_DIFF_FILES. */
+class ListedOrder extends BaseSequencer {
+  async sort(files: TestSpecification[]) {
+    const at = (f: TestSpecification) => FILES.indexOf(path.relative(root, f.moduleId));
+    if (files.some((f) => at(f) < 0)) throw new Error('a test file is not in O1_DIFF_FILES');
+    return [...files].sort((a, b) => at(a) - at(b));
+  }
+}
+
 const side = process.env.O1_DIFF_SIDE;
 if (side !== 'R' && side !== 'N') throw new Error('O1_DIFF_SIDE must be R or N');
 
@@ -44,7 +58,8 @@ export default defineConfig({
     },
   },
   test: {
-    include: (process.env.O1_DIFF_FILES ?? '').split(',').filter(Boolean),
+    include: FILES,
+    sequence: { sequencer: ListedOrder },
     environment: 'node',
     fileParallelism: false,
     setupFiles: process.env.O1_DIFF_NOSETUP ? [] : ['tests/o1diff/setup.ts'],

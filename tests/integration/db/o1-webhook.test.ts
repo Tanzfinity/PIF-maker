@@ -485,11 +485,13 @@ describe('O-T12 idempotency, duplicates and reconciliation (3860 side; O-T6 comp
     expect(r1.body).toMatchObject({ outcome: 'needs_review' });
     const out = await applyReconcileBatch(env.deps, [], [ns.id, s.first.id]);
     expect(out).toEqual({ checked: 2, applied: 2, failed: 0, review: 0 });
+    // One review alert in all: the first recording's; the replay raises none (§12.3, O-T12).
     const reviews = await env.sql(
-      `select count(*)::int as n from public.audit_logs where action = 'billing.review_required' and target_id = $1`,
+      `select count(*)::int as n from public.jobs
+        where payload->>'template' = 'billing_review_alert' and payload->>'object' = $1`,
       [ns.id],
     );
-    expect(reviews[0]).toEqual({ n: 0 });
+    expect(reviews[0]).toEqual({ n: 1 });
     expect(await env.payment(ns.id)).toHaveLength(1);
   });
 
