@@ -1,10 +1,13 @@
 # Milestone 7 — Stage 7.4b: Option O-1 specification (invoice classification inside the write call)
 
-**Status: SPECIFICATION — REVISION 2.**
-- **Design approved by the owner, with conditions:** O1-D0, 2026-12-18, subject to conditions C-1 to C-8 of the independent review. This revision addresses C-1 to C-8.
+**Status: SPECIFICATION — REVISION 3.**
+- **Design approved by the owner, with conditions:** O1-D0, 2026-12-18, subject to conditions C-1 to C-8 of the first independent review.
+- **Revision 3** corrects the findings R2-01 to R2-10 of the independent review of revision 2, and removes DV-1 by owner decision (exact currency equivalence, §5.2).
+- **Not yet reviewed:** this revision needs a focused independent review of the changed sections.
 - **Not authorised:** implementation (O1-D10) and the measurement checkout (O1-D7).
-- **Not yet reviewed:** this revision needs an independent re-review.
 - **Stage 7.4b:** NOT ACCEPTED.
+
+This is a design document. Nothing in it has been implemented, tested or measured.
 
 **Date:** 2026-12-18
 
@@ -14,7 +17,9 @@
 - implementation: `39e04be` (application `f9af4cf`; migrations up to `20261218003850`);
 - independent audit and performance investigation: `9c0ebbd`;
 - O-1 specification, revision 1: `1dccf6a42e57f0a425997de5fefb828bed8e355b`;
-- independent design review of revision 1: `4a21795ad0a6d96570a43a56bac290c35206458b` (`docs/reviews/milestone-7-stage-4b-option-o1-independent-design-review.md`).
+- independent design review of revision 1: `4a21795ad0a6d96570a43a56bac290c35206458b` (`docs/reviews/milestone-7-stage-4b-option-o1-independent-design-review.md`);
+- O-1 specification, revision 2: `935a5e0fb926e35dbab888f04391ae160dcbc00f`;
+- independent review of revision 2: `929d509bb8fe2f4ca8b7cb09d9f3b6f070f4ae91` (`docs/reviews/milestone-7-stage-4b-option-o1-revision-2-independent-review.md`).
 
 **Context:**
 - The 3850 correction is implemented, but Option B fails D-R3-4 in two 8-session first-sight rounds (implementation report §12).
@@ -29,20 +34,37 @@
 |---|---|---|
 | 1 | `1dccf6a` | First specification of O-1a |
 | — | `4a21795` | Independent design review of revision 1: **APPROVE WITH CONDITIONS** (C-1 to C-8; findings F-01 to F-17; discrepancies P-1 to P-13) |
-| 2 | this commit | Owner design decisions recorded (O1-D0 to O1-D6, O1-D8, O1-D9, O1-D11; §17). C-1 to C-8 addressed (table below). Pre-existing findings F-13 and F-14 recorded as separate unresolved issues, outside O-1 |
+| 2 | `935a5e0` | Owner design decisions recorded (O1-D0 to O1-D6, O1-D8, O1-D9, O1-D11; §17). C-1 to C-8 addressed (table below). Pre-existing findings F-13 and F-14 recorded as separate unresolved issues, outside O-1 |
+| — | `929d509` | Independent review of revision 2: **APPROVE WITH CONDITIONS**. C-1, C-2, C-4, C-6 PASS; C-3, C-5, C-7, C-8 PARTIAL. Findings R2-01 to R2-10. DV-1 to be decided by the owner or corrected |
+| 3 | this commit | **Owner decision: DV-1 rejected** as an exception; exact currency equivalence is required. The client normalises the currency with JavaScript `toUpperCase()` during extraction, and SQL compares it exactly (§4.1, §5.1, §5.2). R2-01 to R2-10 corrected (table below) |
 
-### Resolution of the review conditions
+### Resolution of the first review's conditions (revision 2; as corrected by revision 3)
 
 | Condition | Finding | Resolution in revision 2 | Sections |
 |---|---|---|---|
-| **C-1** Null-safe classification | F-01, F-07 | The SQL classifier is normative and null-safe throughout. It uses `IS DISTINCT FROM` / `IS NOT DISTINCT FROM`, and treats `''` as falsy exactly where TypeScript does. A missing or empty price can never be regular. Precedence is unchanged. F-07 is resolved by replicating JavaScript semantics: `null === null` matches. The named O-T4 cases are added | §5.1, §5.2, §13 (O-T4, O-T5) |
-| **C-2** Line completeness | F-02, P-7 | The "100 = Stripe's page" premise is removed: the embedded page holds the first 10 lines by default. The client paginates `lines` when `has_more` is true, up to a fixed bound of 1,000 lines. Completeness is passed explicitly (`lines_complete`). An incomplete list is recorded as non-standard `multiple_or_missing_lines`, never regular and never `INVALID_INPUT`. There is no line cap in SQL. The fake models `has_more` and line pagination | §4.1, §5.1, §7.4, §12.1, §12.5, §13 |
-| **C-3** Structural errors versus anomalies | F-03 | `INVALID_INPUT` is limited to a closed list of structural errors, all of which are programming errors in our own extraction code. Every data anomaly (currency format, line count, completeness, negative or zero amounts, null currency or total, null or empty prices) is classified and **recorded** as non-standard. The payment row, its charge link, and therefore refunds and disputes stay traceable | §4.1, §7.4 |
+| **C-1** Null-safe classification | F-01, F-07 | The SQL classifier is normative and null-safe throughout. It uses `IS DISTINCT FROM` / `IS NOT DISTINCT FROM`, and treats `''` as falsy exactly where TypeScript does. A missing or empty price can never be regular. Precedence is unchanged. F-07 is resolved by replicating JavaScript semantics: `null === null` matches. The named O-T4 cases are added. Revision 3 makes the currency rule exactly equivalent too (DV-1 removed) | §5.1, §5.2, §13 (O-T4, O-T5) |
+| **C-2** Line completeness | F-02, P-7 | The "100 = Stripe's page" premise is removed: the embedded page holds the first 10 lines by default. The client paginates `lines` when `has_more` is true, up to a fixed bound of 1,000 lines. Completeness is passed explicitly (`lines_complete`). An incomplete list is recorded as non-standard `multiple_or_missing_lines`, never regular and never `INVALID_INPUT`. There is no line cap in SQL. The fake models `has_more` and line pagination. Revision 3 (R2-04) states the bound as at most 10 pages of 100 and adds termination and consistency guards | §4.1, §5.1, §7.4, §12.1, §12.5, §13 |
+| **C-3** Structural errors versus anomalies | F-03 | `INVALID_INPUT` is limited to a closed list of structural errors (S1–S7). Anomalies the classifier handles (line count, completeness, prorations, prices, currency mismatch, amount mismatch, null currency or total) are classified and **recorded** as non-standard, with the payment row and charge link, so refunds and disputes stay traceable. Revision 3 (R2-01) adds the inputs the unchanged write functions refuse (W1–W5), which stay pre-existing permanent failures | §4.1, §4.1.1, §7.4 |
 | **C-4** Shared SQL implementation | F-05, P-13 | One internal helper, `app.subscription_invoice_context`, performs the common steps for both public functions: validation, organisation check, lock and locked re-read, C-2 read, multiple-request check, deferral and terms. Classification exists in exactly one function and is used only by the paid path. The failed path keeps the balance lock (Option A, O1-D4) | §4.2, §4.3, §4.4, §8 |
-| **C-5** Stronger differential tests | F-06 | Added: an extraction-inclusive oracle over at least 5,000 generated Stripe-shaped invoices, with defined dimensions and distributions; a differential O-T6 harness comparing complete normalised state between a 3850 database driven by a verbatim reference copy of the 3850 invoice path and a 3860 database driven by the O-1 path; the missing cases. Fault injection uses only test-created triggers in disposable databases. There is no production fault hook | §13 |
+| **C-5** Stronger differential tests | F-06 | Added: an extraction-inclusive oracle over at least 5,000 generated Stripe-shaped invoices, with defined dimensions and distributions; a differential O-T6 harness comparing complete normalised state between a 3850 database driven by a verbatim reference copy of the 3850 invoice path and a 3860 database driven by the O-1 path; the missing cases. Fault injection uses only test-created triggers in disposable databases. There is no production fault hook. Revision 3 (R2-05) makes the reference copy self-contained and lists the compared state table by table | §13 |
 | **C-6** Low-severity corrections | F-07 to F-12 | Classifier STABLE (F-08). `app.billed_product_key` SECURITY INVOKER (F-08). Locked re-read raises `NOT_FOUND` (F-09). The unreachable terms fallback is removed and fails safe (F-09). Operator-visible error texts preserved, with the remaining intended changes listed (F-09, P-9). Normative `new Date(x).toISOString()` formatting with byte-for-byte payload comparison (F-10). 3850 guard by function name, in the first `do` block, before `set_config`, with an unchanged-database test (F-11). READ COMMITTED asserted at the start of each public function, with tests (F-12) | §4, §5, §6.2, §11.3, §12.3, §13 |
-| **C-7** Request counts | F-04 | O1-D11 recorded: eight PostgREST requests for regular `invoice.paid`, seven for `invoice.payment_failed`. Required, not sufficient. Applied in §0, §8, §13 (O-T7), §14, §18 and Appendix A. D-R3-4 unchanged | §0, §8, §13, §14, §17, §18, App. A |
-| **C-8** Specification corrections | P-1 to P-11 | Every citation, count and description corrected (table §1.4) | §1.4 and throughout |
+| **C-7** Request counts | F-04 | O1-D11 recorded: eight PostgREST requests for regular `invoice.paid`, seven for `invoice.payment_failed`. Required, not sufficient. Applied in §0, §8, §13 (O-T7), §14, §18 and Appendix A. D-R3-4 unchanged. Non-standard counts corrected in revision 3 (R2-02) | §0, §8, §13, §14, §17, §18, App. A |
+| **C-8** Specification corrections | P-1 to P-11 | Every citation, count and description corrected (table §1.4). The revision-2 P-5 count was itself wrong and is corrected in revision 3 (R2-02) | §1.4 and throughout |
+
+### Resolution of the revision-2 review findings (revision 3)
+
+| Finding | Severity | Resolution in revision 3 | Sections |
+|---|---|---|---|
+| **R2-01** Anomalies the unchanged write functions refuse | Medium | The claim "every data anomaly is recorded" is withdrawn. Inputs are now split into four classes: structural errors (S1–S7); anomalies the classifier handles and the write functions record; inputs the unchanged write functions refuse (W1–W5: non-integer or out-of-range amounts, a payment currency that does not fit `char(3)`, negative amounts on paths that do not clamp, other column constraints); and what genuine Stripe data can contain. W1–W5 are pre-existing, identical on 3850, unreachable from Stripe-typed data, and tested as "500, nothing written, identical to 3850". No write function is changed | §4.1, §4.1.1, §7.4, §13 O-T5, O-T6, O-T11, §18 |
+| **R2-02** Non-standard request counts | Medium | Counts now include the handler-level `alertReview` request for every needs-review outcome. A first-time non-standard paid invoice is 9 + k today and **8** after O-1. The k product lookups move inside the single database call and are no longer PostgREST requests. The duplicate case, the observation alert, the duplicate-subscription notice and the reconciliation boundary are defined separately | §0, §1.1, §1.4 P-5, §8, §13 O-T7, App. A |
+| **R2-03** DV-1 | Low (governance) | **Removed by owner decision.** The extraction normalises the currency to `(inv.currency ?? '').toUpperCase()`, exactly the oracle's own expression. SQL compares it with the stored currency using exact `IS DISTINCT FROM`, with no `upper()`, regular expression, collation or locale dependence. The oracle is unchanged. The ten required currency cases are named | §4.1, §5.1 rule 7, §5.2, §13 O-T4, O-T5 |
+| **R2-04** Pagination termination | Low | At most 10 pages of at most 100 lines (hard bounds); stop and mark incomplete on an empty page with `has_more`, a repeated cursor, a repeated line id, an oversized page, or a listing inconsistent with the embedded lines. A Stripe error leaves the list unavailable: 500, retried, nothing written. Incomplete lists are never regular. The oracle domain is redefined: exact equivalence on complete lists; a stated fail-closed rule on incomplete lists | §5.2, §5.4, §12.5, §13 |
+| **R2-05** O-T6 reference copy | Low | The full dependency closure is named and copied verbatim from `39e04be`, with a byte-identity check. The invoice-only reference dispatcher, the reference handler (begin, alert, finish) and the reconciliation driver are defined. R and N use the same `embeddedLineLimit`. The compared state is listed table by table | §13 O-T6 |
+| **R2-06** Error-text table | Low | §12.3 rewritten: exact texts for the paid and the failed path, existing and new errors, the new `NOT_FOUND` cases, and a precise mapping rule (prefix match after the `rpc` prefix, not a substring) | §12.3 |
+| **R2-07** S4 "today" column | Low | Corrected: today a null line `end` is recorded (C-2 checks only starts; `paid_through` is unchanged through `greatest`). O-1 refuses it. Unreachable, because Stripe's line `period.end` is non-nullable. The validation rule is unchanged | §4.1 |
+| **R2-08** Long invoices under the lock | Info | Workload for a 1,000-line invoice documented (up to about 2,000 indexed lookups under the balance lock); bounded; O-T9(d) includes a 1,000-line invoice | §6.4, §13 O-T9 |
+| **R2-09** Unused helper argument | Info | `p_stripe_invoice_id` removed from the helper. The public functions check it with their other arguments | §4.2–§4.4, §11.1 |
+| **R2-10** Editorial | Info | `v_terms`, `v_cls` and the uuid extraction defined; the "shared textually" wording corrected; signatures, arguments and return values aligned throughout | §4.2–§4.4 |
 
 ---
 
@@ -79,7 +101,8 @@
 
 **What O-1 does.**
 - Two new public database functions record a subscription invoice in **one request**: one for paid invoices and one for failed invoices.
-- Both call **one shared internal helper** (§4.2). Inside one READ COMMITTED transaction, the helper:
+- Before the call, the client completes the invoice lines if Stripe marks them incomplete (§12.5) and extracts the inputs, normalising the currency with JavaScript `toUpperCase()` exactly as the oracle does (§4.1). Extraction applies no classification rule.
+- Both public functions call **one shared internal helper** (§4.2). Inside one READ COMMITTED transaction, the helper:
   1. validates the structure of the inputs;
   2. checks the organisation;
   3. takes the organisation's balance lock and locks the subscription row;
@@ -95,9 +118,12 @@
 |---|---:|---:|
 | `invoice.paid`, regular with e-mail (the Option B path) | 9 | **8** |
 | `invoice.payment_failed` | 8 | **7** |
-| Non-standard paid invoices | 8 + k (+1 if `CHANGE_PENDING` was hit); k as in §1.4 P-5 | 7 |
+| `invoice.paid`, non-standard, first recording (handler alert included) | 9 + k (+1 if `CHANGE_PENDING` was hit) | 8 |
+| `invoice.paid`, non-standard, duplicate | 8 + k (+1 if `CHANGE_PENDING` was hit) | 7 |
 
-The counts assume no `alertReview` request. When the observation needs review, both paths add the same one request (Appendix A).
+- k is the number of `product_for_stripe_price` requests made by `billedProductKey` today (§1.4 P-5). Under O-1 the same lookups run inside the single database call, so they are not PostgREST requests.
+- The O1-D11 criterion (8 and 7) concerns the two regular rows. The non-standard rows are specified so that O-T7 tests them; they are not proof that every path saves the same.
+- The counting boundary and the optional requests (observation alert, duplicate-subscription notice) are defined in Appendix A.
 
 **Unchanged:**
 - C-1, C-2 and `observe_subscription` (O1-D6);
@@ -112,7 +138,8 @@ The counts assume no `alertReview` request. When the observation needs review, b
 - The invoice-period reads run under the balance lock.
 - The failed-invoice path takes the balance lock (O1-D4 = A).
 - The 3850 rollback gains a name-based guard (O1-D5).
-- The client paginates invoice lines when Stripe marks them incomplete (C-2).
+- The client paginates invoice lines when Stripe marks them incomplete, within hard bounds (C-2, R2-04).
+- The client normalises the invoice currency with JavaScript `toUpperCase()` during extraction; SQL compares it exactly (owner decision removing DV-1).
 
 **Expected effect (an estimate, not a measurement).** About −1.9 ms at p50 with one session and about −3.4 ms with eight, compared with 3850 (§14.4). That is larger than the measured systematic cost.
 - The one-session estimate is credible.
@@ -133,7 +160,7 @@ Current code is at `39e04be`: `lib/payments/webhook.ts` (unchanged since `f9af4c
 | 1 | `begin_stripe_event` (event ledger, duplicate check) | 1 |
 | 2 | `retrieveInvoice` (Stripe API; `expand: ['payments']`; `lines` **not** paginated, `has_more` not read) | — |
 | 3 | `observeSubscription`: `retrieveSubscription` (Stripe), then `org_for_stripe_customer`, C-1 `subscription_observation_context`, `observe_subscription` | 3 |
-| 3a | `alertReview`, only when the observation needs review | (1) |
+| 3a | `alertReview` inside `applyInvoicePaid`, only when the **observation** needs review (one `enqueue_job`; two when the reason is the duplicate-subscription notice) | (1–2) |
 | 4 | `invoiceContext`: C-2 `invoice_classification_context` gives the period line, the open request and the terms of the period; `singleOpen` throws if more than one request is open | 1 |
 | 5 | `deferIfAwaitingAcceptance` (TypeScript, application clock `deps.now?.() ?? new Date()`) | — |
 | 6 | `classifyInvoice` (TypeScript, pure; 7.4a §A.1) | — |
@@ -141,9 +168,10 @@ Current code is at `39e04be`: `lib/payments/webhook.ts` (unchanged since `f9af4c
 | 7b | Non-standard: `billedProductKey`, then `record_invoice_non_standard` (amounts clamped at lines 749–753) | k + 1 |
 | 8 | `link_payment_charge` | 1 |
 | 9 | Regular, `subscription_create` or `subscription_cycle`: `queueBillingEmail` (`enqueue_job`) | 1 |
-| 10 | `finish_stripe_event` | 1 |
+| 10 | Handler-level `alertReview` (`webhook.ts:97`), when the **invoice outcome** is `needs_review` (a newly recorded non-standard invoice): one `enqueue_job` | (1) |
+| 11 | `finish_stripe_event` | 1 |
 
-The Option B path (regular, with an e-mail, no review alert) takes **9 requests**: steps 1, 3 (three), 4, 7a, 8, 9 and 10.
+The Option B path (regular, with an e-mail, no review alert) takes **9 requests**: steps 1, 3 (three), 4, 7a, 8, 9 and 11.
 
 ### 1.2 `invoice.payment_failed` (`applyInvoiceFailed`, lines 769–800)
 
@@ -179,7 +207,7 @@ That is **8 requests**.
 | P-2 | `CHANGE_PENDING` catch at "lines 734–738" | `webhook.ts:730–734` |
 | P-3 | Amount clamps at "lines 753–757" | `webhook.ts:749–753` |
 | P-4 | C-2 "calls `product_for_stripe_price` per line" | Skips null and empty prices; calls it per line only **until the first `plan_` match** (§1.3) |
-| P-5 | Non-standard today "9 + one request per priced line" | **8 + k**, where k is the number of lines with a non-empty price and `amount >= 0` examined by `billedProductKey` **up to and including the first `plan_` match** (all such lines if none matches). **Plus one** if the regular class first hit `CHANGE_PENDING`. Plus the shared optional `alertReview`. Non-standard invoices queue no e-mail, which is why the base is 8, not 9 |
+| P-5 | Non-standard today "9 + one request per priced line" | **9 + k** for a first recording, **8 + k** for a duplicate. k is the number of lines with a non-empty price and `amount >= 0` examined by `billedProductKey` **up to and including the first `plan_` match** (all such lines if none matches). **Plus one** if the regular class first hit `CHANGE_PENDING`. The 9 includes the handler-level `alertReview` request for the `needs_review` outcome (`webhook.ts:97`). A duplicate returns `processed`, so it has no handler alert. *Revision 2 gave "8 + k" for the first recording, which omitted that request; corrected in revision 3 (R2-02).* |
 | P-6 | `FORBIDDEN` "as C-2 does today" | Raised by `subscription_terms_for_invoice` inside C-2. Earlier in the same webhook, `observe_subscription` raises it too (3800:993–995) |
 | P-7 | Cap of 100 lines = "Stripe's default line page" | The embedded `lines` list holds the first 10 lines by default and carries `has_more`. The line-items endpoint pages at most 100 per request. The current retrieval does not paginate. Resolved by §4.1 and §12.5 (C-2) |
 | P-8 | "null `stripe_price_id` never matches", described as "same" as TypeScript | In TypeScript, `linePrice(l) === terms.stripe_price_id` is true when both are null. Resolved by replicating it (§5.2, F-07) |
@@ -197,10 +225,12 @@ P-12 (the "exactly nine" acceptance text) is resolved by O1-D11 (§17), and P-13
 observeSubscription  (unchanged: org, C-1, observe_subscription)
         │  committed
         ▼
-client: complete the invoice lines if has_more (Stripe reads only, §12.5); extract facts (no rules)
+client: complete the invoice lines if has_more (Stripe reads only, bounded, §12.5);
+        extract facts, currency normalised with toUpperCase() (no classification rule, §4.1)
         ▼
 record_subscription_invoice_paid(...)                one request, one transaction
    assert READ COMMITTED
+   check arguments specific to this function
    app.subscription_invoice_context(...)            ← shared with the failed path (§4.2)
       validate structure · organisation check · lock_balance(org) → subscription row
       C-2 read (period line, open request, terms of the period)   ← reused, not restated
@@ -214,7 +244,7 @@ record_subscription_invoice_paid(...)                one request, one transactio
 link_payment_charge, e-mail queueing, finish_stripe_event  (unchanged)
 ```
 
-`invoice.payment_failed` uses `record_subscription_invoice_failed`. It asserts READ COMMITTED, calls the same helper (including the lock, O1-D4 = A), then calls `public.record_payment_failed` (existing, unchanged).
+`invoice.payment_failed` uses `record_subscription_invoice_failed`. It asserts READ COMMITTED, checks its own arguments, calls the same helper (including the lock, O1-D4 = A), then calls `public.record_payment_failed` (existing, unchanged).
 
 ### 2.1 Design alternatives considered
 
@@ -232,7 +262,7 @@ link_payment_charge, e-mail queueing, finish_stripe_event  (unchanged)
 |---|---|
 | `public.record_subscription_invoice_paid(...)` | **new** (§4.3) |
 | `public.record_subscription_invoice_failed(...)` | **new** (§4.4) |
-| `app.subscription_invoice_context(...)` | **new**, shared internal helper (§4.2, C-4) |
+| `app.subscription_invoice_context(uuid, text, jsonb, jsonb)` | **new**, shared internal helper (§4.2, C-4) |
 | `app.classify_subscription_invoice(...)` | **new**, pure, STABLE (§5) |
 | `app.billed_product_key(jsonb)` | **new**, read-only, SECURITY INVOKER (§4.5) |
 | `public.invoice_classification_context` (C-2) | unchanged; **called inside** the helper instead of over HTTP |
@@ -240,6 +270,7 @@ link_payment_charge, e-mail queueing, finish_stripe_event  (unchanged)
 | `record_invoice_paid`, `record_invoice_non_standard`, `record_payment_failed`, `subscription_terms_for_invoice`, `product_for_stripe_price`, `observe_subscription`, `app.subscription_terms_at`, `app.subscription_change_pending`, `app.subscription_terms` | unchanged (definitions checked by md5 pre- and postconditions) |
 | `lib/payments/stripe.ts` | the `StripeApi` interface gains one read, `listInvoiceLines(id, startingAfter)`, over `client.invoices.listLineItems` (§12.5) |
 | `lib/payments/webhook.ts` `applyInvoicePaid`, `applyInvoiceFailed` | complete the lines, extract, call the new functions. `invoiceContext`, `deferIfAwaitingAcceptance`, `billedProductKey` and `singleOpen` are no longer used on these paths |
+| `lib/payments/webhook.ts` (new, pure) `extractInvoiceInput`, `completeInvoiceLines` | extraction (including the currency normalisation) and bounded line completion; no classification rule (§4.1, §12.5) |
 | `lib/payments/webhook.ts` `classifyInvoice` | no longer used at run time; kept, **unchanged**, as the test oracle (O1-D2) |
 | `tests/support/fake-stripe.ts` | models the embedded line page, `has_more` and line pagination (§12.5) |
 | Reconciliation (`applyReconcileBatch` → `applyInvoicePaid`, line 914) | follows automatically; no separate change |
@@ -262,36 +293,48 @@ p_lines   jsonb  -- array, in invoice order; each element is an object:
                  -- price: idOf(l.pricing?.price_details?.price), as is ('' kept as '')
                  -- start, end: isoFromUnix(l.period.start / l.period.end)
                  -- proration: isProration(l); amount: l.amount ?? 0
-p_invoice jsonb  -- {"currency": string|null, "total": number|null,
+p_invoice jsonb  -- {"currency": string, "total": number|null,
                  --  "period_start": string|null, "period_end": string|null,
                  --  "lines_complete": boolean}
-                 -- currency: inv.currency ?? null, as is (no case change)
+                 -- currency: (inv.currency ?? '').toUpperCase()   (always a string)
                  -- total: inv.total ?? null; periods: isoFromUnix(inv.period_start / period_end)
                  -- lines_complete: true only if every line was obtained (§12.5)
 ```
+
+**Currency normalisation (owner decision on DV-1, 2026-12-18).**
+- The client sends `(inv.currency ?? '').toUpperCase()`: JavaScript's own `String.prototype.toUpperCase()`, the exact expression of the oracle's rule 7 (`webhook.ts:615`), applied to the invoice side.
+- This is **input extraction, not classification**. It decides nothing: it produces the value that the oracle's rule 7 compares. The SQL classifier receives this normalised value and is the only run-time classifier (§5.2). The client makes no classification decision.
+- SQL compares the received value with the stored currency **exactly** (§5.1 rule 7). It applies no `upper()`, `lower()`, regular expression, collation or locale conversion, so the result does not depend on the database locale or collation.
+- The stored side needs no normalisation: `credit_products.currency` is `char(3) not null check (currency ~ '^[A-Z]{3}$')`, so the oracle's `terms.currency.toUpperCase()` is the identity on every stored value (E-6, §5.2).
+- `paymentJsonFromInvoice` (unchanged) still builds the **payment row's** currency as `(inv.currency ?? 'gbp').toUpperCase()`. That is a separate field with its own default and is not an input to classification.
 
 **Structural validation** (C-3). `INVALID_INPUT` (errcode 22023) is raised **only** for this closed list. Each item is a programming error in our own extraction code or a missing required argument, never a property of an unusual invoice:
 
 | # | Structural error | Today's behaviour for the same input |
 |---|---|---|
-| S1 | `p_org`, `p_stripe_subscription_id` or `p_stripe_invoice_id` is null (and, on the paid path, `p_payment`, `p_held` or `p_tax_mode`; on the failed path, `p_payment`) | client never sends them null |
+| S1 | `p_org` or `p_stripe_subscription_id` is null (checked by the helper); `p_stripe_invoice_id` or `p_payment` is null, and on the paid path `p_held` or `p_tax_mode` (checked by each public function, §4.3, §4.4) | client never sends them null |
 | S2 | `p_tax_mode` is not `'off'` or `'stripe_tax'` (the `TaxMode` values, `lib/payments/tax.ts`) | client never sends another value |
 | S3 | `p_lines` is not a JSON array, or an element is not an object | not representable today |
-| S4 | A line's `start` or `end` is missing, null or does not parse as a timestamp | today a TypeError in `invoiceContext` (500) |
+| S4 | A line's `start` or `end` is missing, null or does not parse as a timestamp | **Null `start`:** today C-2 raises `INVALID_INPUT` (500; `array_position(p_line_starts, null)`). **Null `end` with a valid `start`:** today C-2 checks starts only, so the invoice is classified and **recorded**; a regular write passes the null end to `record_invoice_paid`, whose `greatest(paid_through, null)` leaves `paid_through` unchanged. O-1 refuses both. **Unreachable:** Stripe's line `period.start` and `period.end` are non-nullable integers. The validation rule is not changed (R2-07) |
 | S5 | A line's `proration` is not a JSON boolean, or `price` is neither a string nor null, or `amount` is not a JSON number | not representable today |
-| S6 | `p_invoice` is not an object; `lines_complete` is not a boolean; `currency` is neither a string nor null; `total` is neither a number nor null; `period_start` or `period_end` is present and not null but does not parse | not representable today |
+| S6 | `p_invoice` is not an object; `lines_complete` is not a boolean; `currency` is not a string; `total` is neither a number nor null; `period_start` or `period_end` is present and not null but does not parse | not representable today (extraction always sends a string currency) |
 | S7 | No line and `period_start` null, so the C-2 fallback start is null | today C-2 raises the same `INVALID_INPUT` (500) |
 
-Any other property of the invoice is **data**. It is never rejected; it is classified and recorded (§7.4). In particular there is **no line-count cap and no currency format check in validation**:
-- a line count other than 1;
-- an incomplete line list;
-- any currency string, including the empty string;
-- a null `total` or `currency`;
-- zero or negative amounts;
-- null or empty prices;
-- non-integer numbers.
+There is **no line-count cap and no currency format check** in validation. Every rule that today reads `lines[0]` or the invoice period reads the same values from these inputs (§5.2).
 
-Every rule that today reads `lines[0]` or the invoice period reads the same values from these inputs (§5.2).
+#### 4.1.1 The four classes of input (R2-01)
+
+Revision 2 said that every other property of an invoice is "never rejected". That was too broad: the existing write functions, which O-1 composes and does not change, refuse some values. Inputs fall into four classes:
+
+| Class | What | O-1 behaviour | Compared with 3850 |
+|---|---|---|---|
+| **S** — structural errors | S1–S7 above. Programming errors in our extraction or missing arguments | `INVALID_INPUT` (22023), 500, nothing written | S7 and a null line start fail today too; the others are not representable today |
+| **A** — recordable anomalies | A line count other than 1; an incomplete line list; prorations; null, empty or other prices; a currency mismatch (any normalised currency, including `''`), where the **payment** currency still fits `char(3)`; an amount mismatch between integers; a null or zero `total`; negative line amounts; a negative total, subtotal or tax on the **non-standard paid** path (clamped by `greatest(…, 0)`, §4.3 step 7) | Classified and recorded (§7.4) | Identical classification (§5.2) |
+| **W** — inputs the unchanged write functions legitimately refuse | **W1** a non-integer amount (`amount_subtotal_minor`, `amount_tax_minor` or `amount_total_minor`): `app.upsert_payment` casts with `::int` (22P02). **W2** an amount outside `integer` (22003). **W3** a payment currency that does not fit `char(3)` after `(inv.currency ?? 'gbp').toUpperCase()`: four or more letters, or characters whose upper case is longer (for example `'eßß'` → `'ESSSS'`) (22001). **W4** a negative subtotal, tax or total where amounts are not clamped: the regular paid path (possible only with `stripe_tax`, where rule 8 does not compare the total) and the failed path (`payments` check `>= 0`, 23514). **W5** any other `payments` column constraint, such as `customer_country` longer than `char(2)` (22001) | The write raises, the transaction aborts, 500, **nothing written**; Stripe and reconciliation retry and fail the same way | **Identical**: these refusals belong to `upsert_payment` and the `payments` table, which O-1 does not change. The error text differs only by the `rpc` prefix (§12.3) |
+| **D** — Stripe's data model | Amounts are integers in minor units; `currency` is a three-letter lower-case ISO code; line periods are non-nullable | — | Makes S4, S7 and W1–W5 unreachable with real Stripe data. Tests reach them only with synthetic inputs |
+
+- The classifier itself accepts W-class values (non-integer totals compare by `numeric` value, E-5). O-T5 therefore tests them at the classifier level, and O-T11 tests the write-level contract.
+- O-1 does **not** modify the write functions to accept W-class values. Changing the payment contract is outside O-1.
 
 ### 4.2 `app.subscription_invoice_context` — the shared helper (C-4)
 
@@ -299,7 +342,6 @@ Every rule that today reads `lines[0]` or the invoice period reads the same valu
 create function app.subscription_invoice_context(
   p_org uuid,
   p_stripe_subscription_id text,
-  p_stripe_invoice_id text,
   p_lines jsonb,
   p_invoice jsonb
 ) returns jsonb
@@ -310,9 +352,11 @@ language plpgsql volatile security invoker set search_path = ''
 
 It is called only from the two public functions, which are SECURITY DEFINER, so it runs with the function owner's rights (§6.5). It has no grant to any API role.
 
+It takes no invoice id (R2-09). Revision 2 passed `p_stripe_invoice_id` without using it. The invoice id is needed only by the write functions, so each public function checks it (S1) and passes it to its write.
+
 **Body, in this order (normative).** Each step is written once, here, and in neither public function.
 
-1. **Structure** (§4.1, S1 for the common arguments, S3–S7). Raise `INVALID_INPUT` (22023).
+1. **Structure** (§4.1: S1 for `p_org` and `p_stripe_subscription_id`, then S3–S7). Raise `INVALID_INPUT` (22023) with the exact texts of §12.3.
 2. **Organisation check before any lock:** `select organisation_id from public.subscriptions where stripe_subscription_id = p_stripe_subscription_id`.
    - Not found: raise `NOT_FOUND: subscription % not synced for organisation` (P0002), the text of `record_invoice_paid`. Today's client reaches the write only when `observe_subscription` returned terms, so the subscription is stored.
    - Another organisation: raise `FORBIDDEN: subscription belongs to another organisation` (42501), the text of `subscription_terms_for_invoice`.
@@ -350,18 +394,25 @@ language plpgsql volatile security definer set search_path = ''
 
 **Body, in this order (normative):**
 
-1. **Isolation (F-12):** if `current_setting('transaction_isolation') <> 'read committed'`, raise `INVALID_ISOLATION: read committed is required` (errcode 0A000). This is the first statement. It is a guard, not a rule, and it is the only statement the two public functions share textually.
-2. Paid-only arguments (S1, S2): `p_payment`, `p_held` and `p_tax_mode` are not null, and `p_tax_mode` is `'off'` or `'stripe_tax'`. Raise `INVALID_INPUT` (22023).
-3. `v_ctx := app.subscription_invoice_context(p_org, p_stripe_subscription_id, p_stripe_invoice_id, p_lines, p_invoice)`. Errors propagate unchanged.
-4. `v_cls := app.classify_subscription_invoice(p_lines, p_invoice, v_ctx->'terms', p_held, p_tax_mode)` (§5).
-5. **Pending 7.4a change:** if `v_cls` is regular and `app.subscription_change_pending(v_ctx.subscription_id)`, then `v_cls := non-standard 'change_pending'` with the same period.
+**Local variables** (R2-10):
+- `v_ctx jsonb` — the helper's result;
+- `v_terms jsonb := v_ctx->'terms'`;
+- `v_sub uuid := (v_ctx->>'subscription_id')::uuid`;
+- `v_cls jsonb` — the classifier's result. `regular` means `(v_cls->>'regular')::boolean`; `reason` means `v_cls->>'reason'`; `period_start` and `period_end` mean `(v_cls->>'period_start')::timestamptz` and `(v_cls->>'period_end')::timestamptz` (a JSON null gives SQL null);
+- `v_res jsonb` — the write function's result.
+
+1. **Isolation (F-12):** if `current_setting('transaction_isolation') <> 'read committed'`, raise `INVALID_ISOLATION: read committed is required` (errcode 0A000). This is the first statement.
+2. Paid-only arguments (S1, S2): `p_stripe_invoice_id`, `p_payment`, `p_held` and `p_tax_mode` are not null, and `p_tax_mode` is `'off'` or `'stripe_tax'`. Raise `INVALID_INPUT` (22023) with the texts of §12.3.
+3. `v_ctx := app.subscription_invoice_context(p_org, p_stripe_subscription_id, p_lines, p_invoice)`; then set `v_terms` and `v_sub`. Errors propagate unchanged.
+4. `v_cls := app.classify_subscription_invoice(p_lines, p_invoice, v_terms, p_held, p_tax_mode)` (§5).
+5. **Pending 7.4a change:** if `v_cls` is regular and `app.subscription_change_pending(v_sub)`, then `v_cls := jsonb_build_object('regular', false, 'reason', 'change_pending', 'period_start', v_cls->'period_start', 'period_end', v_cls->'period_end')`.
    - This is the current `CHANGE_PENDING` catch (`webhook.ts:730–734`), now atomic. It applies only to a regular class.
    - Other non-standard reasons are kept, and `held` still precedes it inside the classifier.
    - The check runs under the lock taken in the helper, the same lock under which `observe_subscription` records 7.4a changes.
-6. **Regular:** `v_res := public.record_invoice_paid(p_org, p_stripe_subscription_id, p_stripe_invoice_id, v_cls.period_start, v_cls.period_end, p_payment, v_terms->>'product_key')`. Return:
+6. **Regular:** `v_res := public.record_invoice_paid(p_org, p_stripe_subscription_id, p_stripe_invoice_id, (v_cls->>'period_start')::timestamptz, (v_cls->>'period_end')::timestamptz, p_payment, v_terms->>'product_key')`. Return:
    ```
-   {class: 'regular', payment_id: v_res->>'payment_id', product_key,
-    period_start: v_cls.period_start, period_end: v_cls.period_end}
+   {class: 'regular', payment_id: v_res->>'payment_id', product_key: v_terms->>'product_key',
+    period_start: v_cls->'period_start', period_end: v_cls->'period_end'}
    ```
    `record_invoice_paid` keeps its own `CHANGE_PENDING` check. Under the held lock it cannot fire, because step 5 already ran.
 7. **Non-standard:** call `public.record_invoice_non_standard` with:
@@ -374,6 +425,8 @@ language plpgsql volatile security definer set search_path = ''
    Return `{class: 'non_standard', reason, status: v_res->>'status', payment_id, product_key, period_start, period_end}`.
 
 Any exception aborts the whole transaction. Nothing is recorded, and the client answers 500 (§7.2).
+
+**What the two public functions have in common.** Only guards: the isolation check (step 1) and null checks on their own arguments. These are not business logic. Every rule step (validation of the shared inputs, organisation check, lock, period, open requests, deferral, terms) is in the helper alone. Revision 2's phrase "the only statement the two public functions share textually" is withdrawn (R2-10).
 
 ### 4.4 `public.record_subscription_invoice_failed`
 
@@ -390,10 +443,10 @@ language plpgsql volatile security definer set search_path = ''
 ```
 
 1. Isolation guard, as §4.3 step 1.
-2. `p_payment` is not null (S1). Raise `INVALID_INPUT` (22023).
-3. `v_ctx := app.subscription_invoice_context(...)`. This includes the balance lock and the locked subscription row (**O1-D4 = A**), the C-2 read and the deferral rule (U-1).
+2. `p_stripe_invoice_id` and `p_payment` are not null (S1). Raise `INVALID_INPUT` (22023) with the text of §12.3.
+3. `v_ctx := app.subscription_invoice_context(p_org, p_stripe_subscription_id, p_lines, p_invoice)`. This includes the balance lock and the locked subscription row (**O1-D4 = A**), the C-2 read and the deferral rule (U-1).
 4. `v_id := public.record_payment_failed(p_org, p_stripe_subscription_id, p_stripe_invoice_id, p_payment, v_ctx->'terms'->>'product_key')`.
-5. Return `{payment_id: v_id, product_key}`.
+5. Return `{payment_id: v_id, product_key: v_ctx->'terms'->>'product_key'}`.
 
 There is no classification and no grant, and `paid_through` is not moved. `record_payment_failed` and the `renewal_failed` notice are unchanged. The only change to this workflow is the shared helper, and with it the lock. That change is expressly approved (O1-D9, which includes O1-D4 = A).
 
@@ -440,7 +493,9 @@ It is **STABLE**, not IMMUTABLE (F-08), because it casts text to `timestamptz`, 
 - `price(e)` = `e->>'price'` (SQL null for a JSON null; `''` for an empty string);
 - `proration(e)` = `(e->>'proration')::boolean`;
 - `tp` = `p_terms->>'stripe_price_id'`;
-- `complete` = `(p_invoice->>'lines_complete')::boolean`.
+- `complete` = `(p_invoice->>'lines_complete')::boolean`;
+- `ic` = `p_invoice->>'currency'`: the invoice currency **already normalised** by extraction with JavaScript `toUpperCase()` (§4.1);
+- `sc` = `p_terms->>'currency'`: the stored currency.
 
 **The rules.** Every comparison is null-safe. "Falsy" means SQL null or `''`, which is exactly JavaScript's falsiness for a value of type `string | null`.
 
@@ -452,7 +507,7 @@ It is **STABLE**, not IMMUTABLE (F-08), because it casts text to `timestamptz`, 
 | 4 | `held` → `change_pending` | `p_held` → `change_pending`. §4.3 step 5 adds the database check after classification |
 | 5 | `lines.length !== 1` → `multiple_or_missing_lines` | `n <> 1 or not complete` → `multiple_or_missing_lines` (C-2, §5.4) |
 | 6 | `!terms.stripe_price_id \|\| linePrice(lines[0]) !== terms.stripe_price_id` → `price_not_stored_product` | `coalesce(tp, '') = '' or price(first element of L) is distinct from tp` → `price_not_stored_product`. A null or `''` line price against a non-empty stored price is distinct, so it **fails** (F-01) |
-| 7 | `(inv.currency ?? '').toUpperCase() !== terms.currency.toUpperCase()` → `currency_mismatch` | `not (coalesce(p_invoice->>'currency', '') ~ '^[A-Za-z]{3}$' and upper(p_invoice->>'currency') = p_terms->>'currency')` → `currency_mismatch`. `credit_products.currency` is `char(3) not null check (currency ~ '^[A-Z]{3}$')`, so the stored side is already upper-case ASCII. See DV-1 in §5.2 |
+| 7 | `(inv.currency ?? '').toUpperCase() !== terms.currency.toUpperCase()` → `currency_mismatch` | `ic is distinct from sc` → `currency_mismatch`. An exact comparison: no `upper()`, regular expression, collation or locale conversion. The left side of the TypeScript rule is computed by extraction (§4.1); the right side is the identity on stored values (E-6). A missing stored currency (outside the oracle's domain) gives `currency_mismatch`, so it fails closed |
 | 8 | `taxMode === 'off' && (inv.total ?? 0) !== terms.amount_minor` → `amount_mismatch` | `p_tax_mode = 'off' and coalesce((p_invoice->>'total')::numeric, 0) is distinct from (p_terms->>'amount_minor')::numeric` → `amount_mismatch` |
 | 9 | otherwise regular | otherwise regular, with the rule-2 period |
 
@@ -466,7 +521,7 @@ The revision-1 text (`<>`, where `NULL <> x` is null and an `IF` treats it as fa
 
 ### 5.2 Single source of rules and the oracle (O1-D2)
 
-After O-1 the SQL function is the only run-time classifier.
+After O-1 the SQL function is the only run-time classifier. The client extracts inputs (§4.1), including the currency normalisation, and makes no classification decision.
 
 `classifyInvoice` stays in `lib/payments/webhook.ts`, **unchanged**, exported and unused at run time, as the independent **test oracle**. Its existing unit tests (`tests/unit/classify-invoice.test.ts`) keep testing it.
 
@@ -474,7 +529,12 @@ After O-1 the SQL function is the only run-time classifier.
 
 > `SQL(extract(complete(inv)), terms, held, taxMode)` must equal `classifyInvoice(complete(inv), terms, held, taxMode)` in `regular`, `reason`, `period_start` and `period_end`. Periods are compared as Unix seconds.
 
-Here `complete(inv)` is the invoice with the lines the client obtained (§12.5), and `extract` is the client extraction of §4.1. When the bound of §12.5 is exceeded, `complete(inv)` holds the first 1,000 lines and `lines_complete` is false. Both sides then see more than one line and give the same result, so no special case is needed in the oracle.
+Here `complete(inv)` is the invoice with the lines the client obtained (§12.5), and `extract` is the client extraction of §4.1.
+
+**Input domain** (R2-04):
+- **Complete line lists** (`lines_complete = true`): exact equivalence, as above. This is every invoice without `has_more` and every paginated invoice obtained in full.
+- **Incomplete line lists** (`lines_complete = false`, §12.5): the oracle has no notion of completeness, so it is not the reference. The expected SQL result is fixed instead: `proration` if a visible line is a proration; else `change_pending` if `held`; else `multiple_or_missing_lines`. Never regular. The period is the rule-2 period of the visible lines. Where the visible lines number two or more, the oracle gives the same result, and O-T5 asserts that too.
+- **Missing stored currency:** outside the domain. The oracle throws a TypeError (`terms.currency.toUpperCase()` on null), and the stored value is `not null`. SQL gives `currency_mismatch` (O-T4 case 11, an SQL-only defence case).
 
 **JavaScript semantics replicated deliberately** (each is a named O-T4 case):
 - **E-1** (F-07): `null === null`. A null-priced non-proration line is `ownLine` when the stored price is null. Only the recorded period is affected: rule 6 still gives `price_not_stored_product`.
@@ -482,12 +542,9 @@ Here `complete(inv)` is the invoice with the lines the client obtained (§12.5),
 - **E-3:** `undefined` never arises: the extraction emits `null`, never omits a key, and `idOf` returns `null` for a missing price.
 - **E-4:** `(inv.total ?? 0)` and `l.amount ?? 0`: null becomes 0, and no other value is coerced.
 - **E-5:** numbers compare by value (`500 === 500.0`). SQL `numeric` equality gives the same result.
+- **E-6:** currency. The oracle's `(inv.currency ?? '').toUpperCase()` is computed by extraction with the same JavaScript expression, so SQL receives exactly the oracle's left-hand value, including every non-ASCII mapping (`'ſek'` → `'SEK'`, `'ß'` → `'SS'`). The oracle's `terms.currency.toUpperCase()` equals `terms.currency` for every stored value (`^[A-Z]{3}$`). SQL's exact `is distinct from` is then JavaScript's `!==` on two strings.
 
-**One documented deviation, in the safe direction only:**
-- **DV-1** (rule 7). For a currency string containing non-ASCII characters, JavaScript `toUpperCase()` can map some characters to ASCII letters, for example `'ı'` to `'I'` and `'ſ'` to `'S'`. The SQL rule requires three ASCII letters before comparing, independent of the database locale.
-  - The only possible difference is that the SQL class is **non-standard** where the oracle says regular. The opposite cannot happen.
-  - Stripe currencies are lower-case ISO codes, so the case does not arise in practice.
-  - The generator includes such strings. For them, the expected result in O-T5 is the SQL result, and the oracle's result is recorded alongside.
+**No deviation.** Revision 2's DV-1 (an SQL currency check stricter than the oracle for non-ASCII strings) is **removed** by owner decision (2026-12-18, register): exact equivalence is required. The ten currency cases of O-T4 case 6 prove it.
 
 ### 5.3 Deferral rule (O1-D3)
 
@@ -507,10 +564,11 @@ Here `complete(inv)` is the invoice with the lines the client obtained (§12.5),
 
 ### 5.4 Incomplete line lists (C-2)
 
-- `lines_complete = false` means the client could not obtain every line within the bound of §12.5.
+- `lines_complete = false` means the client could not obtain every line, or could not trust the lines it obtained: the bound was reached, or a pagination guard fired (empty page with `has_more`, repeated cursor, repeated line id, or a listing inconsistent with the embedded lines; §12.5).
 - Rule 5 then gives `multiple_or_missing_lines`, unless rule 3 (a visible proration) or rule 4 (held) applies first. The precedence is unchanged.
 - An incomplete list cannot be regular, so no allowance can result from it.
-- Today a list with `has_more` already has at least two lines in total, so it is never regular today either. Only its reason, period and billed product could be wrong. With pagination they are computed from all lines up to the bound.
+- Today a list with `has_more` already has at least two lines in total, so it is never regular today either. Only its reason, period and billed product could be wrong. With pagination they are computed from all lines obtained.
+- The period and billed product of an incomplete list come from the visible lines. They are recorded on a **non-standard** payment, which grants nothing and does not move `paid_through`, and staff review it.
 
 ---
 
@@ -553,6 +611,13 @@ The balance and subscription locks are now held during the C-2 read, the validat
 - Only operations of the **same organisation** wait longer; different organisations are unaffected. The Option B workload uses a distinct organisation per cycle, so it does not measure this.
 - Deferred invoices now take the lock on each Stripe retry before aborting (review F-16).
 
+**Long invoices (R2-08).** The work under the lock grows with the line count:
+- the C-2 loop calls `product_for_stripe_price` for each priced line until the first `plan_` match;
+- on the non-standard path, `app.billed_product_key` does the same for each priced line with `amount >= 0`;
+- the classifier scans the lines (rules 1, 3 and 6) in memory.
+
+For a 1,000-line invoice with no `plan_` match, that is up to about 2,000 indexed single-row lookups under the balance and subscription locks of one organisation. It is bounded by the 1,000-line limit (§12.5), occurs only for unusual invoices, and delays only the same organisation. Today the same lookups run partly without the lock (C-2) and partly as PostgREST requests (`billedProductKey`). O-T9(d) includes a 1,000-line invoice and reports its lock hold time.
+
 Test O-T9(d) measures the effect directly.
 
 ### 6.5 Security
@@ -588,8 +653,8 @@ Test O-T9(d) measures the effect directly.
 
 | Situation | Behaviour |
 |---|---|
-| `PLAN_CHANGE_IN_TRANSITION`, `MULTIPLE_OPEN_REQUESTS`, `INVALID_INPUT`, `INVALID_ISOLATION`, `FORBIDDEN`, `NOT_FOUND`, `UNKNOWN_PRODUCT` or any other database error | The transaction aborts, nothing is written, and the webhook answers 500, so Stripe retries. Same outcome as today |
-| A Stripe error while completing the lines (§12.5) | As a `retrieveInvoice` error today: 500, Stripe retries, reconciliation applies the invoice later. Nothing is written |
+| `PLAN_CHANGE_IN_TRANSITION`, `MULTIPLE_OPEN_REQUESTS`, `INVALID_INPUT`, `INVALID_ISOLATION`, `FORBIDDEN`, `NOT_FOUND`, `UNKNOWN_PRODUCT`, a W-class write refusal (§4.1.1) or any other database error | The transaction aborts, nothing is written, and the webhook answers 500, so Stripe retries. Same outcome as today |
+| A Stripe error while completing the lines (§12.5): the line list is unavailable | As a `retrieveInvoice` error today: 500, Stripe retries, reconciliation applies the invoice later. Nothing is written |
 | `link_payment_charge` fails after the write committed | Same as today: 500, then on retry the write takes the duplicate path and the link is retried |
 
 ### 7.3 Billing state transitions
@@ -605,17 +670,21 @@ O-1 adds no state, table, column, trigger, credit source or e-mail.
 
 ### 7.4 Unusual invoices are recorded, never lost (C-2, C-3)
 
-For every invoice that passes the structural checks of §4.1 and is not deferred, O-1 writes a `payments` row in the same transaction:
+For every class-A invoice (§4.1.1) that is not deferred, O-1 writes a `payments` row in the same transaction:
 - regular, or non-standard with its reason;
 - or `failed` on the failed path.
 
 The client then links the charge with `link_payment_charge`. Therefore:
 - **Refunds and disputes** of that charge find the payment (`record_charge_refund` and the dispute functions attribute through the payment and its charge link). `PAYMENT_NOT_YET_RECORDED` cannot persist for such an invoice.
 - **Non-standard invoices** are reviewed through the existing paths (`needs_review` outcome; `record_billing_review` in reconciliation). They never grant an allowance and never move `paid_through` (7.4a §E).
-- **Incomplete line lists** (bound exceeded) are recorded `multiple_or_missing_lines`, with the period, terms and billed product computed from the first 1,000 lines, and reviewed by staff.
-- **Transient failures** (Stripe errors, deferral, database errors) write nothing and are retried by Stripe and by reconciliation, as today. They never become permanent because of invoice data.
+- **Incomplete line lists** (bound reached or a pagination guard fired, §12.5) are recorded `multiple_or_missing_lines` (unless a visible proration or `held` comes first), with the period, terms and billed product computed from the visible lines, and reviewed by staff.
+- **Transient failures** (Stripe errors, deferral, database errors) write nothing and are retried by Stripe and by reconciliation, as today.
 
-The only permanent 500s are the structural errors of §4.1. Each corresponds to a programming error, or to input that also fails today (S4, S7).
+**Permanent 500s** are of two kinds only:
+- the structural errors S1–S7 (§4.1): programming errors, or input that also fails today (a null line start, S7). A null line end, recorded today, is refused by O-1 (S4), and is unreachable with Stripe data;
+- the W-class write refusals W1–W5 (§4.1.1), which fail identically today because the write functions are unchanged.
+
+None of them is reachable with Stripe's data model (class D).
 
 ---
 
@@ -664,7 +733,7 @@ The only permanent 500s are the structural errors of §4.1. Each corresponds to 
 | C9 | Database error inside the new function | — | Partial state impossible (one transaction) | None |
 | C10 | Divergence between the SQL classifier and the TypeScript oracle | — | A wrong class would grant or withhold an allowance | **Main implementation risk**; mitigated by C-1 null-safe rules and O-T4 to O-T6 |
 | C11 | Non-READ COMMITTED session | — | Refused, nothing written | None |
-| C12 | Invoice with more lines than the embedded page | Classified on a truncated list (reason, period, billed product may be wrong; never regular) | Lines completed up to 1,000; beyond, recorded non-standard with `lines_complete = false` | Reduced |
+| C12 | Invoice with more lines than the embedded page | Classified on a truncated list (reason, period, billed product may be wrong; never regular) | Lines completed up to 10 pages of 100; beyond that, or when a pagination guard fires, recorded non-standard with `lines_complete = false` (§12.5) | Reduced |
 
 ---
 
@@ -696,7 +765,7 @@ The only permanent 500s are the structural errors of §4.1. Each corresponds to 
 |---|---|---|
 | `public.record_subscription_invoice_paid(uuid, text, text, jsonb, jsonb, jsonb, boolean, text)` | VOLATILE, SECURITY DEFINER, `search_path=''` | execute: `service_role` only |
 | `public.record_subscription_invoice_failed(uuid, text, text, jsonb, jsonb, jsonb)` | VOLATILE, SECURITY DEFINER, `search_path=''` | execute: `service_role` only |
-| `app.subscription_invoice_context(uuid, text, text, jsonb, jsonb)` | VOLATILE, SECURITY INVOKER, `search_path=''` | none to API roles |
+| `app.subscription_invoice_context(uuid, text, jsonb, jsonb)` | VOLATILE, SECURITY INVOKER, `search_path=''` | none to API roles |
 | `app.classify_subscription_invoice(jsonb, jsonb, jsonb, boolean, text)` | **STABLE**, SECURITY INVOKER, `search_path=''` | none to API roles |
 | `app.billed_product_key(jsonb)` | STABLE, **SECURITY INVOKER**, `search_path=''` | none to API roles |
 
@@ -749,7 +818,7 @@ C-2 is still used, now inside the database. C-1 is unchanged. Nothing from 3850 
 
 1. Unchanged up to and including `observeSubscription`, the `inTransition` check and `alertReview`.
 2. **Complete the lines** (§12.5). This uses Stripe reads only, and only when `inv.lines.has_more` is true.
-3. **Extract** `p_lines` and `p_invoice` (§4.1) with a new pure function, `extractInvoiceInput(inv, lines, linesComplete)`. It uses only the existing extraction helpers (`linePrice`, `isProration`, `isoFromUnix`) and `?? null` / `?? 0` as listed in §4.1. It applies no rule.
+3. **Extract** `p_lines` and `p_invoice` (§4.1) with a new pure function, `extractInvoiceInput(inv, lines, linesComplete)`. It uses only the existing extraction helpers (`linePrice`, `isProration`, `isoFromUnix`), `?? null` / `?? 0`, and the currency normalisation `(inv.currency ?? '').toUpperCase()`, as listed in §4.1. That normalisation is extraction: it computes the value the oracle's rule 7 compares and decides nothing. No classification rule is applied in the client.
 4. One call: `record_subscription_invoice_paid(org, subId, inv.id, p_lines, p_invoice, paymentJsonFromInvoice(inv, taxMode), o.held, taxMode)`.
 5. **Regular result:**
    - `link_payment_charge`;
@@ -767,26 +836,66 @@ C-2 is still used, now inside the database. C-1 is unchanged. Nothing from 3850 
 2. One call: `record_subscription_invoice_failed(org, subId, inv.id, p_lines, p_invoice, paymentJsonFromInvoice(inv, taxMode))`.
 3. Then the `renewal_failed` e-mail with `plan = result.product_key` and `amount_minor = inv.amount_due ?? inv.total ?? 0`, and `processed(org, 'payment failed')`, as today.
 
-### 12.3 Errors and operator-visible text (F-09, P-9)
+### 12.3 Errors and operator-visible text (F-09, P-9, R2-06)
 
-The `rpc` helper throws `"<fn>: <message>"`, and `stripe_events.error` stores the message.
+**How errors become text today.** The `rpc` helper (`webhook.ts:60–64`) throws `` `${fn}: ${error.message}` ``, where `error.message` is the database exception's message. The handler stores the thrown message in `stripe_events.error` (`webhook.ts:106–107`). A message thrown by client code (not by `rpc`) is stored as is.
 
-**Preserved exactly.** The client maps two database errors back to today's client-thrown text, so `stripe_events.error` is byte-identical to today's:
+**Mapping rule (normative).** `applyInvoicePaid` and `applyInvoiceFailed` catch an error from the new call and inspect its message as follows:
+1. Strip exactly the prefix `record_subscription_invoice_paid: ` (or `record_subscription_invoice_failed: `). If the message does not start with that prefix, re-throw it unchanged.
+2. If the remainder **starts with** `PLAN_CHANGE_IN_TRANSITION:`, throw `new Error('PLAN_CHANGE_IN_TRANSITION: invoice deferred until the plan change is accepted')`.
+3. If the remainder **starts with** `MULTIPLE_OPEN_REQUESTS:`, throw `new Error('plan_change_requests: multiple open requests')`.
+4. Otherwise re-throw the original error unchanged.
 
-| Database error (O-1) | Re-thrown text (identical to today) |
+Matching is by prefix at the start of the remainder, never by substring, so an error whose text merely contains one of these words (for example a subscription id) is not mapped.
+
+**Paid path (`invoice.paid`, `invoice.payment_succeeded`):**
+
+| Condition | Text stored today (3850) | Text stored with O-1 | Kind |
+|---|---|---|---|
+| Deferral | `PLAN_CHANGE_IN_TRANSITION: invoice deferred until the plan change is accepted` (client) | **identical** (mapped) | preserved exactly |
+| More than one open request | `plan_change_requests: multiple open requests` (client, `webhook.ts:389`) | **identical** (mapped) | preserved exactly |
+| Another organisation's subscription | `invoice_classification_context: FORBIDDEN: subscription belongs to another organisation` | `record_subscription_invoice_paid: FORBIDDEN: subscription belongs to another organisation` | prefix only |
+| Subscription not stored | not reachable through C-2 (null terms, then the client stops); `record_invoice_paid: NOT_FOUND: subscription <id> not synced for organisation` if reached | `record_subscription_invoice_paid: NOT_FOUND: subscription <id> not synced for organisation` (helper step 2) | prefix only |
+| No credit balance row | `record_invoice_paid: NOT_FOUND: organisation <id> has no credit balance` (`app.lock_balance`) | `record_subscription_invoice_paid: NOT_FOUND: organisation <id> has no credit balance` | prefix only; unreachable (every organisation has a balance row) |
+| No fallback start (S7) | `invoice_classification_context: INVALID_INPUT: organisation, subscription, aligned line arrays and a fallback start are required` | `record_subscription_invoice_paid: INVALID_INPUT: organisation, subscription, aligned line arrays and a fallback start are required` (the helper raises C-2's exact text) | prefix only |
+| Null line start (S4) | the same C-2 text as S7 | `record_subscription_invoice_paid: INVALID_INPUT: line <n> has no valid period` | **new text** |
+| Null line end with a valid start (S4) | none: recorded | `record_subscription_invoice_paid: INVALID_INPUT: line <n> has no valid period` | **new error** (unreachable with Stripe data) |
+| Unknown product key | `record_invoice_paid: UNKNOWN_PRODUCT: <key>` or `record_invoice_non_standard: UNKNOWN_PRODUCT: <key>` | `record_subscription_invoice_paid: UNKNOWN_PRODUCT: <key>` | prefix only |
+| Non-standard write argument errors | `record_invoice_non_standard: INVALID_INPUT: reason <r>` / `…: INVALID_INPUT: invoice is required` | `record_subscription_invoice_paid:` + the same text | prefix only; unreachable (the classifier emits only valid reasons, and the invoice id is checked first) |
+| Another organisation's payment row | `record_invoice_non_standard: FORBIDDEN: payment belongs to another organisation` | `record_subscription_invoice_paid:` + the same text | prefix only |
+| W1–W5 write refusals (§4.1.1) | `record_invoice_paid: <PostgreSQL message>` or `record_invoice_non_standard: <PostgreSQL message>` | `record_subscription_invoice_paid: <the same PostgreSQL message>` | prefix only |
+
+**Failed path (`invoice.payment_failed`):**
+
+| Condition | Text stored today (3850) | Text stored with O-1 | Kind |
+|---|---|---|---|
+| Deferral | `PLAN_CHANGE_IN_TRANSITION: invoice deferred until the plan change is accepted` (client) | **identical** (mapped) | preserved exactly |
+| More than one open request | `plan_change_requests: multiple open requests` (client) | **identical** (mapped) | preserved exactly |
+| Another organisation's subscription | `invoice_classification_context: FORBIDDEN: subscription belongs to another organisation` | `record_subscription_invoice_failed: FORBIDDEN: subscription belongs to another organisation` | prefix only |
+| Subscription not stored | none: `record_payment_failed` raises no error and records no period | `record_subscription_invoice_failed: NOT_FOUND: subscription <id> not synced for organisation` | **new error**. Unreachable with today's client, which calls the write only after `observe_subscription` stored the subscription |
+| No credit balance row | none (no lock today) | `record_subscription_invoice_failed: NOT_FOUND: organisation <id> has no credit balance` | **new error** (O1-D4 = A); unreachable |
+| No fallback start (S7) | `invoice_classification_context: INVALID_INPUT: organisation, subscription, aligned line arrays and a fallback start are required` | `record_subscription_invoice_failed:` + the same text | prefix only |
+| Null line start or end (S4) | as the paid path | `record_subscription_invoice_failed: INVALID_INPUT: line <n> has no valid period` | **new text / new error** (as the paid path) |
+| W1–W5 write refusals | `record_payment_failed: <PostgreSQL message>` | `record_subscription_invoice_failed: <the same PostgreSQL message>` | prefix only |
+
+**New errors with no counterpart today** (both paths; none occurs with today's client). Exact texts, all errcode 22023 unless stated:
+
+| Where | Exact message |
 |---|---|
-| `PLAN_CHANGE_IN_TRANSITION: …` | `PLAN_CHANGE_IN_TRANSITION: invoice deferred until the plan change is accepted` |
-| `MULTIPLE_OPEN_REQUESTS: …` | `plan_change_requests: multiple open requests` |
+| Both public functions, step 1 | `INVALID_ISOLATION: read committed is required` (0A000) |
+| Helper, S1 | `INVALID_INPUT: organisation and subscription are required` |
+| Helper, S3 | `INVALID_INPUT: lines must be an array of objects` |
+| Helper, S4 | `INVALID_INPUT: line <n> has no valid period` (n counted from 1) |
+| Helper, S5 | `INVALID_INPUT: line <n> has an invalid price, proration or amount` |
+| Helper, S6 | `INVALID_INPUT: invoice facts are malformed` |
+| Helper, S7 | `INVALID_INPUT: organisation, subscription, aligned line arrays and a fallback start are required` (C-2's own text, so the stored text matches today's after the prefix) |
+| Paid function, S1 | `INVALID_INPUT: invoice, payment, held and tax mode are required` |
+| Paid function, S2 | `INVALID_INPUT: tax mode <value>` |
+| Failed function, S1 | `INVALID_INPUT: invoice and payment are required` |
+| Helper, step 5 | `MULTIPLE_OPEN_REQUESTS: plan_change_requests: multiple open requests` (P0001; mapped, never stored) |
+| Helper, step 6 | `PLAN_CHANGE_IN_TRANSITION: invoice deferred until the plan change is accepted` (P0001; mapped, never stored) |
 
-**Intended and documented changes.** Only the `rpc` prefix changes; the text after it is unchanged:
-
-| Error | Today | O-1 |
-|---|---|---|
-| `FORBIDDEN` (another organisation) | `invoice_classification_context: FORBIDDEN: …` (from C-2) | `record_subscription_invoice_paid: FORBIDDEN: …` (or `…_failed`) |
-| `NOT_FOUND`, `UNKNOWN_PRODUCT`, other `record_*` errors | `record_invoice_paid: …`, `record_invoice_non_standard: …` | `record_subscription_invoice_paid: …` |
-| `INVALID_INPUT` from C-2 (S7) | `invoice_classification_context: INVALID_INPUT: …` | `record_subscription_invoice_paid: INVALID_INPUT: …` (helper text) |
-
-**New errors:** `INVALID_ISOLATION`, and the helper's structural `INVALID_INPUT` texts (S1–S6). Neither occurs with today's client. Nothing in the application or in operations parses these prefixes (audit §1.3 C). O-T6 compares `stripe_events.error` byte for byte, modulo exactly this table.
+**Why the prefixes differ.** The operation is now one database call, so `rpc` names that call. No message text after the prefix is invented for a pre-existing condition. Nothing in the application or in operations parses these prefixes (audit §1.3 C). O-T6 compares `stripe_events.error` byte for byte, modulo exactly the "prefix only" rows of these tables. O-T11 asserts every exact text.
 
 ### 12.4 Unchanged
 
@@ -803,21 +912,28 @@ The `rpc` helper throws `"<fn>: <message>"`, and `stripe_events.error` stores th
 - A retrieved invoice's `lines` is a list object holding the first lines (10 by default) and `has_more`.
 - `GET /v1/invoices/{id}/lines` (`client.invoices.listLineItems`, present in `stripe` 23.3.0) returns the full list in pages of up to 100, with `starting_after`.
 
-**Normative client behaviour (`completeInvoiceLines(inv)`):**
+**Normative client behaviour (`completeInvoiceLines(inv)`, R2-04):**
 1. If `inv.lines.has_more` is not true, the embedded lines are the list and `lines_complete = true`. **No extra call.** Every regular invoice and the Option B path are in this case.
-2. Otherwise, page through `listInvoiceLines(inv.id, startingAfter)` with `limit: 100`, from the start, until `has_more` is false or **1,000 lines** have been obtained, whichever comes first.
-   - Complete within the bound: the full list, `lines_complete = true`.
-   - Bound reached with `has_more` still true: the first 1,000 lines, `lines_complete = false`. The invoice is recorded non-standard (§5.4), never rejected.
-3. A Stripe error while paging propagates as a `retrieveInvoice` error does today: 500, retried, nothing written (§7.2).
+2. Otherwise, page through `listInvoiceLines(inv.id, startingAfter)` with `limit: 100`, from the start, keeping the lines in order. Stop at the first of:
+   - **(a) complete:** a page with `has_more = false` → `lines_complete = true`;
+   - **(b) page bound:** 10 pages obtained with `has_more` still true → `lines_complete = false`;
+   - **(c) empty page with `has_more = true`** → `lines_complete = false` (this also guards a listing that would never advance; the existing list loops in `stripe.ts` stop on an empty page for the same reason);
+   - **(d) repeated cursor:** the next `starting_after` (the last line id of the page) equals one already used → `lines_complete = false`;
+   - **(e) repeated line id:** a line id already obtained appears again → `lines_complete = false`; the repeated line is not added;
+   - **(f) truncation:** a page holding more than 100 lines → `lines_complete = false`; only its first 100 lines are kept.
+3. **Consistency with the embedded lines.** When paging stopped, the ids of the first `min(embedded, obtained)` listed lines must equal the embedded line ids in order. If they do not, the lists are inconsistent: `lines_complete = false`, and the lines used are the embedded lines (the object Stripe returned with the invoice).
+4. At most **10 pages of at most 100 lines**: at most 1,000 lines and at most 10 Stripe calls per invoice. `INVOICE_LINE_PAGES_MAX = 10` and `INVOICE_LINE_PAGE_SIZE = 100` are fixed constants, not configuration. They are not validation caps: reaching them is recorded, not refused.
+5. **Unavailable lines:** a Stripe error while paging propagates as a `retrieveInvoice` error does today: 500, retried, nothing written (§7.2). An unavailable list is never treated as complete.
 
-**Bound.** 1,000 lines, which is 10 pages. It is a fixed constant (`INVOICE_LINES_MAX = 1000`), not configuration, and bounds the Stripe calls and the SQL input size. It is not a validation cap: exceeding it is recorded, not refused.
+**What `lines_complete = false` means (fail-safe).** The SQL classifier never makes such an invoice regular (§5.1 rule 5, §5.4). It is recorded non-standard (`multiple_or_missing_lines`, unless a visible proration or `held` comes first), grants no allowance and does not move `paid_through`. No case of incomplete, truncated, inconsistent or bounded data can produce a regular class.
 
 **Request counts.** Line pagination adds Stripe calls only, never a PostgREST request.
 
 **Fake Stripe (`tests/support/fake-stripe.ts`):**
 - The embedded `lines` holds at most `embeddedLineLimit` lines (default 10), with `has_more` set accordingly.
 - `listInvoiceLines` pages all lines with `limit` and `starting_after`.
-- Tests can set a smaller embedded limit and page size, a fault on page n, and invoices with more than the bound.
+- Tests can set a smaller embedded limit and page size, a Stripe error on page n, and invoices with more than the bound.
+- Fault modes for the guards: an empty page with `has_more = true`; a page that repeats the previous page (repeated cursor); a page that repeats a line id; an oversized page; a listing whose first lines differ from the embedded lines.
 - The existing fixtures (one or a few lines) are unaffected.
 
 ---
@@ -832,13 +948,13 @@ The test numbering (O-T) is new. Every test runs on local synthetic data only, i
 | O-T2 | **Guard (O1-D5):** the 3850 rollback refuses with either O-1 public function present, with both, and with a function of either name under a **different signature**. A schema and row snapshot before and after each refusal is identical, and no `pif.m3850_rb_defs` setting is left. Then the 3860 rollback, the 3850 rollback and the 3800 rollback succeed in that order. The existing `stage74b-read-context` assertions still pass | migration harness |
 | O-T3 | **Permissions, attributes and isolation:** exact signatures; definer/invoker as in §11.1; volatility (classifier STABLE); `search_path`; no PUBLIC; anon and authenticated get "permission denied" on the public functions; the `app.` helpers are not callable through PostgREST or by `service_role` directly. **Isolation:** each public function called inside `begin isolation level repeatable read` and `serializable` raises `INVALID_ISOLATION` (0A000) and writes nothing (payments, subscriptions, allowances and audit counts unchanged) | db + static |
 | O-T4 | **Classification table:** every row and reason of §5.1, and every pair of reasons to prove the precedence (3 > 4 > 5 > 6 > 7 > 8). Named cases below | db |
-| O-T5 | **Extraction-inclusive oracle:** Stripe-shaped invoices → `completeInvoiceLines` (fake) → `extractInvoiceInput` → SQL, compared with `classifyInvoice` on the same invoice. Also compares the C-2 period line and start (against the 3850 `invoiceContext` rule), `app.billed_product_key` (against `billedProductKey`) and the deferral decision (against `deferIfAwaitingAcceptance`, with the same fixed clock). Dimensions and distributions below; at least **5,000** cases (≥ 2,000 required); seeds recorded; zero disagreements except DV-1, listed separately | db + unit |
+| O-T5 | **Extraction-inclusive oracle:** Stripe-shaped invoices → `completeInvoiceLines` (fake) → `extractInvoiceInput` → SQL, compared with `classifyInvoice` on the same completed invoice. Also compares the C-2 period line and start (against the 3850 `invoiceContext` rule), `app.billed_product_key` (against `billedProductKey`) and the deferral decision (against `deferIfAwaitingAcceptance`, with the same fixed clock). Complete lists: **zero disagreements**, no exception. Incomplete lists: the fixed expected result of §5.2, and agreement with the oracle where two or more lines are visible. Non-integer totals are tested here, at the classifier level only (they are W1 at the write level). Dimensions and distributions below; at least **5,000** cases (≥ 2,000 required); seeds recorded | db + unit |
 | O-T6 | **Differential end-to-end harness:** below | db |
-| O-T7 | **Request traces (O1-D11):** `invoice.paid` regular, first sight and renewal: **exactly 8** PostgREST requests; `invoice_classification_context`, `record_invoice_paid`, `record_invoice_non_standard` and `product_for_stripe_price` are never called over HTTP. `invoice.payment_failed`: **exactly 7**. Non-standard: **7**. With a review alert: +1 on both paths. An invoice with `has_more` adds Stripe line calls and no PostgREST request | db (fetch trace) |
+| O-T7 | **Request traces (O1-D11; boundary in Appendix A):** `invoice.paid` regular, first sight and renewal: **exactly 8** PostgREST requests; `invoice_classification_context`, `record_invoice_paid`, `record_invoice_non_standard` and `product_for_stripe_price` are never called over HTTP. `invoice.payment_failed`: **exactly 7**. Non-standard first recording, including the handler alert: **8** (today 9 + k, also traced). Non-standard duplicate: **7** (today 8 + k). Observation alert: +1 (+2 for the duplicate-subscription notice) on both paths. Reconciliation of one regular invoice: the webhook count less `begin_stripe_event` and `finish_stripe_event`, plus `record_billing_review` for a review outcome. An invoice with `has_more` adds Stripe line calls and no PostgREST request | db (fetch trace) |
 | O-T8 | **Deferral boundary (U-1 included), paid and failed:** database clock at boundary + 24 h − 1 ms → 500 with exactly the current `stripe_events.error` text, nothing written; at + 24 h and + 24 h + 1 s → processed; period at boundary − 1 s and + 1 s; an `effective_at` with sub-millisecond digits (truncation, §5.3); the trace shows the new function, not the old path | db |
-| O-T9 | **Concurrency:** (a) 8 concurrent deliveries of the same invoice → one payment, one allowance, the others duplicate; (b) an acceptance by `observe_subscription` and an invoice of the same organisation interleaved by advisory-lock barriers → the invoice is classified with the accepted terms (the C1 race, reproduced against 3850 first); (c) a 7.4a change made pending concurrently → `change_pending` atomically; (d) the lock wait for the same organisation, measured and reported; (e) **paid and failed events of the same invoice and of different invoices of the same organisation, concurrently, both orders** → no deadlock, no lock timeout, and the final state equals the state after the same events applied serially in commit order | db |
+| O-T9 | **Concurrency:** (a) 8 concurrent deliveries of the same invoice → one payment, one allowance, the others duplicate; (b) an acceptance by `observe_subscription` and an invoice of the same organisation interleaved by advisory-lock barriers → the invoice is classified with the accepted terms (the C1 race, reproduced against 3850 first); (c) a 7.4a change made pending concurrently → `change_pending` atomically; (d) the lock wait for the same organisation, measured and reported, including a **1,000-line non-standard invoice with no `plan_` match** (lock hold time reported, R2-08); (e) **paid and failed events of the same invoice and of different invoices of the same organisation, concurrently, both orders** → no deadlock, no lock timeout, and the final state equals the state after the same events applied serially in commit order | db |
 | O-T10 | **Failure atomicity:** a test-created trigger in a disposable database raises on the `payments` insert (and, separately, on the allowance insert) → no payment, no allowance, no `paid_through` change, no audit event; the trigger is dropped and the retry succeeds | db |
-| O-T11 | **Inputs:** each structural `INVALID_INPUT` case S1–S7; each data anomaly of §7.4 is **recorded** non-standard with a payment row and a charge link, never 500; another organisation's subscription → `FORBIDDEN` (42501) before any lock (no row lock taken, verified with `pg_locks` from a second session); unknown subscription → `NOT_FOUND`; more than one open request → 500 with the exact current text, nothing written | db |
+| O-T11 | **Inputs, by class (§4.1.1):** **S** — each structural case S1–S7 → `INVALID_INPUT` with its exact §12.3 text, nothing written. **A** — each class-A anomaly is **recorded** non-standard with a payment row and a charge link, never 500. **W** — each W1–W5 case (a non-integer amount; an amount beyond `integer`; a currency such as `'eurx'` or `'eßß'` whose upper case exceeds `char(3)`; a negative total on the regular `stripe_tax` path and on the failed path; a `customer_country` longer than two characters) → 500, **nothing written**, and the same outcome and the same text after the `rpc` prefix as on 3850 (run on both). Another organisation's subscription → `FORBIDDEN` (42501) before any lock (no row lock taken, verified with `pg_locks` from a second session); unknown subscription → `NOT_FOUND` on both paths; more than one open request → 500 with the exact current text, nothing written; every row of the §12.3 tables asserted | db |
 | O-T12 | **Idempotency, duplicates and reconciliation:** `invoice.paid` then `invoice.payment_succeeded`; the same event twice; reconciliation replay of paid and non-standard invoices; a non-standard duplicate → no second review. **Pinned pre-existing behaviour (characterisation, not endorsement):** failed-then-paid regular leaves the period null and the failed row's product (F-13); a non-standard `change_pending` invoice re-delivered after the hold clears extends `paid_through` and grants while the row stays non-standard (F-14). Both are asserted identical on 3850 and 3860 | db |
 | O-T13 | **Historical terms:** an invoice for a period before a plan change, delivered after the acceptance, is classified against the old terms; at the boundary the new terms apply; a period before the first terms row uses the first row; first sight uses the `initial` row | db |
 | O-T14 | **Static:** exact signatures; no `like`; no dynamic SQL; no DDL in bodies; each public function's first statement is the isolation guard and it calls the helper exactly once; **neither public function contains** the organisation check, `lock_balance`, the C-2 call, the open-request rule, the deferral rule or the terms selection (they exist only in the helper); the classifier is called only by the paid function; the guard is the first check in the first `do` block of the 3850 rollback, before `set_config`; no table, index or trigger statements; no fault hook or test identifier in any 3860 body | unit |
@@ -850,58 +966,78 @@ The test numbering (O-T) is new. Every test runs on local synthetic data only, i
 3. Stored price **null**: a null-priced line and a priced line → `price_not_stored_product`, with the period of the **null-priced** non-proration line (E-1, F-07).
 4. Stored price null; the only line has a null price → `price_not_stored_product`, period of that line.
 5. Stored price `''`; a line priced `''` → `price_not_stored_product`, period of that line (E-2).
-6. Null currency; empty currency; lower-case currency; mixed case; four letters; digits; non-ASCII (DV-1).
+6. **Currency, exact equivalence** (owner decision on DV-1). Each case runs through `extractInvoiceInput` and the SQL classifier, and its expected result is the oracle's result exactly, including the reason when other rules also fail:
+   1. lower-case code equal to the stored code (`'gbp'` / `GBP`) → regular (other facts matching);
+   2. upper-case code (`'GBP'` / `GBP`) → regular;
+   3. mixed-case code (`'gBp'` / `GBP`) → regular;
+   4. null invoice currency → normalised `''` → `currency_mismatch`;
+   5. empty invoice currency (`''`) → `currency_mismatch`;
+   6. non-ASCII characters: `'ſek'` with stored `SEK` → normalised `'SEK'` → **regular** (as the oracle); `'ıNR'` with stored `INR` → regular; `'gbр'` (Cyrillic `р`) with stored `GBP` → `currency_mismatch`;
+   7. characters whose upper case changes length: `'ß'` → `'SS'`, `'eßß'` → `'ESSSS'` → `currency_mismatch` (classifier level; at the write level `'eßß'` is W3, O-T11);
+   8. matching and mismatching normalised currencies: `'eur'` against `EUR` (regular) and against `GBP` (`currency_mismatch`);
+   9. a currency mismatch together with an amount mismatch (tax mode `off`) → `currency_mismatch` (rule 7 precedes rule 8), in SQL and in the oracle;
+   10. missing stored currency and missing invoice currency: an invoice currency of null against a stored `GBP` → `currency_mismatch`; a stored currency of null is outside the oracle's domain (case 11b).
 7. `total` null (against amount 0 and non-zero); `total` 0; a non-integer `total`.
 8. Proration plus held (proration wins); held plus two lines (held wins); two lines plus a wrong price (lines win); a wrong price plus a wrong currency (price wins); a wrong currency plus a wrong amount (currency wins).
 9. A regular class with a pending 7.4a change → `change_pending`, same period; a non-standard class with a pending change keeps its reason.
 10. Zero lines (invoice period used); two lines; a negative-amount line; a line period different from the invoice period.
-11. `lines_complete = false` with one visible line, with a visible proration, and with held.
+11. (a) `lines_complete = false` with one visible line (→ `multiple_or_missing_lines`), with a visible proration (→ `proration`) and with `held` (→ `change_pending`); never regular. (b) **SQL-only defence case:** terms with a null `currency` → `currency_mismatch`. The oracle throws a TypeError here and the stored column is `not null`, so this case has no oracle comparison.
 
 **O-T5 generator: dimensions and distributions.** Each case draws independently:
 
 | Dimension | Values (probability) |
 |---|---|
-| Line count | 0 (5 %), 1 (60 %), 2–3 (20 %), 4–15 (10 %), 101–1,050 (5 %, crossing the embedded page, the 100-line pages and the 1,000 bound) |
-| `has_more` handling | complete embedded (by construction when ≤ 10), paginated to completion, bound exceeded |
+| Line count | 0 (5 %), 1 (60 %), 2–3 (20 %), 4–15 (10 %), 101–1,050 (5 %, crossing the embedded page, the 100-line pages and the 10-page bound) |
+| `has_more` handling | complete embedded (by construction when ≤ 10), paginated to completion, bound reached, each pagination guard of §12.5 (empty page, repeated cursor, repeated line id, oversized page, inconsistent listing) |
 | Line price | the stored price (50 %), another plan's price (15 %), a non-plan price (10 %), null (10 %), `''` (5 %), price as an object `{id}` rather than a string (10 %) |
 | Proration | none (75 %); subscription-item proration (10 %); invoice-item proration (10 %); both parent kinds on different lines (5 %) |
 | Line amount | equal to the stored amount (50 %), other positive (20 %), 0 (10 %), negative (15 %), null (5 %) |
 | Line period | equal to the invoice period (70 %), different (30 %) |
 | Stored terms price | non-empty (85 %), null (10 %), `''` (5 %) |
-| Currency | `gbp` (60 %), `GBP` (10 %), another ISO code (10 %), null (5 %), `''` (5 %), malformed ASCII (5 %), non-ASCII (5 %) |
-| Total | the stored amount (60 %), another value (25 %), 0 (5 %), null (5 %), non-integer (5 %) |
+| Currency | `gbp` (55 %), `GBP` (5 %), mixed case (5 %), another ISO code (10 %), null (5 %), `''` (5 %), malformed ASCII (5 %), non-ASCII including `ſ`, `ı`, `ß` and Cyrillic look-alikes (10 %) |
+| Total | the stored amount (60 %), another value (25 %), 0 (5 %), null (5 %), non-integer (5 %; classifier level only) |
 | `held` | false (85 %), true (15 %) |
 | Tax mode | `off` (70 %), `stripe_tax` (30 %) |
 | Open request (for deferral) | none (60 %); one, with the boundary before, at, or after the period start, and the clock inside or outside 24 h (40 %) |
 
 At least 200 cases per reason are guaranteed by stratified top-up, and the named O-T4 cases are always included.
 
-**O-T6 differential harness (C-5):**
+**O-T6 differential harness (C-5, R2-05):**
 - **Two disposable databases built from the same fixture:**
   - **R** (reference): at 3850, driven by a **reference copy** of the 3850 invoice path;
-  - **N** (new): at 3860, driven by the O-1 path.
-- **Reference copy.** The 3850 functions `applyInvoicePaid`, `applyInvoiceFailed`, `invoiceContext`, `singleOpen`, `deferIfAwaitingAcceptance` and `billedProductKey`, copied verbatim from `lib/payments/webhook.ts` at `39e04be` into `tests/support/reference/invoice-path-3850.ts`.
-  - A static test reads the original with `git show 39e04be:lib/payments/webhook.ts` and asserts byte identity of each copied function body. This reads a git object; it is not a checkout.
-  - Production code keeps no old path.
+  - **N** (new): at 3860, driven by the O-1 production code.
+- **Reference module** `tests/support/reference/invoice-path-3850.ts`. It is self-contained: every declaration that the 3850 invoice path needs and that `webhook.ts` does not export is copied **verbatim** from `lib/payments/webhook.ts` at `39e04be`:
+  - values and functions: `rpc`, `processed`, `review`, `NO_EVENT`, `linePrice`, `isProration`, `invoiceSubscriptionId`, `singleOpen`, `invoiceContext`, `deferIfAwaitingAcceptance`, `billedProductKey`, `applyInvoicePaid`, `applyInvoiceFailed`, `alertReview`, `DUPLICATE_SUBSCRIPTION`, `tally`;
+  - types: `OpenPlanChange`, `InvoiceContext`, `InvoiceLine`.
+- **Imported, not copied:** exports used by that closure — `observeSubscription`, `paymentJsonFromInvoice`, `classifyInvoice`, `DEFERRAL_WINDOW_MS`, and the types `Outcome`, `EventContext`, `StoredTerms`, `WebhookDeps` from `webhook.ts`; `queueBillingEmail` from `emails.ts`; `idOf`, `isoFromUnix` and the Stripe types from `stripe.ts`. O-1 does not change them.
+- **Pin and byte-identity checks** (a static test; it reads git objects with `git show 39e04be:<path>`, which is not a checkout):
+  - each copied declaration is byte-identical to its text at `39e04be`;
+  - each imported export is byte-identical between `39e04be` and the O-1 tree (if O-1 changed one, the harness would be invalid and the test fails);
+  - the module compiles under `tsc --strict` with no unresolved name, which proves the closure is complete.
+- **Reference handler and dispatcher.**
+  - `referenceDispatch(event, deps)` routes `invoice.paid` and `invoice.payment_succeeded` to the reference `applyInvoicePaid`, and `invoice.payment_failed` to the reference `applyInvoiceFailed`, with the same `EventContext` as production `dispatch`. Every other event type goes to production `dispatch`. It is the only new code in the module.
+  - `referenceHandleStripeWebhook` is `handleStripeWebhook` at `39e04be` with exactly one substitution, `dispatch(` → `referenceDispatch(`. The byte check applies that one substitution and then compares. It therefore includes the handler-level `begin_stripe_event`, `alertReview` and `finish_stripe_event`, as N does.
+  - **Reconciliation driver:** R runs the invoice loop of `applyReconcileBatch` (`for (const id of invoices) await tally(deps, result, id, () => applyInvoicePaid(id, deps));`, byte-identical to `39e04be`) with the reference `tally` and `applyInvoicePaid`. N runs production `applyReconcileBatch(deps, [], invoices)`.
 - **Determinism:**
   - fake Stripe ids from a seeded generator;
   - the same fixed database and application clock;
   - the same event sequence on both databases;
-  - the fake in R is configured like today's: no line pagination, embedded lines only. This is the only difference, and it is listed.
-- **Scenarios:** every invoice case of the existing suites (`plan-changes`, `plan-changes-db`, `subscription-changes`, `billing`, `invoice-read-context*`), the O-T4 named cases, the O-T12 sequences and 500 O-T5 cases.
-- **Compared after each scenario** (ids mapped through the seeded generator; `created_at`/`updated_at` excluded):
-  - `payments`, all other columns;
-  - `subscriptions.paid_through`;
-  - allowances and credit lots;
-  - `audit_logs` entries (action, target, metadata);
-  - the job rows and their **payloads byte for byte** (e-mail payloads, OD-7 keys);
-  - `stripe_events` `status` and `error`, byte for byte modulo the §12.3 table;
-  - the webhook outcome.
+  - **the same `embeddedLineLimit`** in the fakes of R and N (default 10). R never pages (the 3850 code does not call `listInvoiceLines`); N pages when `has_more` is true. This is the only behavioural difference in the fixtures, and it is listed.
+- **Scenarios:** every invoice case of the existing suites (`plan-changes`, `plan-changes-db`, `subscription-changes`, `billing`, `invoice-read-context*`), the O-T4 named cases, the O-T12 sequences, reconciliation replays and 500 O-T5 cases.
+- **Compared after each scenario,** table by table (ids mapped through the seeded generator; `created_at` and `updated_at` excluded; rows ordered by their natural key):
+  - `payments`: every other column, including `status`, `billing_class`, `non_standard_reason`, `product_key`, amounts, currency, period and charge link;
+  - `stripe_events`: `status`, `organisation_id` and `error`, byte for byte modulo the "prefix only" rows of §12.3;
+  - `jobs`: kind, state and **payload byte for byte** (e-mail payloads, review alerts, OD-7 keys);
+  - `credit_balances`: every balance column;
+  - credit lots and `subscription_allowances`: every column;
+  - `subscriptions`: `paid_through` and status;
+  - `audit_logs`: action, target and metadata;
+  - the returned webhook status and outcome, and the reconciliation result object.
 - **Expected differences**, each listed and asserted, nothing else tolerated:
   - request counts (O-T7);
   - the C1 race (O-T9b);
-  - `has_more` invoices, where N records the completed lines and R the truncated ones (classification identical, since never regular; reason, period and billed product may differ only for these);
-  - DV-1.
+  - `has_more` invoices: N records the completed lines, R the embedded ones. The classification is identical (never regular); the reason, period and billed product may differ only for these;
+  - the "prefix only" error rows of §12.3, and the "new text / new error" rows, which only synthetic S4 and failed-path cases reach.
 
 **Negative control.** Every new test is first run against the 3850 code where that makes sense (O-T6, O-T9b, O-T12, O-T13). It must pass there for behaviour that is unchanged, and fail there only for what O-1 changes (request counts, the C1 race, line completion). Each result is recorded.
 
@@ -1013,7 +1149,8 @@ No owner decision on pricing, credits, the plan-change policy (P1–P13), OD-1 t
 | R6 | Error text changes visible to operators | Low | Low | Two texts preserved exactly; the remaining prefix changes listed (§12.3) |
 | R7 | Larger review surface (a SQL port of rules and a helper) | Certain | Medium (review cost) | Small, pure classifier; normative table §5.1; independent re-review |
 | R8 | The open-request read scales with all open requests (R-9, investigation D3), now under the lock | Low today | Medium at scale | Unchanged by O-1; O-3 (index) is a separate option, not included |
-| R9 | Line pagination adds Stripe calls for long invoices | Low (rare invoices) | Low | Only when `has_more` is true; bounded to 10 pages; errors retried as today |
+| R9 | Line pagination adds Stripe calls for long invoices | Low (rare invoices) | Low | Only when `has_more` is true; bounded to 10 pages of 100; guards against empty, repeated, oversized and inconsistent pages (§12.5); errors retried as today |
+| R10 | A W-class value (§4.1.1) makes an invoice fail permanently | Very low (not reachable with Stripe's data model) | Medium (the payment is not recorded until fixed) | Unchanged from today; O-T11 pins it; changing the write contract is outside O-1 |
 
 ---
 
@@ -1027,7 +1164,7 @@ These decisions are recorded in `docs/decisions/0001-open-decisions.md`. They ap
 |---|---|
 | **O1-D0** | **Approved conditionally:** O-1a is the design, subject to all eight independent-review conditions C-1 to C-8. Design approval only, not implementation authorisation |
 | **O1-D1** | **Approved:** migration `20261218003860`. Migration 3900 stays reserved for OD-2b |
-| **O1-D2** | **Approved:** SQL is the sole run-time invoice classifier. The TypeScript classifier is kept as an independent test oracle. The differential tests must prove equivalence |
+| **O1-D2** | **Approved:** SQL is the sole run-time invoice classifier. The TypeScript classifier is kept as an independent test oracle. The differential tests must prove equivalence. **Refined 2026-12-18 (DV-1 rejected):** equivalence includes the currency rule exactly; the application normalises the invoice currency with JavaScript `toUpperCase()` during extraction, and SQL compares exactly (§4.1, §5.1, §5.2) |
 | **O1-D3** | **Approved:** `app.now()` for the deferral rule |
 | **O1-D4** | **Option A approved:** both the paid and the failed invoice functions take the organisation balance lock |
 | **O1-D5** | **Approved:** the 3850 rollback refuses while either new O-1 public function exists, regardless of its signature |
@@ -1041,13 +1178,15 @@ These decisions are recorded in `docs/decisions/0001-open-decisions.md`. They ap
 | Id | Decision | Status |
 |---|---|---|
 | **O1-D7** | Temporary detached checkout of `2ec84d5` as the 7.4a measurement fixture for Option B | **Not approved.** A separate, future measurement authorisation. Review §6.2 gives its precise scope |
-| **O1-D10** | Implementation authorisation: migration 3860, its rollback, the 3850 rollback guard, the application change, the fake, the tests and the measurements | **Not approved.** It needs the independent re-review of this revision first |
+| **O1-D10** | Implementation authorisation: migration 3860, its rollback, the 3850 rollback guard, the application change, the fake, the tests and the measurements | **Not approved.** It needs the focused independent review of revision 3 first |
 
 ### 17.3 Still open
 
 - **U-3** (25 % relative threshold for Option A), **U-4** (production latency measurement), **U-6** (organisation checks on the open-request and stored-subscription reads).
 - **O-4** (measurement methodology): open until a fixed method is approved before formal performance testing.
 - **F-13** and **F-14**: separate unresolved technical issues, recorded in the register. They are outside O-1, which neither implements nor changes them. O-T12 pins their current behaviour.
+
+**Decided by the owner on 2026-12-18 (not an open item):** DV-1 is rejected as an exception. Exact currency equivalence is required (§4.1, §5.2, register).
 
 ---
 
@@ -1057,23 +1196,24 @@ An implementation of this specification would be acceptable only if **all** of t
 
 1. Migration 3860 and its rollback meet §11, with all pre- and postconditions passing. O-T1 and O-T2 pass, including the unchanged-database refusal.
 2. Permissions, attributes and the isolation guard are as in §11.1 and §6.2 (O-T3).
-3. Classification equivalence holds: O-T4 all cases; O-T5 zero disagreements apart from listed DV-1 cases; O-T6 identical normalised state apart from the listed expected differences.
-4. The traces show exactly **8** requests for regular `invoice.paid` (first sight and renewal) and **7** for `invoice.payment_failed` (O-T7, O1-D11). Required, not sufficient.
-5. Deferral, concurrency, failure atomicity, input, idempotency and historical tests pass (O-T8 to O-T13). Every data anomaly is recorded, not refused.
-6. The static checks pass (O-T14), including the single-implementation checks (C-4).
-7. Reconciliation finds 0 rows everywhere (O-T15).
-8. CI passes.
-9. Option B with 3 rounds passes **both** D-R3-4 limits in **every** round and pooled, in all four scenarios. Option A is reported. The 22 D-R3-4 measurements stay within both limits.
-10. All three switches stay off. There is no hosted database, Stripe, deployment, e-mail or AI operation.
-11. An independent review and owner acceptance follow.
+3. Classification equivalence holds **exactly**, with no deviation: O-T4 all cases, including the ten currency cases; O-T5 zero disagreements on complete lists and the fixed expected result on incomplete lists; O-T6 identical state table by table apart from the listed expected differences, with the pin and byte-identity checks passing.
+4. The traces show exactly **8** requests for regular `invoice.paid` (first sight and renewal) and **7** for `invoice.payment_failed` (O-T7, O1-D11). Required, not sufficient. The non-standard counts (8 recorded, 7 duplicate) and the reconciliation counts match Appendix A.
+5. Deferral, concurrency, failure atomicity, input, idempotency and historical tests pass (O-T8 to O-T13). Every class-A anomaly is recorded; every W-class input behaves exactly as on 3850 (500, nothing written); every structural error raises its exact text; every row of §12.3 holds.
+6. Line completion meets §12.5: the page bound, each guard and the consistency check give `lines_complete = false`, and no incomplete list is ever regular.
+7. The static checks pass (O-T14), including the single-implementation checks (C-4).
+8. Reconciliation finds 0 rows everywhere (O-T15).
+9. CI passes.
+10. Option B with 3 rounds passes **both** D-R3-4 limits in **every** round and pooled, in all four scenarios. Option A is reported. The 22 D-R3-4 measurements stay within both limits.
+11. All three switches stay off. There is no hosted database, Stripe, deployment, e-mail or AI operation.
+12. An independent review and owner acceptance follow.
 
-If criterion 9 fails, the result is reported as a failure and work stops. There is no workaround.
+If criterion 10 fails, the result is reported as a failure and work stops. There is no workaround.
 
 ---
 
 ## 19. Boundaries
 
-This document changes no code, SQL, migration, rollback, test, workflow, configuration or switch. It implements none of O-1, O-2, O-3 or O-4, does not touch the hourly sweep, and resolves none of U-3, U-4, U-6, F-13 or F-14.
+This document changes no code, SQL, migration, rollback, test, workflow, configuration or switch. Nothing in it has been implemented, executed or measured; every test, trace and measurement it names is a requirement for a future implementation. It implements none of O-1, O-2, O-3 or O-4, does not touch the hourly sweep, and resolves none of U-3, U-4, U-6, F-13 or F-14.
 
 No Stripe operation, hosted database access, deployment, e-mail, AI call or benchmark was made, and no checkout was created. Pricing, billing rules and other owner decisions are unchanged.
 
@@ -1081,26 +1221,46 @@ No Stripe operation, hosted database access, deployment, e-mail, AI call or benc
 
 ## Appendix A. Request counts
 
-PostgREST requests, without the optional `alertReview` (+1 on every path when the observation needs review).
+**What is counted (R2-02).** PostgREST requests (`db.rpc` calls, each one HTTP request) made while processing one event. Stripe API calls, including line pagination (§12.5), are not counted. Calls made **inside** the database by a function (for example `product_for_stripe_price` inside `app.billed_product_key`) are not requests.
+
+**Boundary.** For a webhook, from `begin_stripe_event` (included) to `finish_stripe_event` (included), in `handleStripeWebhook`. This includes the handler-level `alertReview` (`webhook.ts:97`), which queues one `enqueue_job` request for every `needs_review` outcome. For reconciliation, see the last table.
+
+**Optional requests, added on top where they occur, the same today and with O-1:**
+- **Observation alert:** `applyInvoicePaid` calls `alertReview` when the observation needs review: +1 (`enqueue_job`), or +2 when the reason is the duplicate-subscription notice.
+- **`CHANGE_PENDING` (today only):** the regular write raises and the client then records non-standard: +1 today; 0 with O-1 (detected inside the call).
 
 | Path | Today (3850) | O-1 |
 |---|---|---|
 | `invoice.paid` regular with e-mail | begin, org, C-1, observe, **C-2**, `record_invoice_paid`, link, enqueue, finish = **9** | begin, org, C-1, observe, **`record_subscription_invoice_paid`**, link, enqueue, finish = **8** |
 | `invoice.paid` regular without e-mail (other billing reasons) | 8 | 7 |
-| `invoice.paid` non-standard | begin, org, C-1, observe, C-2, [`record_invoice_paid` → `CHANGE_PENDING`: +1], k × `product_for_stripe_price`, `record_invoice_non_standard`, link, finish = **8 + k** (+1) | begin, org, C-1, observe, new function, link, finish = **7** |
+| `invoice.paid` non-standard, **first recording** (outcome `needs_review`) | begin, org, C-1, observe, C-2, [`record_invoice_paid` → `CHANGE_PENDING`: +1], k × `product_for_stripe_price`, `record_invoice_non_standard`, link, **handler alert**, finish = **9 + k** (+1) | begin, org, C-1, observe, new function, link, **handler alert**, finish = **8** |
+| `invoice.paid` non-standard, **duplicate** (outcome `processed`, "invoice already recorded") | as above without the handler alert = **8 + k** (+1) | **7** |
 | `invoice.payment_failed` | begin, org, C-1, observe, C-2, `record_payment_failed`, enqueue, finish = **8** | begin, org, C-1, observe, **`record_subscription_invoice_failed`**, enqueue, finish = **7** |
 | `invoice.paid`, deferred | begin, org, C-1, observe, C-2, finish (500) = **6** | begin, org, C-1, observe, new function (aborts), finish (500) = **6** |
 
-k is as defined in §1.4 P-5. Line pagination (§12.5) adds Stripe calls only.
+k is as defined in §1.4 P-5. Under O-1 the k lookups run inside the single database call (`app.billed_product_key`), so they are not PostgREST requests. *Note on the brief for revision 3:* it gave the O-1 first-recording count as "8 + k"; the correct count is **8**, because k leaves the request count.
+
+**Reconciliation boundary.** `reconcileRecentPayments` → `findUnreconciledPayments` (Stripe lists plus one `known_stripe_payments` request per run) → `applyReconcileBatch` → `tally` → `applyInvoicePaid` directly. There is no `begin_stripe_event` or `finish_stripe_event`. For one invoice, counted from `applyInvoicePaid` to the end of `tally`:
+
+| Path | Today (3850) | O-1 |
+|---|---|---|
+| Regular with e-mail | org, C-1, observe, C-2, write, link, enqueue = **7** | **6** |
+| Non-standard, first recording | org, C-1, observe, C-2, [+1], k, write, link, then `record_billing_review` and `alertReview` = **8 + k** (+1) | org, C-1, observe, new function, link, `record_billing_review`, `alertReview` = **7** |
+| Non-standard, duplicate | org, C-1, observe, C-2, [+1], k, write, link = **6 + k** (+1) | **5** |
+
+The shared `known_stripe_payments` request per run is the same in both. O-T7 measures the webhook boundary as the criterion (O1-D11) and reports the reconciliation counts.
 
 ## Appendix B. Sources inspected
 
 - `lib/payments/webhook.ts` at `39e04be`:
-  - lines 60–112: `rpc`, entry point, errors;
+  - lines 30–64: `Outcome`, `NO_EVENT`, `review`, `processed`, `rpc`;
+  - lines 69–126: entry point, errors, `alertReview` (handler-level call at line 97), `DUPLICATE_SUBSCRIPTION`;
   - lines 332–391: `StoredTerms`, `InvoiceContext`, `singleOpen`;
   - lines 432–532: `observeSubscription`;
   - lines 541–800: invoice paths, `paymentJsonFromInvoice`, `linePrice`, `isProration`, `classifyInvoice`, `billedProductKey`, `invoiceContext`, deferral;
-  - line 914: reconciliation.
+  - lines 870–950: reconciliation (`findUnreconciledPayments`, `applyReconcileBatch`, `tally`).
+- `lib/payments/emails.ts`: `queueBillingEmail` (one `enqueue_job` request).
+- `supabase/migrations/20261215000600_credit_functions.sql`: `app.upsert_payment` (`::int` casts, currency).
 - `lib/payments/stripe.ts`: `STRIPE_API_VERSION`, `retrieveInvoice` (line 82), `isoFromUnix`, `idOf`.
 - `node_modules/stripe` 23.3.0: `invoices.listLineItems`.
 - Stripe API documentation: invoice line items endpoint and embedded `lines` list (first 10 lines, `has_more`, pages of up to 100).
@@ -1118,4 +1278,5 @@ k is as defined in §1.4 P-5. Line pagination (§12.5) adds Stripe calls only.
 - `docs/reviews/milestone-7-stage-4b-performance-correction-implementation-report.md` (`39e04be`).
 - `docs/reviews/milestone-7-stage-4b-independent-audit-and-performance-investigation.md` (`9c0ebbd`).
 - `docs/reviews/milestone-7-stage-4b-option-o1-independent-design-review.md` (`4a21795`).
+- `docs/reviews/milestone-7-stage-4b-option-o1-revision-2-independent-review.md` (`929d509`).
 - `docs/decisions/0001-open-decisions.md` (U-1 to U-6, D-R3-4).

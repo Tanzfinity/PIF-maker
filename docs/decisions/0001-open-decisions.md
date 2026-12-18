@@ -439,7 +439,7 @@ The documents:
 |---|---|---|
 | **O1-D0** | Approve O-1a conditionally, subject to all eight independent-review conditions C-1 to C-8. Design approval only, not implementation authorisation | **Approved, with conditions** |
 | **O1-D1** | Use migration `20261218003860`. Migration 3900 stays reserved for OD-2b | **Approved** |
-| **O1-D2** | SQL is the sole run-time invoice classifier. The TypeScript classifier is kept as an independent test oracle. The differential tests must prove equivalence | **Approved** |
+| **O1-D2** | SQL is the sole run-time invoice classifier. The TypeScript classifier is kept as an independent test oracle. The differential tests must prove equivalence | **Approved**; refined 2026-12-18 by the DV-1 decision below (exact currency equivalence) |
 | **O1-D3** | Use `app.now()` for the deferral rule | **Approved** |
 | **O1-D4** | Option A: both the paid and the failed invoice functions take the organisation balance lock | **Option A approved** |
 | **O1-D5** | The 3850 rollback must refuse while either new O-1 function exists, regardless of its signature | **Approved** |
@@ -450,7 +450,15 @@ The documents:
 
 **Not approved:**
 - **O1-D7:** temporary detached checkout of `2ec84d5` as the 7.4a measurement fixture. A separate, future measurement authorisation.
-- **O1-D10:** implementation authorisation (migration 3860, its rollback, the 3850 rollback guard, the application change, the tests and the measurements). It needs an independent re-review of specification revision 2 first.
+- **O1-D10:** implementation authorisation (migration 3860, its rollback, the 3850 rollback guard, the application change, the tests and the measurements). It needs an independent re-review of specification revision 2 first. *Updated 2026-12-18:* revision 2 was reviewed (`929d509`, APPROVE WITH CONDITIONS); revision 3 now needs a focused independent review. O1-D10 stays **not approved**.
+
+**DV-1 owner decision (2026-12-18).** The independent review of revision 2 (`929d509`, R2-03) asked the owner to accept or remove DV-1, a documented deviation in which the SQL currency rule was stricter than the TypeScript oracle for non-ASCII currency strings.
+
+| Decision | Owner decision (2026-12-18) | Status |
+|---|---|---|
+| **DV-1** | **Rejected as an exception.** Exact equivalence with the oracle is required, including the currency rule. The application normalises the extracted invoice currency with JavaScript `(inv.currency ?? '').toUpperCase()`, the oracle's own expression, before passing it to SQL. SQL compares it with the stored currency exactly, with no `upper()`, collation or locale conversion. SQL is the sole run-time classifier; the normalisation is input extraction, not classification, and the client makes no classification decision. The TypeScript `classifyInvoice` stays unchanged as the independent oracle. Ten named currency test cases are required (specification revision 3, §13 O-T4 case 6) | **Decided**: DV-1 removed; refines O1-D2 |
+
+Applied in specification revision 3 (`docs/reviews/milestone-7-stage-4b-option-o1-invoice-classification-specification.md` §4.1, §5.1, §5.2), which also addresses R2-01 to R2-10. Revision 3 needs a focused independent review. Implementation is not authorised.
 
 **Separate unresolved technical issues (pre-existing; found by the O-1 review; not part of O-1; not implemented or changed by it):**
 
