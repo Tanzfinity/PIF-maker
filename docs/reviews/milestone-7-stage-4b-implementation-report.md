@@ -241,7 +241,9 @@ What was not done: no change was made to pass it, and it was not re-run. This is
 
 ## 12. CI
 
-The CI result for the pushed head is reported in the hand-over message. It has not run yet at the time of writing. Any failure will be disclosed there, including a failed first attempt.
+- **Attempt 1 — FAILED.** Run 50197631506 on `1259b7a` failed at the "Lint, format, typecheck" step. `prettier --check` flagged four files: `lib/payments/errors.ts`, `lib/payments/webhook.ts`, `tests/migration/stage74b.test.ts` and `tests/support/fake-stripe.ts`. Locally I had run `eslint` and `tsc` but not `npm run format`. No test step ran in that attempt.
+- **Fix:** formatting only (`prettier --write` on those four files); no logic change.
+- **Attempt 2:** the result for the fix commit is reported in the hand-over message.
 
 ## 13. Security, including N10
 
@@ -285,6 +287,7 @@ The CI result for the pushed head is reported in the hand-over message. It has n
   - one full-suite log was truncated by my own `tail`, so the suite was re-run with the JSON reporter;
   - the regression failures listed in §10.
 - Performance: the terms-lookup concurrent p95 failure (§11).
+- CI attempt 1 failed on formatting (§12).
 
 ## 15. No real Stripe operations
 

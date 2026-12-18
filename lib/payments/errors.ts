@@ -55,8 +55,7 @@ export const BILLING_ERROR_MESSAGES: Record<BillingErrorCode, string> = {
     'Your subscription is set to end at the end of this period, so the plan cannot be changed. Your current plan is unchanged.',
   CHANGE_PENDING:
     'A change to your subscription is being reviewed by PIF Studio. Plan changes are available again once it is resolved.',
-  RECONCILING:
-    'Your subscription is being updated. Please try again in a few minutes. Your current plan is unchanged.',
+  RECONCILING: 'Your subscription is being updated. Please try again in a few minutes. Your current plan is unchanged.',
   CUTOFF_PASSED:
     'Plan changes close one hour before renewal. You can request a change for the following renewal once this one has completed.',
   SAME_PLAN: 'You are already on this plan.',

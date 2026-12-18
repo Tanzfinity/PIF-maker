@@ -27,8 +27,9 @@ export const unix = (iso: string | Date) => Math.floor(new Date(iso).getTime() /
 export function addMonthsUnix(t: number, months: number): number {
   const d = new Date(t * 1000);
   const day = d.getUTCDate();
-  const target = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, 1, d.getUTCHours(),
-    d.getUTCMinutes(), d.getUTCSeconds()));
+  const target = new Date(
+    Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, 1, d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()),
+  );
   const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
   target.setUTCDate(Math.min(day, last));
   return Math.floor(target.getTime() / 1000);
@@ -37,7 +38,10 @@ export function addMonthsUnix(t: number, months: number): number {
 /** A Stripe API error with an HTTP status (a definite refusal), as the SDK raises it. */
 export class FakeStripeError extends Error {
   type = 'StripeInvalidRequestError';
-  constructor(message: string, public readonly statusCode = 400) {
+  constructor(
+    message: string,
+    public readonly statusCode = 400,
+  ) {
     super(message);
   }
 }
@@ -482,7 +486,12 @@ export class FakeStripe implements StripeApi {
           typeof ph.end_date === 'number'
             ? ph.end_date
             : ph.duration
-              ? addMonthsUnix(start, ph.duration.interval === 'year' ? 12 * (ph.duration.interval_count ?? 1) : (ph.duration.interval_count ?? 1))
+              ? addMonthsUnix(
+                  start,
+                  ph.duration.interval === 'year'
+                    ? 12 * (ph.duration.interval_count ?? 1)
+                    : (ph.duration.interval_count ?? 1),
+                )
               : null;
         prevEnd = end;
         return {
@@ -513,7 +522,9 @@ export class FakeStripe implements StripeApi {
     const sched = this.schedules.get(id);
     if (!sched) throw new FakeStripeError(`No such subscription_schedule: ${id}`, 404);
     if (!['active', 'not_started'].includes(sched.status as string)) {
-      throw new FakeStripeError(`You cannot release a subscription schedule that is currently in the ${sched.status} status`);
+      throw new FakeStripeError(
+        `You cannot release a subscription schedule that is currently in the ${sched.status} status`,
+      );
     }
     this.detachSchedule(sched, 'released');
     this.scheduleByKey.set(`release:${idempotencyKey}`, sched);
@@ -554,9 +565,7 @@ export class FakeStripe implements StripeApi {
     const it = this.item(sub);
     const boundary = it.current_period_end;
     const sched = sub.schedule ? this.schedules.get(sub.schedule as string) : undefined;
-    const next = sched
-      ? (sched.phases as Any[]).find((ph) => ph.start_date === boundary)
-      : undefined;
+    const next = sched ? (sched.phases as Any[]).find((ph) => ph.start_date === boundary) : undefined;
     if (next) {
       it.price = { id: ((next.items as Any[])[0] as { price: string }).price };
       sched!.current_phase = { start_date: next.start_date, end_date: next.end_date };

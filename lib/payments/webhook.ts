@@ -484,16 +484,17 @@ export async function observeSubscription(
   // Stage 7.4b (§8.3, L-4): nothing was written; no e-mail; the event is acknowledged and the
   // next observation (event, hourly sweep, R-opt) re-reads Stripe and captures the state.
   if (res.status === 'in_transition') {
-    return { outcome: processed(org, PLAN_CHANGE_IN_TRANSITION_NOTE), held: true, terms: res.terms, inTransition: true };
+    return {
+      outcome: processed(org, PLAN_CHANGE_IN_TRANSITION_NOTE),
+      held: true,
+      terms: res.terms,
+      inTransition: true,
+    };
   }
   // Stage 7.4b reconciliation R (§8.3): the open request's schedule is no longer attached before
   // the boundary, so the change will not happen. Withdrawn (system); the release is confirmed by
   // the release job, which finds the schedule released or releases a schedule it still owns.
-  if (
-    open &&
-    scheduleParam !== open.stripe_schedule_id &&
-    item.current_period_start < unixOfIso(open.effective_at)
-  ) {
+  if (open && scheduleParam !== open.stripe_schedule_id && item.current_period_start < unixOfIso(open.effective_at)) {
     const w = await rpc<{ outcome?: string }>(deps.db, 'withdraw_plan_change', {
       p_request: open.id,
       p_reason: 'schedule_detached',
@@ -1045,7 +1046,13 @@ async function applySchedule(id: string, type: string, deps: WebhookDeps, ctx: E
         .select('id, organisation_id, status, stripe_schedule_id, supersedes_request_id')
         .eq('id', named)
         .maybeSingle();
-      if (p && p.status === 'pending' && !p.stripe_schedule_id && !p.supersedes_request_id && p.organisation_id === org) {
+      if (
+        p &&
+        p.status === 'pending' &&
+        !p.stripe_schedule_id &&
+        !p.supersedes_request_id &&
+        p.organisation_id === org
+      ) {
         await enqueueResolve(deps.db, p.organisation_id as string, p.id as string);
         return processed(org, 'creation window: resolver enqueued');
       }
@@ -1119,7 +1126,12 @@ async function applySchedule(id: string, type: string, deps: WebhookDeps, ctx: E
  * resolver settles requests pending for more than 15 minutes); the sweep enqueues it with no delay.
  */
 export const RESOLVE_DELAY_MS = 15 * 60 * 1000;
-export async function enqueueResolve(db: SupabaseClient, org: string | null, requestId: string, delayMs = RESOLVE_DELAY_MS) {
+export async function enqueueResolve(
+  db: SupabaseClient,
+  org: string | null,
+  requestId: string,
+  delayMs = RESOLVE_DELAY_MS,
+) {
   const { error } = await db.rpc('enqueue_job', {
     p_kind: 'billing_plan_change_resolve',
     p_org: org,

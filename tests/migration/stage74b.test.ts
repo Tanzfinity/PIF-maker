@@ -48,7 +48,9 @@ const rows = async (d: Db) => ({
     `select id, credit_product_id, interval::text, credits_per_period, billing_cycle_anchor, paid_through
        from public.subscriptions order by id`,
   ),
-  payments: await d.sql(`select id, status::text, amount_total_minor, credits_granted, credit_product_id from public.payments order by id`),
+  payments: await d.sql(
+    `select id, status::text, amount_total_minor, credits_granted, credit_product_id from public.payments order by id`,
+  ),
   ledger: await d.sql(`select count(*)::int as n from public.credit_transactions`),
   catalogue: await d.sql(
     `select key, credits, amount_minor, active, sellable, stripe_price_id from public.credit_products order by key`,
@@ -69,10 +71,12 @@ async function subscription(d: Db, anchor = '2027-01-01T00:00:00Z', end = '2027-
     }[]
   )[0].organisation_id;
   const sub = `sub_m74b_${randomUUID().slice(0, 8)}`;
-  await d.sql(
-    `select public.sync_subscription($1, $2, 'plan_starter', 'active', $3, $3, $4, false, null)`,
-    [org, sub, anchor, end],
-  );
+  await d.sql(`select public.sync_subscription($1, $2, 'plan_starter', 'active', $3, $3, $4, false, null)`, [
+    org,
+    sub,
+    anchor,
+    end,
+  ]);
   return { user, org, sub, anchor, end };
 }
 
@@ -292,7 +296,9 @@ describe('rollback of 3800 (M-2)', () => {
         expect(await rows(c)).toEqual(before.rows);
         expect(await c.sql(`select * from public.plan_change_requests order by id`)).toEqual(before.requests);
         expect(await c.sql(`select * from public.subscription_terms order by id`)).toEqual(before.terms);
-        expect(await c.sql(`select key, enabled from app.feature_flags where key = 'plan_changes'`)).toEqual(before.flag);
+        expect(await c.sql(`select key, enabled from app.feature_flags where key = 'plan_changes'`)).toEqual(
+          before.flag,
+        );
       } finally {
         if (!keep) await dropDb(c);
       }
