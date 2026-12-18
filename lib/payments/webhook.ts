@@ -154,6 +154,15 @@ export async function dispatch(event: StripeEvent, deps: WebhookDeps): Promise<O
     case 'charge.dispute.funds_withdrawn':
     case 'charge.dispute.funds_reinstated':
       return applyDispute(obj.id, deps);
+    case 'subscription_schedule.created':
+    case 'subscription_schedule.updated':
+    case 'subscription_schedule.released':
+    case 'subscription_schedule.canceled':
+    case 'subscription_schedule.aborted':
+      return applySchedule(obj.id, event.type, deps, ctx);
+    case 'subscription_schedule.completed':
+    case 'subscription_schedule.expiring':
+      return processed(null, 'informational schedule event');
     default:
       return processed(null, 'ignored event type');
   }
@@ -966,4 +975,157 @@ export async function checkSubscriptions(
     await tally(deps, r, id, async () => (await observeSubscription(id, deps, NO_EVENT)).outcome);
   }
   return r;
+}
+
+// ---------------------------------------------------------------------------
+// Stage 7.4b: subscription schedule events (§8.4). The schedule is fetched, never trusted from the
+// payload. Ownership is looked up by schedule id: only the current owner (open ownership interval)
+// is ever changed; superseded and other historical rows never are; metadata never confers
+// ownership (only the resolver adopts, after its checks). The subscription is observed first, so
+// acceptance always precedes the completion-versus-withdrawal decision. Credit-free.
+// ---------------------------------------------------------------------------
+type ScheduleOwnerRow = {
+  id: string;
+  organisation_id: string;
+  status: string;
+  stripe_subscription_id: string;
+  to_stripe_price_id: string;
+  effective_at: string;
+  supersedes_request_id: string | null;
+  schedule_owned_from: string | null;
+  schedule_owned_until: string | null;
+};
+
+const WITHDRAW_REASON: Record<string, string> = {
+  'subscription_schedule.released': 'schedule_released',
+  'subscription_schedule.canceled': 'schedule_canceled',
+  'subscription_schedule.aborted': 'subscription_ended',
+};
+
+async function applySchedule(id: string, type: string, deps: WebhookDeps, ctx: EventContext): Promise<Outcome> {
+  const sched = await deps.api.retrieveSubscriptionSchedule(id);
+  if (sched.livemode && !deps.allowLive) return review('live schedule at a test-mode endpoint');
+  const customer = idOf(sched.customer as string | { id: string });
+  const org = await orgForCustomer(deps.db, customer);
+  const subId =
+    idOf(sched.subscription as string | { id: string } | null) ??
+    idOf(sched.released_subscription as string | { id: string } | null);
+
+  // Observe the subscription first (acceptance before any request decision).
+  if (org && subId) {
+    const o = await observeSubscription(subId, deps, ctx);
+    if (o.outcome.status === 'needs_review') await alertReview(deps, o.outcome, subId);
+  }
+
+  const { data, error } = await deps.db
+    .from('plan_change_requests')
+    .select(
+      'id, organisation_id, status, stripe_subscription_id, to_stripe_price_id, effective_at, supersedes_request_id, schedule_owned_from, schedule_owned_until',
+    )
+    .eq('stripe_schedule_id', sched.id);
+  if (error) throw new Error(`plan_change_requests: ${error.message}`);
+  const rows = (data ?? []) as ScheduleOwnerRow[];
+  const owner = rows.find((r) => r.schedule_owned_from !== null && r.schedule_owned_until === null) ?? null;
+  const attached = sched.status === 'active' || sched.status === 'not_started';
+
+  if (!owner) {
+    if (rows.length > 0) {
+      // History only: ownership ended when a release was confirmed. No request changes.
+      if (!attached) {
+        await rpc(deps.db, 'mark_plan_change_released', { p_request: rows[0].id, p_stripe_event: ctx.eventId });
+        return processed(rows[0].organisation_id, 'schedule event for an ended ownership');
+      }
+      return review('schedule attached to a subscription with no current owning request', rows[0].organisation_id);
+    }
+    // No row carries the schedule: the creation window (resolver), or a foreign schedule.
+    const named = (sched.metadata as Record<string, string> | null)?.pif_request_id;
+    if (named && /^[0-9a-f-]{36}$/.test(named)) {
+      const { data: p } = await deps.db
+        .from('plan_change_requests')
+        .select('id, organisation_id, status, stripe_schedule_id, supersedes_request_id')
+        .eq('id', named)
+        .maybeSingle();
+      if (p && p.status === 'pending' && !p.stripe_schedule_id && !p.supersedes_request_id && p.organisation_id === org) {
+        await enqueueResolve(deps.db, p.organisation_id as string, p.id as string);
+        return processed(org, 'creation window: resolver enqueued');
+      }
+    }
+    if (type === 'subscription_schedule.created' || attached) {
+      return review('schedule not created by PIF Studio', org);
+    }
+    return processed(org, 'informational schedule event');
+  }
+
+  switch (type) {
+    case 'subscription_schedule.created':
+      return processed(owner.organisation_id);
+    case 'subscription_schedule.updated': {
+      if (owner.status !== 'open' || !attached) return processed(owner.organisation_id);
+      const last = sched.phases?.[sched.phases.length - 1];
+      const target = idOf((last?.items?.[0]?.price ?? null) as string | { id: string } | null);
+      if (target === owner.to_stripe_price_id) return processed(owner.organisation_id);
+      const { data: repl } = await deps.db
+        .from('plan_change_requests')
+        .select('to_stripe_price_id')
+        .eq('supersedes_request_id', owner.id)
+        .eq('status', 'pending')
+        .maybeSingle();
+      if (repl && repl.to_stripe_price_id === target) return processed(owner.organisation_id);
+      // Edited in Stripe: review; the request stays open (acceptance fails closed on a mismatch).
+      await rpc(deps.db, 'audit_plan_change_schedule', {
+        p_request: owner.id,
+        p_event: 'mismatch',
+        p_stripe_event: ctx.eventId,
+      });
+      return { ...review('plan change schedule edited in Stripe', owner.organisation_id), reviewRecorded: true };
+    }
+    default: {
+      // released / canceled / aborted. Re-read the owner after the observation (it may be applied).
+      const { data: cur, error: e2 } = await deps.db
+        .from('plan_change_requests')
+        .select('status')
+        .eq('id', owner.id)
+        .single();
+      if (e2) throw new Error(`plan_change_requests: ${e2.message}`);
+      const status = cur.status as string;
+      if (status === 'pending') {
+        await enqueueResolve(deps.db, owner.organisation_id, owner.id);
+        return processed(owner.organisation_id, 'pending request: resolver enqueued');
+      }
+      if (status === 'open') {
+        const live = await deps.api.retrieveSubscription(owner.stripe_subscription_id);
+        const start = live.items?.data?.[0]?.current_period_start ?? 0;
+        if (start >= unixOfIso(owner.effective_at)) {
+          // At or after the boundary: awaiting acceptance; the sweep stalls it after 24 hours.
+          return processed(owner.organisation_id, 'schedule ended at the boundary; awaiting acceptance');
+        }
+        await rpc(deps.db, 'withdraw_plan_change', {
+          p_request: owner.id,
+          p_reason: WITHDRAW_REASON[type],
+          p_actor: null,
+          p_stripe_event: ctx.eventId,
+        });
+      }
+      if (attached) return processed(owner.organisation_id, 'schedule still attached');
+      await rpc(deps.db, 'mark_plan_change_released', { p_request: owner.id, p_stripe_event: ctx.eventId });
+      return processed(owner.organisation_id);
+    }
+  }
+}
+
+/**
+ * Enqueues the resolver for a pending request (idempotent per request). From an event it runs
+ * 15 minutes later, so it never races the request that is still being processed (§6.4: the
+ * resolver settles requests pending for more than 15 minutes); the sweep enqueues it with no delay.
+ */
+export const RESOLVE_DELAY_MS = 15 * 60 * 1000;
+export async function enqueueResolve(db: SupabaseClient, org: string | null, requestId: string, delayMs = RESOLVE_DELAY_MS) {
+  const { error } = await db.rpc('enqueue_job', {
+    p_kind: 'billing_plan_change_resolve',
+    p_org: org,
+    p_payload: { request_id: requestId },
+    p_key: `plan_change_resolve:${requestId}`,
+    p_run_after: new Date(Date.now() + delayMs).toISOString(),
+  });
+  if (error) throw new Error(`enqueue_job: ${error.message}`);
 }

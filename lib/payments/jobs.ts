@@ -23,6 +23,12 @@ import { sendBillingEmail } from './emails';
 import { isStripeTestKey, serverEnv } from '@/lib/config';
 import { JobError, type ClaimedJob } from '@/lib/jobs/errors';
 import { checkDeadline, type JobContext } from '@/lib/jobs/deadline';
+import {
+  PLAN_CHANGE_SWEEP_PAUSE_MS,
+  planChangeResolveJob,
+  planChangeSweep,
+  scheduleReleaseJob,
+} from './plan-change-jobs';
 
 export const BILLING_BATCH_SIZE = 50;
 /** R-opt: pause between Stripe subscription reads (at most about 10 reads a second per job). */
@@ -184,6 +190,62 @@ export async function enqueueDailyBilling(now = new Date()) {
     p_org: null,
     p_payload: { day },
     p_key: `billing_daily:${day}`,
+    p_timeout_seconds: 45,
+  });
+  if (error) throw new Error(`enqueue_job: ${error.message}`);
+}
+
+// ---------------------------------------------------------------------------
+// Stage 7.4b plan changes (spec §8.5). Lifecycle jobs: not gated by the plan_changes switch, so a
+// schedule is never stranded; with no request ever created they find nothing to do.
+// ---------------------------------------------------------------------------
+const requestIdOf = (job: ClaimedJob) => {
+  const id = job.payload.request_id;
+  if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id)) {
+    throw new JobError('INVALID_PAYLOAD', 'request_id is invalid', false);
+  }
+  return id;
+};
+
+/** `billing_schedule_release`: release a schedule the request still owns, then confirm it. */
+export async function billingScheduleReleaseHandler(job: ClaimedJob) {
+  if (!billingConfigured()) return { skipped: 'billing not configured' };
+  return scheduleReleaseJob(webhookDeps(), requestIdOf(job));
+}
+
+/** `billing_plan_change_resolve`: settle a pending request (verification first; fail closed). */
+export async function billingPlanChangeResolveHandler(job: ClaimedJob) {
+  if (!billingConfigured()) return { skipped: 'billing not configured' };
+  return planChangeResolveJob(webhookDeps(), requestIdOf(job));
+}
+
+/** `billing_plan_change_sweep` (hourly): stall, reconcile, resolve and confirm releases. */
+export async function billingPlanChangeSweepHandler(_job: ClaimedJob, ctx?: JobContext) {
+  if (!billingConfigured()) {
+    // Without Stripe only the database part runs (stalling open requests past the window).
+    const { data, error } = await serviceClient().rpc('sweep_plan_changes', { p_now: null });
+    if (error) throw new Error(`sweep_plan_changes: ${error.message}`);
+    return { stalled: (data as { stalled: number }).stalled, stripe: 'billing not configured' };
+  }
+  return planChangeSweep(webhookDeps(), {
+    beforeEach: () => checkDeadline(ctx?.signal),
+    pauseMs: PLAN_CHANGE_SWEEP_PAUSE_MS,
+  });
+}
+
+/**
+ * Queues this hour's plan-change sweep (spec §8.5a). Called by the five-minute cron tick; the key
+ * makes the twelve ticks of an hour create one job per UTC hour.
+ */
+export async function enqueueHourlyPlanChangeSweep(now = new Date()) {
+  const iso = now.toISOString();
+  const day = iso.slice(0, 10);
+  const hour = iso.slice(11, 13);
+  const { error } = await serviceClient().rpc('enqueue_job', {
+    p_kind: 'billing_plan_change_sweep',
+    p_org: null,
+    p_payload: { hour: `${day}T${hour}` },
+    p_key: `plan_change_sweep:${day}:${hour}`,
     p_timeout_seconds: 45,
   });
   if (error) throw new Error(`enqueue_job: ${error.message}`);

@@ -5,7 +5,7 @@ import { dispatchWorker } from '@/lib/jobs/dispatch';
 import { reapExpiredLeases, sweepExpiredReservations } from '@/lib/jobs/runner';
 import { runTick } from '@/lib/jobs/tick';
 import { enqueueDailyIntegritySweep, requeueAwaitingScan } from '@/lib/documents/jobs';
-import { enqueueDailyBilling } from '@/lib/payments/jobs';
+import { enqueueDailyBilling, enqueueHourlyPlanChangeSweep } from '@/lib/payments/jobs';
 
 export const maxDuration = 60;
 
@@ -37,6 +37,7 @@ export async function GET(request: Request) {
       swept: () => sweepExpiredReservations(db),
       rescans: () => requeueAwaitingScan(),
       billing: () => enqueueDailyBilling(),
+      planChangeSweep: () => enqueueHourlyPlanChangeSweep(),
       integritySweep: () => enqueueDailyIntegritySweep(),
     },
   });

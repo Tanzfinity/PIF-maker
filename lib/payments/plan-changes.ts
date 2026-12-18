@@ -379,3 +379,178 @@ export async function releaseOwnedSchedule(deps: PlanChangeDeps, requestId: stri
   await rpc(deps.db, 'mark_plan_change_released', { p_request: r.id, p_stripe_event: null });
   return 'released';
 }
+
+// ---------------------------------------------------------------------------
+// Resolver (job `billing_plan_change_resolve`, §6.4): settles a `pending` request after a crash,
+// a Stripe timeout or a creation-window `subscription_schedule.created` event. Adopts a schedule
+// only after every verification passes; anything ambiguous fails closed (the request stays
+// `pending`, one staff review, no retry).
+// ---------------------------------------------------------------------------
+export type ResolveResult = 'confirmed' | 'failed' | 'review' | 'not_pending';
+
+type RequestRow = {
+  id: string;
+  organisation_id: string;
+  status: string;
+  stripe_subscription_id: string;
+  stripe_schedule_id: string | null;
+  supersedes_request_id: string | null;
+  from_stripe_price_id: string;
+  to_stripe_price_id: string;
+  effective_at: string;
+  cutoff_at: string;
+  requested_at: string;
+  schedule_owned_from: string | null;
+  schedule_owned_until: string | null;
+};
+const REQUEST_COLUMNS =
+  'id, organisation_id, status, stripe_subscription_id, stripe_schedule_id, supersedes_request_id, from_stripe_price_id, to_stripe_price_id, effective_at, cutoff_at, requested_at, schedule_owned_from, schedule_owned_until';
+
+async function requestRow(db: SupabaseClient, id: string): Promise<RequestRow | null> {
+  const { data, error } = await db.from('plan_change_requests').select(REQUEST_COLUMNS).eq('id', id).maybeSingle();
+  if (error) throw new Error(`plan_change_requests: ${error.message}`);
+  return data as RequestRow | null;
+}
+
+const isOwner = (r: Pick<RequestRow, 'schedule_owned_from' | 'schedule_owned_until'>) =>
+  r.schedule_owned_from !== null && r.schedule_owned_until === null;
+
+async function failClosed(deps: PlanChangeDeps, r: RequestRow, reason: string): Promise<ResolveResult> {
+  await rpc(deps.db, 'record_billing_review', {
+    p_org: r.organisation_id,
+    p_object: `plan_change_requests:${r.id}:resolve`,
+    p_reason: `plan change recovery failed closed: ${reason}`,
+  });
+  return 'review';
+}
+
+const lastPhase = (s: SubscriptionSchedule) => s.phases?.[s.phases.length - 1];
+
+export async function resolvePendingPlanChange(
+  deps: PlanChangeDeps,
+  requestId: string,
+  opts: { now?: () => Date } = {},
+): Promise<ResolveResult> {
+  const r = await requestRow(deps.db, requestId);
+  if (!r || r.status !== 'pending') return 'not_pending';
+  const now = (opts.now ?? deps.now)?.() ?? new Date();
+  const enabled = await planChangesEnabled(deps.db);
+
+  const { data: org, error } = await deps.db
+    .from('organisations')
+    .select('stripe_customer_id')
+    .eq('id', r.organisation_id)
+    .maybeSingle();
+  if (error) throw new Error(`organisations: ${error.message}`);
+  const customer = (org?.stripe_customer_id as string | null) ?? null;
+  const live = await deps.api.retrieveSubscription(r.stripe_subscription_id);
+  assertTestMode(live, deps.allowLive);
+  const liveSchedule = idOf(live.schedule as string | { id: string } | null);
+
+  // Replacement: works only on the schedule the replaced request still owns.
+  if (r.supersedes_request_id) {
+    const o = await requestRow(deps.db, r.supersedes_request_id);
+    if (!o || o.status !== 'open' || !isOwner(o) || o.stripe_schedule_id !== r.stripe_schedule_id) {
+      await rpc(deps.db, 'fail_plan_change', { p_request: r.id, p_reason: 'not_applied_by_stripe' });
+      return 'failed';
+    }
+    if (liveSchedule !== r.stripe_schedule_id) return failClosed(deps, r, 'owner schedule is not attached');
+    const s = await deps.api.retrieveSubscriptionSchedule(r.stripe_schedule_id as string);
+    assertTestMode(s, deps.allowLive);
+    const target = phasePrice(lastPhase(s));
+    const boundaryOk = lastPhase(s)?.start_date === unixOf(r.effective_at);
+    if (target === o.to_stripe_price_id) {
+      await rpc(deps.db, 'fail_plan_change', { p_request: r.id, p_reason: 'stripe_error' });
+      return 'failed';
+    }
+    if (target === r.to_stripe_price_id && boundaryOk && enabled && now.getTime() < new Date(r.cutoff_at).getTime()) {
+      const res = await rpc<PlanChangeRequest>(deps.db, 'confirm_plan_change', {
+        p_request: r.id,
+        p_schedule_id: r.stripe_schedule_id,
+      });
+      return res.status === 'open' ? 'confirmed' : 'failed';
+    }
+    return failClosed(deps, r, 'replacement phase does not match either target');
+  }
+
+  // Creating request: step 1 (persisted id) or step 2 (metadata discovery in the creation window).
+  let s: SubscriptionSchedule | null = null;
+  let adopted = false;
+  if (r.stripe_schedule_id) {
+    s = await deps.api.retrieveSubscriptionSchedule(r.stripe_schedule_id);
+  } else {
+    if (!customer) return failClosed(deps, r, 'organisation has no Stripe customer');
+    const found = (await deps.api.listCustomerSchedules(customer)).filter(
+      (x) => (x.metadata as Record<string, string> | null)?.pif_request_id === r.id,
+    );
+    if (found.length > 1) return failClosed(deps, r, 'more than one candidate schedule');
+    if (found.length === 0) {
+      if (liveSchedule) return failClosed(deps, r, 'a schedule no request owns is attached');
+      await rpc(deps.db, 'fail_plan_change', { p_request: r.id, p_reason: 'not_created' });
+      return 'failed';
+    }
+    s = found[0];
+    adopted = true;
+  }
+  assertTestMode(s, deps.allowLive);
+
+  // Step 3: verification (every check, before adopting or acting).
+  const attachedTo = idOf(s.subscription as string | { id: string } | null);
+  const releasedFrom = idOf(s.released_subscription as string | { id: string } | null);
+  const checks: [boolean, string][] = [
+    [idOf(s.customer as string | { id: string }) === customer, 'customer mismatch'],
+    [(attachedTo ?? releasedFrom) === r.stripe_subscription_id, 'subscription mismatch'],
+    [
+      liveSchedule === s.id || (s.status === 'released' && releasedFrom === r.stripe_subscription_id),
+      'schedule is not the one attached to the subscription',
+    ],
+    [['not_started', 'active', 'released'].includes(s.status), `schedule status ${s.status}`],
+    [s.created >= Math.floor(new Date(r.requested_at).getTime() / 1000), 'schedule created before the request'],
+  ];
+  if (adopted) {
+    const { count } = await deps.db
+      .from('plan_change_requests')
+      .select('id', { count: 'exact', head: true })
+      .eq('stripe_schedule_id', s.id);
+    checks.push([!count, 'schedule already recorded on another request']);
+  }
+  const failed = checks.find(([ok]) => !ok);
+  if (failed) return failClosed(deps, r, failed[1]);
+
+  if (adopted) {
+    await rpc(deps.db, 'record_plan_change_schedule', { p_request: r.id, p_schedule_id: s.id });
+    await rpc(deps.db, 'audit_plan_change_schedule', { p_request: r.id, p_event: 'recovered', p_stripe_event: null });
+  }
+  const target = phasePrice(lastPhase(s));
+  const configured =
+    s.status !== 'released' &&
+    (s.phases?.length ?? 0) === 2 &&
+    target === r.to_stripe_price_id &&
+    lastPhase(s)?.start_date === unixOf(r.effective_at);
+  if (configured && enabled && now.getTime() < new Date(r.cutoff_at).getTime()) {
+    const res = await rpc<PlanChangeRequest>(deps.db, 'confirm_plan_change', { p_request: r.id, p_schedule_id: s.id });
+    return res.status === 'open' ? 'confirmed' : 'failed';
+  }
+  // Attached but not (or no longer) acceptable: release what this request owns, then fail.
+  const reason = !enabled ? 'feature_disabled' : configured ? 'cutoff_passed' : 'not_configured';
+  if (s.status === 'active' || s.status === 'not_started') {
+    await deps.api.releaseSchedule(s.id, `plan-change:release:${r.id}`);
+  }
+  await rpc(deps.db, 'fail_plan_change', { p_request: r.id, p_reason: reason });
+  await rpc(deps.db, 'mark_plan_change_released', { p_request: r.id, p_stripe_event: null });
+  return 'failed';
+}
+
+/**
+ * Read-only release confirmation used by the hourly sweep (§8.5): a request that still owns a
+ * schedule Stripe shows released, cancelled or completed is marked released. No Stripe write.
+ */
+export async function confirmReleaseIfDone(deps: PlanChangeDeps, requestId: string): Promise<boolean> {
+  const r = await requestRow(deps.db, requestId);
+  if (!r || !r.stripe_schedule_id || !isOwner(r) || r.status === 'pending' || r.status === 'open') return false;
+  const s = await deps.api.retrieveSubscriptionSchedule(r.stripe_schedule_id);
+  assertTestMode(s, deps.allowLive);
+  if (!['released', 'canceled', 'completed', 'aborted'].includes(s.status)) return false;
+  await rpc(deps.db, 'mark_plan_change_released', { p_request: r.id, p_stripe_event: null });
+  return true;
+}

@@ -13,6 +13,9 @@ import {
   billingLedgerCheckHandler,
   billingReconcileBatchHandler,
   billingSubscriptionCheckHandler,
+  billingScheduleReleaseHandler,
+  billingPlanChangeResolveHandler,
+  billingPlanChangeSweepHandler,
 } from '@/lib/payments/jobs';
 import { exportJobHandler, generationJobHandler } from '@/lib/pdf/jobs';
 
@@ -30,6 +33,9 @@ export const handlers: Record<string, JobHandler> = {
   billing_ledger_check: billingLedgerCheckHandler,
   billing_subscription_check: billingSubscriptionCheckHandler,
   billing_email: billingEmailHandler,
+  billing_schedule_release: billingScheduleReleaseHandler,
+  billing_plan_change_resolve: billingPlanChangeResolveHandler,
+  billing_plan_change_sweep: billingPlanChangeSweepHandler,
   pif_generation: generationJobHandler,
   pif_export: exportJobHandler,
   integrity_sweep: integritySweepHandler,
