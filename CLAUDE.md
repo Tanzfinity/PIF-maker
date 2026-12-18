@@ -278,3 +278,9 @@ Work incrementally; inspect before modifying; don't rewrite working systems; kee
   - **CI:** the `o1-migration` trial passed 35/35 on five runs and is not required. The manual differential passed twice with no differences. See `docs/reviews/milestone-7-stage-4b-o1-ci-trial-report.md`.
   - **V-DR34-2:** revision 1 was declared frozen (`7aaa325`) and then failed two fresh-context consistency checks. Revision 3 (`97c6d6b`) was judged ready for owner approval. Under FR-Q2, the run waits for the owner's written approval of revisions 2 and 3 (open decision VD-1). No measurement was taken.
   - Switches **off**. FR-Q1 TO FR-Q5 APPROVED — O-1 PRESERVED — F-14 TESTED, UNRESOLVED — O-1 CI TRIAL PASSED — V-DR34-2 NOT EXECUTED, AWAITING OWNER APPROVAL OF REVISIONS 2–3 — PERFORMANCE ACCEPTANCE PENDING — STEP 9 REMAINS 21/22 FAILED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
+- 2026-12-18: **VD-1 approved by the owner** (register; `docs/reviews/milestone-7-stage-4b-fresh-review-owner-decision-pack.md` §9).
+  - V-DR34-2 protocol revisions 2 and 3 approved under FR-Q2, frozen reference `97c6d6bc95dfea2778b0cd0e788f086712b76da5`.
+  - **One** run authorised, from a clean detached worktree at that commit, with independent Git evidence captured first.
+  - Thresholds, the step 9 result and the Stage 7.4b status are unchanged; no further run is authorised.
+  - Switches **off**. FR-Q1 TO FR-Q5 APPROVED — O-1 PRESERVED — F-14 TESTED, UNRESOLVED — O-1 CI TRIAL PASSED — V-DR34-2 PROTOCOL REVISIONS 2 AND 3 APPROVED — ONE RUN AUTHORISED — PERFORMANCE ACCEPTANCE PENDING — STEP 9 REMAINS 21/22 FAILED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
+

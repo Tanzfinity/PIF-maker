@@ -492,7 +492,16 @@ Owner decision pack: `docs/reviews/milestone-7-stage-4b-fresh-review-owner-decis
   - Two fresh-context checks returned NOT READY: revision 1 (D1 rounding not as `perf-rev3`, and others), then revision 2 (N1: a correct run would have been non-conforming).
   - **Revision 3 (`97c6d6b`)** corrects them. A third fresh-context review judged it **READY FOR OWNER APPROVAL**.
   - Under the FR-Q2 rule, the post-freeze modifications (revisions 2 and 3) need the owner's written approval before the single run.
-  - **Open decision VD-1: approve revisions 2 and 3, with `97c6d6b` as the frozen reference, and authorise the V-DR34-2 run.**
+  - **VD-1: DECIDED (owner approval, 2026-12-18).**
+    - Protocol revisions 2 and 3 are approved under the FR-Q2 rule.
+    - Frozen reference: `97c6d6bc95dfea2778b0cd0e788f086712b76da5`.
+    - **One** V-DR34-2 run is authorised, under revision 3, from a clean detached worktree at that commit, supplemented by independent Git evidence captured before execution.
+    - Low review notes, handled as the owner directed:
+      - the §11 formatting slip is accepted as cosmetic and is not edited;
+      - the `pdf_generation` timing difference is accepted as a disclosed set-up difference, to be verified and reported on both databases;
+      - the absent implementation plan is acknowledged, and an execution plan is committed before the run.
+    - Unchanged: the thresholds, the step 9 result (21/22 FAILED) and the Stage 7.4b acceptance status. No further run is authorised.
+    - Record: `docs/reviews/milestone-7-stage-4b-fresh-review-owner-decision-pack.md` §9.
   - The reviewer's Low notes on revision 3, for the approval wording:
     - a formatting slip in §11 step 4;
     - the harness turns `pdf_generation` on after the migrations, where `perf-rev3` does it before (harmless, since no migration touches it, but not disclosed in §2);

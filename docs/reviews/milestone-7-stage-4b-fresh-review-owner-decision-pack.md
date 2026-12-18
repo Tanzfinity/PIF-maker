@@ -468,3 +468,42 @@ Performance tests do not run on shared CI runners.
 - Prohibited: live Stripe, hosted migrations, deployment, customer e-mail, live AI, paid services, OD-2b and migration 3900, pricing or credit-policy changes.
 
 Status: FR-Q1 TO FR-Q5 APPROVED — O-1 PRESERVED — F-14 TARGETED TESTING AUTHORISED — O-1 CI COVERAGE AUTHORISED — V-DR34-2 AUTHORISED — PERFORMANCE ACCEPTANCE PENDING — STEP 9 REMAINS 21/22 FAILED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
+
+## 9. Owner decision VD-1 (2026-12-18): V-DR34-2 protocol revisions 2 and 3
+
+The owner gave this approval under the FR-Q2 standing rule, in the instruction "Owner approval — V-DR34-2 protocol revisions 2 and 3 — execution authorised".
+
+**Approved:**
+- protocol revisions 2 and 3 (`docs/reviews/milestone-7-stage-4b-vdr34-2-protocol.md`; history and findings in its §14);
+- **frozen reference `97c6d6bc95dfea2778b0cd0e788f086712b76da5`**.
+
+**Authorised:**
+- **one** V-DR34-2 run, under revision 3;
+- executed from a clean detached worktree at the frozen commit;
+- independent Git evidence captured first: `git rev-parse HEAD`, `git status --porcelain`, `git show -s --format=fuller HEAD`, the §7 hashes and file set, and the command and environment;
+- the protocol's own commit, worktree, hash and conformance checks must also pass;
+- no newer commit may be substituted.
+
+**Low review notes:**
+- **§11 formatting slip:** accepted as cosmetic; the frozen protocol is not edited.
+- **`pdf_generation` timing** (turned on after the migrations, where `perf-rev3` turns it on before): accepted as a disclosed set-up difference. Its state is verified and reported on both databases, with confirmation that no migration changes it.
+- **Frozen-commit check:** supplemented by the independent Git evidence. The analysis script is not modified.
+- **Implementation plan:** its absence before the harness is acknowledged. A documentation-only execution plan is committed before the run.
+
+**Stop conditions** (each reported as NOT COMPLETED or NOT CONFORMING, never as a pass or a fail):
+- a mismatch in the commit, worktree or hashes;
+- NOT CONFORMING;
+- a second invalid batch;
+- a required service or database not in the specified state;
+- any need to change the protocol, instrument, pre-check or analysis;
+- any unexpected condition that makes the measurement unreliable.
+
+**Unchanged:**
+- D-R3-4 thresholds (added p95 ≤ 5 ms **and** relative p95 ≤ 25 %, for each of the 22 pooled measurements);
+- step 9 remains **21/22 FAILED**;
+- Stage 7.4b is not accepted, and a pass would not accept it.
+- No additional run, optimisation or production-readiness work is authorised.
+- Scope is local only; switches `plan_changes`, `credit_rollover` and `signup_credits` stay **off** outside temporary local test set-up.
+
+Status: FR-Q1 TO FR-Q5 APPROVED — O-1 PRESERVED — F-14 TESTED, UNRESOLVED — O-1 CI TRIAL PASSED — V-DR34-2 PROTOCOL REVISIONS 2 AND 3 APPROVED — ONE RUN AUTHORISED — PERFORMANCE ACCEPTANCE PENDING — STEP 9 REMAINS 21/22 FAILED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
+
