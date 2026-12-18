@@ -42,6 +42,9 @@ jobs:
           M7_MIGRATION=1 npx vitest run --project migration tests/migration/o1-differential.test.ts
         env:
           O1_DIFF_EVIDENCE: ${{ runner.temp }}/o1-differential/summary.json
+      - name: Print the differential summary into the job log (second copy of the evidence)
+        if: always()
+        run: cat "$RUNNER_TEMP/o1-differential/summary.json" || echo "no summary written"
       - name: Upload the differential evidence
         if: always()
         uses: actions/upload-artifact@v7
