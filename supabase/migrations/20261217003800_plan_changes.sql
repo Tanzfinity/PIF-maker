@@ -857,6 +857,11 @@ $$;
 -- older than 15 minutes, open requests and owners with an unconfirmed release are returned for the
 -- resolver, reconciliation R and the release job. Bounded batches of 50.
 -- ---------------------------------------------------------------------------
+-- Batches of 50 (§8.5). `pending` rows that failed closed and owners whose release is not confirmed
+-- can stay in their state indefinitely, so those two lists use an order that rotates every UTC hour
+-- (deterministic within the hour): a set of stuck rows can never starve newer ones (no head-of-line
+-- blocking). `open` rows leave the list at most 24 hours after their renewal (stalled), so they keep
+-- the nearest renewal first.
 create function public.sweep_plan_changes(p_now timestamptz default null) returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
@@ -886,13 +891,14 @@ begin
   end loop;
   return jsonb_build_object('stalled', v_stalled,
     'pending', coalesce((select jsonb_agg(x.id) from (select id from public.plan_change_requests
-       where status = 'pending' and requested_at < v_now - interval '15 minutes' order by requested_at limit 50) x), '[]'),
+       where status = 'pending' and requested_at < v_now - interval '15 minutes'
+       order by md5(id::text || to_char(v_now at time zone 'UTC', 'YYYYMMDDHH24')), id limit 50) x), '[]'),
     'open', coalesce((select jsonb_agg(jsonb_build_object('request_id', x.id, 'organisation_id', x.organisation_id,
          'stripe_subscription_id', x.stripe_subscription_id)) from (select id, organisation_id, stripe_subscription_id
        from public.plan_change_requests where status = 'open' order by effective_at, id limit 50) x), '[]'),
     'unreleased', coalesce((select jsonb_agg(x.id) from (select id from public.plan_change_requests
        where schedule_owned_from is not null and schedule_owned_until is null and status not in ('pending', 'open')
-       order by status_changed_at, id limit 50) x), '[]'));
+       order by md5(id::text || to_char(v_now at time zone 'UTC', 'YYYYMMDDHH24')), id limit 50) x), '[]'));
 end;
 $$;
 

@@ -106,7 +106,9 @@ describe('migration 3800: replaced bodies (S-1, S-2)', () => {
     expect(body.indexOf('app.try_accept_plan_change(')).toBeLessThan(
       body.indexOf('if jsonb_array_length(v_diffs) = 0 and not app.subscription_change_pending(s.id)'),
     );
-    expect(body.indexOf('app.try_accept_plan_change(')).toBeLessThan(body.indexOf('insert into public.subscription_changes'));
+    expect(body.indexOf('app.try_accept_plan_change(')).toBeLessThan(
+      body.indexOf('insert into public.subscription_changes'),
+    );
     // The in_transition return writes nothing.
     const it = a.slice(a.indexOf("if v_accept = 'in_transition'"), a.indexOf("if v_accept = 'accepted'"));
     expect(it).toContain("'status', 'in_transition'");
@@ -169,14 +171,23 @@ describe('migration 3800: signatures and permissions (S-4, S-5, S-6 static)', ()
   });
 
   it('new parameters default to null and come last', () => {
-    expect(def(RAW, 'public.observe_subscription')).toMatch(/p_event_id text, p_stripe_schedule_id text default null\n\)/);
-    for (const name of ['public.record_invoice_paid', 'public.record_invoice_non_standard', 'public.record_payment_failed']) {
+    expect(def(RAW, 'public.observe_subscription')).toMatch(
+      /p_event_id text, p_stripe_schedule_id text default null\n\)/,
+    );
+    for (const name of [
+      'public.record_invoice_paid',
+      'public.record_invoice_non_standard',
+      'public.record_payment_failed',
+    ]) {
       expect(def(RAW, name), name).toMatch(/p_product_key text default null\n\) returns/);
     }
   });
 
   it('every public function is revoked from customer roles and granted to service_role only; private ones to nobody', () => {
-    const grants = M.slice(M.indexOf("'public.observe_subscription(uuid"), M.indexOf("'app.subscription_terms_at(uuid"));
+    const grants = M.slice(
+      M.indexOf("'public.observe_subscription(uuid"),
+      M.indexOf("'app.subscription_terms_at(uuid"),
+    );
     for (const name of [...SIGNATURE_CHANGED, ...NEW_PUBLIC]) expect(grants, name).toContain(`'${name}(`);
     const privateList = M.slice(M.indexOf("'app.subscription_terms_at(uuid"));
     for (const name of NEW_APP.filter((n) => n !== 'app.plan_change_requests_guard')) {
@@ -184,7 +195,7 @@ describe('migration 3800: signatures and permissions (S-4, S-5, S-6 static)', ()
     }
     expect(M).toContain("execute format('revoke all on function %s from public, anon, authenticated', f);");
     expect(M).toContain("execute format('grant execute on function %s to service_role', f);");
-    expect(M).toContain("revoke all on function app.plan_change_requests_guard() from public, anon, authenticated;");
+    expect(M).toContain('revoke all on function app.plan_change_requests_guard() from public, anon, authenticated;');
     expect(M).not.toMatch(/grant execute[^;]*to[^;]*\b(anon|authenticated|public)\b/i);
   });
 
@@ -216,7 +227,9 @@ describe('migration 3800: data, switch and tables', () => {
 
   it('customer entry points check the switch first; lifecycle paths do not read it', () => {
     const begin = ws(bodyOf(noComments(def(RAW, 'public.begin_plan_change'))));
-    expect(begin.slice(begin.indexOf('begin '))).toMatch(/^begin if not app\.feature_enabled\('plan_changes'\) then raise exception 'FEATURE_DISABLED/);
+    expect(begin.slice(begin.indexOf('begin '))).toMatch(
+      /^begin if not app\.feature_enabled\('plan_changes'\) then raise exception 'FEATURE_DISABLED/,
+    );
     const confirm = ws(bodyOf(noComments(def(RAW, 'public.confirm_plan_change'))));
     expect(confirm.slice(confirm.indexOf('begin '))).toMatch(/^begin if not app\.feature_enabled\('plan_changes'\)/);
     expect(noComments(def(RAW, 'public.withdraw_plan_change'))).toMatch(
@@ -242,10 +255,28 @@ describe('migration 3800: data, switch and tables', () => {
     expect(M).toContain("execute format('revoke all on public.%I from public, anon, authenticated, service_role', t);");
     expect(M).toContain("execute format('grant select on public.%I to authenticated, service_role', t);");
     expect(M).toContain("app.has_org_role(organisation_id, ''admin'')");
-    expect(M).toMatch(/create unique index plan_change_requests_schedule_owner_idx[^;]*where schedule_owned_from is not null and schedule_owned_until is null;/);
-    expect(M).toMatch(/create unique index plan_change_requests_subscription_owner_idx[^;]*where schedule_owned_from is not null and schedule_owned_until is null;/);
-    expect(M).toMatch(/create unique index plan_change_requests_schedule_creator_idx[^;]*where stripe_schedule_id is not null and supersedes_request_id is null;/);
-    expect(M).toMatch(/foreign key \(supersedes_request_id, stripe_schedule_id\) references public\.plan_change_requests \(id, stripe_schedule_id\)/);
+    expect(M).toMatch(
+      /create unique index plan_change_requests_schedule_owner_idx[^;]*where schedule_owned_from is not null and schedule_owned_until is null;/,
+    );
+    expect(M).toMatch(
+      /create unique index plan_change_requests_subscription_owner_idx[^;]*where schedule_owned_from is not null and schedule_owned_until is null;/,
+    );
+    expect(M).toMatch(
+      /create unique index plan_change_requests_schedule_creator_idx[^;]*where stripe_schedule_id is not null and supersedes_request_id is null;/,
+    );
+    expect(M).toMatch(
+      /foreign key \(supersedes_request_id, stripe_schedule_id\) references public\.plan_change_requests \(id, stripe_schedule_id\)/,
+    );
+  });
+});
+
+describe('sweep batches (§8.5): no head-of-line blocking', () => {
+  it('pending and unreleased lists rotate every UTC hour; open keeps the nearest renewal first; all bounded to 50', () => {
+    const body = ws(noComments(def(RAW, 'public.sweep_plan_changes')));
+    const rotate = "order by md5(id::text || to_char(v_now at time zone 'UTC', 'YYYYMMDDHH24')), id limit 50";
+    expect(body.split(rotate).length - 1).toBe(2);
+    expect(body).toContain("where status = 'open' order by effective_at, id limit 50");
+    expect(body).not.toMatch(/order by (requested_at|status_changed_at)/);
   });
 });
 

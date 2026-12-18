@@ -449,6 +449,81 @@ describe('Stage 7.4b: switch (T-24) and Stripe failures (T-22)', () => {
     expect(stripe.schedules.get(r.schedule_id!)!.status).toBe('released');
   });
 
+  it('T-24: with the switch off the resolver never confirms, a refund still withdraws and the sweep still runs', async () => {
+    // Resolver: a lost create response while on; the switch goes off before the resolver runs.
+    const A = '2030-07-28T09:00:00.000Z';
+    const { org, sub } = await started('plan_starter', A);
+    await at(hour(A, 24));
+    stripe.loseNextCreateResponse = true;
+    await codeOf(request(org, 'plan_basic'));
+    const [p] = await sql<{ id: string }>(`select id from public.plan_change_requests where organisation_id = $1`, [
+      org.orgId,
+    ]);
+    await setSwitch(false);
+    expect((await planChangeResolveJob(deps, p.id)).result).toBe('failed');
+    expect(await reqRow(p.id)).toMatchObject({ status: 'failed', status_reason: 'feature_disabled' });
+    expect(fakeSub(sub.id).schedule).toBeNull();
+
+    // System withdrawal (P12 refund) with the switch off.
+    await setSwitch(true);
+    const B = '2030-08-28T09:00:00.000Z';
+    await at(hour(B));
+    const org2 = await customerOrg();
+    const sub2 = stripe.subscription({
+      customer: org2.customer,
+      org: org2.orgId,
+      priceId: PRICE.plan_starter,
+      anchor: B,
+      periodEnd: addMonths(B, 1),
+    });
+    await send('customer.subscription.created', sub2);
+    const first = stripe.invoice({
+      subscription: sub2.id,
+      priceId: PRICE.plan_starter,
+      start: B,
+      end: addMonths(B, 1),
+      amount: 500,
+      billingReason: 'subscription_create',
+    });
+    await send('invoice.paid', first);
+    await at(hour(B, 24));
+    const r2 = await request(org2, 'plan_basic');
+    await setSwitch(false);
+    await send(
+      'charge.refunded',
+      stripe.charge({ paymentIntent: piOf(first), amountRefunded: 500, customer: org2.customer }),
+    );
+    expect(await reqRow(r2.request_id)).toMatchObject({ status: 'withdrawn', status_reason: 'refund' });
+    expect((await scheduleReleaseJob(deps, r2.request_id)).result).toBe('released');
+
+    // The sweep runs with the switch off (it is global: rows of other tests may count as errors here,
+    // because their subscriptions are not in this file's fake Stripe).
+    await expect(planChangeSweep(deps, { now: clock })).resolves.toMatchObject({ stalled: expect.any(Number) });
+  });
+
+  it('T-15: a dead release job raises one staff review and one alert; new requests stay refused', async () => {
+    const A = '2030-09-28T09:00:00.000Z';
+    const { org, sub, r } = await openChange('plan_starter', 'plan_basic', A);
+    await at(hour(addMonths(A, 1)));
+    const { inv } = boundary(sub.id, 'plan_basic');
+    await send('invoice.paid', inv);
+    expect(await jobs('billing_schedule_release', `schedule_release:${r.request_id}`)).toHaveLength(1);
+    await sql(`update public.jobs set status = 'dead' where idempotency_key = $1`, [
+      `schedule_release:${r.request_id}`,
+    ]);
+    const object = `plan_change_requests:${r.request_id}:release`;
+    // The batch of 50 rotates every hour, so the request is reached even behind stuck rows left by
+    // earlier tests (no head-of-line blocking).
+    for (let h = 0; h < 72 && (await auditCount('billing.review_required', object)) === 0; h++) {
+      await planChangeSweep(deps, { now: new Date(clock.getTime() + h * 3_600_000) });
+    }
+    await planChangeSweep(deps, { now: clock });
+    expect(await auditCount('billing.review_required', object)).toBe(1);
+    expect(await jobs('billing_email', `email:billing_review_alert:${object}`)).toHaveLength(1);
+    await at(hour(addMonths(A, 1), 30));
+    expect(await codeOf(request(org, 'plan_professional'))).toBe('PROCESSING');
+  });
+
   it('T-22: a Stripe refusal on create fails the request; no schedule exists', async () => {
     const A = '2027-09-17T09:00:00.000Z';
     const { org, sub } = await started('plan_starter', A);
