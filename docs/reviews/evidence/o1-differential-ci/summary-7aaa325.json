@@ -1,0 +1,53 @@
+{
+  "suites": [
+    "tests/integration/db/billing.test.ts",
+    "tests/integration/db/subscription-changes.test.ts",
+    "tests/integration/db/plan-changes.test.ts",
+    "tests/integration/db/plan-changes-db.test.ts",
+    "tests/integration/db/invoice-read-context.test.ts",
+    "tests/integration/db/invoice-read-context-webhook.test.ts",
+    "tests/o1diff/o1-scenarios.test.ts"
+  ],
+  "tests": {
+    "R": 734,
+    "N": 734
+  },
+  "compared": 725,
+  "rows": 15131,
+  "exit": {
+    "R": 1,
+    "N": 0
+  },
+  "failedN": [],
+  "failedR": [
+    "tests/integration/db/invoice-read-context-webhook.test.ts > tests/integration/db/invoice-read-context-webhook.test.ts > request sequence (T-17 functional part) > a regular invoice.paid makes exactly eight PostgREST requests (O-1), in this order (renewal and first sight)",
+    "tests/integration/db/invoice-read-context-webhook.test.ts > tests/integration/db/invoice-read-context-webhook.test.ts > request sequence (T-17 functional part) > invoice.payment_failed (U-1) uses the same context: seven requests (O-1), product of its own period",
+    "tests/integration/db/invoice-read-context-webhook.test.ts > tests/integration/db/invoice-read-context-webhook.test.ts > acceptance ordering and historical terms (T-10, T-14 under U-1) > the invoice observation accepts the change; the later context sees it \u2014 no deferral, new terms, once"
+  ],
+  "unexpectedR": [],
+  "notComparable": [
+    {
+      "name": "tests/integration/db/invoice-read-context-webhook.test.ts > tests/integration/db/invoice-read-context-webhook.test.ts > request sequence (T-17 functional part) > a regular invoice.paid makes exactly eight PostgREST requests (O-1), in this order (renewal and first sight)",
+      "reason": "asserts the O-1 trace (8 requests, record_subscription_invoice_paid): O-T7 expected difference"
+    },
+    {
+      "name": "tests/integration/db/invoice-read-context-webhook.test.ts > tests/integration/db/invoice-read-context-webhook.test.ts > request sequence (T-17 functional part) > invoice.payment_failed (U-1) uses the same context: seven requests (O-1), product of its own period",
+      "reason": "asserts the O-1 trace (7 requests, record_subscription_invoice_failed): O-T7 expected difference"
+    },
+    {
+      "name": "tests/integration/db/invoice-read-context-webhook.test.ts > tests/integration/db/invoice-read-context-webhook.test.ts > acceptance ordering and historical terms (T-10, T-14 under U-1) > the invoice observation accepts the change; the later context sees it \u2014 no deferral, new terms, once",
+      "reason": "asserts record_subscription_invoice_paid after observe_subscription in the trace: O-T7 expected difference"
+    }
+  ],
+  "nondeterministic": [
+    "tests/integration/db/plan-changes.test.ts > tests/integration/db/plan-changes.test.ts > Stage 7.4b: schedule events, concurrency and release (T-10 to T-15) > T-11: ten concurrent observations at the boundary \u2014 one acceptance, one terms row, one audit",
+    "tests/integration/db/plan-changes.test.ts > tests/integration/db/plan-changes.test.ts > Stage 7.4b: refunds, disputes, reconciliation and replacement (T-16, T-18, T-19) > T-19: two concurrent requests \u2014 one succeeds, the other is refused; replace and withdraw concurrently converge",
+    "tests/integration/db/plan-changes.test.ts > tests/integration/db/plan-changes.test.ts > Stage 7.4b: hourly sweep (T-26) > T-26: twelve ticks in one UTC hour enqueue one sweep job; overlapping sweeps stall once with one review",
+    "tests/integration/db/subscription-changes.test.ts > tests/integration/db/subscription-changes.test.ts > Stage 7.4a: idempotency and concurrency (H.2.8) > a non-standard invoice delivered five times concurrently gives one payment row and one review",
+    "tests/integration/db/plan-changes.test.ts > tests/integration/db/plan-changes.test.ts > Stage 7.4b: schedule events, concurrency and release (T-10 to T-15) > T-10: five concurrent duplicate released events after completion \u2014 one release confirmation, one audit",
+    "tests/integration/db/billing.test.ts > tests/integration/db/billing.test.ts > B7: webhook storm (Stage 4.7) > 50 payment events x 10 concurrent, shuffled deliveries, first attempt 500: credits granted exactly once"
+  ],
+  "diffs": [],
+  "work": "<runner temp>",
+  "_source": "GitHub Actions run 50406420057, job 155521738886, commit 7aaa325fba7cadb53c79ff32caf9c5ad8bd560ae: copied from the job log step \"Print the differential summary\" (artefact download is blocked from this session)."
+}

@@ -5,8 +5,8 @@
  * databases and synthetic data only. Never run on shared CI runners.
  *
  * Sides: `twin` = 3100–3700 (accepted Stage 7.4a schema), `meas` = 3100–3860 (Stage 7.4b with O-1).
- * Both are cloned from `m7_base`; the twin is created first (as in step 9, so any creation-order
- * effect can only disfavour the measured side). Switches stay off in both.
+ * Both are cloned from `m7_base`; the twin is created first, as in step 9 (fixed order, recorded; protocol
+ * §3). Switches plan_changes, credit_rollover and signup_credits stay off in both.
  *
  * Workload: copied verbatim from tests/migration/perf-rev3.test.ts (step 9's instrument, which is
  * NOT modified), with one change required by FR-Q3 "symmetric workloads": the measured-only
@@ -20,12 +20,12 @@
  * Order: 4 rounds in ABBA order (twin→meas, meas→twin, meas→twin, twin→meas); in each round both
  * single batches in pair order, then both concurrent batches in pair order: 16 batches.
  *
- * Around every batch (both sides, identically): the pre-check (§4 of the protocol; up to 6 attempts
+ * Around every batch (both sides, identically): the pre-check (§5 of the protocol; up to 6 attempts
  * 10 s apart before the batch starts); fresh connection pools and pg_stat_reset() before; pools
  * closed after (which flushes function statistics), pg_stat_user_functions captured, and both
  * databases reconciled. Every raw sample of every batch, valid or not, is written to M7_VDR_OUT.
  *
- * Invalid batch (pre-defined, protocol §5): the batch threw (harness crash or failed assertion,
+ * Invalid batch (pre-defined, protocol §8): the batch threw (harness crash or failed assertion,
  * including any timed call that failed); no pre-check attempt passed; reconciliation of either
  * database non-zero afterwards. The first invalid batch: its whole round is repeated once, in the
  * same order. A second invalid batch anywhere: the run stops (owner review). No sample is removed.
@@ -44,6 +44,9 @@ import {
   closeHarness,
   createDb,
   dropDb,
+  MIGRATION_3100,
+  MIGRATION_3200,
+  MIGRATION_3300,
   readRepo,
   stage72Files,
   ROOT,
@@ -63,6 +66,8 @@ const CONC_CYCLES = required('M7_VDR_CONC_CYCLES');
 const CONC = required('M7_VDR_SESSIONS');
 const WARMUP = required('M7_VDR_WARMUP');
 const ROUNDS = required('M7_VDR_ROUNDS');
+if (CYCLES < 1 || CONC_CYCLES < 1 || CONC < 1 || ROUNDS < 1 || ROUNDS > 4 || WARMUP >= Math.min(CYCLES, CONC_CYCLES))
+  throw new Error('V-DR34-2: sizes out of range (cycles, sessions >= 1; rounds 1-4; warm-up below the cycle counts)');
 const OUT = process.env.M7_VDR_OUT ?? '';
 if (!OUT) throw new Error('V-DR34-2: M7_VDR_OUT must be set explicitly');
 const LABEL = process.env.M7_VDR_LABEL ?? 'unlabelled';
@@ -191,16 +196,28 @@ async function subscriptionCycle(db: Db, s: Samples, record: boolean) {
   return u;
 }
 
-async function runBatch(db: Db, cycles: number, sessions: number): Promise<Samples> {
-  const s: Samples = {};
+/**
+ * Like Promise.all, but on failure waits for every session to settle before rethrowing the first error, so
+ * that no orphan session keeps running into the next batch (protocol §4: failure path only; the workload calls
+ * are unchanged).
+ */
+async function all<T>(ps: Promise<T>[]): Promise<T[]> {
+  const r = await Promise.allSettled(ps);
+  const bad = r.find((x): x is PromiseRejectedResult => x.status === 'rejected');
+  if (bad) throw bad.reason;
+  return r.map((x) => (x as PromiseFulfilledResult<T>).value);
+}
+
+/** `s` is supplied by the caller so that the samples of a batch that fails are still preserved. */
+async function runBatch(db: Db, cycles: number, sessions: number, s: Samples): Promise<Samples> {
   await db.setClock(null);
-  await Promise.all(
+  await all(
     Array.from({ length: sessions }, async () => {
       for (let i = 0; i < cycles; i++) await purchasedCycle(db, s, i >= WARMUP);
     }),
   );
   await db.setClock(T0);
-  const subs: { u: { orgId: string }; record: boolean }[][] = await Promise.all(
+  const subs: { u: { orgId: string }; record: boolean }[][] = await all(
     Array.from({ length: sessions }, async () => {
       const out: { u: { orgId: string }; record: boolean }[] = [];
       for (let i = 0; i < cycles; i++)
@@ -209,7 +226,7 @@ async function runBatch(db: Db, cycles: number, sessions: number): Promise<Sampl
     }),
   );
   await db.setClock(addMonths(T0, 1).replace('T12', 'T13'));
-  await Promise.all(
+  await all(
     subs.map(async (list) => {
       for (const { u, record } of list)
         await timed(s, 'expiry', record, () => db.svc('ensure_current_allowance', [u.orgId]));
@@ -259,7 +276,7 @@ function processes(): Proc[] {
  * by climbing only through node/npm/npx/vitest/sh/timeout programs (judged by the program name, not by text
  * anywhere in the command line). Other children of an ancestor (siblings of the launcher) are NOT own.
  */
-function ownTree(all: Proc[]): Set<number> {
+function ownTree(all: Proc[]): { own: Set<number>; root: number } {
   const byPid = new Map(all.map((p) => [p.pid, p]));
   const prog = (p: Proc | undefined) => (p?.args.split(/\s+/)[0] ?? '').split('/').pop() ?? '';
   const ancestors = new Set<number>();
@@ -281,12 +298,12 @@ function ownTree(all: Proc[]): Set<number> {
       }
   }
   for (const a of ancestors) own.add(a);
-  return own;
+  return { own, root };
 }
 
 async function precheck() {
   const all = processes();
-  const own = ownTree(all);
+  const { own, root } = ownTree(all);
   const matched = all.filter((p) => !own.has(p.pid) && COMPETING.test(p.args));
   const zombies = matched.filter((p) => p.stat.startsWith('Z')); // ratified rule (FR-Q2): recorded, not counted
   const procs = matched.filter((p) => !p.stat.startsWith('Z'));
@@ -312,7 +329,10 @@ async function precheck() {
     at: new Date().toISOString(),
     competing,
     procs: competingProcs,
-    own_process_tree: [...own],
+    own_root: all.find((p) => p.pid === root) ?? { pid: root },
+    own_process_tree: all
+      .filter((p) => own.has(p.pid))
+      .map((p) => ({ pid: p.pid, ppid: p.ppid, args: p.args.slice(0, 200) })),
     ignored_session_tools: ignored,
     zombies,
     idle_cpu_limit_pct: IDLE_CPU_LIMIT_PCT,
@@ -408,7 +428,9 @@ async function batchBody(
   }
   await db.asAdmin(['select pg_stat_reset()']);
   const started = new Date().toISOString();
-  const samples = await runBatch(db, mode === 'single' ? CYCLES : CONC_CYCLES, mode === 'single' ? 1 : CONC);
+  const samples: Samples = {};
+  record.samples = samples; // kept even if the batch fails (written by the crash path)
+  await runBatch(db, mode === 'single' ? CYCLES : CONC_CYCLES, mode === 'single' ? 1 : CONC, samples);
   record.started_at = started;
   record.finished_at = new Date().toISOString();
   // Close the pools: backend exit flushes their function statistics.
@@ -453,6 +475,8 @@ describe('V-DR34-2 supplementary D-R3-4 verification', () => {
       'tests/migration/perf-vdr34-2.test.ts',
       'tests/migration/harness.ts',
       'scripts/vdr34-2/analyse.mjs',
+      'docs/reviews/milestone-7-stage-4b-vdr34-2-protocol.md',
+      ...[MIGRATION_3100, MIGRATION_3200, MIGRATION_3300].map((f) => `supabase/migrations/${f}`),
       ...STAGE_73C.map((f) => `supabase/migrations/${f}`),
       `supabase/migrations/${M3700}`,
       `supabase/migrations/${M3800}`,
