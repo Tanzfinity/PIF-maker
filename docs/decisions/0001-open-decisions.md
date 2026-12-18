@@ -456,6 +456,16 @@ The documents:
 
 **O1-D7 and O-4 APPROVED by the owner (2026-12-18); step 9 authorised** (`docs/reviews/milestone-7-stage-4b-option-o1-d7-o4-decision-pack.md` §6). O1-D7: the detached `2ec84d5` checkout as in §2 there. O-4: the measurement protocol of §3.1–§3.3 there, without modification (3 alternating rounds, 400 one-session and 8 × 50 eight-session cycles, 10 warm-up cycles, no outlier removal, at most one repeat of an objectively invalid batch, 10,000-sample bootstrap). Step 9 covers Option B, Option A, the 22 D-R3-4 measurements, P-D1 to P-D4 and request counts. D-R3-4 is unchanged. After step 9 the work stops for independent audit and separate owner acceptance. Status: O1-D7 APPROVED — O-4 APPROVED — STEP 9 AUTHORISED — PERFORMANCE ACCEPTANCE PENDING — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
 
+**Step 9 executed (2026-12-18); performance gate FAILED.** Evidence report: `docs/reviews/milestone-7-stage-4b-option-o1-step9-performance-report.md`. Frozen protocol: `docs/reviews/milestone-7-stage-4b-option-o1-step9-protocol.md` (`48dc566`, correction `0a1f02f` before the repeat; CI run 50368192283 green on the first attempt).
+- **Option B against 7.4a** (criterion 10): 32 of 32 limit checks pass. Round 1 was repeated once after an invalid pre-batch check (a defunct process; protocol §7).
+- **Request count:** 8 per regular `invoice.paid` (7.4a: 9).
+- **22 D-R3-4 measurements: 21 of 22 pass.** One-session `expiry` fails the relative limit: p95 4.64 → 5.85 ms, +1.21 ms, **+26.1 %**. Not re-run.
+- **Option A:** 8-session `W_inc` p95 5.43 ms (U-3 open).
+- **Diagnostics P-D1 to P-D4:** done. A/A fails 2 of 12 per-round checks on identical databases. Diagnostic only.
+- **Cleanup:** O1-D7 cleanup verified.
+
+No decision is recorded: the owner decides after the independent audit. U-3, U-4, U-6, F-13 and F-14 stay open; switches stay **off**. Status: O1-D7 APPROVED — O-4 APPROVED — STEP 9 EXECUTED — PERFORMANCE GATE FAILED (D-R3-4 21/22) — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
+
 **DV-1 owner decision (2026-12-18).** The independent review of revision 2 (`929d509`, R2-03) asked the owner to accept or remove DV-1, a documented deviation in which the SQL currency rule was stricter than the TypeScript oracle for non-ASCII currency strings.
 
 | Decision | Owner decision (2026-12-18) | Status |
