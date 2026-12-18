@@ -12,7 +12,11 @@
 - Every statement below was re-checked against the repository at the baseline, and the file and line references are given.
 - The recommendations are the preparer's. They are kept separate from the owner decisions, and none is approved.
 
-**Status (unchanged):** FRESH REVIEW DECISION PACK PREPARED — FIVE OWNER DECISIONS PENDING — O-1 PRESERVED — OPTION B VERIFIED SUBJECT TO FR-03 RATIFICATION — D-R3-4 21/22 FAILED — F-14 UNRESOLVED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
+**Status at preparation (`49cb29e`):** FRESH REVIEW DECISION PACK PREPARED — FIVE OWNER DECISIONS PENDING — O-1 PRESERVED — OPTION B VERIFIED SUBJECT TO FR-03 RATIFICATION — D-R3-4 21/22 FAILED — F-14 UNRESOLVED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
+
+**Owner decisions recorded 2026-12-18 (§8):** FR-Q1 TO FR-Q5 APPROVED — O-1 PRESERVED — F-14 TARGETED TESTING AUTHORISED — O-1 CI COVERAGE AUTHORISED — V-DR34-2 AUTHORISED — PERFORMANCE ACCEPTANCE PENDING — STEP 9 REMAINS 21/22 FAILED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
+
+Sections 0 to 7 below are kept as prepared. "This pack records no owner decision" applies to them; §8 is the record of the decisions.
 
 ---
 
@@ -384,3 +388,83 @@ Both are addressed by the Decision 3 protocol. The historical records are not co
 - FR-09 rests on sampling only.
 
 Every implementation, test, harness, CI or measurement step above needs its own authorisation. **No decision is recorded by this pack.** U-3, U-4, U-6, F-13, F-14, N10, D30, D31 and D78 stay open. Switches stay **off**.
+
+---
+
+## 8. Owner decisions (2026-12-18)
+
+The owner approved the five recommendations of this pack. The wording below is the owner's, as given in the instruction "Record Five Owner Decisions and Prepare Authorised Next Steps" (baseline `49cb29e`). The register (`docs/decisions/0001-open-decisions.md`) and `CLAUDE.md` record the same decisions.
+
+### FR-Q1 — O-4 sample-size scope: **Option 1-C**
+
+The approved O-4 sample sizes applied to the 22 D-R3-4 measurements, but not Option A.
+- The D-R3-4 sample-size deviation is recorded: step 9 ran the 22 measurements at 100 one-session and 8 × 25 concurrent cycles (n = 270 and 360 pooled) instead of the approved 400 and 8 × 50.
+- Option A remains diagnostic and is recorded at its harness defaults (workload 200, probe-only 400, 8 × 50).
+- The historical step 9 result remains **21/22 FAILED**.
+- No historical result may be retrospectively changed or represented as passing.
+
+### FR-Q2 — mid-run pre-check correction: **Option 2-A**
+
+- **Ratified:** the narrow correction in protocol commit `0a1f02f`, which excludes defunct (state Z) processes from the competing-process count. They are still recorded. Nothing else is ratified as changed: workload, order, sizes, statistics and criterion are those of `48dc566`.
+- **Consequence:** Option B stands as verified, 32/32, conforming to O-4 as corrected.
+- **Standing governance rule:** *Any modification to a frozen measurement protocol, measurement instrument, pre-check or analysis method must stop the run until the owner explicitly approves the modification in writing.*
+- The rule does not retrospectively imply that the original step 9 protocol was followed without modification. It was modified after freezing (FR-03), and the modification was ratified only after the event, by this decision.
+
+### FR-Q3 — supplementary D-R3-4 verification: **V-DR34-2 authorised, Option 3-b-i**
+
+One supplementary, separately frozen performance verification is authorised. **Decisive:** the 22 pooled D-R3-4 measurements. Per-round results are retained and reported but are not independently decisive.
+
+Approved protocol requirements:
+- 400 one-session cycles; 8 × 50 concurrent cycles; 10 warm-up cycles.
+- Four rounds in ABBA order.
+- Explicit sample-size configuration; no reliance on harness defaults.
+- Every raw sample preserved.
+- n, p50, p95, p99 and mean for each round and pooled.
+- Bootstrap 95 % confidence intervals, fixed seed, 10,000 resamples, for the pooled p95 difference and mean difference.
+- Server-side function timings recorded on both databases.
+- Symmetric workloads on both sides.
+- Database creation order and environment recorded.
+- Pre-checks before every batch.
+- No outlier removal.
+- At most one repeat of an invalid batch's complete round, only for the pre-defined objective invalidation conditions. A second invalid batch stops the run for owner review.
+- The original step 9 evidence and result are preserved.
+
+Thresholds unchanged: **added p95 ≤ 5 ms and relative p95 ≤ 25 %**, both required for every one of the 22 pooled measurements.
+
+A supplementary pass is recorded alongside step 9, never in place of it, and does not accept Stage 7.4b; that remains a separate owner decision. The §3.4 interpretation rule applies.
+
+Implementation and execution of the harness are authorised. Before that: an implementation plan, inspection of the existing harness, and a frozen, committed protocol checked for internal consistency. The benchmark does not start before the freeze.
+
+### FR-Q4 — F-14 and FR-10: **Option 4-C**
+
+- The intended-behaviour decision is deferred until controlled local testing establishes the actual behaviour.
+- **Authorised:** the seven targeted tests of §4.5, on disposable local databases with fake Stripe only:
+  1. F-14: hold (`change_pending`) → staff resolution → second `invoice.paid` delivery;
+  2. independent `invoice.paid` and `invoice.payment_succeeded` retries, including ordering permutations;
+  3. delivery immediately before and after the 24-hour OD-5 boundary;
+  4. plan-change acceptance between the two deliveries;
+  5. duplicate delivery and reversed ordering;
+  6. refund and dispute behaviour after the relevant sequences;
+  7. ledger, balances, `paid_through`, billing classification and allowance invariants after every case.
+- The real F-14 sequence is promoted into an automated CI test.
+- The FR-10 variant is investigated separately and is not described as confirmed until reproduced.
+- **Not authorised:** a billing correction; reclassification of historical payments; any change to allowance, refund or dispute policy; declaring the current behaviour intended. Results and possible corrective approaches go to a later owner decision.
+
+### FR-Q5 — O-1 CI coverage: **Option 5-A**
+
+Authorised, in this order:
+1. **CI trial:** a separate `o1-migration` job, not a required check initially; the existing `quality` job and its database workflow untouched; the explicit migration file list of §5.2; run on a branch; total duration measured and repeatability verified; confirmation that `scripts/m7-template.sh` cannot reset or interfere with the `quality` job's database; Docker, psql, environment and local service-role configuration confirmed on GitHub Actions.
+2. **Manual differential workflow:** `o1-differential.yml`, `workflow_dispatch` only, running the 725-case O-1 differential suite. No schedule without separate owner approval. Full test evidence preserved; available before any acceptance decision relying on O-1 equivalence.
+3. **F-14 CI correction:** the test that claims to pin F-14 but does not run the sequence is replaced or retitled; the real sequence is added to the appropriate CI suite. No assumed FR-10 outcome is tested before the owner decides the intended behaviour.
+
+Performance tests do not run on shared CI runners.
+
+### Unchanged by these decisions
+
+- O-1 (3850, 3860, webhook) is preserved; no change without a demonstrated defect and separate authorisation.
+- D-R3-4 thresholds unchanged. Step 9 remains 21/22 FAILED.
+- U-3, U-4, U-6, F-13, F-14, N10, D30, D31 and D78 stay open.
+- Switches `plan_changes`, `credit_rollover` and `signup_credits` stay **off**.
+- Prohibited: live Stripe, hosted migrations, deployment, customer e-mail, live AI, paid services, OD-2b and migration 3900, pricing or credit-policy changes.
+
+Status: FR-Q1 TO FR-Q5 APPROVED — O-1 PRESERVED — F-14 TARGETED TESTING AUTHORISED — O-1 CI COVERAGE AUTHORISED — V-DR34-2 AUTHORISED — PERFORMANCE ACCEPTANCE PENDING — STEP 9 REMAINS 21/22 FAILED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
