@@ -21,7 +21,16 @@ import {
   type SubscriptionSchedule,
 } from '@/lib/payments/stripe';
 
-export const rid = (prefix: string) => `${prefix}_${randomBytes(12).toString('hex')}`;
+let idSeed: { n: number } | null = null;
+/**
+ * Stage 7.4b O-1 (O-T6): ids from a seeded counter, so that two runs of the same scenario (R and N)
+ * get the same Stripe ids. `null` restores random ids (the default).
+ */
+export function seedIds(seed: number | null) {
+  idSeed = seed === null ? null : { n: seed * 1_000_000 };
+}
+export const rid = (prefix: string) =>
+  idSeed ? `${prefix}_s${(idSeed.n++).toString(16).padStart(16, '0')}` : `${prefix}_${randomBytes(12).toString('hex')}`;
 export const unix = (iso: string | Date) => Math.floor(new Date(iso).getTime() / 1000);
 
 /** Adds whole UTC months to unix seconds (Stripe's monthly calendar, end-of-month clamped). */
@@ -178,7 +187,7 @@ export class FakeStripe implements StripeApi {
       payment_intent: rid('pi'),
       subscription: null,
       livemode: false,
-      created: Math.floor(Date.now() / 1000),
+      created: this.clock(),
       url: `https://checkout.stripe.test/${id}`,
     };
     this.sessions.set(id, s);
@@ -242,7 +251,7 @@ export class FakeStripe implements StripeApi {
       payment_intent: null,
       subscription: o.subscription,
       livemode: false,
-      created: Math.floor(Date.now() / 1000),
+      created: this.clock(),
       url: null,
     };
     this.sessions.set(id, s);
@@ -309,7 +318,7 @@ export class FakeStripe implements StripeApi {
           { status: o.status === 'open' ? 'open' : 'paid', payment: { type: 'payment_intent', payment_intent: pi } },
         ],
       },
-      status_transitions: { paid_at: o.status === 'open' ? null : Math.floor(Date.now() / 1000) },
+      status_transitions: { paid_at: o.status === 'open' ? null : this.clock() },
       created: unix(o.start),
     };
     this.invoices.set(id, inv);
