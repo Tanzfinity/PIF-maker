@@ -6,6 +6,7 @@
 -- needs an owner-approved forward migration.
 --
 -- Otherwise (spec §6.3a, rollback steps 1-5):
+--   0. refuse while migration 20261218003850's read-context functions exist (owner decision U-2);
 --   1. refuse if any plan_change_requests row or any subscription_terms row with source plan_change;
 --   2. drop the exact 3800 signatures of observe_subscription, record_invoice_paid,
 --      record_invoice_non_standard and record_payment_failed and create their exact pre-3800
@@ -19,6 +20,12 @@
 
 do $$
 begin
+  -- Owner decision U-2 (2026-12-18): migration 3850's functions read 3800's objects and are not
+  -- dependency-tracked, so 3800 is never rolled back while either of them exists.
+  if to_regprocedure('public.subscription_observation_context(uuid, text, text)') is not null
+     or to_regprocedure('public.invoice_classification_context(uuid, text, text[], timestamptz[], timestamptz)') is not null then
+    raise exception 'M7_4B_ROLLBACK_CHECK_FAILED: migration 20261218003850 (invoice read context) is applied; roll back 20261218003850 first';
+  end if;
   perform set_config('lock_timeout', '5s', true);
   -- Blocks new requests, acceptances and subscription writes between the check and the drop.
   lock table public.subscriptions, public.plan_change_requests, public.subscription_terms
