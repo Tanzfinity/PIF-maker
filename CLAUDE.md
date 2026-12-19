@@ -325,3 +325,11 @@ Work incrementally; inspect before modifying; don't rewrite working systems; kee
 
   The corrections were not re-reviewed. X-D0 to X-D13 are open; no owner decision changed. Switches **off**.
   - F-14 RESTORATION EXTENSION SPECIFICATION REV. 3 PREPARED — DOCUMENTATION ONLY — AWAITING FOCUSED FRESH-CONTEXT REVIEW — X-D0 AND X-D11 NOT APPROVED — R-D4b NOT APPROVED — MIGRATION 3900 NOT AUTHORISED — NO IMPLEMENTATION — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
+- 2026-12-19: **F-14 restoration extension specification Rev. 4 (documentation only).** A focused fresh-context review of Rev. 3 (`0292470`) returned APPROVE WITH CONDITIONS, with no Critical or High finding. Its findings are written RF-01 to RF-17 (not the project's F-13 and F-14). Rev. 4 corrects the four X-D0 conditions in `docs/reviews/milestone-7-stage-4b-f14-restoration-extension-specification.md` §20:
+  - **RF-01:** a decision-scope table says what a joint X-D0 + X-D11 approval would record (X-D2, X-D4, X-D10, X-D12) and what stays open with a design default (X-D1, X-D3, X-D5 to X-D9, X-D13). None is decided now;
+  - **RF-02:** §15.1 states, for every case, whether the F-14 rules and OD-2b would admit it; part B adds three missing cases;
+  - **RF-03:** the SQL mapping from the stored Stripe evidence to the migration 3860 classifier input is specified; `lines_complete` must be true before classification (null fall-through); the invoice path's S3–S7 checks apply; the "same extraction as O-1" claim is withdrawn;
+  - **RF-04:** the register's X-D11 entry is aligned.
+
+  Also added: the RF-05 sentence (a `service_role` key holder can forge a consistent case; N10 and key custody protect) and the RF-13 listing (every F-14 case is unrestorable once Stripe Tax is on; a production blocker; tax is off today). RF-05 (control C-8) to RF-12 and RF-14 to RF-17 are not addressed. The corrections were not re-reviewed. X-D0 to X-D13 are open; no owner decision changed. Switches **off**.
+  - F-14 RESTORATION EXTENSION SPECIFICATION REV. 4 PREPARED — DOCUMENTATION ONLY — AWAITING FRESH-CONTEXT REVIEW — X-D0 AND X-D11 NOT APPROVED — X-D1 TO X-D13 REMAIN OPEN — R-D4b NOT APPROVED — MIGRATION 3900 NOT AUTHORISED — NO IMPLEMENTATION — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.

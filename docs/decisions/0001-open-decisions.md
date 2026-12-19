@@ -600,6 +600,18 @@ The Rev. 2 corrections are **not approved**. Two new open decisions arose: X-D11
 
 The Rev. 3 corrections were **not re-reviewed** and are **not approved**. No owner decision was changed.
 
+**Rev. 4 (2026-12-19, documentation only):** a focused fresh-context review of Rev. 3 (`0292470`) returned APPROVE WITH CONDITIONS, with no Critical or High finding. Its findings are written RF-01 to RF-17 in the specification, so that they are not confused with the project's issues F-13 and F-14. Rev. 4 corrects the four conditions for X-D0 (specification §20):
+- **RF-01:** a decision-scope table (specification §15). If the owner approves X-D0 together with X-D11, that approval would also record X-D2, X-D4, X-D10 and X-D12 as recommended, because their rules are part of the X-D11 rule set. X-D1, X-D3, X-D5, X-D6, X-D7, X-D8, X-D9 and X-D13 would stay open, each with a stated design default. **None of them is decided now.**
+- **RF-02:** §15.1 restructured. For every case, it states whether the F-14 rules and OD-2b Rev. 3.3 would admit it. Part B adds three cases OD-2b would admit: a TK-2 acceptance that started at or before the hold time, the [UA] period-arithmetic mismatch, and the annual line-length refusal.
+- **RF-03:** the SQL mapping from the stored Stripe evidence to the classifier's input is specified. `lines_complete` must be true before classification (a null value would otherwise fall through rule 5). The invoice path's S3–S7 checks apply to the mapped input. The claim that the evidence uses "the same extraction as O-1" is withdrawn.
+- **RF-04:** the X-D11 entry below now states the full replacement rule.
+
+Also added:
+- the RF-05 sentence: a holder of the `service_role` key can create a fully consistent fake case; N10 and key custody are the protections;
+- the RF-13 listing: every F-14 case paid while Stripe Tax is on is unrestorable, because no tax-on rule is defined. This is a production blocker and open policy issue. Stripe Tax is off today.
+
+RF-05 (control C-8), RF-06 to RF-12 (before R-D4b) and RF-14 to RF-17 (informational) are not addressed. The Rev. 4 corrections were **not re-reviewed** and are **not approved**. No owner decision was changed.
+
 New owner decisions arising, all **open**:
 - **X-D0:** approval of the extension design only, **decided together with X-D11** (Rev. 3);
 - **X-D1:** E11-F, and whether it also applies to `od2b` cases;
@@ -612,11 +624,15 @@ New owner decisions arising, all **open**:
 - **X-D8:** migration placement;
 - **X-D9:** O-2 under E11-F;
 - **X-D10:** anchor-drift cases;
-- **X-D11:** deterministic basis derivation and **replacement** of the OD-2b rule set for `change_pending` and `price_not_stored_product`; some cases OD-2b would have admitted are refused (Rev. 2; reframed in Rev. 3);
+- **X-D11:** deterministic basis derivation (Rev. 2; reframed in Rev. 3; completed in Rev. 4, RF-04), **decided together with X-D0**. It:
+  - **replaces** the OD-2b rule set for `change_pending` and `price_not_stored_product`: wider in E11-F, narrower in trigger, provenance, boundaries, terms continuity, `subscription_ended`, classification, remedy detection and expiry;
+  - adds an **OD-2 gate** for `amount_mismatch` and `currency_mismatch`: they are evaluated under OD-2b's rules only when the latest plan-change request at the period start is `applied` or `stalled`, and are refused otherwise;
+  - applies **procedural changes to `od2b` rows too**: the fixed check order, `app.now()` for every comparison with the current time, evidence hashes computed by the database with approval receiving the re-collected Stripe evidence, and the new columns and constraints (including the required plan-change request). E11-F, proposal expiry and the stale-expiry check do not apply to `od2b` rows unless X-D1 or X-D4 extends them;
+  - refuses some cases OD-2b would have admitted (specification §15.1 part B);
 - **X-D12:** the empty E11-F chain (Rev. 2);
 - **X-D13:** integrity controls C-1 to C-7 on `payments`, `stripe_events`, `audit_logs` and `plan_change_requests`, before implementation and before production (Rev. 3).
 
-**Customer-remedy gap (specification §15.1):** the design gives **no production remedy** for anchor-drift, `subscription_ended`, older-than-120-day, E-2 (refunded, partly refunded or disputed before approval), broken- or empty-chain, unverifiable-provenance or empty-trigger-set, and terms-change-inside-the-window cases, nor for the cases previously admissible under OD-2b that X-D11 excludes (part B). OD-2b option A stays development and test only. This gap is to be acknowledged before X-D0.
+**Customer-remedy gap (specification §15.1):** the design gives **no production remedy** for anchor-drift, `subscription_ended`, older-than-120-day, E-2 (refunded, partly refunded or disputed before approval), broken- or empty-chain, unverifiable-provenance or empty-trigger-set, and terms-change-inside-the-window cases, nor for the cases previously admissible under OD-2b that X-D11 excludes (part B), nor for any case paid while Stripe Tax is on (part C, Rev. 4). OD-2b option A stays development and test only. This gap is to be acknowledged before X-D0.
 
 Accountant questions AX-1 to AX-7 are added alongside A1–A8. Production use stays blocked until the accountant's position is documented, the owner has approved any resulting policy, and N10 is closed.
 
