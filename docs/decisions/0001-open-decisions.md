@@ -577,6 +577,18 @@ The switches `plan_changes`, `credit_rollover` and `signup_credits` stay **off**
 
 **Specification prepared (2026-12-19):** `docs/reviews/milestone-7-stage-4b-f14-restoration-extension-specification.md`. It is an extension of OD-2b Rev. 3.3, which is not changed. A fresh-context review returned APPROVE WITH CONDITIONS (V-01 High, V-02 to V-07 Medium); the findings were corrected or recorded for decision, and the corrections were not re-reviewed.
 
+**Rev. 2 (2026-12-19, documentation only):** a second fresh-context review of Rev. 1 (`dc97523`) returned APPROVE WITH CONDITIONS, with no Critical or High finding. Its conditions for X-D0 were W-01 (the proposer could choose the weaker OD-2b basis), W-02 (evidence-hash contradictions) and W-03 (no production remedy for the excluded classes). Rev. 2 corrects W-01 to W-11 (specification §18):
+- the basis is derived in the database;
+- the hashed evidence is separated from mutable state revalidated under locks;
+- the customer-remedy gap is explicit (§15.1);
+- the stale-expiry check is added;
+- the processing interval is event-anchored and enforced;
+- invoice classification is re-run from the evidence lines;
+- audit provenance checks are added;
+- the E11-F chain is made precise.
+
+The Rev. 2 corrections were **not re-reviewed** and are **not approved**. Two new open decisions arise: X-D11 (deterministic basis; narrows OD-2b E2) and X-D12 (empty E11-F chain).
+
 New owner decisions arising, all **open**:
 - **X-D0:** approval of the extension design only;
 - **X-D1:** E11-F, and whether it also applies to `od2b` cases;
@@ -588,7 +600,11 @@ New owner decisions arising, all **open**:
 - **X-D7:** historical cases older than R-D2;
 - **X-D8:** migration placement;
 - **X-D9:** O-2 under E11-F;
-- **X-D10:** anchor-drift cases.
+- **X-D10:** anchor-drift cases;
+- **X-D11:** deterministic basis derivation, which narrows OD-2b E2 (Rev. 2);
+- **X-D12:** the empty E11-F chain (Rev. 2).
+
+**Customer-remedy gap (specification §15.1):** the design gives **no production remedy** for anchor-drift, `subscription_ended`, older-than-120-day, E-2, broken- or empty-chain and unverifiable-provenance cases. OD-2b option A stays development and test only. This gap is to be acknowledged before X-D0.
 
 Accountant questions AX-1 to AX-7 are added alongside A1–A8. Production use stays blocked until the accountant's position is documented, the owner has approved any resulting policy, and N10 is closed.
 

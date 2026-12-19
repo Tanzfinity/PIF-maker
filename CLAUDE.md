@@ -312,3 +312,9 @@ Work incrementally; inspect before modifying; don't rewrite working systems; kee
   - Open: X-D0 to X-D10 (including anchor-drift cases, X-D10); accountant questions AX-1 to AX-7 with A1–A8; N10; F14-Q1, Q2 and Q4–Q10.
   - Switches **off**.
   - F14-Q3 APPROVED — HISTORICAL F-14 RESTORATION EXTENSION SPECIFIED — FRESH-CONTEXT REVIEW COMPLETED — ACCOUNTANT CONFIRMATION REQUIRED BEFORE PRODUCTION — R-D4b NOT APPROVED — MIGRATION 3900 NOT AUTHORISED — NO IMPLEMENTATION — D-R3-4 ACCEPTED — O-1 PRESERVED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
+- 2026-12-19: **F-14 restoration extension specification Rev. 2 (documentation only).** A second fresh-context review of Rev. 1 (`dc97523`) returned APPROVE WITH CONDITIONS; W-01 to W-11 are corrected in `docs/reviews/milestone-7-stage-4b-f14-restoration-extension-specification.md` §18:
+  - **X-D0 blockers:** W-01 (the basis is derived in the database; no proposer choice), W-02 (hashed evidence separated from mutable state) and W-03 (explicit customer-remedy gap, §15.1);
+  - **pre-implementation items:** W-04 to W-11.
+
+  The corrections were not re-reviewed. New open decisions: X-D11 and X-D12. X-D0 to X-D12 are open, and the excluded classes have no production remedy. Switches **off**.
+  - F-14 SPECIFICATION REV. 2 PREPARED — NOT RE-REVIEWED — X-D0 NOT APPROVED — R-D4b NOT APPROVED — MIGRATION 3900 NOT AUTHORISED — NO IMPLEMENTATION — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
