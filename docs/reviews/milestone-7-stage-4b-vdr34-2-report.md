@@ -269,3 +269,16 @@ The owner's review follows.
 The meaning of the two results together for performance acceptance is for the owner to decide. Next review: a fresh-context, read-only check of this evidence, then the owner.
 
 Status: FR-Q1 TO FR-Q5 APPROVED — O-1 PRESERVED — F-14 TESTED, UNRESOLVED — O-1 CI TRIAL PASSED — V-DR34-2 EXECUTED ONCE (CONFORMING, COMPLETED): 22/22 PASS — PERFORMANCE ACCEPTANCE PENDING OWNER DECISION — STEP 9 REMAINS 21/22 FAILED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
+
+## 12. Owner decision (2026-12-19): D-R3-4 performance gate ACCEPTED
+
+The owner accepted the D-R3-4 performance gate as satisfied on the basis of this run. This report and its evidence (`d212b8a`) are unchanged by that decision. The decision is recorded in the register and in fresh-review decision pack §10.
+
+- **Not covered by this decision:**
+  - acceptance of Stage 7.4b as a whole;
+  - production, hosted migrations or deployment;
+  - enabling any switch (`plan_changes`, `credit_rollover` and `signup_credits` stay **off**);
+  - any change to O-1, pricing, credit policy or billing behaviour.
+- F-14 remains unresolved. U-3, U-4, U-6 and F-13 keep their existing decision status.
+
+Status: D-R3-4 PERFORMANCE GATE ACCEPTED — V-DR34-2 22/22 PASS — STEP 9 HISTORICAL RESULT REMAINS 21/22 FAILED — O-1 PRESERVED — F-14 UNRESOLVED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.

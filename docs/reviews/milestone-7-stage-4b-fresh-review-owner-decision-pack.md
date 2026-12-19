@@ -521,3 +521,28 @@ Per §3.4 rule 2, the record reads: **"step 9 failed 21/22; supplementary verifi
 Report: `docs/reviews/milestone-7-stage-4b-vdr34-2-report.md`; evidence: `docs/reviews/evidence/vdr34-2/`.
 
 Status: FR-Q1 TO FR-Q5 APPROVED — O-1 PRESERVED — F-14 TESTED, UNRESOLVED — O-1 CI TRIAL PASSED — V-DR34-2 EXECUTED ONCE (CONFORMING, COMPLETED): 22/22 PASS — PERFORMANCE ACCEPTANCE PENDING OWNER DECISION — STEP 9 REMAINS 21/22 FAILED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
+
+## 10. Owner decision: D-R3-4 performance acceptance (2026-12-19)
+
+**Decision: ACCEPTED.** The owner formally accepts the D-R3-4 performance gate as satisfied, on the basis of the single authorised V-DR34-2 run.
+
+- **Evidence baseline:**
+  - V-DR34-2 report and evidence commit `d212b8a8ff473b89bf2ef2ad37ae62d7e0dc26ba`;
+  - frozen protocol and instrument `97c6d6bc95dfea2778b0cd0e788f086712b76da5`;
+  - execution plan `10c6f57`;
+  - archive and manifests in `docs/reviews/evidence/vdr34-2/`.
+- **Basis:**
+  - the run was CONFORMING and COMPLETED: 16/16 valid batches, no invalid batch and no repeat, 100/100 conformance checks;
+  - all 22 decisive pooled measurements pass both unchanged limits (added p95 ≤ 5 ms **and** relative p95 ≤ 25 %); largest +0.35 ms and +4.6 %;
+  - a fresh-context review recomputed all 22 pooled and 88 per-round results and confirmed them.
+- **Disclosed:** the round 3 concurrent `expiry` per-round result (+25.53 %) stays disclosed. Under FR-Q3, per-round results are not decisive; this decision does not change that rule.
+- **Step 9:** its historical result remains **21/22 FAILED**. V-DR34-2 is a supplementary verification and does not replace or rewrite it.
+
+- **Not covered by this decision:**
+  - acceptance of Stage 7.4b as a whole;
+  - production, hosted migrations or deployment;
+  - enabling any switch (`plan_changes`, `credit_rollover` and `signup_credits` stay **off**);
+  - any change to O-1, pricing, credit policy or billing behaviour.
+- F-14 remains unresolved. U-3, U-4, U-6 and F-13 keep their existing decision status.
+
+Status: D-R3-4 PERFORMANCE GATE ACCEPTED — V-DR34-2 22/22 PASS — STEP 9 HISTORICAL RESULT REMAINS 21/22 FAILED — O-1 PRESERVED — F-14 UNRESOLVED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.

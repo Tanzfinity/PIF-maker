@@ -292,3 +292,10 @@ Work incrementally; inspect before modifying; don't rewrite working systems; kee
   - Record: "step 9 failed 21/22; supplementary verification V-DR34-2 passed". Step 9 is not replaced.
   - Local disposable databases and fake Stripe only; switches **off**.
   - FR-Q1 TO FR-Q5 APPROVED — O-1 PRESERVED — F-14 TESTED, UNRESOLVED — O-1 CI TRIAL PASSED — V-DR34-2 EXECUTED ONCE (CONFORMING, COMPLETED): 22/22 PASS — PERFORMANCE ACCEPTANCE PENDING OWNER DECISION — STEP 9 REMAINS 21/22 FAILED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
+- 2026-12-19: **D-R3-4 performance gate ACCEPTED by the owner** (register; `docs/reviews/milestone-7-stage-4b-fresh-review-owner-decision-pack.md` §10).
+  - Basis: the single V-DR34-2 run (`d212b8a`, frozen `97c6d6b`, plan `10c6f57`): conforming and completed, 22/22 pooled measurements within both unchanged limits, independently recomputed.
+  - The round 3 concurrent `expiry` per-round result (+25.53 %) stays disclosed and is not decisive (FR-Q3).
+  - Step 9's historical result remains 21/22 FAILED and is not replaced.
+  - Not covered: acceptance of Stage 7.4b as a whole, production, hosted migrations or deployment, switches (all stay **off**), and any change to O-1, pricing, credit policy or billing.
+  - F-14 unresolved; U-3, U-4, U-6 and F-13 keep their status.
+  - D-R3-4 PERFORMANCE GATE ACCEPTED — V-DR34-2 22/22 PASS — STEP 9 HISTORICAL RESULT REMAINS 21/22 FAILED — O-1 PRESERVED — F-14 UNRESOLVED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
