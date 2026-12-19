@@ -10,12 +10,12 @@
   - hosted operation, deployment or switch change;
   - actual restoration or production use.
 - **Production use stays blocked until** the accountant's position (§9) is documented, the owner has approved any resulting policy, and N10 is closed.
-- **Revision:** Rev. 4 (findings RF-01 to RF-04 of the focused fresh-context review of Rev. 3, plus its recommended RF-05 sentence and RF-13 listing; §20). Rev. 1 was `dc97523`; Rev. 2 was `e696d6b` (§18); Rev. 3 was `0292470` (§19). Rev. 4 is **not approved** and has **not been re-reviewed**.
-- **Baseline:** branch `claude/trusting-newton-z6kose`. Rev. 1 was checked against the source at `a4133c2`; Rev. 2 against `dc97523`, Rev. 3 against `e696d6b` and Rev. 4 against `0292470`. The source of all of them (migrations, rollbacks, `lib/`, `app/`, tests) is identical to `a4133c2`. No OD-2b object exists in the repository (no migration 3900, no restoration table, function, trigger or test).
-- **Finding identifiers.** The fourth review's report numbers its findings F-01 to F-17. This document writes them **RF-01 to RF-17** ("review finding"), so that they cannot be confused with the project's separately named issues **F-13** (an open issue, register) and **F-14** (the billing defect this document addresses). In particular, RF-13 (the Stripe Tax listing) is **not** the project's F-13.
+- **Revision:** Rev. 5, documentation only: conditions N-01, N-07 and N-09 of the focused fresh-context review of Rev. 4, plus its recommended corrections N-06 and N-08 (§21). The **previous revision is Rev. 4** (`63ca9d3`, §20). Rev. 1 was `dc97523`; Rev. 2 was `e696d6b` (§18); Rev. 3 was `0292470` (§19). Rev. 5 is **not approved**, has **not been re-reviewed**, and awaits a focused fresh-context review.
+- **Baseline:** branch `claude/trusting-newton-z6kose`. Rev. 1 was checked against the source at `a4133c2`; Rev. 2 against `dc97523`, Rev. 3 against `e696d6b`, Rev. 4 against `0292470` and Rev. 5 against `63ca9d3`. The source of all of them (migrations, rollbacks, `lib/`, `app/`, tests) is identical to `a4133c2`. No OD-2b object exists in the repository (no migration 3900, no restoration table, function, trigger or test).
+- **Finding identifiers.** The fourth review's report numbers its findings F-01 to F-17. This document writes them **RF-01 to RF-17** ("review finding"), so that they cannot be confused with the project's separately named issues **F-13** (an open issue, register) and **F-14** (the billing defect this document addresses). In particular, RF-13 (the Stripe Tax listing) is **not** the project's F-13. The fifth (focused) review, of Rev. 4, numbers its findings **N-01 to N-12**, always with a hyphen, and this document keeps those identifiers. Review finding **N-10** is **not** the project's production blocker **N10**.
 
 **Evidence markers.** As in OD-2b:
-- **[SRC]**: verified in the source at `a4133c2` (unchanged at `dc97523`, `e696d6b` and `0292470`);
+- **[SRC]**: verified in the source at `a4133c2` (unchanged at `dc97523`, `e696d6b`, `0292470` and `63ca9d3`);
 - **[NEW]**: proposed here;
 - **[X-Dn]**: needs an owner decision (§15);
 - **[EXT]**: external dependency;
@@ -45,6 +45,7 @@ The row then grants nothing. Today it is funded only if the invoice happens to b
 - **Derive the eligibility basis in the database** from the payment's recorded reason (§5.0). Every `change_pending` and `price_not_stored_product` case is evaluated under the F-14 rules; the proposer cannot choose another path. For these two reasons this **replaces** the OD-2b rule set that R-D4a approved: wider in one respect (E11-F), narrower in several, so some cases OD-2b would have admitted are refused (§5.0, §15.1 part B). The owner decides this (X-D11) **together with** X-D0.
 - Replace E11 with **E11-F**, which also admits a window that a later regular renewal has passed, but only when later payments or approved restorations explain `paid_through` exactly (§5.3).
 - Re-run the existing SQL invoice classifier on the stored Stripe evidence lines (E5-C), through a specified SQL mapping to its input, with line completeness required before classification (§5.5).
+- **Bind the Stripe evidence to the payment in the database** (E5-B, review N-01, Rev. 5). The evidence's invoice id, subscription, customer, `livemode`, status, amounts and currency must match the stored values. This is checked at proposal and again at approval, for both bases (§5.5).
 - Add a proposal expiry (E14), a stale-expiry check at approval (E15), wider remedy detection (E9-F), and a fixed check order (§5.1).
 - State plainly which integrity properties are application conventions rather than database-enforced, and the controls required before implementation and before production (§4.5).
 - **Everything else is OD-2b unchanged**, apart from the deltas that §5.0 lists under X-D11:
@@ -66,7 +67,7 @@ The row then grants nothing. Today it is funded only if the invoice happens to b
 - **anchor-drift cases** (an anchor change resolved `stored_terms_kept` whose invoice period no longer falls on stored period boundaries). Pack §2.5 calls `stored_terms_kept` plausibly the most realistic F-14 trigger. Most of these cases are therefore **not restorable by this mechanism** (X-D10; review V-06);
 - a terms change inside the window;
 - cases that OD-2b's rules would have admitted but the F-14 rules refuse (X-D11; §15.1 part B);
-- every case once Stripe Tax is on (RF-13; §15.1 part C);
+- every case **paid with Stripe Tax on** (`payments.tax_mode = 'stripe_tax'`; RF-13, N-06; §15.1 part C). E5-C reads the payment's own `tax_mode` (§5.5), so a case paid with tax off is not affected by a later switch [TI];
 - every case with insufficient evidence.
 
 **Customer-remedy gap (reviews W-03 and H-2; must be visible before X-D0).** This design provides **no production restoration mechanism** for the cases below. A customer who paid a regular renewal can be left **without the expected allowance**, with no approved remedy, until the owner approves a separate remedy or policy. The full list, with the rule that excludes each case and whether the exclusion is confirmed or depends on an open decision, is in §15.1:
@@ -77,8 +78,8 @@ The row then grants nothing. Today it is funded only if the invoice happens to b
 - broken-chain cases under E11-F, including the empty chain (§5.3; X-D12);
 - cases whose hold-time provenance or trigger set cannot be established (§4.1, §4.4; X-D3);
 - a terms change inside the window (TK-1e);
-- **every** F-14 case once Stripe Tax is switched on, because no tax-on restoration rule is defined (E5-C; RF-13; a production blocker and open policy issue, §15.1 part C). Tax is **off** today (`TAX_MODE=off`);
-- cases previously admissible under OD-2b and excluded by the replacement rule set (X-D11; §15.1 part B);
+- **every** F-14 case **paid with Stripe Tax on** (`payments.tax_mode = 'stripe_tax'`), because no tax-on restoration rule is defined (E5-C; RF-13, N-06; a production blocker and open policy issue, §15.1 part C). Tax is **off** today (`TAX_MODE=off`), and no restoration policy for tax-on cases has been decided;
+- cases previously admissible under OD-2b and excluded by the replacement rule set (X-D11; §15.1 part B). These include `od2b` cases whose Stripe evidence fails validation V or the payment binding E5-B (A22, A23; Rev. 5);
 - every other case that fails an eligibility or evidence check.
 
 **OD-2b option A** (`admin_adjust_credits`) is approved for **development and test only**. It is **not** a production customer remedy. "Staff review" in this document means that staff record and examine the case. It does **not** provide a funded, guaranteed or approved alternative remedy.
@@ -245,7 +246,11 @@ No hash computed by the application is stored or trusted. Approval rebuilds the 
 - PostgreSQL's `jsonb` text output is deterministic for equal `jsonb` values: keys are normalised and de-duplicated, with no insignificant white space [TI; confirmed only by the later test X-47].
 
 **Hashed: values no source path changes once the row exists (reviews V-05, W-02, W-10).** How far each is *enforced* is set out in §4.5.
-- **Payment:** `id`, `stripe_invoice_id`, `organisation_id`, `subscription_id`, `kind`, `amount_total_minor`, `currency`, `tax_mode` (review M-3), `period_start`, `period_end`, `billing_class`, `non_standard_reason`, `credit_product_id`, `created_at`. The non-standard write is the last source writer of these fields (3800 lines 1205–1226; OD-2a).
+- **Payment:** `id`, `stripe_invoice_id`, `organisation_id`, `subscription_id`, `kind`, `amount_total_minor`, `amount_subtotal_minor` and `amount_tax_minor` [Rev. 5, N-01], `currency`, `tax_mode` (review M-3), `period_start`, `period_end`, `billing_class`, `non_standard_reason`, `credit_product_id`, `created_at`. The non-standard write is the last source writer of these fields (3800 lines 1205–1234; OD-2a). In the dunning path, its update (lines 1218–1227) leaves `amount_subtotal_minor`, `amount_tax_minor` and `currency` as the earlier failed-payment write stored them; no later source path changes them [SRC].
+- **Stripe identities of the payment [Rev. 5, N-01]:** `subscriptions.stripe_subscription_id` of the row `payments.subscription_id`, and `organisations.stripe_customer_id` of `payments.organisation_id`. E5-B compares the evidence with these stored values (§5.5).
+  - The first is the subscription upsert's conflict key and is never changed by a source path (0600 line 252).
+  - The second is set once by the customer-link function (1700 lines 92–96).
+  - Neither is protected against a direct `service_role` update (§4.5).
 - **Hold provenance:** `H`, `L`; the audit row (`id`, `created_at`, `actor_type`, `organisation_id`, and the metadata fields of P-3); each corroborating paid event row (`id`, `type`, `object_id`, `livemode`, `received_at`); the failed-payment event row of P-4, if used.
 - **Derivation:** `trigger_margin` (δ_C), `basis`, `trigger_kind`, `payment_reason`.
 - **TK-1:** every column of the rows of `C` (`subscription_changes`) and of their resolution rows (`subscription_change_resolutions`). Both tables are append-only.
@@ -375,7 +380,7 @@ So an older applied request cannot qualify a period that a later request (for ex
 
 **Replacement of the OD-2b rule set (owner-visible; X-D11, decided together with X-D0; review H-2).** Rev. 2 described X-D11 as a narrowing that "never widens eligibility". **That was wrong.** For payments with reason `change_pending` or `price_not_stored_product`, this design **replaces** the rule set that R-D4a approved (OD-2b E1–E13 as written) with the F-14 rule set of §4, §5.1–§5.5 and §6. For `amount_mismatch` and `currency_mismatch`, it adds the OD-2 gate before OD-2b's own rules. The replacement is:
 - **wider** in one respect: E11-F (b) admits windows after a later paid renewal, which OD-2b E11 refuses;
-- **narrower** in several: trigger evidence (TK-1, TK-2), provenance (§4.4), stored period boundaries (E5-F), terms continuity (TK-1e), the whole-subscription `subscription_ended` exclusion (TK-1g), classification of the stored evidence lines (E5-C), remedy detection (E9-F), proposal expiry (E14), stale expiry (E15), and the OD-2 gate for amount and currency mismatches;
+- **narrower** in several: trigger evidence (TK-1, TK-2), provenance (§4.4), stored period boundaries (E5-F), terms continuity (TK-1e), the whole-subscription `subscription_ended` exclusion (TK-1g), classification of the stored evidence lines (E5-C), the database binding of the evidence to the payment (E5-B, both bases; Rev. 5), validation V and `lines_complete = true` also for `od2b` rows (Rev. 5; §15.1 A22), remedy detection (E9-F), proposal expiry (E14), stale expiry (E15, `f14` rows only), and the OD-2 gate for amount and currency mismatches;
 - **procedurally different**, for both bases: a fixed check order (§5.1), `app.now()` as the clock for every comparison with the current time (§5.4), evidence hashes computed by the database with approval receiving the re-collected Stripe evidence (§5.5), and new columns and constraints (§8.1).
 
 **Consequence.** Some cases that the rules approved by R-D4a would have admitted are refused here. They are listed in §15.1 part B, each marked as confirmed or as depending on an open decision.
@@ -388,6 +393,8 @@ Two-person approval and every other OD-2b control apply to both bases unchanged.
 
 These checks apply whenever the derived basis is `f14`. Rows with the derived basis `od2b` are evaluated under OD-2b's E1–E13 after the OD-2 gate of §5.0. If X-D11 is approved, the procedural deltas of §5.0 (check order, clock, database-computed hashes) apply to them too, because one function implements both bases. E11-F applies to them only if X-D1 extends it.
 
+**Evidence checks for both bases (review N-09, Rev. 5).** Validation V, the `lines_complete = true` check and E5-B (§5.5) apply to `od2b` rows too, because both bases store the same `stripe_evidence` column. Mapping M, the S3–S7 re-check, the terms non-null check and E5-C apply to `f14` rows only. §5.5 ("Scope by basis") states this per check; §15.1 (A22, A23) lists the `od2b` cases it refuses.
+
 | # | F-14 rule | Relation to OD-2b |
 |---|---|---|
 | E1a | Payment exists, `kind = 'subscription_invoice'`, `billing_class = 'non_standard'`: otherwise `NOT_ELIGIBLE` | First half of E1 |
@@ -396,6 +403,7 @@ These checks apply whenever the derived basis is `f14`. Rows with the derived ba
 | E3 | No refund, no dispute id, no restricted credits (OD-2b E3), **and** `status` not in {`refunded`, `partially_refunded`, `disputed`}: otherwise `REFUND_OR_DISPUTE` | Same checks, plus the status, so that every refunded or disputed row gets this code |
 | E4 | Unchanged, plus the N10 identity rule (§8.2) | Same |
 | E5-F | E5, plus: the invoice line period start equals a stored period boundary, `app.period_bounds(anchor, k).period_start` for some `k`; and the line period end equals the boundary of `k + 1` (monthly) or `k + 12` (annual), matching the terms' interval. Equality is exact, under an unverified assumption about Stripe's period arithmetic (§5.4) | Tightens E5 (anchor drift, annual length) |
+| E5-B [NEW, Rev. 5] | **The Stripe evidence belongs to this payment (review N-01).** Runs after validation V and the `lines_complete` check. Every binding of §5.5 must hold against the stored values: invoice id, subscription, customer, `livemode`, status, total, subtotal, tax and currency. Applies to **both** bases. Otherwise `EVIDENCE_MISMATCH` | New. It puts in the database the parts of the OD-2b §6.2 pre-check that concern the payment's identity and amounts, and adds bindings that OD-2b does not check |
 | E5-C [NEW] | **Classification from the stored evidence lines (review W-07, M-3).** `app.classify_subscription_invoice` (3860 lines 73–122), run by the database on classifier input that it builds by mapping M from the Stripe evidence content it validated and hashed (§5.5; `lines_complete` must be true before classification), with the period's terms and `payments.tax_mode` (which must be `'off'`), returns `regular = true`, with `period_start` and `period_end` equal to the payment's. Otherwise `NOT_ELIGIBLE` (`TERMS_MISMATCH` for a period difference). See §5.5 | New; reuses the only run-time classifier |
 | E6 | Unchanged | Same |
 | E7 | Unchanged | Same |
@@ -418,10 +426,15 @@ These checks apply whenever the derived basis is `f14`. Rows with the derived ba
 6. **Basis derivation and E2** (reason domain, OD-2 gate; at approval, the stored basis and reason must equal the derived ones): `NOT_ELIGIBLE`.
 7. **E14** (approval only): `PROPOSAL_EXPIRED`. Then **E8**: `TOO_LATE`.
 8. **TK-1 or TK-2**, whichever matches the reason, including §4.4 and excluding TK-1e and TK-2c: `TRIGGER_NOT_VERIFIED`, `TRIGGER_EXCLUDED`, or `CHANGE_PENDING` (TK-1c).
+8a. **Stripe evidence** (both bases; at proposal and at approval; Rev. 5). Validation V and the `lines_complete = true` check (§5.5) give `NOT_ELIGIBLE`. Then **E5-B** gives `EVIDENCE_MISMATCH`.
+   - At proposal, this runs before the database computes the evidence hash.
+   - At approval, it runs on the re-collected content before step 9 compares hashes.
+   - `od2b` rows have no step 8, so for them it follows step 7.
+   - The rest of RF-08 (the order inside TK-1 and TK-2) stays open.
 9. **Evidence hashes** (approval only): the rebuilt `db_evidence` and the re-collected Stripe evidence must have the stored hashes: `EVIDENCE_CHANGED`.
 10. **E6**: `CHANGE_PENDING`.
 11. **E5**, then **E5-F**, then **TK-1e** or **TK-2c**: `TERMS_MISMATCH`.
-12. **E5-C**: `NOT_ELIGIBLE` (`TERMS_MISMATCH` for a period difference).
+12. **E5-C** (`f14` only): `NOT_ELIGIBLE` (`TERMS_MISMATCH` for a period difference).
 13. **E9-F**: `ALREADY_REMEDIED`.
 14. **E10**, **E11-F**, **E12**, **E13**: `ENTITLEMENT_OVERLAP`. An overlapping **other** restoration of the subscription is E13.
 15. **E7**: `NOTHING_TO_RESTORE`.
@@ -548,7 +561,7 @@ In addition, any explaining period that overlaps `[window_end, paid_through)` wi
 | `lines[i].amount` | integer, never null | Minor units |
 | `lines[i].quantity` | integer or JSON null | As Stripe supplies it |
 
-"Integer" means a JSON number whose value is integral and fits `bigint`. `id`, `type`, `status`, `customer`, `subscription`, `livemode`, `quantity`, `amount_subtotal` and `amount_tax` are evidence for the record and the §6.2 pre-check; they are **not** passed to the classifier.
+"Integer" means a JSON number whose value is integral and fits `bigint`. `id`, `type`, `status`, `customer`, `subscription`, `livemode`, `quantity`, `amount_subtotal` and `amount_tax` are **not** passed to the classifier. Rule E5-B (Rev. 5, below) binds `id`, `status`, `customer`, `subscription`, `livemode`, `currency`, `amount_total`, `amount_subtotal` and `amount_tax` to the payment in the database. `type` and `quantity` are recorded only.
 
 **Relationship to the O-1 extraction (RF-03; corrects Rev. 3).** Rev. 3 said that the helper builds this object "with the same extraction that feeds the invoice write (O-1)". **That is not established, and it is withdrawn.** The accurate position:
 - **Different input.** The invoice path never stores the `p_lines` and `p_invoice` it classified. The restoration evidence is a **later, separate retrieval** of the invoice from Stripe (OD-2b §6.2, read-only `retrieveInvoice`), so E5-C classifies the invoice as Stripe returns it at evidence collection, not the input the write saw. That a paid invoice's line data does not change in between is an **unverified assumption** [UA]. The hash pins the content only between proposal and approval.
@@ -594,6 +607,88 @@ The time conversion is independent of the session `TimeZone` and `DateStyle` set
 - **Approval.** OD-2b's approval function receives only a hash. Rev. 3 requires it to receive the **re-collected evidence content** (`p_evidence jsonb`, an OD-2b signature delta, §8.1). The database validates that content, computes its hash, and requires equality with the stored hash (`EVIDENCE_CHANGED`).
 - **What the database classifies.** At proposal, the content it stored and hashed. At approval, the re-collected content whose recomputed hash matched. The classified content and the hashed content are always the same object.
 
+**Rule E5-B: the evidence belongs to the payment (review N-01) [NEW, Rev. 5].**
+
+**Why.** In Rev. 4, only the §6.2 server pre-check tied the evidence to the payment. That contradicted the rule that the database repeats every check (§8.1, "Constraint layers"). Evidence from a **different invoice of the same subscription and period**, with the same line period, price and amount, would have passed validation V and E5-C.
+
+**When it runs.** E5-B closes that gap in the database:
+- at proposal and at approval;
+- for **both** bases;
+- after validation V and the `lines_complete` check, and before E5-C (§5.1, step 8a).
+
+If it fails, the result is `EVIDENCE_MISMATCH` [a code defined by this extension], and nothing is written.
+
+| Evidence key | Authoritative stored value | Database rule |
+|---|---|---|
+| `invoice.id` | `payments.stripe_invoice_id` of the restoration's payment (a unique column, 0400 line 90) | The stored value is non-null, and the two are equal. Because the column is unique, no other invoice can pass, including another invoice of the same subscription and period |
+| `invoice.subscription` | `subscriptions.stripe_subscription_id` of the row `payments.subscription_id` (unique and not null, 0400 line 23) | `payments.subscription_id` is non-null; that subscription row belongs to the payment's organisation; and the two are equal |
+| `invoice.customer` | `organisations.stripe_customer_id` of `payments.organisation_id` (0200 line 26; set once, 1700 lines 92–96) | The stored value is non-null, and the two are equal |
+| `invoice.livemode` | **No per-payment column exists.** `livemode` is stored only on `stripe_events` rows | (i) Both bases: the value must be `false` while live payments are not authorised. This moves the OD-2b §6.2 condition into the database. (ii) `f14` rows also: it must equal `stripe_events.livemode` of **every** corroborating paid event row of P-5 (§4.4). `od2b` rows have no P-5 rows, so only (i) applies to them |
+| `invoice.status` | Stripe's invoice status | It must be `'paid'`. The payment's own `status` is checked separately by E3 and E1b. Whether Stripe keeps an invoice `paid` after a refund is [EXT, unverified]. If it does not, E5-B refuses the case, which fails closed; E3 refuses refunded rows anyway |
+| `invoice.amount_total` | `payments.amount_total_minor` | Equal |
+| `invoice.amount_subtotal` | `payments.amount_subtotal_minor` | Equal |
+| `invoice.amount_tax` | `payments.amount_tax_minor` | Equal |
+| `invoice.currency` | `payments.currency` (`char(3)`, compared as text) | Exactly equal. There is no normalisation in SQL (DV-1) |
+
+**How E5-B behaves:**
+- **Fail closed.** Each comparison runs only on values that are non-null:
+  - validation V already guarantees this for the evidence;
+  - E5-B checks it explicitly for the stored values.
+
+  The outcomes:
+  - a missing key, a JSON null or a wrong type: refused by V (`NOT_ELIGIBLE`);
+  - a null stored value, a missing subscription row, or any inequality: `EVIDENCE_MISMATCH`.
+
+  Comparisons use `is not distinct from` on these non-null values, so none can evaluate to SQL null and pass.
+- **At approval.** E5-B runs again on the re-collected content. It reads:
+  - the subscription row and the payment row, both held `FOR UPDATE` (§8.3 lock order, unchanged);
+  - the organisation row, read in the same transaction.
+
+  Every stored value it uses is in the hashed `db_evidence` (§4.3). A change between proposal and approval is therefore also caught at step 9 (`EVIDENCE_CHANGED`). The re-collected content must also have the stored `evidence_sha256` (step 9).
+- **No period binding at invoice level.** The invoice-level `period_start` and `period_end` are **not** compared with the payment's period. For subscription invoices, they need not coincide with the line period from which the invoice path set `payments.period_start` and `period_end` [EXT, unverified]. The period is bound instead:
+  - for `f14` rows, by E5-C's result check;
+  - for `od2b` rows, by OD-2b's own rules.
+- **Dunning path.** A row first written by `record_payment_failed` keeps the subtotal, tax and currency of that earlier write (3800 lines 1218–1227; §4.3). If Stripe's values differ at evidence collection, E5-B refuses the case [TI]. This fails closed and is listed under A23 (§15.1).
+- **Stripe source fields stay open (N-02).** E5-B is defined on the canonical keys and the stored columns. This revision does **not** fix which Stripe API fields of the pinned API version the server helper reads to fill each key; that is the pre-R-D4b item N-02.
+  - The requirement on N-02: each key is filled from the field that the invoice write itself used for the stored column. Today those are `invoiceSubscriptionId` and `paymentJsonFromInvoice` (`lib/payments/webhook.ts` lines 532–545) [SRC].
+  - A different choice is expected to make E5-B refuse genuine cases rather than admit a wrong one, because the invoice-id binding does not depend on it [TI]. N-02 must still be settled before R-D4b.
+- **The application check is supplementary.** The §6.2 server pre-check may still compare these values to give staff early feedback. The database rule is authoritative and does not depend on it.
+- **What E5-B does not prove.** It does not prove that the content came from Stripe (authenticity: §4.5 and the end of this section). A holder of the `service_role` key can supply consistent content (§4.4, RF-05).
+- **Nothing is weakened.** E5-B only adds a check. These stay as specified:
+  - the classifier rules, validation V and the evidence hashes;
+  - the payment immutability conventions and controls (§4.5);
+  - two-person approval;
+  - the refund, dispute and terminal protections.
+
+**Scope by basis (review N-09) [Rev. 5].** Rev. 4 did not say which evidence checks apply to `od2b` rows.
+
+| Check | `f14` rows | `od2b` rows |
+|---|---|---|
+| Validation V (canonical shape, §5.5) | Yes | **Yes.** Both bases store the same `stripe_evidence` column (§8.1) |
+| `lines_complete = true` | Yes | **Yes.** Rev. 5 states this explicitly |
+| E5-B | Yes | **Yes** |
+| Hashes computed by the database | Yes | Yes |
+| Mapping M, S3–S7 re-check, terms non-null check, E5-C | Yes | **No.** OD-2b E5 and its §6.2 rules apply instead |
+
+**Which missing or null values have which effect (review N-09).** Not every null has the same effect. Validation V rejects every value its table marks "never null", and also a missing key. It accepts a JSON null only for `lines[i].price` and `lines[i].quantity`.
+
+| Evidence value | What the invoice path and the classifier do with it | Validation V | Effect on `f14` rows | Effect on `od2b` rows, against OD-2b's rules |
+|---|---|---|---|---|
+| `invoice.amount_total` null | The payment stores `inv.total ?? 0` (`lib/payments/webhook.ts` line 544). With tax off, rule 8 coalesces a null total to 0 and returns `amount_mismatch` | Refused | Refused. E5-C would refuse it anyway, so nothing changes | OD-2b's database checks read only the stored amount. Its §6.2 pre-check does not say whether a null total matches a stored 0. OD-2b **may** have admitted it [TI]; now refused (A22) |
+| `lines[i].amount` null | S5 refuses (`INVALID_INPUT`). The classifier does not read it | Refused | Refused; not expected for a genuine row, because the invoice path refuses such a line [TI] | OD-2b does not read it, so it **would** admit; now refused (A22) |
+| `lines[i].proration` missing or null | S5 refuses. The classifier would skip the line in rule 1 and not count it in rule 3 | Refused | Refused (it could otherwise pass) | OD-2b §6.2 requires "no proration" without saying how a null is read, so it **may** admit; now refused (A22) |
+| `lines[i].period_end` null | S4 refuses | Refused | Refused | OD-2b compares only the line start, so it **would** admit; now refused (A22) |
+| `invoice.amount_subtotal` or `amount_tax` null | Not classifier inputs. The payment stores `inv.subtotal ?? 0` and the sum of `total_taxes` (lines 538–543) | Refused | Refused (new) | Not read by OD-2b, so it **would** admit; now refused (A22) |
+| `invoice.period_start` or `period_end` null | S7 accepts null. The classifier uses them only when there is no line, and V forbids an empty `lines` array | Refused | Refused (new) | **Would** admit; now refused (A22) |
+| `lines_complete` false, null or missing | False: rule 5 returns `multiple_or_missing_lines`. Null: falls through rule 5 (RF-03) | Missing or null refused by V; false refused by the `lines_complete` check | Refused | OD-2b requires exactly one line, not completeness, so it **may** admit; now refused (A22) |
+| `invoice.customer` or `invoice.subscription` missing or null | Not classifier inputs | Refused | Refused | OD-2b does not read them, so it **would** admit where §6.2 passes; now refused (A22) |
+| `invoice.id`, `invoice.status` or `invoice.livemode` missing or null | Not classifier inputs | Refused | Refused | OD-2b §6.2 retrieves the invoice by id and checks status and `livemode` in the application only. A null is not expected from a retrieval [TI]; now refused in the database |
+| `invoice.currency` null or not three upper-case letters | The payment stores `(inv.currency ?? 'gbp').toUpperCase()` (line 545) | Refused | Refused | OD-2b compares the currency with the payment row in the application only, so a null currency stored as `GBP` **may** pass; now refused (A22) |
+| `lines[i].price` null | Accepted by S5 and by the classifier; rule 6 returns `price_not_stored_product` | **Accepted** | Refused by E5-C (unchanged) | Refused by OD-2b's own price rule (§6.2); nothing changes |
+| `lines[i].quantity` null | Not read | **Accepted** | No effect | No effect |
+
+All the refusals above are **deliberate and fail closed**. The values the classifier tolerates (a null `price`, a null `lines_complete` with one line, a null `proration`) are exactly those V, or the `lines_complete` check, must reject or leave to a later rule. Otherwise a case could pass on incomplete evidence.
+
 **Rule E5-C.** At proposal **and** at approval, the database calls `app.classify_subscription_invoice` (the only run-time classifier, 3860 line 12) with:
 - `p_lines` and `p_invoice`: built by mapping M from that validated and hashed content, after validation V, the `lines_complete = true` check and the S3–S7 checks above;
 - `p_terms`: the terms object returned by `public.subscription_terms_for_invoice(organisation, stripe subscription id, payments.period_start)` (3800 line 309). This is the same function that `public.invoice_classification_context` uses for the invoice write (3850 line 132). The returned product, interval and credits must match the hashed `subscription_terms` row of the period; otherwise `TERMS_MISMATCH`;
@@ -610,7 +705,7 @@ It accepts the result only as stated under "Result" above: `regular` is true, `r
 - The terms row and the tax mode are in the hashed `db_evidence`.
 - The classifier is pure and reads no table.
 
-So proposal and approval classify the same inputs identically, and there is **one** classification policy. No TypeScript or second SQL classifier is used for eligibility. The OD-2b §6.2 checks (one line, price, no proration, amounts) remain as a server-side pre-check; E5-C is the authoritative database check.
+So proposal and approval classify the same inputs identically, and there is **one** classification policy. No TypeScript or second SQL classifier is used for eligibility. The OD-2b §6.2 checks (one line, price, no proration, amounts) remain as a supplementary server-side pre-check. The authoritative database checks are E5-B (both bases) and E5-C (`f14` rows).
 
 **Authenticity limit.** The database cannot verify that the evidence content came from Stripe. That rests on the server helper and on the integrity of `service_role` (§4.5, controls C-6 and C-7).
 
@@ -621,10 +716,10 @@ So proposal and approval classify the same inputs identically, and there is **on
 | Step | Actor and layer | What happens | Enforcement |
 |---|---|---|---|
 | 1. Evidence collection | Staff A, server helper | `collectRestorationEvidence` (OD-2b §6.2, read-only Stripe `retrieveInvoice`; `livemode` false until live is authorised), **plus** a read-only call to `public.f14_restoration_candidate(p_payment)` [NEW] that returns the TK result, the windows and the DB snapshot preview | Server: staff session, platform admin, `aal2` (N10). DB: `service_role` only |
-| 2. Eligibility validation | DB | `propose_allowance_restoration(...)` derives the basis (§5.0; no basis argument exists), validates the evidence shape and computes both hashes itself (§4.3, §5.5), and runs the checks of that basis in the order of §5.1 under the §8.3 locks: for `f14`, E1–E13 with TK-1 for `change_pending` or TK-2 for `price_not_stored_product`, §4.4 and E5-C (E14 and E15 apply at approval only) | DB functions; the UI is not trusted |
+| 2. Eligibility validation | DB | `propose_allowance_restoration(...)` derives the basis (§5.0; no basis argument exists), validates the evidence shape, requires `lines_complete = true`, binds the evidence to the payment (E5-B) and computes both hashes itself (§4.3, §5.5), and runs the checks of that basis in the order of §5.1 under the §8.3 locks: for `f14`, E1–E13 with TK-1 for `change_pending` or TK-2 for `price_not_stored_product`, §4.4 and E5-C (E14 and E15 apply at approval only) | DB functions; the UI is not trusted |
 | 3. Proposal | Staff A | Inserts `proposed` with: window, `planned_periods`, `planned_expiry_rules` [NEW], `credits_per_period`, `expiry_rule`, the derived `basis` and `payment_reason`, `trigger_kind` (`tk1_7_4a` / `tk2_plan_change`), `trigger_change_ids`, `trigger_margin`, `plan_change_request_id`, both evidence hashes (computed by the database) and `expires_at` [NEW]. **Grants nothing.** Audit `billing.allowance_restoration_proposed` (adds basis and trigger) | Idempotency key unique; partial unique index on `payment_id` (one live restoration) |
 | 4. Second-person approval | Staff B | `approve_allowance_restoration` | DB: `p_admin <> proposed_by` (OD-2b) and, [NEW], `p_admin` not the resolver of any change in `trigger_change_ids` (X-D5; segregation recommended). Server: separate authenticated `aal2` session |
-| 5. Revalidation | DB, inside step 4 | Re-derives the basis (must equal the stored one), re-runs every check of that basis (for `f14`: the full §5.1 order, including E14, E15, TK, §4.4 and E5-C), receives the re-collected Stripe evidence content and recomputes its hash (must equal the stored one), rebuilds `db_evidence` with the stored `trigger_margin` (same hash), and recomputes periods (⊆ `planned_periods`) and their expiry classification (E15) under the locks | Any difference raises with its code; nothing written |
+| 5. Revalidation | DB, inside step 4 | Re-derives the basis (must equal the stored one), re-runs every check of that basis (for both bases, validation V, `lines_complete` and E5-B on the re-collected content; for `f14`, the full §5.1 order, including E14, E15, TK, §4.4 and E5-C), receives the re-collected Stripe evidence content and recomputes its hash (must equal the stored one), rebuilds `db_evidence` with the stored `trigger_margin` (same hash), and recomputes periods (⊆ `planned_periods`) and their expiry classification (E15) under the locks | Any difference raises with its code; nothing written |
 | 6. Atomic restoration and audit | DB, same transaction | OD-2b §8 steps (1)–(4), with the §5.3 `paid_through` delta. Started periods inserted; T-A lots; T-R links (`restored`); ledger `subscription_allocation` key `restore:<restoration_id>:<k>`; audits `billing.allowance_restoration_approved` and `credit.allowance_restored` (adds basis and trigger ids) | One transaction under the balance lock |
 | 7. Customer-visible record | App | Credits page and ledger show "Restored allowance" with expiry (R-D3; wording D30). No e-mail (D78, OD-3) | Existing RLS: organisation admins read their restorations |
 | 8. Reconciliation and monitoring | Daily read-only jobs | OD-2b §12 reports, plus: F-14 candidates not yet proposed and older than 30 days (from the pack's detection probe, if F14-Q4 is approved); proposals near expiry; `LINK_DRIFT`; terminal windows | Read-only (D54 pattern); staff alerts |
@@ -682,11 +777,11 @@ So proposal and approval classify the same inputs identically, and there is **on
 
 | Object | Change [NEW] |
 |---|---|
-| `public.allowance_restorations` (OD-2b §5.1) | New columns:<br>• `basis` text not null, **no default**; written only by the propose function from the derivation of §5.0;<br>• `payment_reason` text not null (copy of `payments.non_standard_reason`);<br>• `trigger_kind` text null;<br>• `trigger_change_ids` uuid[] null;<br>• `trigger_margin` interval null (δ_C used by the proposal, §4.1);<br>• `db_evidence` jsonb and `db_evidence_sha256` text;<br>• `planned_expiry_rules` text[] not null, recorded for both bases, enforced by E15 on `f14` rows (on `od2b` rows only if the owner extends it);<br>• `expires_at` timestamptz.<br>Constraints: see "Constraint layers" below. The §5.2 guard gains one transition: `proposed → cancelled` by `system` for an expired `f14` row (`decided_by` null). All new columns are immutable under the OD-2b §5.2 guard. `plan_change_request_id` is reused for TK-2 and for the OD-2 criterion of `od2b` rows. `stripe_evidence` follows the canonical shape of §5.5 |
+| `public.allowance_restorations` (OD-2b §5.1) | New columns:<br>• `basis` text not null, **no default**; written only by the propose function from the derivation of §5.0;<br>• `payment_reason` text not null (copy of `payments.non_standard_reason`);<br>• `trigger_kind` text null;<br>• `trigger_change_ids` uuid[] null;<br>• `trigger_margin` interval null (δ_C used by the proposal, §4.1);<br>• `db_evidence` jsonb and `db_evidence_sha256` text;<br>• `planned_expiry_rules` text[] not null, recorded for both bases, enforced by E15 on `f14` rows only (E15 does not apply to `od2b` rows, and no decision here proposes extending it; N-07);<br>• `expires_at` timestamptz.<br>Constraints: see "Constraint layers" below. The §5.2 guard gains one transition: `proposed → cancelled` by `system` for an expired `f14` row (`decided_by` null). All new columns are immutable under the OD-2b §5.2 guard. `plan_change_request_id` is reused for TK-2 and for the OD-2 criterion of `od2b` rows. `stripe_evidence` follows the canonical shape of §5.5 |
 | `public.allowance_restoration_items` | None |
 | Triggers T-R, T-G | None. They act per window, whatever the basis |
-| `propose_allowance_restoration` | **No basis parameter** (review W-01). `p_evidence` must have the §5.5 shape; the database computes `evidence_sha256`; `p_evidence_sha256`, if kept, is only compared. Derives the basis (§5.0); runs the §5.1 checks in order; computes `db_evidence` and its hash, `planned_expiry_rules` and `expires_at`; handles the expired-proposal transition (§6) |
-| `approve_allowance_restoration` | **Signature delta (review M-3):** receives the re-collected evidence content (`p_evidence jsonb`) instead of only a hash, and computes and compares its hash. Re-derives and compares the basis; runs E14, E15, the `db_evidence` rebuild and hash comparison, E5-C, the X-D5 segregation check, and the `greatest` `paid_through` delta (§5.3) |
+| `propose_allowance_restoration` | **No basis parameter** (review W-01). `p_evidence` must have the §5.5 shape, with `lines_complete` true, and must pass E5-B (both bases); the database computes `evidence_sha256`; `p_evidence_sha256`, if kept, is only compared. Derives the basis (§5.0); runs the §5.1 checks in order; computes `db_evidence` and its hash, `planned_expiry_rules` and `expires_at`; handles the expired-proposal transition (§6) |
+| `approve_allowance_restoration` | **Signature delta (review M-3):** receives the re-collected evidence content (`p_evidence jsonb`) instead of only a hash, and computes and compares its hash. Re-derives and compares the basis; runs validation V, `lines_complete` and E5-B on the re-collected content (both bases), E14, E15, the `db_evidence` rebuild and hash comparison, E5-C, the X-D5 segregation check, and the `greatest` `paid_through` delta (§5.3) |
 | `app.f14_db_evidence(p_payment, p_margin)` | Builds the canonical snapshot (§4.3). `stable`, `security definer`, revoked from all API roles; called only by the two functions and the candidate function |
 | `app.f14_trigger_margin()` | Returns the δ_C constant fixed by the migration (X-D3). `immutable`; revoked from all API roles. Changing it needs a migration; existing proposals keep their stored value |
 | `public.f14_restoration_candidate(p_payment)` | Read-only, `stable`, `service_role` only. Returns the TK result, the window, the E-check results and the snapshot preview; writes nothing |
@@ -716,6 +811,7 @@ So proposal and approval classify the same inputs identically, and there is **on
 - the trigger changes and the request belong to the restoration's subscription and organisation;
 - the OD-2 latest-request rule (§5.0);
 - the hashes equal the database's own recomputation;
+- E5-B: the evidence's invoice id, subscription, customer, `livemode`, status, amounts and currency equal the stored values (§5.5; Rev. 5, N-01);
 - every check of §5.1, in order.
 
 *Application validation* (server helper and staff UI): pre-checks for staff feedback only. It is never trusted, and the database repeats every check.
@@ -950,6 +1046,7 @@ Under E11-F (b), a restored monthly payment `P1` precedes a later regular paymen
 | X-50 | **Clock (L-5).** Test clock override moved: E8, E14, E15 and the R-D1 `expires_at` follow `app.now()`; the TK comparisons do not change (X-36) | As stated |
 | X-51 | **Permissions and controls (L-3, M-4).** `service_role` and `authenticated` cannot insert, update, delete or truncate the restoration tables; the new functions are executable by `service_role` only. If X-D13 adopts C-1 to C-4: `service_role` updates of guarded `stripe_events` and `payments` columns and direct inserts into `audit_logs` are refused | As stated |
 | X-52 | **Mapping M and null fall-through (RF-03).** (a) For a set of Stripe invoice fixtures (one regular line; two lines; a proration; a foreign price; a null price; a currency and an amount mismatch), the classifier result for `mapping M(canonical evidence)` equals its result for `extractInvoiceInput` output (`regular`, `reason`, period instants). (b) One line with `lines_complete` missing, JSON null, or `false`. (c) Evidence where a line's `proration` is missing or JSON null; `amount_total` null; a time or amount that is a non-integral number; a lower-case currency. (d) Mapped input that the invoice path's S3–S7 checks refuse. (e) Terms with a null `stripe_price_id`, `currency` or `amount_minor`. (f) `payments.tax_mode = 'stripe_tax'` | (a) Identical results. (b) to (d) `NOT_ELIGIBLE`, with the classifier never called for (b) and (c). (e) `TERMS_MISMATCH`. (f) `NOT_ELIGIBLE` |
+| X-53 | **Evidence bound to the payment (N-01) and `od2b` evidence scope (N-09); Rev. 5.** For an `f14` and an `od2b` row, at proposal and at approval:<br>(a) evidence of **another** invoice of the same subscription and period, with the same line period, price and amount, and only the `invoice.id` different;<br>(b) in turn a different `subscription`, `customer`, `status` (`open`), `livemode` (`true`), `amount_total`, `amount_subtotal`, `amount_tax` or `currency`;<br>(c) a payment whose `subscription_id` is null, or whose organisation has a null `stripe_customer_id`;<br>(d) an `f14` row whose evidence `livemode` differs from that of one P-5 event row;<br>(e) the stored customer id changed between proposal and approval (constructed);<br>(f) for an `od2b` row, evidence with a null `amount_subtotal`, `amount_tax`, line `amount` or invoice `period_start`, a null line `proration`, a null `amount_total`, or `lines_complete` false or null;<br>(g) evidence with a null line `price` and with a null `quantity` | (a) to (c) `EVIDENCE_MISMATCH`, nothing written. (d) `EVIDENCE_MISMATCH`. (e) `EVIDENCE_MISMATCH` or `EVIDENCE_CHANGED`, whichever check runs first; never approved. (f) `NOT_ELIGIBLE` (validation V or `lines_complete`). (g) V accepts both: the null price is refused by E5-C (`f14`) or by OD-2b's price rule (`od2b`); the null quantity has no effect |
 
 ---
 
@@ -957,10 +1054,10 @@ Under E11-F (b), a restored monthly payment `P1` precedes a later regular paymen
 
 | ID | Decision | Recommendation |
 |---|---|---|
-| **X-D0** | Approve this extension specification as a design only (as R-D4a was for OD-2b). It authorises no implementation. **Linked with X-D11** (below): the two are decided together. It should be taken with the customer-remedy gap of §15.1, parts A to C, explicitly acknowledged, and with the decision-scope table below (§15, RF-01) | After the owner has seen §15.1, §15.2 and the decision-scope table, and any further independent review the owner requires (Rev. 4 has not been re-reviewed, §20) |
+| **X-D0** | Approve this extension specification as a design only (as R-D4a was for OD-2b). It authorises no implementation. **Linked with X-D11** (below): the two are decided together. It should be taken with the customer-remedy gap of §15.1, parts A to C, explicitly acknowledged, and with the decision-scope table below (§15, RF-01) | After the owner has seen §15.1, §15.2 and the decision-scope table, and any further independent review the owner requires (Rev. 5 has not been re-reviewed, §21) |
 | **X-D1** | E11-F (§5.3) replaces E11 for F-14 cases. Should it also apply to OD-2b's own (`basis = 'od2b'`) cases, which have the same latent limitation? | Yes for both, because the reason is identical; otherwise most monthly OD-2b cases after the next renewal are unrestorable |
 | **X-D2** | Changes resolved `subscription_ended` | Exclude every case of a subscription on which **any** change, at any time, was resolved `subscription_ended` (TK-1g; widened in Rev. 3 from the trigger set to the whole subscription, so that no timing residual can bypass it). **Consequence:** no production remedy for such cases (§15.1) |
-| **X-D3** | Trigger-set evidence (§4.1, §4.4): (a) no processing-interval bound (Rev. 2's `H − L <= Δ` removed, review H-1), with the corroborating paid event (P-5) and `L` still required; (b) the value of the margin δ_C, fixed in the migration and stored per proposal; (c) the recorded gap that an event row is not tied to the delivery that wrote the payment record, so for reconciliation-written rows `L <= O` is not established (review M-1); (d) the residual incompleteness of `C` beyond δ_C, which with TK-1g affects only the evidence record and the X-D5 segregation check, and the options to reduce it | (a) Yes. (b) 5 minutes is a **proposal only**: it should cover the time between a transaction's start and its lock acquisition or commit on these short functions; it is not a processing-time bound. (c), (d) Accept as recorded residuals with no eligibility effect, or require option (i) or (ii) of §4.1 before production |
+| **X-D3** | Trigger-set evidence (§4.1, §4.4): (a) no processing-interval bound (Rev. 2's `H − L <= Δ` removed, review H-1), with the corroborating paid event (P-5) and `L` still required; (b) the value of the margin δ_C, fixed in the migration and stored per proposal; (c) the recorded gap that an event row is not tied to the delivery that wrote the payment record, so for reconciliation-written rows `L <= O` is not established (review M-1); (d) the residual incompleteness of `C` beyond δ_C, which with TK-1g affects only the evidence record and the X-D5 segregation check, and the options to reduce it | (a) Yes; part of the X-D11 rule set, so recorded by a joint approval of X-D0 and X-D11 (N-07, decision-scope table below). (b) 5 minutes is a **proposal only**: it should cover the time between a transaction's start and its lock acquisition or commit on these short functions; it is not a processing-time bound. (c), (d) Accept as recorded residuals with no eligibility effect, or require option (i) or (ii) of §4.1 before production |
 | **X-D4** | Proposal expiry (`f14` rows only; whether `od2b` rows should expire too). This includes the new system transition `proposed → cancelled` with `decided_by` null, which amends the R-D4a-approved OD-2b §5.2 guard (review W-14) | 14 days, never past the R-D2 limit; `od2b` unchanged unless decided |
 | **X-D5** | Segregation: the approver may not be the administrator who resolved a trigger change | Yes (meaningful only once N10 also covers the resolve functions, §8.2; applies to the changes in `C`, see X-D3 (d)) |
 | **X-D6** | H2 rows (already funded by an F-14 redelivery, unlinked from refund and dispute processing) | Separate decision. Not addressed by F14-Q3. The detection probe (F14-Q4) would list them |
@@ -968,7 +1065,7 @@ Under E11-F (b), a restored monthly payment `P1` precedes a later regular paymen
 | **X-D8** | Migration placement, including the OD-2b deltas this extension makes (the §5.2 guard transition of X-D4, the replacement rule set of X-D11, the approval signature delta of §5.5, and the function changes of §8.1) | Fold into 3900 at R-D4b |
 | **X-D9** | O-2 reachability under E11-F (§10.3): a refund of a restored period ends the entitlement status of a paid later period while its credits stay usable | Separate decision with O-2, **before production**; accountant AX-4 |
 | **X-D10** | Anchor-drift cases (class AD; `stored_terms_kept`), probably the most common F-14 trigger: no remedy in this mechanism, or a separately specified mapping from Stripe's drifted periods to stored periods | Keep excluded in this design; a mapping only under a new specification. **Consequence until decided:** no production remedy (§15.1) |
-| **X-D11** | **Replacement of the OD-2b rule set** for `change_pending` and `price_not_stored_product`, and the OD-2 gate for `amount_mismatch` and `currency_mismatch` (§5.0, review H-2). Wider than R-D4a's rules in E11-F; narrower in trigger, provenance, boundary, terms continuity, `subscription_ended`, classification, remedy detection and expiry; procedurally different in check order, clock and evidence hashing. The OD-2 gate and the **procedural deltas apply to `od2b` rows too** (RF-04): the fixed check order (§5.1), `app.now()` for every comparison with the current time (§5.4), evidence hashes computed by the database with approval receiving the re-collected Stripe evidence content (§5.5, an approval signature delta), and the new columns and table constraints, including the required `plan_change_request_id` (§8.1). E11-F, E14 and E15 do **not** apply to `od2b` rows unless X-D1 or X-D4 extends them. **Some cases admissible under R-D4a's rules are refused** (§15.1 part B) | Approve **together with** X-D0, with §15.1 part B acknowledged. It closes the basis bypass (W-01) |
+| **X-D11** | **Replacement of the OD-2b rule set** for `change_pending` and `price_not_stored_product`, and the OD-2 gate for `amount_mismatch` and `currency_mismatch` (§5.0, review H-2). Wider than R-D4a's rules in E11-F; narrower in trigger, provenance, boundary, terms continuity, `subscription_ended`, classification, evidence binding (E5-B), remedy detection and expiry; procedurally different in check order, clock and evidence hashing. The OD-2 gate and the **procedural deltas apply to `od2b` rows too** (RF-04): the fixed check order (§5.1), `app.now()` for every comparison with the current time (§5.4), evidence hashes computed by the database with approval receiving the re-collected Stripe evidence content (§5.5, an approval signature delta), and the new columns and table constraints, including the required `plan_change_request_id` (§8.1).<br><br>**Evidence checks also apply to `od2b` rows (N-09):** validation V, the `lines_complete = true` check and E5-B (§5.5, "Scope by basis"). Some `od2b` cases with missing or inconsistent evidence are therefore refused (§15.1 A22, A23).<br><br>**What does not apply to `od2b` rows (N-07):**<br>• E11-F, only if X-D1 extends it;<br>• E14, only if X-D4 extends it;<br>• E15 never; no decision here proposes extending it;<br>• mapping M, S3–S7 and E5-C.<br><br>**Some cases admissible under R-D4a's rules are refused** (§15.1 part B) | Approve **together with** X-D0, with §15.1 part B acknowledged. It closes the basis bypass (W-01) |
 | **X-D12** | Empty E11-F chain (`paid_through = window_end`, §5.3) | Keep refused unless a specific evidence rule is specified and approved. **Consequence:** no production remedy for such cases (§15.1) |
 | **X-D13** [NEW] | Integrity controls C-1 to C-7 (§4.5, review M-4): which are required before implementation and before production, and in which migration. C-1 to C-5 change tables, grants or guards of earlier stages | Specify C-1 to C-5 in the R-D4b implementation plan; C-1 to C-4 implemented and tested, and C-6 closed, before production |
 
@@ -980,7 +1077,8 @@ Under E11-F (b), a restored monthly payment `P1` precedes a later regular paymen
 |---|---|---|---|
 | X-D1 | **Remains open** | E11-F applies to `f14` rows only; `od2b` rows keep OD-2b E11 | R-D4b |
 | X-D2 | **Adopted with X-D0 + X-D11** | TK-1g: every case of a subscription with any `subscription_ended` resolution is refused (listed in X-D11's narrowings) | — |
-| X-D3 | **Remains open** | (a) no processing-interval bound, with P-5 and `L` required; (b) δ_C = 5 minutes as a proposal only; (c) and (d) recorded as residuals, **not** accepted | (b) R-D4b; (c), (d) production |
+| X-D3 (a) | **Adopted with X-D0 + X-D11** (Rev. 5, N-07) | No processing-interval bound, with P-5 and `L` still required. TK-1 and TK-2 are written without such a bound (§4.1, §4.2), so the design cannot be approved without (a) | — |
+| X-D3 (b) to (d) | **Remain open** | (b) δ_C = 5 minutes, as a proposal only; (c) and (d) recorded as residuals, **not** accepted | (b) R-D4b; (c), (d) production |
 | X-D4 | **Adopted with X-D0 + X-D11** | `f14` proposals expire after 14 days, never past the R-D2 limit, with the system transition `proposed → cancelled` (an OD-2b §5.2 guard delta); `od2b` rows do not expire (E14 is listed in X-D11's narrowings) | — |
 | X-D5 | **Remains open** | The resolver segregation check is applied (§6 step 4); it is meaningful only once N10 covers the resolve functions | R-D4b |
 | X-D6 | **Remains open** | H2 rows are out of scope; nothing is done with them | Separate decision (F14-Q4 probe) |
@@ -992,13 +1090,15 @@ Under E11-F (b), a restored monthly payment `P1` precedes a later regular paymen
 | X-D12 | **Adopted with X-D0 + X-D11** | The empty E11-F chain is refused (part of E11-F as written); an evidence rule is possible only under a new specification and decision | — |
 | X-D13 | **Remains open** | No control is implemented. The `payments`, `stripe_events` and `audit_logs` values are treated as trusted inputs (§4.5); forgery by a `service_role` holder is not detected (§4.4, RF-05) | Detail at R-D4b; C-1 to C-4 and C-6 before production |
 
-Approving X-D0 and X-D11 therefore decides X-D2, X-D4, X-D10, X-D11 and X-D12 only. It leaves X-D1, X-D3, X-D5, X-D6, X-D7, X-D8, X-D9 and X-D13 open, and it does not touch R-D4b or any decision outside this list.
+Approving X-D0 and X-D11 therefore decides X-D2, X-D3 (a), X-D4, X-D10, X-D11 and X-D12 only. It leaves X-D1, X-D3 (b) to (d), X-D5, X-D6, X-D7, X-D8, X-D9 and X-D13 open, and it does not touch R-D4b or any decision outside this list. Rev. 4 listed X-D3 as wholly open although part (a) is in the X-D11 rule set (N-07). Rev. 5 splits it; no decision is taken.
+
+**E14 and E15 are separate (N-07).** E14 (proposal expiry) is covered by X-D4. E15 (stale expiry at approval) is not covered by X-D4. E15 is part of the X-D11 rule set for `f14` rows, listed among its narrowings (§5.0), and does not apply to `od2b` rows. Rev. 4's wording "unless X-D1 or X-D4 extends them" wrongly suggested that X-D4 could extend E15. No decision here proposes that.
 
 **X-D0 and X-D11 are linked (review H-2).** The basis derivation is part of the design that X-D0 would approve; the design contains no other basis rule. The available outcomes are:
 
 | Outcome | Effect |
 |---|---|
-| Approve X-D0 and X-D11 together | The design is approved as a design only; the replacement of §5.0 is part of it; the exclusions of §15.1 parts A to C are acknowledged; X-D2, X-D4, X-D10 and X-D12 are recorded as in the decision-scope table; every other decision stays open |
+| Approve X-D0 and X-D11 together | The design is approved as a design only; the replacement of §5.0 is part of it; the exclusions of §15.1 parts A to C are acknowledged; X-D2, X-D3 (a), X-D4, X-D10 and X-D12 are recorded as in the decision-scope table; every other decision stays open |
 | Reject both | Nothing in this document is approved. OD-2b Rev. 3.3 stays as approved by R-D4a, with the gaps described in §1 |
 | Return for revision | Nothing is approved |
 | Approve X-D0 but reject X-D11 | **Not available.** It would leave the basis of `change_pending` and `price_not_stored_product` rows undefined. If the owner wants a different basis rule, the specification must be revised first |
@@ -1013,7 +1113,7 @@ This design provides **no production restoration mechanism** for the cases below
 
 **What "OD-2b would admit" means (RF-02).** The case passes OD-2b Rev. 3.3's database checks E1–E13 and its §6.2 server pre-check, as written and approved by R-D4a. That is a statement about the **rules**, read from their text [TI]. It is **not** a statement that a production remedy existed. Under OD-2b, only option A (`admin_adjust_credits`) is usable, in development and test only, and only for rows that the Stage 7.4b specification §9.5 admits. OD-2b Rev. 3.3 and R-D4a are not amended by this table.
 
-**Part A — every case class this design does not restore (RF-02: retitled; Rev. 3 called it "cases neither rule set restores", which was wrong for several rows).** The F-14 rule set refuses every row (fail closed). The column "OD-2b would admit" shows whether the rules R-D4a approved would have admitted the case. Rows marked **YES** are also listed in part B.
+**Part A — every case class this design does not restore (RF-02: retitled; Rev. 3 called it "cases neither rule set restores", which was wrong for several rows).** The F-14 rule set refuses every row (fail closed). The column "OD-2b would admit" shows whether the rules R-D4a approved would have admitted the case. Rows marked **YES** or **partly** are also listed in part B. Where OD-2b would admit a case only under narrow conditions, the column states them (N-08, Rev. 5).
 
 | # | Case | F-14 rules admit | OD-2b would admit | Excluding rule | Status |
 |---|---|---|---|---|---|
@@ -1028,16 +1128,18 @@ This design provides **no production restoration mechanism** for the cases below
 | A9 | Hold-time provenance not established: no audit row or more than one; an inconsistent audit row; P-4 linkage fails; **no corroborating paid event at or before `H`** (including a reconciliation-written row for an invoice with no event row) | NO | **YES**: OD-2b has no provenance rule | §4.4 (P-1 to P-5) | Confirmed under X-D11 (part B) |
 | A10 | Empty trigger set `C` (no change detected by `H + δ_C` that was unresolved after `L − δ_C`) | NO | **YES**: OD-2b has no trigger rule | TK-1b | Under X-D11; extent depends on X-D3 (δ_C) (part B) |
 | A11 | TK-2: the plan-change acceptance whose transaction started at or before `H` (terms row `created_at <= H`) | NO | **YES**: OD-2b E5 uses the terms in force at `payments.period_start`, which are the accepted plan's | TK-2b | Confirmed (start-time effect, §4.2) (part B) |
-| A12 | Terms change inside the window | NO | **YES**: OD-2b E5 checks only the terms in force at `payments.period_start` | TK-1e | Confirmed; no decision proposed (part B) |
+| A12 | Terms change inside the window | NO | **YES, only narrowly** (N-08). OD-2b E5 checks only the terms in force at `payments.period_start`, so it does not refuse on this ground. OD-2b E10 to E12 must still pass. A terms row effective inside the window normally comes with a regular renewal for the new terms; once that renewal is paid, E10 (overlap) or E11 (`paid_through > window_start`) refuses the case [TI]. OD-2b admits it only where no paid regular payment overlaps the window and `paid_through` has not passed `window_start` | TK-1e | Confirmed; no decision proposed (part B) |
 | A13 | **[UA] period arithmetic:** Stripe's line period differs from `app.period_bounds` by any amount (§5.4) | NO | **YES** where only E5-F refuses: OD-2b compares the line start with `payments.period_start`, never with a stored boundary. NO where the case also needs the E11-F chain (OD-2b E11 refuses it) | E5-F, E11-F | Confirmed fail-closed; scope known only after X-48 (part B) |
 | A14 | Legacy annual invoice whose line does not span exactly 12 stored periods | NO | **YES**: OD-2b checks neither the line end nor its length | E5-F | Confirmed (part B) |
 | A15 | An `admin_adjustment` names the payment or invoice in its key or reason, without the `od2:` key | NO | **YES**: OD-2b E9 checks only the `od2:` key | E9-F | Confirmed under X-D11, best effort (part B) |
-| A16 | `amount_mismatch` or `currency_mismatch` row whose latest plan-change request at the period start is not `applied` or `stalled` | NO | **YES**: OD-2b E2 admits these reasons with no gate | OD-2 gate (§5.0) | Confirmed under X-D11 (part B) |
-| A17 | Stored evidence fails validation V, `lines_complete` is not true, the mapped input fails S3–S7, or E5-C refuses, although the §6.2 server pre-check passed | NO | **YES**: OD-2b has only the §6.2 pre-check | §5.5, E5-C | Confirmed under X-D11; expected to be none for a genuine, complete one-line invoice [TI] (part B) |
-| A18 | Proposal expired (E14) or expiry classification changed (E15) | NO for that proposal; a new proposal is possible within R-D2 | **YES**: OD-2b has neither check | E14, E15 | **Not permanent.** E14 is decided by X-D4 (part B) |
+| A16 | `amount_mismatch` or `currency_mismatch` row whose latest plan-change request at the period start is not `applied` or `stalled` | NO | **YES, only narrowly** (N-08). OD-2b E2 admits these reasons with no gate, but OD-2b E5 must also pass: the terms that `app.subscription_terms_at` now returns for `payments.period_start` must match the payment's product, amount and currency. The row was classified a mismatch against the terms then in force for that period, so E5 can pass only if those terms changed after the payment was written (for example, a terms row recorded later with an earlier `effective_from`) [TI]. Otherwise OD-2b E5 refuses it too | OD-2 gate (§5.0) | Confirmed under X-D11 (part B) |
+| A17 | `change_pending` or `price_not_stored_product` row (`f14`): stored evidence fails validation V, `lines_complete` is not true, the mapped input fails S3–S7, or E5-C refuses, although the §6.2 server pre-check passed. (For `od2b` rows, see A22) | NO | **YES**: OD-2b has only the §6.2 pre-check | §5.5, E5-C | Confirmed under X-D11; expected to be none for a genuine, complete one-line invoice [TI] (part B) |
+| A18 | Proposal expired (E14) or expiry classification changed (E15) | NO for that proposal; a new proposal is possible within R-D2 | **YES**: OD-2b has neither check | E14, E15 | **Not permanent.** E14 is decided by X-D4; E15 is part of the X-D11 rule set, not of X-D4 (N-07) (part B) |
 | A19 | Genuinely non-standard: proration, several or missing lines, a foreign price, amount or currency not matching the period's terms | NO | NO (OD-2b E2, E5 and the §6.2 pre-check) | E2-F, E5, E5-C | Confirmed: correctly excluded |
 | A20 | Any other failed eligibility or evidence check | NO | Depends on the check | The failing check | Confirmed |
 | A21 | Every case paid while Stripe Tax is on | NO | Not determinable (part C) | E5-C tax rule (§5.5) | Production blocker; open policy issue (part C) |
+| A22 | **[Added in Rev. 5, N-09]** `od2b` row (`amount_mismatch` or `currency_mismatch` that passes the OD-2 gate) whose Stripe evidence fails validation V or the `lines_complete = true` check. Examples:<br>• a null or missing `amount_subtotal`, `amount_tax`, invoice `period_start` or `period_end`, line `amount` or `period_end`, `customer` or `subscription`;<br>• a null line `proration`;<br>• a null `amount_total` (stored as 0);<br>• a null currency (stored as `GBP`);<br>• `lines_complete` false, null or missing.<br>The full per-value table is in §5.5 | NO | **YES** where OD-2b's §6.2 pre-check passes: OD-2b's database checks do not read the evidence, and its pre-check does not test these values [TI]. Not for a null line `price` (OD-2b's price rule refuses it) | Validation V; the `lines_complete` check (§5.5) | **Deliberate and fail-closed.** Confirmed under X-D11 (part B). V accepts a null line `price` or `quantity`; these are not refused by V |
+| A23 | **[Added in Rev. 5, N-01]** Either basis: the evidence does not match the payment under E5-B. That is, it differs in invoice id, subscription, customer, `livemode`, status, `amount_total`, `amount_subtotal`, `amount_tax` or currency; or the stored subscription or customer is null; or (`f14`) its `livemode` differs from a P-5 event row | NO | **Partly.** OD-2b's §6.2 pre-check (in the application only) refuses a different `livemode`, status, total or currency. It does not compare subscription, customer, subtotal or tax, so a case differing only in those passes OD-2b [TI]. A genuine retrieval by `stripe_invoice_id` should not produce such a difference, except subtotal or tax in the dunning path (§5.5) | E5-B | **Deliberate and fail-closed.** Confirmed under X-D11 (part B) |
 
 **Part B — OD-2b would admit; the F-14 rule set refuses (the exclusions of the replacement, X-D11).** These are the Part A rows marked YES. They are **excluded only if X-D11 is approved**; until then nothing is approved and OD-2b Rev. 3.3 stands as R-D4a approved it.
 
@@ -1048,13 +1150,15 @@ This design provides **no production restoration mechanism** for the cases below
 | A9 | `change_pending` and `price_not_stored_product` rows without §4.4 provenance, including no corroborating paid event at or before `H` | §4.4 | Confirmed under X-D11 |
 | A10 | `change_pending` rows with an empty trigger set | TK-1b | Under X-D11; extent depends on X-D3 |
 | A11 | **[Added in Rev. 4]** `price_not_stored_product` rows whose plan-change acceptance started at or before `H` | TK-2b | Confirmed under X-D11 |
-| A12 | Terms change inside the window | TK-1e | Confirmed under X-D11 |
+| A12 | Terms change inside the window, in the narrow case OD-2b E10 to E12 would pass (N-08) | TK-1e | Confirmed under X-D11 |
 | A13 | **[Added in Rev. 4]** [UA] period-arithmetic mismatch where only E5-F refuses | E5-F | Confirmed under X-D11; scope known only after X-48 |
 | A14 | **[Added in Rev. 4]** Annual invoice whose line does not span exactly 12 stored periods | E5-F | Confirmed under X-D11 |
 | A15 | `admin_adjustment` naming the payment or invoice without the `od2:` key | E9-F | Confirmed under X-D11 (best effort) |
-| A16 | `amount_mismatch` or `currency_mismatch` without the OD-2 criterion | OD-2 gate | Confirmed under X-D11 |
-| A17 | Evidence failing V, `lines_complete`, S3–S7 or E5-C although §6.2 passed | §5.5, E5-C | Confirmed under X-D11 |
-| A18 | Expired proposal or changed expiry classification | E14, E15 | Not permanent; E14 decided by X-D4 |
+| A16 | `amount_mismatch` or `currency_mismatch` without the OD-2 criterion, in the narrow case OD-2b E5 would pass (N-08) | OD-2 gate | Confirmed under X-D11 |
+| A17 | `f14` row whose evidence fails V, `lines_complete`, S3–S7 or E5-C although §6.2 passed | §5.5, E5-C | Confirmed under X-D11 |
+| A18 | Expired proposal or changed expiry classification | E14, E15 | Not permanent; E14 decided by X-D4; E15 is part of X-D11 (N-07) |
+| A22 | **[Added in Rev. 5]** `od2b` row whose evidence fails validation V or `lines_complete` (for example, a null subtotal, tax, line amount, invoice period or `amount_total`) | Validation V; `lines_complete` | Deliberate, fail-closed; confirmed under X-D11 |
+| A23 | **[Added in Rev. 5]** Either basis: evidence not bound to the payment (E5-B), where the difference is only in subscription, customer, subtotal or tax | E5-B | Deliberate, fail-closed; confirmed under X-D11 |
 
 The replacement is also **wider** in one respect: E11-F (b) admits windows after a later paid renewal, which OD-2b E11 refuses. That is not an exclusion and is not listed.
 
@@ -1070,22 +1174,25 @@ The replacement is also **wider** in one respect: E11-F (b) admits windows after
 
 ### 15.2 What blocks X-D0 and what remains before implementation
 
-| Group | Items | Status in Rev. 4 |
+| Group | Items | Status in Rev. 5 |
 |---|---|---|
+| **X-D0 conditions** (fifth review, of Rev. 4) | N-01: database binding of the evidence to the payment. N-07: decision-scope consistency (X-D3 (a), E15 and X-D4, register, pack §18 count). N-09: evidence checks on `od2b` rows and the part B row. Recommended: N-06 (Stripe Tax wording) and N-08 (narrow conditions for A12 and A16) | Corrected in Rev. 5 (§1, §4.3, §5.1, §5.5, §6, §8.1, §14, §15, §15.1; register; `CLAUDE.md`). The pack §18 count is corrected in the register and §21, not in the pack (§21). **Not re-reviewed** |
 | **X-D0 conditions** (fourth review) | RF-01 decision scope; RF-02 §15.1 classification; RF-03 evidence mapping and null fall-through; RF-04 register wording of X-D11. Recommended: the RF-05 forgery sentence and the RF-13 Stripe Tax listing | Corrected in Rev. 4 (§4.4, §5.1, §5.5, §15, §15.1; register). **Not re-reviewed** |
 | **X-D0 blockers** (third review) | H-1 processing-interval bound; H-2 X-D11 framing and exclusions; M-1 reconciliation claim; M-2 trigger-set cut-off; M-3 evidence hashes computed by the database; M-4 trust surface | Corrected in Rev. 3 (§4.1–§4.5, §5.0, §5.5, §15, §15.1). **Not re-reviewed** |
 | **Earlier X-D0 blockers** | W-01 deterministic basis; W-02 evidence-hash consistency; W-03 explicit customer-remedy gap | Corrected in Rev. 2. The third review examined Rev. 2 and raised H-2 on the framing of W-01 and M-2 on W-02's `EVIDENCE_CHANGED` reasoning; both are corrected in Rev. 3 |
 | **Pre-implementation corrections** (before R-D4b) | L-1 to L-8 (third review); W-04 to W-11 (second review) | L-1 to L-8 corrected in Rev. 3; W-04 to W-11 in Rev. 2. **Not re-reviewed** |
-| **Pre-implementation corrections** (fourth review, before R-D4b) | RF-05 control C-8 (revoke `service_role` execution of the lower-level invoice writers) and X-D13 placed under N10 and C-6; RF-06 hash `payments.paid_at` and add it to C-2; RF-07 lost disputes excluded from the chain whatever the status; RF-08 check order inside TK-1 and TK-2 and the position of evidence validation; RF-09 expired proposals cancelled before the liveness check and excluded from E13; RF-10 ordering columns, null representation, integral numbers in the hashed snapshot; RF-11 evidence bound to the payment (invoice id, subscription, customer, amounts, `livemode`, status); RF-12 exact signatures, grants, overload drops and rollback | **Open; not addressed in Rev. 4** |
+| **Pre-implementation corrections** (fourth review, before R-D4b) | RF-05 control C-8 (revoke `service_role` execution of the lower-level invoice writers) and X-D13 placed under N10 and C-6; RF-06 hash `payments.paid_at` and add it to C-2; RF-07 lost disputes excluded from the chain whatever the status; RF-08 check order inside TK-1 and TK-2 and the position of evidence validation; RF-09 expired proposals cancelled before the liveness check and excluded from E13; RF-10 ordering columns, null representation, integral numbers in the hashed snapshot; RF-11 evidence bound to the payment (invoice id, subscription, customer, amounts, `livemode`, status); RF-12 exact signatures, grants, overload drops and rollback | **Open; not addressed in Rev. 4 or Rev. 5**, except RF-11: its database rule is now E5-B (N-01, Rev. 5), and its source-field part continues as N-02 |
+| **Pre-implementation corrections** (fifth review, before R-D4b) | N-02: Stripe source fields for the pinned API version (E5-B states only the requirement); N-03: time-range bounds in validation V; N-04: the E5-C terms values come from the current `credit_products` row, which is not hashed (hash them, or state the reliance on the 3500 and 3600 guards); N-05: the 3860 rollback guard to be required, not only preferred | **Open; not addressed in Rev. 5** |
 | **Pre-implementation decisions** | X-D13 (which controls, which migration); X-D3 (δ_C value); X-D1, X-D5, X-D8 (including the S3–S7 validation choice of §5.5) | Open |
 | **Pre-production** | X-D9 (O-2); X-D3 (c), (d) residuals; X-D13 controls implemented; N10 (including resolve functions); accountant A1–A8 and AX-1 to AX-7; D30; D78; F14-Q2 (recommended); the §15.1 classes; **the Stripe Tax gap (RF-13, §15.1 part C)**; acceptance tests X-48 (needs separate Stripe test-mode authorisation) | Open |
-| **Informational** (fourth review) | RF-14 §7 "at most 5 months" with dunning; RF-15 §8.3 "becomes H2" overgeneralised; RF-16 rows written before O-1; RF-17 TK-1g breadth | **Not addressed in Rev. 4** (§20) |
+| **Informational** (fourth review) | RF-14 §7 "at most 5 months" with dunning; RF-15 §8.3 "becomes H2" overgeneralised; RF-16 rows written before O-1; RF-17 TK-1g breadth | **Not addressed in Rev. 4 or Rev. 5** (§20) |
+| **Informational** (fifth review) | N-10 to N-12. N-12 asks to add the 3860 and `observe_subscription` entry points to the RF-05 examples, and to list C-8 as "recorded, not specified" in the §4.5 table and under X-D13 | **Not addressed in Rev. 5** (§21) |
 
 ---
 
 ## 16. Boundaries
 
-This document (Rev. 1 to Rev. 4) was produced by read-only inspection. No application code, SQL, migration (3900 or any other), rollback, test, database, Stripe object, hosted service, deployment, switch, customer e-mail or paid service was touched. No allowance was restored.
+This document (Rev. 1 to Rev. 5) was produced by read-only inspection. No application code, SQL, migration (3900 or any other), rollback, test, database, Stripe object, hosted service, deployment, switch, customer e-mail or paid service was touched. No allowance was restored.
 
 ---
 
@@ -1262,7 +1369,7 @@ The preparer checked RF-03 against the source (3860 lines 84–117, and the stru
 | 1 | `dc97523` | First specification after F14-Q3; corrected for V-01 to V-14 (§17) |
 | 2 | `e696d6b` | Corrections W-01 to W-11 (§18) |
 | 3 | `0292470` | Corrections H-1, H-2, M-1 to M-4 and L-1 to L-8 (§19) |
-| 4 | this commit | Corrections RF-01 to RF-04, the RF-05 sentence and the RF-13 listing above. **Not re-reviewed; not approved** |
+| 4 | `63ca9d3` | Corrections RF-01 to RF-04, the RF-05 sentence and the RF-13 listing above. Reviewed by the fifth review (§21); not approved |
 
 **No new owner decision and no new refusal code.** No owner decision changed. X-D0 to X-D13 remain **open**.
 
@@ -1270,3 +1377,56 @@ The preparer checked RF-03 against the source (3860 lines 84–117, and the stru
 - The corrections were made by the preparer and have **not** been re-reviewed. A fresh-context review of the changed passages is required before X-D0.
 - Static reading only; nothing was executed. Mapping M, validation V, the time conversion and the classifier equivalence (X-52) are specified, not tested. The "OD-2b would admit" column is a reading of OD-2b's text [TI].
 - The fourth review's report is not stored in the repository; this section is the record of it.
+
+---
+
+## 21. Fifth (focused) fresh-context review and Rev. 5 corrections
+
+**Review.** A focused fresh-context review of Rev. 4 (`63ca9d3`) was run read-only, with a neutral brief and without the preparer's conclusions. It is a **model-based review by one reader in one pass**: not a human, legal or accounting review, and not a certification. It executed nothing. Its report was delivered in the working session and is **not** stored in the repository; its findings are summarised here. Its findings are numbered N-01 to N-12 (header, "Finding identifiers"). Review finding N-10 is not the project's N10.
+
+**Verdict:** APPROVE WITH CONDITIONS, with no Critical or High finding. RF-01 to RF-04 were found substantively resolved.
+- **Before X-D0 and X-D11:** N-01 (Medium), N-07 and N-09 (Low). Recommended: N-06 and N-08 (Low).
+- **Before R-D4b:** control C-8 and RF-06 to RF-12; N-02 to N-05; X-D13, X-D3 (b), X-D1, X-D5 and X-D8; authorisations for the rollback files and migration 3900.
+- **Before production:** a tax-on rule for `f14` and `od2b` rows, or the owner's written acceptance; N10 and C-6; C-1 to C-4; X-D9; X-D3 (c) and (d); A1–A8 and AX-1 to AX-7; D30; D78; F14-Q2; X-48 and X-52; live-mode gates; acknowledgement of the remedy gap; Stage 7.4b acceptance.
+
+**What the preparer checked against the source before correcting** [SRC]:
+- the `payments` columns (0400 lines 83–117; 3700 lines 75–84);
+- `subscriptions.stripe_subscription_id` (0400 line 23; upsert key, 0600 line 252);
+- `organisations.stripe_customer_id` (0200 line 26; set once, 1700 lines 92–96);
+- `stripe_events.livemode` (0400 line 123);
+- the invoice payment write (`lib/payments/webhook.ts` lines 532–545);
+- the dunning update (3800 lines 1218–1227);
+- the classifier and its structural checks (3860 lines 73–122 and 172–199);
+- OD-2b §6.1 and §6.2.
+
+**Corrections (Rev. 5).**
+
+| ID | Severity | Finding | Correction (sections) |
+|---|---|---|---|
+| N-01 | Medium | Only the §6.2 server pre-check tied the Stripe evidence to the payment, contradicting §8.1. A different invoice of the same subscription and period would have passed E5-C. Rev. 4 had wrongly deferred this as RF-11 | New database rule **E5-B**, applied at proposal and at approval, for both bases. It compares invoice id, subscription, customer, `livemode`, status, total, subtotal, tax and currency with named stored values:<br>• `livemode`: no per-payment column exists, so the value must be false, and for `f14` rows equal to every P-5 event row;<br>• fail-closed rules for null, missing and malformed values;<br>• the stored identities and amounts added to the hashed `db_evidence`.<br><br>New refusal code `EVIDENCE_MISMATCH`. The source-field mapping is **not** fixed (N-02 stays open); only the requirement on it is stated. New test X-53 (§1, §4.3, §5.1 step 8a, §5.5, §6, §8.1, §14, §15.1 A23) |
+| N-07 | Low | Decision-scope inconsistencies:<br>• X-D3 (a) is in the X-D11 rule set but was listed as open;<br>• "unless X-D1 or X-D4 extends them" wrongly covered E15;<br>• the register's wording was looser than the specification's;<br>• pack §18 says "X-D0 to X-D10" | X-D3 split: (a) is "Adopted with X-D0 + X-D11"; (b) to (d) remain open. The summary and outcomes now name X-D2, X-D3 (a), X-D4, X-D10, X-D11 and X-D12. The E14/E15 wording is corrected: E15 is f14-only, X-D4 covers E14 only, and no extension of E15 is proposed. The register entries are aligned.<br><br>**Pack §18** is outside the files this revision may edit. It is **not changed**. The specification now defines X-D0 to X-D13 (X-D11 and X-D12 from Rev. 2, X-D13 from Rev. 3). This document and the register are authoritative; correcting the pack needs a separate, authorised edit (§15, §8.1, A18; register) |
+| N-09 | Low | It was not stated whether validation V, `lines_complete` and E5-C apply to `od2b` rows. The `od2b` cases refused by the new evidence validation were missing from part B and from X-D11 | "Scope by basis" table: V, `lines_complete` and E5-B apply to both bases; mapping M, S3–S7 and E5-C apply to `f14` rows only. A per-value table distinguishes the nulls the classifier tolerates from those V must reject. New part A and part B row A22, stating that the refusal is deliberate and fail-closed. X-D11 (§15 and register) names the narrowing (§5.1, §5.5, §15, §15.1) |
+| N-06 | Low (recommended) | §1 and `CLAUDE.md` said "every case once Stripe Tax is on" | Now "every case **paid with** Stripe Tax on (`payments.tax_mode = 'stripe_tax'`)". Tax is still stated to be off, and the tax-on policy is still undecided (§1; `CLAUDE.md`) |
+| N-08 | Low (recommended) | Part A said OD-2b would admit A12 and A16 without the narrow conditions under which that holds | A12: only where OD-2b E10 to E12 also pass. A16: only where OD-2b E5 passes, which requires terms changed after the write. Part B rows qualified (§15.1) |
+
+**Not addressed in Rev. 5** (listed in §15.2):
+- **Before R-D4b:** N-02 to N-05, RF-05 (control C-8), RF-06 to RF-10 and RF-12, and the remaining part of RF-08 (the order inside TK-1 and TK-2).
+- **Informational:** N-10 to N-12 and RF-14 to RF-17.
+
+**Revision history.**
+
+| Rev. | Commit | Change |
+|---|---|---|
+| 1 | `dc97523` | First specification after F14-Q3; corrected for V-01 to V-14 (§17) |
+| 2 | `e696d6b` | Corrections W-01 to W-11 (§18) |
+| 3 | `0292470` | Corrections H-1, H-2, M-1 to M-4 and L-1 to L-8 (§19) |
+| 4 | `63ca9d3` | Corrections RF-01 to RF-04, the RF-05 sentence and the RF-13 listing (§20) |
+| 5 | this commit | Corrections N-01, N-07, N-09, N-06 and N-08 above. **Not re-reviewed; not approved** |
+
+**New refusal code:** `EVIDENCE_MISMATCH` (E5-B). **No new owner decision.** No owner decision changed. X-D0 to X-D13 remain **open**. The split of X-D3 records what a future joint approval would cover; it decides nothing.
+
+**Limitations of Rev. 5.**
+- The corrections were made by the preparer and have **not** been re-reviewed. A focused fresh-context review of the changed passages is required before X-D0.
+- Static reading only; nothing was executed. E5-B, the scope table and the per-value table are specified, not tested.
+- The "OD-2b would admit" entries for A12, A16, A22 and A23 are readings of OD-2b's text [TI]. Two points are [EXT, unverified]: Stripe's invoice status after a refund, and the relation between the invoice-level and line periods.
+- The fifth review's report is not stored in the repository; this section is the record of it.
