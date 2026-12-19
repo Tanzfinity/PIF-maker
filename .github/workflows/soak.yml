@@ -69,6 +69,9 @@ jobs:
           B1_MINUTES: ${{ inputs.b1_minutes }}
           SELECTED: ${{ inputs.tests }}
         run: |
+          # The default run shell is `bash -e {0}` (no pipefail): without this, the step's status
+          # would be tee's, and a failing test run would pass (Stage 4 follow-up S4-03).
+          set -o pipefail
           case "$SELECTED" in
             all) files="tests/soak" ;;
             b1) files="tests/soak/b1-soak.test.ts" ;;

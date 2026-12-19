@@ -102,6 +102,17 @@ The manual scenarios form the `soak` Vitest project, which only runs with `SOAK=
 `Soak and scale (manual)` workflow (`.github/workflows/soak.yml`, `workflow_dispatch`, no schedule, D58);
 its header explains the expected Actions minutes. They switch final generation on in the local
 test database only and switch it off afterwards (D37).
+The workflow step sets `pipefail`, so a failing test run fails the step although its output is piped
+through `tee` (S4-03).
+
+B1 classifies every worker invocation (`classifyRun`, `addRun` in `tests/chaos/harness.ts`):
+`ok`, `result_with_abnormal_exit`, `timeout`, `signal`, `abnormal_exit`, `no_result` or
+`invalid_result`. Counters come only from a valid result line. A failed handler is counted as
+`failed`, never as a broken invocation. A missing result line alone is not called a crash: the
+outcome says why it is missing. Every unreported outcome is attributed to the runner log line that
+explains it (`complete_failed`, `fail_failed`, `fail_stale_lease`), or counted as unexplained.
+Invocations without a valid result are listed with a bounded, redacted stderr excerpt, and the test
+fails if there are any (S4-04).
 
 ## Model evaluation (D26, not part of CI)
 

@@ -144,7 +144,9 @@ POST /api/jobs/run  (HMAC-signed)
         run handler under one deadline (lease − margin, AbortSignal)
         complete_job / fail_job (lease_token checked)
      }
-  → if due jobs remain: dispatch one more signed POST (chained draining), then exit
+  → if a retry this drain scheduled becomes due before deadline − margin:
+        wait for it, send one follow-up signed POST, then exit
+  → otherwise exit (remaining due work waits for the next dispatch or the backstop tick)
 ```
 
 The route acknowledges at once and does its work in `after()`, within the same invocation's
@@ -155,8 +157,12 @@ lifetime. The dispatcher therefore never holds a connection open waiting for the
 1. **Immediate execution.** In the same request that enqueues a job (inside the committed
    transaction), `after()` sends the signed dispatch POST. The job usually starts within seconds.
    If the dispatch is lost, the job is still `queued` and will be picked up later.
-2. **Chained draining.** Each worker drains due jobs while time remains, then hands over to a new
-   invocation.
+2. **Bounded draining and one follow-up.** Each worker drains due jobs within its own
+   invocation's budget. It does not hand over to a new invocation merely because due jobs remain.
+   It sends at most one follow-up dispatch, and only when a retry that this drain scheduled
+   becomes due before its deadline minus the safety margin (`lib/jobs/runner.ts`). There is no
+   unlimited chain: anything else still due is picked up by the next immediate dispatch or the
+   five-minute backstop below.
 3. **Five-minute backstop.** Vercel Cron calls `/api/cron/tick` on `JOBS_TICK_SCHEDULE` (default
    `*/5 * * * *`, configurable in `vercel.json` per deployment). The tick:
    - dispatches workers for due work: scheduled retries, expired leases, lost dispatches;
@@ -216,7 +222,8 @@ an overlapping batch grants nothing twice. Stripe webhooks stay inline. Measured
 batch of 50 runs in about 0.3 s against its 45 s lease.
 
 **Automatic retries:** retryable failures go to `retry_scheduled` with exponential backoff
-(15 s doubling, at most 900 s). The next immediate dispatch, chained drain or backstop tick picks them up.
+(15 s doubling, at most 900 s). The next immediate dispatch, the worker's single follow-up dispatch (when the retry becomes due
+inside its budget) or the backstop tick picks them up.
 
 **Permanent failure:** after `max_attempts`, or on a non-retryable error, the job becomes
 `dead`. Its `on_dead` hook runs in the same transaction. For `pif_generation` that calls

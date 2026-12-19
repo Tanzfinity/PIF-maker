@@ -144,6 +144,8 @@ N1 (login CSRF through e-mail links) and N2 (password change from any session) a
 
 **Stage 4 acceptance (2026-12-19): ACCEPTED WITH CONDITIONS by the owner.** Record: `docs/reviews/milestone-6-stage-4-owner-acceptance-record.md` (owner decision and date entered; the personal signature field is left for the owner). It records the owner-confirmed wording of the five mandatory conditions and of D55–D58, approved within their original Stage 4 scope. The table rows above are unchanged. Follow-ups S4-02 to S4-08 and N10 stay open. The acceptance authorises no hosted activation, deployment, production use, Stage 5 or later work, X-D0, X-D11, R-D4b, migration 3900 or Stage 7.4b.
 
+**Stage 4 follow-ups (2026-12-19, post-acceptance; not a new acceptance):** S4-02 (overview no longer describes "chained draining"), S4-03 (`pipefail` in the manual soak workflow) and S4-04 (B1 classifies every worker run and attributes unreported outcomes to the runner case) are resolved: `docs/reviews/milestone-6-stage-4-follow-ups-s4-02-to-s4-04.md`. The historical B1 unreported outcome of run 49848933700 is not reclassified; its cause cannot be proven. The acceptance record is unchanged. S4-05, S4-06 and S4-08/N10 stay open.
+
 ### Stage 3 findings S3-U1–S3-U7 (recorded 2026-12-16; owner decisions in the Stage 3 acceptance)
 
 | # | Finding | Status | Next step |

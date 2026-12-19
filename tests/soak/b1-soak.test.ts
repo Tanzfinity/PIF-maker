@@ -16,7 +16,7 @@ import { createClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { finishUpload, startUpload } from '@/lib/documents/service';
 import { assertJobInvariants } from '@/tests/chaos/invariants';
-import { drained, runWorker } from '@/tests/chaos/harness';
+import { addRun, newRunTally, runWorker } from '@/tests/chaos/harness';
 import { requestFinalGeneration } from '@/tests/support/generation';
 import { buildSampleRecord } from '@/tests/support/pif-record';
 import {
@@ -139,7 +139,9 @@ describe('B1: soak with random retryable faults', () => {
       const started = Date.now();
       const end = started + minutes * 60_000;
       let stop = false;
-      const runs = { invocations: 0, processed: 0, failed: 0, unreported: 0, peakRssKb: 0, crashed: 0 };
+      // Each worker run is classified once (S4-04, tests/chaos/harness.ts): how it ended, its
+      // counters if its result is valid, and for unreported outcomes the runner case from its log.
+      const runs = newRunTally();
       const drainer = async () => {
         while (!stop) {
           const run = await runWorker({
@@ -147,23 +149,11 @@ describe('B1: soak with random retryable faults', () => {
             faults: FAULTS,
             env: chromium ? { PDF_CHROMIUM_PATH: chromium } : undefined,
             timeoutMs: 120_000,
+            // A worker that overruns is recorded as `timeout` instead of aborting the soak.
+            onTimeout: 'resolve',
           });
-          const d = drained(run) as {
-            processed: number;
-            failed: number;
-            unreported?: number;
-            maxRssKb?: number;
-          } | null;
-          runs.invocations++;
-          if (!d) {
-            runs.crashed++;
-            continue;
-          }
-          runs.processed += d.processed;
-          runs.failed += d.failed;
-          runs.unreported += d.unreported ?? 0;
-          runs.peakRssKb = Math.max(runs.peakRssKb, d.maxRssKb ?? 0);
-          if (d.processed === 0) await new Promise((r) => setTimeout(r, 2_000));
+          const o = addRun(runs, run);
+          if (o.result?.processed === 0) await new Promise((r) => setTimeout(r, 2_000));
         }
       };
       const drainers = Array.from({ length: DRAINERS }, drainer);
@@ -213,7 +203,9 @@ describe('B1: soak with random retryable faults', () => {
         orgs,
       ]);
       expect(keys).toEqual([]);
-      expect(runs.crashed).toBe(0);
+      // Every worker run produced a usable result (timeout, signal, abnormal exit, missing or
+      // invalid result: each fails this, with the first cases listed).
+      expect(runs.withoutResult, JSON.stringify(runs.abnormal)).toBe(0);
       // Exactly one document per succeeded generation, one consumption each; ledger drift 0;
       // database and storage agree.
       for (const o of orgs) expect(await sql(`select * from public.reconcile_balances($1)`, [o])).toEqual([]);
