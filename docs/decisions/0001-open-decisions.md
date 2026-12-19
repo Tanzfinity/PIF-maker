@@ -550,7 +550,7 @@ Applied in specification revision 3 (`docs/reviews/milestone-7-stage-4b-option-o
 | ID | Issue | Status |
 |---|---|---|
 | **F-13** | **Failed-then-paid payment row completeness and reconciliation.** `record_payment_failed` stores no period. When `record_invoice_paid` later finds that failed row, it updates only status, `paid_at` and amount, so the period stays null and the product stays the one recorded at failure. `known_stripe_payments` counts `failed` rows as known, so reconciliation never re-applies a paid invoice whose row is still `failed` (for example, if both `invoice.paid` and `invoice.payment_succeeded` are lost). Review §4.2 F-13 | **Open** (Low, pre-existing). Owner decision needed on whether and how to correct it. O-1 tests pin today's behaviour |
-| **F-14** | **Non-standard invoice later processed as regular.** An invoice recorded non-standard (`change_pending`) and re-delivered after the 7.4a hold clears is classified regular. `record_invoice_paid` then extends `paid_through` and grants the allowance while the row stays `billing_class = 'non_standard'`. The 7.4a §E table does not cover this case. Review §4.2 F-14 | **Open** (Low, pre-existing). Owner question: whether this is intended. O-1 tests pin today's behaviour. FR-Q4 (2026-12-18): decision deferred (4-C); seven targeted local tests authorised; no correction authorised. **Tests run (2026-12-18, `5676288`; `docs/reviews/milestone-7-stage-4b-f14-targeted-test-report.md`):** F-14 confirmed, and it runs in CI (`f14-targeted.test.ts`). FR-10 was reproduced locally only under a constructed fake-Stripe ordering; its real-world reachability is not established. A refund or a lost dispute of either kind of row leaves the granted credits usable and `paid_through` unchanged; for a regular row they are voided or held. Corrective approaches C-a to C-d are listed for a later owner decision; none is recommended or implemented |
+| **F-14** | **Non-standard invoice later processed as regular.** An invoice recorded non-standard (`change_pending`) and re-delivered after the 7.4a hold clears is classified regular. `record_invoice_paid` then extends `paid_through` and grants the allowance while the row stays `billing_class = 'non_standard'`. The 7.4a §E table does not cover this case. Review §4.2 F-14 | **Open** (Low, pre-existing). Owner question: whether this is intended. O-1 tests pin today's behaviour. FR-Q4 (2026-12-18): decision deferred (4-C); seven targeted local tests authorised; no correction authorised. **Tests run (2026-12-18, `5676288`; `docs/reviews/milestone-7-stage-4b-f14-targeted-test-report.md`):** F-14 confirmed, and it runs in CI (`f14-targeted.test.ts`). FR-10 was reproduced locally only under a constructed fake-Stripe ordering; its real-world reachability is not established. A refund or a lost dispute of either kind of row leaves the granted credits usable and `paid_through` unchanged; for a regular row they are voided or held. Corrective approaches C-a to C-d are listed for a later owner decision; none is recommended or implemented. **Decision pack (2026-12-19, `a4133c2`):** `docs/reviews/milestone-7-stage-4b-f14-billing-integrity-decision-pack.md` (engineering recommendation C-a; owner decisions F14-Q1 to F14-Q10). **F14-Q3 approved 2026-12-19** (remedy direction only; see the F14 section below); F14-Q1, Q2 and Q4–Q10 open |
 
 **Still open:**
 - U-3, U-4 and U-6;
@@ -565,3 +565,31 @@ Applied in specification revision 3 (`docs/reviews/milestone-7-stage-4b-option-o
 - Stripe, hosted or deployment operations, paid services, e-mail and AI processing.
 
 The switches `plan_changes`, `credit_rollover` and `signup_credits` stay **off**. Stage 7.4b remains **NOT ACCEPTED**; production is not authorised.
+
+---
+
+**F-14 owner decisions (2026-12-19).** Decision pack: `docs/reviews/milestone-7-stage-4b-f14-billing-integrity-decision-pack.md` §15.
+
+| Decision | Owner decision (2026-12-19) | Status |
+|---|---|---|
+| **F14-Q3** | **Approved direction:** extend the controlled OD-2b allowance-restoration architecture to admit verified historical F-14 cases, including pure 7.4a `change_pending` rows that are currently excluded by the existing recovery procedure. **Required safeguards:** (1) original payment evidence and eligibility must be verified; (2) restoration must require a proposal and separate approval by two authorised people; (3) restoration must be idempotent and concurrency-safe; (4) historical payment classifications and records must never be silently rewritten; (5) no automatic credit restoration; (6) existing expiry, consumption, refund, dispute, ledger and audit controls must remain effective; (7) a restored allowance must be linked to the original eligible payment and entitlement period; (8) a case must not be eligible merely because it is labelled `non_standard`: eligibility must establish that it represents a legitimate subscription allowance missed because of the F-14 processing defect; (9) accountant confirmation of the applicable accounting treatment is required before production use; (10) customer-facing language remains subject to the existing legal review requirements | **Approved: remedy direction and preparation of its technical specification only.** NOT approved: R-D4b implementation authorisation, migration 3900, live restoration, production operation or any hosted change |
+| F14-Q1, F14-Q2, F14-Q4 to F14-Q10 | — | **Open** (unchanged) |
+
+**Specification prepared (2026-12-19):** `docs/reviews/milestone-7-stage-4b-f14-restoration-extension-specification.md`. It is an extension of OD-2b Rev. 3.3, which is not changed. A fresh-context review returned APPROVE WITH CONDITIONS (V-01 High, V-02 to V-07 Medium); the findings were corrected or recorded for decision, and the corrections were not re-reviewed.
+
+New owner decisions arising, all **open**:
+- **X-D0:** approval of the extension design only;
+- **X-D1:** E11-F, and whether it also applies to `od2b` cases;
+- **X-D2:** `subscription_ended` resolutions;
+- **X-D3:** Δ;
+- **X-D4:** proposal expiry;
+- **X-D5:** resolver segregation;
+- **X-D6:** H2 rows;
+- **X-D7:** historical cases older than R-D2;
+- **X-D8:** migration placement;
+- **X-D9:** O-2 under E11-F;
+- **X-D10:** anchor-drift cases.
+
+Accountant questions AX-1 to AX-7 are added alongside A1–A8. Production use stays blocked until the accountant's position is documented, the owner has approved any resulting policy, and N10 is closed.
+
+**Not authorised:** R-D4b, migration 3900, implementation, SQL, migrations, rollback edits, tests, database changes, Stripe calls (including test mode), hosted operations, deployment, switches, customer e-mail, actual restoration and production. Switches stay **off**. Stage 7.4b remains **NOT ACCEPTED**; production is not authorised.

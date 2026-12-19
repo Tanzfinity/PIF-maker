@@ -535,3 +535,17 @@ The preparer checked each finding against the source before correcting the docum
 - The reviewer did not read 3850, `entitled_subscription`, the tail of `dispute_release`, `docs/reviews/evidence/f14/observations.json`, or OD-2b beyond §3, §6 and §7A.
 - Stripe behaviour remains [UA]: invoice status after a refund, and whether a subscription has advanced before `invoice.paid`.
 - One reviewer, one pass; the corrections were not re-reviewed.
+
+---
+
+## 18. Owner decision recorded (2026-12-19)
+
+**F14-Q3: APPROVED (remedy direction only).** Extend the controlled OD-2b allowance-restoration architecture to admit verified historical F-14 cases, including pure 7.4a `change_pending` rows that the existing recovery procedure excludes.
+
+The full wording and the ten required safeguards are in the register (`docs/decisions/0001-open-decisions.md`, "F-14 owner decisions (2026-12-19)").
+
+**Not approved:** R-D4b implementation authorisation, migration 3900, live restoration, production operation and any hosted change.
+
+**Specification:** `docs/reviews/milestone-7-stage-4b-f14-restoration-extension-specification.md`, with its new owner decisions X-D0 to X-D10 and accountant questions AX-1 to AX-7.
+
+**Status of the other questions:** F14-Q1, F14-Q2 and F14-Q4 to F14-Q10 remain **open**. The §15 table above shows the decisions as proposed. F-14 itself remains open.

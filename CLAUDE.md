@@ -299,3 +299,16 @@ Work incrementally; inspect before modifying; don't rewrite working systems; kee
   - Not covered: acceptance of Stage 7.4b as a whole, production, hosted migrations or deployment, switches (all stay **off**), and any change to O-1, pricing, credit policy or billing.
   - F-14 unresolved; U-3, U-4, U-6 and F-13 keep their status.
   - D-R3-4 PERFORMANCE GATE ACCEPTED — V-DR34-2 22/22 PASS — STEP 9 HISTORICAL RESULT REMAINS 21/22 FAILED — O-1 PRESERVED — F-14 UNRESOLVED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
+- 2026-12-19: **F-14 billing integrity decision pack prepared** (`a4133c2`; `docs/reviews/milestone-7-stage-4b-f14-billing-integrity-decision-pack.md`).
+  - Root cause: `record_invoice_paid` has no `billing_class` guard.
+  - Engineering recommendation: C-a plus a read-only detection probe.
+  - Owner decisions: F14-Q1 to F14-Q10. A fresh-context review was completed.
+  - No billing correction implemented.
+- 2026-12-19: **F14-Q3 approved by the owner (remedy direction only)** (register; pack §18).
+  - Direction: extend OD-2b allowance restoration to verified historical F-14 cases, including pure 7.4a `change_pending` rows, under ten safeguards.
+  - **Specification prepared:** `docs/reviews/milestone-7-stage-4b-f14-restoration-extension-specification.md`.
+    - Contents: trigger verification TK-1/TK-2, rule E11-F, an immutable evidence hash, annual coverage, and proposal expiry.
+    - Fresh-context review: APPROVE WITH CONDITIONS; findings corrected or recorded; the corrections were not re-reviewed.
+  - Open: X-D0 to X-D10 (including anchor-drift cases, X-D10); accountant questions AX-1 to AX-7 with A1–A8; N10; F14-Q1, Q2 and Q4–Q10.
+  - Switches **off**.
+  - F14-Q3 APPROVED — HISTORICAL F-14 RESTORATION EXTENSION SPECIFIED — FRESH-CONTEXT REVIEW COMPLETED — ACCOUNTANT CONFIRMATION REQUIRED BEFORE PRODUCTION — R-D4b NOT APPROVED — MIGRATION 3900 NOT AUTHORISED — NO IMPLEMENTATION — D-R3-4 ACCEPTED — O-1 PRESERVED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
