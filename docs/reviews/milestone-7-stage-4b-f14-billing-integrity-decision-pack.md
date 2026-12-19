@@ -546,6 +546,11 @@ The full wording and the ten required safeguards are in the register (`docs/deci
 
 **Not approved:** R-D4b implementation authorisation, migration 3900, live restoration, production operation and any hosted change.
 
-**Specification:** `docs/reviews/milestone-7-stage-4b-f14-restoration-extension-specification.md`, with its new owner decisions X-D0 to X-D10 and accountant questions AX-1 to AX-7.
+**Specification:** `docs/reviews/milestone-7-stage-4b-f14-restoration-extension-specification.md`, with accountant questions AX-1 to AX-7 and new owner decisions X-D0 to X-D13. When this decision was recorded, the specification listed X-D0 to X-D10; X-D11 to X-D13 were added in later revisions. As of Rev. 5 (specification §15), all of X-D0 to X-D13 are **open**:
+- **X-D0 and X-D11** are one proposed joint owner decision. **Neither is approved.**
+- If the owner approves them together, that approval would also record X-D2, X-D3 (a), X-D4, X-D10 and X-D12 ("Adopted with X-D0 + X-D11", with the recommendation shown).
+- X-D1, X-D3 (b) to (d), X-D5 to X-D9 and X-D13 would **remain open**.
+
+The register (`docs/decisions/0001-open-decisions.md`) records the current status.
 
 **Status of the other questions:** F14-Q1, F14-Q2 and F14-Q4 to F14-Q10 remain **open**. The §15 table above shows the decisions as proposed. F-14 itself remains open.
