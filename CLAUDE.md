@@ -283,4 +283,12 @@ Work incrementally; inspect before modifying; don't rewrite working systems; kee
   - **One** run authorised, from a clean detached worktree at that commit, with independent Git evidence captured first.
   - Thresholds, the step 9 result and the Stage 7.4b status are unchanged; no further run is authorised.
   - Switches **off**. FR-Q1 TO FR-Q5 APPROVED — O-1 PRESERVED — F-14 TESTED, UNRESOLVED — O-1 CI TRIAL PASSED — V-DR34-2 PROTOCOL REVISIONS 2 AND 3 APPROVED — ONE RUN AUTHORISED — PERFORMANCE ACCEPTANCE PENDING — STEP 9 REMAINS 21/22 FAILED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
-
+- 2026-12-19: **V-DR34-2 executed once under VD-1; result 22/22 PASS** (`docs/reviews/milestone-7-stage-4b-vdr34-2-report.md`; evidence `docs/reviews/evidence/vdr34-2/`).
+  - Run from a clean detached worktree at frozen `97c6d6b`, after the execution plan (`10c6f57`) was committed and the independent Git evidence was captured (14/14 hashes match).
+  - CONFORMING (100/100 checks) and COMPLETED: 16/16 batches valid, no repeat.
+  - All 22 pooled D-R3-4 measurements are within both limits: largest +0.35 ms and +4.6 %; single-session `expiry` −5.02 %.
+  - One non-decisive per-round result over 25 % (round 3, concurrent `expiry`).
+  - Cleanup verified: no `m7_vdr_%` database remains, and the branch HEAD is unchanged.
+  - Record: "step 9 failed 21/22; supplementary verification V-DR34-2 passed". Step 9 is not replaced.
+  - Local disposable databases and fake Stripe only; switches **off**.
+  - FR-Q1 TO FR-Q5 APPROVED — O-1 PRESERVED — F-14 TESTED, UNRESOLVED — O-1 CI TRIAL PASSED — V-DR34-2 EXECUTED ONCE (CONFORMING, COMPLETED): 22/22 PASS — PERFORMANCE ACCEPTANCE PENDING OWNER DECISION — STEP 9 REMAINS 21/22 FAILED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.

@@ -507,3 +507,17 @@ The owner gave this approval under the FR-Q2 standing rule, in the instruction "
 
 Status: FR-Q1 TO FR-Q5 APPROVED — O-1 PRESERVED — F-14 TESTED, UNRESOLVED — O-1 CI TRIAL PASSED — V-DR34-2 PROTOCOL REVISIONS 2 AND 3 APPROVED — ONE RUN AUTHORISED — PERFORMANCE ACCEPTANCE PENDING — STEP 9 REMAINS 21/22 FAILED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
 
+### 9.1 V-DR34-2 executed (2026-12-19)
+
+The single authorised run was made from a clean detached worktree at `97c6d6b`. The execution plan (`10c6f57`) was committed first, and the independent Git evidence was captured before the run (14/14 hashes match).
+
+**Result:**
+- CONFORMING (100/100 checks) and COMPLETED (16/16 valid batches, no repeat): **22/22 PASS**;
+- largest added p95 +0.35 ms; largest relative p95 +4.6 %;
+- one non-decisive per-round result over 25 % (round 3, concurrent `expiry`, +25.53 %).
+
+Per §3.4 rule 2, the record reads: **"step 9 failed 21/22; supplementary verification V-DR34-2 passed".** Stage 7.4b is not accepted; performance acceptance is an owner decision. No further run, optimisation or production work is authorised.
+
+Report: `docs/reviews/milestone-7-stage-4b-vdr34-2-report.md`; evidence: `docs/reviews/evidence/vdr34-2/`.
+
+Status: FR-Q1 TO FR-Q5 APPROVED — O-1 PRESERVED — F-14 TESTED, UNRESOLVED — O-1 CI TRIAL PASSED — V-DR34-2 EXECUTED ONCE (CONFORMING, COMPLETED): 22/22 PASS — PERFORMANCE ACCEPTANCE PENDING OWNER DECISION — STEP 9 REMAINS 21/22 FAILED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.

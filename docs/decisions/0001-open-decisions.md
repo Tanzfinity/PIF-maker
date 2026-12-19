@@ -507,7 +507,14 @@ Owner decision pack: `docs/reviews/milestone-7-stage-4b-fresh-review-owner-decis
     - the harness turns `pdf_generation` on after the migrations, where `perf-rev3` does it before (harmless, since no migration touches it, but not disclosed in §2);
     - the frozen reference is checked only through the report;
     - no implementation plan was committed before the harness.
-  - No V-DR34-2 measurement has been taken.
+  - **V-DR34-2 executed once (2026-12-19), CONFORMING and COMPLETED: 22/22 PASS.**
+    - Every pooled D-R3-4 measurement is within both limits: largest added p95 +0.35 ms, largest relative +4.6 %.
+    - Single-session `expiry` reads −0.14 ms (−5.02 %), against step 9's +1.21 ms (+26.1 %).
+    - 16/16 batches were valid, with no repeat; the analysis passed 100/100 conformance checks.
+    - One per-round result (round 3, concurrent `expiry`, +25.53 %) is reported and is not decisive.
+    - Record wording (pack §3.4 rule 2): "step 9 failed 21/22; supplementary verification V-DR34-2 passed".
+    - Step 9 is not replaced, and Stage 7.4b is not accepted; performance acceptance is for the owner.
+    - Report: `docs/reviews/milestone-7-stage-4b-vdr34-2-report.md`; evidence `docs/reviews/evidence/vdr34-2/`.
 
 Recorded without a decision: FR-06 (the P-D3 server-time difference is about +0.55 ms, not +0.42 ms; diagnostic only), FR-09 (hypothesis only; no new threshold), FR-04 and FR-08 (measurement design; addressed by the V-DR34-2 protocol). U-3, U-4, U-6, F-13 and F-14 stay open; switches stay **off**. Status: FR-Q1 TO FR-Q5 APPROVED — O-1 PRESERVED — F-14 TARGETED TESTING AUTHORISED — O-1 CI COVERAGE AUTHORISED — V-DR34-2 AUTHORISED — PERFORMANCE ACCEPTANCE PENDING — STEP 9 REMAINS 21/22 FAILED — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
 

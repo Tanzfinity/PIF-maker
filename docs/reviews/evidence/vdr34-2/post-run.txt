@@ -1,0 +1,15 @@
+# V-DR34-2 post-run verification (2026-12-19T00:08:43Z)
+m7_vdr_% databases remaining: 0
+git worktree list:
+/home/user/PIF-maker  10c6f57 [claude/trusting-newton-z6kose]
+main checkout after: claude/trusting-newton-z6kose 10c6f5739de593427f9c27d8658757abf665a224 (before: 10c6f5739de593427f9c27d8658757abf665a224)
+worktree removed: yes
+containers:
+supabase_db_pif-studio Up 10 minutes (healthy)
+supabase_storage_pif-studio Up 10 minutes (healthy)
+supabase_rest_pif-studio Up 10 minutes
+supabase_inbucket_pif-studio Up 10 minutes (healthy)
+supabase_auth_pif-studio Up 10 minutes (healthy)
+supabase_kong_pif-studio Up 10 minutes (healthy)
+pif-stripe-mock Up 10 minutes
+pif-clamav Up 10 minutes (healthy)

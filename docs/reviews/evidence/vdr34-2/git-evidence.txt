@@ -1,0 +1,87 @@
+# V-DR34-2 independent Git evidence (captured before the run, 2026-12-18T23:58:54Z)
+worktree: <scratchpad>/vdr34-2-wt (detached)
+
+## git rev-parse HEAD
+97c6d6bc95dfea2778b0cd0e788f086712b76da5
+
+## git status --porcelain (empty = clean)
+(lines: 0)
+
+## git show -s --format=fuller HEAD
+commit 97c6d6bc95dfea2778b0cd0e788f086712b76da5
+Author:     Claude <noreply@anthropic.com>
+AuthorDate: Fri Dec 18 23:19:35 2026 +0000
+Commit:     Claude <noreply@anthropic.com>
+CommitDate: Fri Dec 18 23:22:04 2026 +0000
+
+    V-DR34-2 protocol revision 3 after second consistency check (not executed)
+    
+    The fresh-context check of revision 2 (5c79898) returned NOT READY:
+    - N1 (blocking): purchased_hold is timed twice per cycle, so the
+      sample-count conformance check would have classed a correct run as
+      NOT CONFORMING. Expected counts are now per operation.
+    - N2: launcher root checked by the analysis; section 11 launches with
+      timeout from bash, as validated.
+    - N3: exact hashed file set, run commit equal to --frozen, analysis
+      script's own hash checked.
+    - N4: documentation corrections; pool size and keep flag recorded and
+      checked.
+    
+    Governance: revision 1 was declared frozen (7aaa325) before its check;
+    revisions 2 and 3 modify it. Under the FR-Q2 standing rule, V-DR34-2 is
+    NOT executed until the owner approves these modifications in writing.
+    No V-DR34-2 measurement has been taken.
+    
+    Switches plan_changes, credit_rollover and signup_credits stay off.
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+    Claude-Session: https://claude.ai/code/session_01GUsyCpZv5o7VQGfkU6UGmj
+
+## SHA-256 of the 14 frozen files: worktree | git show 97c6d6b:<file> | match
+0882c32e6f96f80b4dc5dc6ac0abd428fab088ccddab0eee5a92219ee9f37b9e  0882c32e6f96f80b4dc5dc6ac0abd428fab088ccddab0eee5a92219ee9f37b9e  MATCH  tests/migration/perf-vdr34-2.test.ts
+cdae35dba6e88ab75caffefa14dd7f9bf24c7380ebb20581ecb88b1124d930b4  cdae35dba6e88ab75caffefa14dd7f9bf24c7380ebb20581ecb88b1124d930b4  MATCH  tests/migration/harness.ts
+0765aaffeae2e2340d3bc60ca6e9ed4e7e6a5998c8cdef4328f9dfbbefa67cbf  0765aaffeae2e2340d3bc60ca6e9ed4e7e6a5998c8cdef4328f9dfbbefa67cbf  MATCH  scripts/vdr34-2/analyse.mjs
+7ac0ae766426e499253132386b646276a95f6cbb31bfa34ac77692fd2cd00a79  7ac0ae766426e499253132386b646276a95f6cbb31bfa34ac77692fd2cd00a79  MATCH  docs/reviews/milestone-7-stage-4b-vdr34-2-protocol.md
+76ff889b77dfe168a9f7d8c6e0b2d8c3ef93dee5f831da657a50dd383494afc8  76ff889b77dfe168a9f7d8c6e0b2d8c3ef93dee5f831da657a50dd383494afc8  MATCH  supabase/migrations/20261216003100_credit_lots.sql
+de146ee755f2737768435eec6e5dab439306dbb87b4c4667a089245b484808c3  de146ee755f2737768435eec6e5dab439306dbb87b4c4667a089245b484808c3  MATCH  supabase/migrations/20261216003200_credit_rollover_signup_enums.sql
+f95bca5f54989af1ac635908283c8849a1825f9a337f2565882f56695967da81  f95bca5f54989af1ac635908283c8849a1825f9a337f2565882f56695967da81  MATCH  supabase/migrations/20261216003300_credit_rollover_signup.sql
+9e9d1d27037bfadcecaee4c77def44c056c6f0aa34935c2de8000c818ab604de  9e9d1d27037bfadcecaee4c77def44c056c6f0aa34935c2de8000c818ab604de  MATCH  supabase/migrations/20261217003400_catalogue_offered.sql
+4a55af7957798bcaa3cb31121f6c9e96d159cf6a67508db67b1c8000b706e2ac  4a55af7957798bcaa3cb31121f6c9e96d159cf6a67508db67b1c8000b706e2ac  MATCH  supabase/migrations/20261217003500_catalogue_tiers.sql
+51081775220328892b35a69970cd38dfeeb89ffbcaa9fef63a46d681108312db  51081775220328892b35a69970cd38dfeeb89ffbcaa9fef63a46d681108312db  MATCH  supabase/migrations/20261217003600_price_link_guard.sql
+305b609efeb67f93e68546c2c0c33bb63e903492085e7e9916dc9cb068084db6  305b609efeb67f93e68546c2c0c33bb63e903492085e7e9916dc9cb068084db6  MATCH  supabase/migrations/20261217003700_subscription_change_safety.sql
+d32c5b99e200bf59c7cbf247ec7e4707bdd68236f011c1b1c4488c161fcbf56d  d32c5b99e200bf59c7cbf247ec7e4707bdd68236f011c1b1c4488c161fcbf56d  MATCH  supabase/migrations/20261217003800_plan_changes.sql
+e5216bcb9754d2b2cd226a356c0e5fb4535ba7385ef143c157c941368dd7ca20  e5216bcb9754d2b2cd226a356c0e5fb4535ba7385ef143c157c941368dd7ca20  MATCH  supabase/migrations/20261218003850_invoice_read_context.sql
+849115ba62cdea91ddf54a18c0ecea3914b9b32f25906ad61ed26c740514298e  849115ba62cdea91ddf54a18c0ecea3914b9b32f25906ad61ed26c740514298e  MATCH  supabase/migrations/20261218003860_invoice_write_classification.sql
+matches: 14/14
+
+## pdf_generation in the ten migrations (grep -c)
+0 supabase/migrations/20261216003100_credit_lots.sql
+0 supabase/migrations/20261216003200_credit_rollover_signup_enums.sql
+0 supabase/migrations/20261216003300_credit_rollover_signup.sql
+0 supabase/migrations/20261217003400_catalogue_offered.sql
+0 supabase/migrations/20261217003500_catalogue_tiers.sql
+0 supabase/migrations/20261217003600_price_link_guard.sql
+0 supabase/migrations/20261217003700_subscription_change_safety.sql
+0 supabase/migrations/20261217003800_plan_changes.sql
+0 supabase/migrations/20261218003850_invoice_read_context.sql
+0 supabase/migrations/20261218003860_invoice_write_classification.sql
+
+## main checkout before the run
+main: claude/trusting-newton-z6kose 10c6f5739de593427f9c27d8658757abf665a224
+
+## command (run from the worktree, bash)
+M7_MIGRATION=1 M7_VDR_LABEL=V-DR34-2 M7_VDR_OUT=docs/reviews/evidence/vdr34-2/raw M7_VDR_CYCLES=400 M7_VDR_CONC_CYCLES=50 M7_VDR_SESSIONS=8 M7_VDR_WARMUP=10 M7_VDR_ROUNDS=4 timeout 21600 npx vitest run --project migration tests/migration/perf-vdr34-2.test.ts
+other M7_* variables set: 0
+
+## versions
+node v22.23.5; npm 10.9.9; Docker version 29.9.3, build 5457199
+vitest/5.1.2 linux-x64 node-v22.23.5
+supabase_db_pif-studio ghcr.io/supabase/postgres:17.12.0.006 Up About a minute (healthy)
+supabase_storage_pif-studio ghcr.io/supabase/storage-api:v1.106.5 Up About a minute (healthy)
+supabase_rest_pif-studio postgrest/postgrest:v16.7 Up About a minute
+supabase_inbucket_pif-studio axllent/mailpit:v1.31.3 Up About a minute (healthy)
+supabase_auth_pif-studio supabase/gotrue:v2.199.0 Up About a minute (healthy)
+supabase_kong_pif-studio public.ecr.aws/supabase/kong:2.8.1 Up About a minute (healthy)
+pif-stripe-mock stripe/stripe-mock:latest Up About a minute
+pif-clamav clamav/clamav:stable Up About a minute (healthy)
+nproc 4; model name	: Intel(R) Xeon(R) Processor @ 2.10GHz; MemTotal:       16473128 kB
