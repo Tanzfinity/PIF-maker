@@ -587,13 +587,24 @@ The switches `plan_changes`, `credit_rollover` and `signup_credits` stay **off**
 - audit provenance checks are added;
 - the E11-F chain is made precise.
 
-The Rev. 2 corrections were **not re-reviewed** and are **not approved**. Two new open decisions arise: X-D11 (deterministic basis; narrows OD-2b E2) and X-D12 (empty E11-F chain).
+The Rev. 2 corrections are **not approved**. Two new open decisions arose: X-D11 (deterministic basis) and X-D12 (empty E11-F chain).
+
+**Rev. 3 (2026-12-19, documentation only):** a third fresh-context review of Rev. 2 (`e696d6b`) returned APPROVE WITH CONDITIONS, "not suitable for X-D0 as it stands". Rev. 3 corrects H-1, H-2, M-1 to M-4 and L-1 to L-8 (specification §19):
+- **H-1:** the processing-interval bound `H − L <= Δ` is removed, because it refused rows written after the 24-hour plan-change deferral. One small margin δ_C, stored per proposal, delimits the trigger set only.
+- **H-2:** X-D11 is a **replacement** of the OD-2b rule set for `change_pending` and `price_not_stored_product`, not a narrowing. It is wider in E11-F and narrower elsewhere, so some cases OD-2b would have admitted are refused (specification §15.1 part B). **X-D0 and X-D11 are linked and decided together**; approving X-D0 while rejecting X-D11 is not an available outcome.
+- **M-1:** the claim that reconciliation-written rows have no matching Stripe event is withdrawn. The real gap is that an event row is not tied to the delivery that wrote the payment record (X-D3).
+- **M-2:** the trigger set reaches `H + δ_C`. The `subscription_ended` exclusion (X-D2) now covers the whole subscription, so no timing residual can bypass it.
+- **M-3:** the database validates the canonical evidence and computes both hashes itself, at proposal and approval. The tax mode comes from `payments.tax_mode`.
+- **M-4:** the immutability of `payments` and `stripe_events` rows is stated as an application convention, not enforced against `service_role`. TK-2 timing uses `subscription_terms.created_at`. Controls C-1 to C-7 are listed (new decision X-D13).
+- **L-1 to L-8:** check order, refund amount in the E11-F chain, table constraints and permissions, OD-2 criterion, clock sources, period arithmetic marked as an unverified assumption with mandatory later tests, set-once applied columns, wording.
+
+The Rev. 3 corrections were **not re-reviewed** and are **not approved**. No owner decision was changed.
 
 New owner decisions arising, all **open**:
-- **X-D0:** approval of the extension design only;
+- **X-D0:** approval of the extension design only, **decided together with X-D11** (Rev. 3);
 - **X-D1:** E11-F, and whether it also applies to `od2b` cases;
-- **X-D2:** `subscription_ended` resolutions;
-- **X-D3:** Δ;
+- **X-D2:** `subscription_ended` resolutions (Rev. 3: excluded on the whole subscription);
+- **X-D3:** trigger-set evidence: no processing-interval bound, the margin δ_C, and the recorded residuals (Rev. 3);
 - **X-D4:** proposal expiry;
 - **X-D5:** resolver segregation;
 - **X-D6:** H2 rows;
@@ -601,10 +612,11 @@ New owner decisions arising, all **open**:
 - **X-D8:** migration placement;
 - **X-D9:** O-2 under E11-F;
 - **X-D10:** anchor-drift cases;
-- **X-D11:** deterministic basis derivation, which narrows OD-2b E2 (Rev. 2);
-- **X-D12:** the empty E11-F chain (Rev. 2).
+- **X-D11:** deterministic basis derivation and **replacement** of the OD-2b rule set for `change_pending` and `price_not_stored_product`; some cases OD-2b would have admitted are refused (Rev. 2; reframed in Rev. 3);
+- **X-D12:** the empty E11-F chain (Rev. 2);
+- **X-D13:** integrity controls C-1 to C-7 on `payments`, `stripe_events`, `audit_logs` and `plan_change_requests`, before implementation and before production (Rev. 3).
 
-**Customer-remedy gap (specification §15.1):** the design gives **no production remedy** for anchor-drift, `subscription_ended`, older-than-120-day, E-2, broken- or empty-chain and unverifiable-provenance cases. OD-2b option A stays development and test only. This gap is to be acknowledged before X-D0.
+**Customer-remedy gap (specification §15.1):** the design gives **no production remedy** for anchor-drift, `subscription_ended`, older-than-120-day, E-2 (refunded, partly refunded or disputed before approval), broken- or empty-chain, unverifiable-provenance or empty-trigger-set, and terms-change-inside-the-window cases, nor for the cases previously admissible under OD-2b that X-D11 excludes (part B). OD-2b option A stays development and test only. This gap is to be acknowledged before X-D0.
 
 Accountant questions AX-1 to AX-7 are added alongside A1–A8. Production use stays blocked until the accountant's position is documented, the owner has approved any resulting policy, and N10 is closed.
 

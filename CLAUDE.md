@@ -318,3 +318,10 @@ Work incrementally; inspect before modifying; don't rewrite working systems; kee
 
   The corrections were not re-reviewed. New open decisions: X-D11 and X-D12. X-D0 to X-D12 are open, and the excluded classes have no production remedy. Switches **off**.
   - F-14 SPECIFICATION REV. 2 PREPARED — NOT RE-REVIEWED — X-D0 NOT APPROVED — R-D4b NOT APPROVED — MIGRATION 3900 NOT AUTHORISED — NO IMPLEMENTATION — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
+- 2026-12-19: **F-14 restoration extension specification Rev. 3 (documentation only).** A third fresh-context review of Rev. 2 (`e696d6b`) returned APPROVE WITH CONDITIONS, not suitable for X-D0 as it stood; H-1, H-2, M-1 to M-4 and L-1 to L-8 are corrected in `docs/reviews/milestone-7-stage-4b-f14-restoration-extension-specification.md` §19:
+  - the processing-interval bound is removed; one stored margin δ_C delimits the trigger set; `subscription_ended` is excluded on the whole subscription;
+  - X-D11 is a **replacement** of the OD-2b rule set (wider in E11-F, narrower elsewhere), and the cases OD-2b would have admitted but it excludes are listed in §15.1 part B. **X-D0 and X-D11 are decided together**;
+  - the database computes the evidence hashes itself; the immutability of `payments` and `stripe_events` is stated as an application convention, with controls C-1 to C-7 (new open decision X-D13).
+
+  The corrections were not re-reviewed. X-D0 to X-D13 are open; no owner decision changed. Switches **off**.
+  - F-14 RESTORATION EXTENSION SPECIFICATION REV. 3 PREPARED — DOCUMENTATION ONLY — AWAITING FOCUSED FRESH-CONTEXT REVIEW — X-D0 AND X-D11 NOT APPROVED — R-D4b NOT APPROVED — MIGRATION 3900 NOT AUTHORISED — NO IMPLEMENTATION — STAGE 7.4b NOT ACCEPTED — PRODUCTION NOT AUTHORISED.
