@@ -142,6 +142,8 @@ N1 (login CSRF through e-mail links) and N2 (password change from any session) a
 | D57 | A malware-scan job that died on scanner errors | Re-queue with the daily rescan; never delete; report after 7 days | Stage 4.5 |
 | D58 | Soak, storm and scale tests (B1, B8, B11, B12) | Manual-trigger workflow only; nightly schedule only with approval (Actions minutes) | Stage 4.7 |
 
+**Stage 4 acceptance (2026-12-19): ACCEPTED WITH CONDITIONS by the owner.** Record: `docs/reviews/milestone-6-stage-4-owner-acceptance-record.md` (owner decision and date entered; the personal signature field is left for the owner). It records the owner-confirmed wording of the five mandatory conditions and of D55–D58, approved within their original Stage 4 scope. The table rows above are unchanged. Follow-ups S4-02 to S4-08 and N10 stay open. The acceptance authorises no hosted activation, deployment, production use, Stage 5 or later work, X-D0, X-D11, R-D4b, migration 3900 or Stage 7.4b.
+
 ### Stage 3 findings S3-U1–S3-U7 (recorded 2026-12-16; owner decisions in the Stage 3 acceptance)
 
 | # | Finding | Status | Next step |
