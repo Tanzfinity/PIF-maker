@@ -48,9 +48,12 @@ afterAll(async () => {
 describe('platform administrators need a second factor (aal2)', () => {
   it('refuses users who are not platform administrators', async () => {
     const u = await confirmedUser();
-    expect(await platformAdminDecision(await signedIn(u.email), service)).toEqual({
+    // Refused. Since Batch 1 (3890) the database does not tell the page whether the account is an
+    // administrator, so a password-only session gets the second-factor hint; at aal2 a
+    // non-administrator gets not_admin (n10-session-status.test.ts).
+    expect(await platformAdminDecision(await signedIn(u.email))).toEqual({
       allowed: false,
-      reason: 'not_admin',
+      reason: 'mfa_required',
     });
   });
 
@@ -59,7 +62,7 @@ describe('platform administrators need a second factor (aal2)', () => {
     await makePlatformAdmin(u.id);
     const c = await signedIn(u.email);
     expect((await c.auth.mfa.getAuthenticatorAssuranceLevel()).data?.currentLevel).toBe('aal1');
-    expect(await platformAdminDecision(c, service)).toEqual({ allowed: false, reason: 'mfa_required' });
+    expect(await platformAdminDecision(c)).toEqual({ allowed: false, reason: 'mfa_required' });
   });
 
   it('refuses an administrator who has enrolled TOTP but not verified it in this session', async () => {
@@ -77,7 +80,7 @@ describe('platform administrators need a second factor (aal2)', () => {
     const fresh = await signedIn(u.email);
     const levels = (await fresh.auth.mfa.getAuthenticatorAssuranceLevel()).data;
     expect(levels).toMatchObject({ currentLevel: 'aal1', nextLevel: 'aal2' });
-    expect(await platformAdminDecision(fresh, service)).toEqual({ allowed: false, reason: 'mfa_required' });
+    expect(await platformAdminDecision(fresh)).toEqual({ allowed: false, reason: 'mfa_required' });
     // After verifying the factor in that session, access is allowed.
     const { error: again } = await fresh.auth.mfa.challengeAndVerify({
       factorId: factor.id,
@@ -92,11 +95,14 @@ describe('platform administrators need a second factor (aal2)', () => {
       });
       if (retry) throw retry;
     }
-    expect(await platformAdminDecision(fresh, service)).toEqual({ allowed: true, userId: u.id });
+    // Batch 1 (L-1): the page gate also requires the session's factor to be the pinned one.
+    expect(await platformAdminDecision(fresh)).toEqual({ allowed: false, reason: 'not_admin' });
+    await pool.query(`select app.pin_platform_admin_factor($1, $2, 'auth-security test pin')`, [u.id, factor.id]);
+    expect(await platformAdminDecision(fresh)).toEqual({ allowed: true, userId: u.id });
   }, 60_000);
 
   it('refuses when not signed in', async () => {
-    expect(await platformAdminDecision(session(), service)).toEqual({ allowed: false, reason: 'not_signed_in' });
+    expect(await platformAdminDecision(session())).toEqual({ allowed: false, reason: 'not_signed_in' });
   });
 });
 

@@ -11,6 +11,12 @@ import { createUser, pool, sql } from './helpers';
 const MIGRATION = readFileSync('supabase/migrations/20261219003880_platform_admin_identity.sql', 'utf8');
 const ROLLBACK = readFileSync('supabase/rollback/20261219003880_platform_admin_identity.down.sql', 'utf8');
 const ROLLBACK_2700 = readFileSync('supabase/rollback/20261216002700_lock_order.down.sql', 'utf8');
+// Batch 1: 3890 builds on 3880. Tests of the 3880 state roll 3890 back first, inside their transaction.
+const ROLLBACK_3890 = readFileSync('supabase/rollback/20261220003890_service_role_least_privilege.down.sql', 'utf8');
+const undo3890 = async (c: PoolClient) => {
+  await c.query(`select set_config('pif.allow_pre_3890_rollback', 'development', true)`);
+  expect(await errorIn(c, ROLLBACK_3890)).toBeNull();
+};
 
 const WRAPPERS = [
   'public.admin_adjust_credits(uuid, integer, text, text)',
@@ -113,7 +119,7 @@ describe('SEC-ACL1: effective privileges after migration 3880', () => {
 });
 
 describe('SEC-D4 / SEC-D5: catalogue rules', () => {
-  it('in public and app, anon and authenticated may execute only the five wrappers and the four RLS helpers', async () => {
+  it('in public and app, anon and authenticated may execute only the five wrappers, the 3890 session check and the four RLS helpers', async () => {
     const rows = await sql<{ sig: string }>(
       `select p.oid::regprocedure::text as sig from pg_proc p
         where p.pronamespace in ('public'::regnamespace, 'app'::regnamespace)
@@ -128,6 +134,7 @@ describe('SEC-D4 / SEC-D5: catalogue rules', () => {
         'app.now()',
         'app.shares_org_with(uuid)',
         'cancel_job(uuid,text)',
+        'platform_admin_session_status()',
         'requeue_job(uuid,text)',
         'resolve_stalled_plan_change(uuid,text)',
         'resolve_subscription_change(uuid,text,text)',
@@ -188,6 +195,11 @@ describe('SEC-ACL2: the migration post-condition block', () => {
            'app.is_platform_admin(uuid)']) s join pg_proc p on p.oid = s::regprocedure`,
       );
       await c.query(`select set_config('pif.m3880_defs', $1, true)`, [JSON.stringify(defs.rows[0].j)]);
+      // 3880's block describes the 3880 state: 3890 adds one API function its allow-list predates.
+      expect(await errorIn(c, block)).toMatch(
+        /unexpected API-executable function (public\.)?platform_admin_session_status\(\)/,
+      );
+      await undo3890(c);
       expect(await errorIn(c, block)).toBeNull();
       for (const wrong of [
         `grant execute on function app.cancel_job_impl(uuid, uuid, text) to service_role`,
@@ -210,6 +222,11 @@ describe('REG-3: guarded rollbacks', () => {
     await inTx(async (c) => {
       const u = await createUser('N10 rollback guard');
       await c.query(`select app.grant_platform_admin($1, 'N10 rollback guard')`, [u.userId]);
+      await c.query(`select set_config('pif.n10_rollback_ack', 'development-discard', true)`);
+      // Batch 1 guard: refused while 3890 is applied, even with the 3880 acknowledgement.
+      expect(await errorIn(c, ROLLBACK)).toMatch(/N10_ROLLBACK_REFUSED: migration 20261220003890 is applied/);
+      await undo3890(c);
+      await c.query(`select set_config('pif.n10_rollback_ack', '', true)`);
       expect(await errorIn(c, ROLLBACK)).toMatch(/N10_ROLLBACK_REFUSED/);
       await c.query(`select set_config('pif.n10_rollback_ack', 'development-discard', true)`);
       expect(await errorIn(c, ROLLBACK)).toBeNull();

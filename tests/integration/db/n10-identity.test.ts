@@ -402,7 +402,7 @@ describe('SEC-P: factor pinning, stale tokens and impersonation', () => {
     await enrolVerify(bc);
     const t = await token(bc);
     expect(claimsOf(t).aal).toBe('aal2');
-    expect(await platformAdminDecision(bc, service)).toEqual({ allowed: true, userId: b.id }); // the page gate alone would allow it
+    expect(await platformAdminDecision(bc)).toEqual({ allowed: false, reason: 'not_admin' }); // L-1: the page gate requires the pin too (3890)
     for (const fn of WRAPPERS) expect(refused(await rpcRaw(fn, WRAPPER_ARGS[fn](), t)), fn).toEqual(FORBIDDEN);
     await expect(cancelJob(bc, { jobId: randomUUID(), reason: 'unpinned' })).rejects.toBeInstanceOf(
       AdminForbiddenError,
@@ -464,7 +464,7 @@ describe('SEC-P: factor pinning, stale tokens and impersonation', () => {
     await enrolVerify(at);
     const t2 = await token(at);
     expect(claimsOf(t2).aal).toBe('aal2');
-    expect(await platformAdminDecision(at, service)).toMatchObject({ allowed: true }); // the page gate is fooled
+    expect(await platformAdminDecision(at)).toEqual({ allowed: false, reason: 'not_admin' }); // L-1: no longer fooled (3890)
     for (const fn of WRAPPERS) expect(refused(await rpcRaw(fn, WRAPPER_ARGS[fn](), t2)), fn).toEqual(FORBIDDEN);
     expect((await history(v.id)).map((x) => x.event)).toEqual(['granted', 'pinned', 'factor_deleted']);
   });

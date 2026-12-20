@@ -93,7 +93,7 @@ describe('O-T3 attributes, permissions and isolation', () => {
         /permission denied for (function|schema)/,
       );
     }
-    // PostgREST exposes only public (and graphql_public): app. is not reachable over HTTP at all.
+    // PostgREST exposes only public (graphql_public removed in Batch 1): app. is not reachable over HTTP at all.
     const schemas = await one<{ s: string | null }>(`select current_setting('pgrst.db_schemas', true) as s`);
     expect(schemas.s === null || !/\bapp\b/.test(schemas.s)).toBe(true);
   });

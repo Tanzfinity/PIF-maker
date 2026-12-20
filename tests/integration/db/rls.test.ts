@@ -793,3 +793,98 @@ const MATRIX: Record<string, string> = {
   subscriptions: '---- ---- r--- r--- r--- r---',
   validation_results: '---- ---- r--- r--- r--- r---',
 };
+
+// ---------------------------------------------------------------------------
+// Batch 1 (migration 20261220003890, N10 finding M-1): service_role is read-only on every public
+// table. Cells: SELECT privilege, then INSERT, UPDATE, DELETE observed by actually trying each
+// command as service_role (PostgREST's role and claims) in a rolled-back transaction. Every write
+// must be refused by grants ("permission denied"); SELECT stays (except the registry history, closed
+// to every API role since 3880). Server writes go through SECURITY DEFINER functions only.
+// ---------------------------------------------------------------------------
+async function asServiceRole(stmt: string, params: unknown[] = []) {
+  const c = await pool.connect();
+  try {
+    await c.query('begin');
+    await c.query(`select set_config('role', 'service_role', true)`);
+    await c.query(`select set_config('request.jwt.claims', '{"role":"service_role"}', true)`);
+    await c.query(stmt, params);
+    return null;
+  } catch (e) {
+    return (e as Error).message;
+  } finally {
+    await c.query('rollback').catch(() => {});
+    c.release();
+  }
+}
+
+async function observeService(t: string): Promise<string> {
+  const { where, params } = await scopeOf(t);
+  const sel = await one<{ ok: boolean }>(`select has_table_privilege('service_role', $1, 'SELECT') as ok`, [
+    `public.${t}`,
+  ]);
+  // Identity (ALWAYS) and generated columns would be refused by the rewriter before access control.
+  const cols = (
+    await sql<{ column_name: string }>(
+      `select column_name from information_schema.columns where table_schema = 'public' and table_name = $1
+          and coalesce(identity_generation, '') <> 'ALWAYS' and is_generated = 'NEVER'
+        order by ordinal_position`,
+      [t],
+    )
+  ).map((r) => r.column_name);
+  const sample = await sql<{ row: unknown }>(
+    `select to_jsonb(x) as row from public.${t} x where ${where} limit 1`,
+    params,
+  );
+  const list = cols.join(', ');
+  const ins = await asServiceRole(
+    `insert into public.${t} (${list}) select ${list} from jsonb_populate_record(null::public.${t}, $1)`,
+    [sample[0]?.row ?? {}],
+  );
+  let upd: string | null = 'permission denied';
+  for (const col of cols) {
+    upd = await asServiceRole(`update public.${t} set ${col} = ${col} where ${where}`, params);
+    if (upd === null || !/permission denied/.test(upd)) break;
+  }
+  const del = await asServiceRole(`delete from public.${t} where ${where}`, params);
+  const cell = (e: string | null, code: string) => (e !== null && /permission denied/.test(e) ? '-' : code);
+  return [sel.ok ? 'r' : '-', cell(ins, 'i'), cell(upd, 'u'), cell(del, 'd')].join('');
+}
+
+describe('service_role least privilege (Batch 1, M-1)', () => {
+  it('service_role may read but not insert, update or delete any public table', { timeout: 120_000 }, async () => {
+    const tables = (
+      await sql<{ tablename: string }>(`select tablename from pg_tables where schemaname = 'public' order by 1`)
+    ).map((r) => r.tablename);
+    const observed: Record<string, string> = {};
+    for (const t of tables) observed[t] = await observeService(t);
+    const expected = Object.fromEntries(
+      Object.keys(MATRIX).map((t) => [t, t === 'platform_admin_changes' ? '----' : 'r---']),
+    );
+    expect(observed).toEqual(expected);
+    // No column-level write privilege either.
+    const cols = await sql(
+      `select c.table_name, c.column_name from information_schema.columns c
+        where c.table_schema = 'public'
+          and (has_column_privilege('service_role', format('public.%I', c.table_name), c.column_name, 'INSERT')
+               or has_column_privilege('service_role', format('public.%I', c.table_name), c.column_name, 'UPDATE'))`,
+    );
+    expect(cols).toEqual([]);
+  });
+
+  it('a table created later by the migration role gives service_role no write privilege', async () => {
+    const c = await pool.connect();
+    try {
+      await c.query('begin');
+      await c.query('create table public.m3890_later (id int)');
+      const r = await c.query(
+        `select has_table_privilege('service_role', 'public.m3890_later', 'INSERT') as i,
+                has_table_privilege('service_role', 'public.m3890_later', 'UPDATE') as u,
+                has_table_privilege('service_role', 'public.m3890_later', 'DELETE') as d`,
+      );
+      expect(r.rows[0]).toEqual({ i: false, u: false, d: false });
+    } finally {
+      await c.query('rollback');
+      c.release();
+    }
+  });
+});
