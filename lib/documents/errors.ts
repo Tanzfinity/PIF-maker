@@ -35,6 +35,7 @@ export const DOCUMENT_MESSAGES = {
     'This invitation was sent to a different e-mail address. Sign in with the address it was sent to.',
   EMAIL_NOT_CONFIRMED: 'Confirm your e-mail address first, then open the invitation again.',
   ALREADY_MEMBER: 'This account is already a member of that organisation.',
+  LAST_OWNER: 'An organisation must keep at least one owner. Nothing was changed.',
   UPLOAD_SIZE_MISMATCH:
     'The uploaded file does not match the file that was selected, so it was rejected. Please upload it again.',
   ORGANISATION_MISMATCH:
