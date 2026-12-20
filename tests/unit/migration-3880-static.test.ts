@@ -17,11 +17,15 @@ const functions = [...code(M).matchAll(/create function ([\w.]+)\(([^)]*)\)[\s\S
 }));
 
 describe('migration 3880 (static)', () => {
-  it('creates the five wrappers without a p_admin argument and every new function with search_path \'\'', () => {
+  it("creates the five wrappers without a p_admin argument and every new function with search_path ''", () => {
     const wrappers = functions.filter((f) => f.name.startsWith('public.'));
-    expect(wrappers.map((f) => f.name).sort()).toEqual(
-      ['public.admin_adjust_credits', 'public.cancel_job', 'public.requeue_job', 'public.resolve_stalled_plan_change', 'public.resolve_subscription_change'],
-    );
+    expect(wrappers.map((f) => f.name).sort()).toEqual([
+      'public.admin_adjust_credits',
+      'public.cancel_job',
+      'public.requeue_job',
+      'public.resolve_stalled_plan_change',
+      'public.resolve_subscription_change',
+    ]);
     for (const f of wrappers) {
       expect(f.args, f.name).not.toMatch(/p_admin/);
       expect(f.body, f.name).toMatch(/security definer set search_path = ''/);
@@ -35,7 +39,9 @@ describe('migration 3880 (static)', () => {
     const c = code(M);
     expect(c).toMatch(/revoke all on function %s from public, anon, authenticated, service_role/);
     expect(c).toMatch(/revoke all on table public\.platform_admins from public, anon, authenticated, service_role/);
-    expect(c).toMatch(/revoke all on table public\.platform_admin_changes from public, anon, authenticated, service_role/);
+    expect(c).toMatch(
+      /revoke all on table public\.platform_admin_changes from public, anon, authenticated, service_role/,
+    );
     const grants = [...c.matchAll(/grant ([\w ,]+?) on ([^;]+?) to (\w+)/g)].map((m) => `${m[1]} -> ${m[3]}`);
     expect(new Set(grants)).toEqual(new Set(['execute -> authenticated', 'select -> service_role']));
     expect(c).toMatch(/has_function_privilege/);

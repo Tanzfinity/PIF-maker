@@ -12,3 +12,15 @@ next-env.d.ts
 # Generated files: golden PDF expectations and the font code-point list
 tests/golden
 scripts/writing-systems-cmap.json
+# N10-1 frozen files (approved performance protocol Revision 2 and its measurement evidence):
+# hash-pinned, so they must stay byte-identical and are not reformatted.
+docs/reviews/evidence/n10-1-perf/STARTED.json
+docs/reviews/evidence/n10-1-perf/raw.json
+docs/reviews/evidence/n10-1-perf/environment.json
+docs/reviews/evidence/n10-1-perf/COMPLETED.json
+docs/reviews/evidence/n10-1-perf/analysis.json
+tests/perf/n10-wrapper.test.ts
+scripts/n10-perf/guard.mjs
+scripts/n10-perf/analyse.mjs
+tests/integration/db/n10-support.ts
+vitest.config.mts

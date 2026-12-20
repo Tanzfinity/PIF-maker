@@ -6,7 +6,8 @@
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { adminImpl,
+import {
+  adminImpl,
   balance,
   buyPack,
   createPifRecord,

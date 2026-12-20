@@ -146,7 +146,7 @@ describe('SEC-D4 / SEC-D5: catalogue rules', () => {
     expect(rows).toEqual([]);
   });
 
-  it('every new function has search_path \'\'; the wrappers, helper, audit and trigger functions are SECURITY DEFINER', async () => {
+  it("every new function has search_path ''; the wrappers, helper, audit and trigger functions are SECURITY DEFINER", async () => {
     const all = [...WRAPPERS, ...INTERNAL.slice(6)];
     const rows = await sql<{ sig: string; definer: boolean; cfg: string[] | null }>(
       `select s as sig, p.prosecdef as definer, p.proconfig as cfg
@@ -160,7 +160,11 @@ describe('SEC-D4 / SEC-D5: catalogue rules', () => {
   });
 
   it('SEC-D6 / S0-8 (static): the helper uses now() and never current_user or app.now()', async () => {
-    const src = (await sql<{ s: string }>(`select prosrc as s from pg_proc where oid = 'app.require_platform_admin_session(interval)'::regprocedure`))[0].s;
+    const src = (
+      await sql<{ s: string }>(
+        `select prosrc as s from pg_proc where oid = 'app.require_platform_admin_session(interval)'::regprocedure`,
+      )
+    )[0].s;
     // Code only: line comments may name what the helper must not use.
     const code = src.replace(/--[^\n]*/g, '');
     expect(code).not.toMatch(/current_user|app\.now\(\)|clock_override/);

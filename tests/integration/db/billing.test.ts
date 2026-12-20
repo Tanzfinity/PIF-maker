@@ -18,7 +18,8 @@ import {
   type WebhookDeps,
 } from '@/lib/payments/webhook';
 import { FakeStripe, rid } from '../../support/fake-stripe';
-import { adminImpl,
+import {
+  adminImpl,
   addMember,
   addMonths,
   asService,
@@ -761,7 +762,13 @@ describe('refunds and disputes', () => {
 
   it('pack dispute lost: held credits are removed, used credits are not reversed, never negative', async () => {
     const a = await boughtPack('credits_5', 645);
-    await adminImpl('admin_adjust_credits', [a.org.orgId, await platformAdmin(), -2, 'Test: two credits used', rid('adj')]);
+    await adminImpl('admin_adjust_credits', [
+      a.org.orgId,
+      await platformAdmin(),
+      -2,
+      'Test: two credits used',
+      rid('adj'),
+    ]);
     const ch = stripe.charge({ paymentIntent: a.pi, amountRefunded: 0 });
     const d = stripe.dispute({ paymentIntent: a.pi, charge: ch.id, status: 'needs_response' });
     await send('charge.dispute.created', d);

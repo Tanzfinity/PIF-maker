@@ -11,7 +11,19 @@ import { createClient } from '@supabase/supabase-js';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { findUnreconciledPayments, handleStripeWebhook, type WebhookDeps } from '@/lib/payments/webhook';
 import { FakeStripe, rid, unix } from '../../support/fake-stripe';
-import { adminImpl, addMonths, asService, balance, createUser, makePlatformAdmin, one, pool, setClock, sql, svc } from './helpers';
+import {
+  adminImpl,
+  addMonths,
+  asService,
+  balance,
+  createUser,
+  makePlatformAdmin,
+  one,
+  pool,
+  setClock,
+  sql,
+  svc,
+} from './helpers';
 
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
@@ -259,7 +271,12 @@ describe('Stage 7.4a: reproduction of C1–C7 (assert the corrected behaviour)',
 
     // D76-A: staff keep the stored calendar. Renewals follow Stripe's new dates.
     const [c] = await changes(sub.id);
-    await adminImpl('resolve_subscription_change', [c.id, await admin(), 'stored_terms_kept', 'Anchor reset; calendar kept']);
+    await adminImpl('resolve_subscription_change', [
+      c.id,
+      await admin(),
+      'stored_terms_kept',
+      'Anchor reset; calendar kept',
+    ]);
 
     const r1 = await renew(sub.id, 'plan_starter', addMonths(B, 1), addMonths(B, 2));
     expect(r1.res.body).toMatchObject({ outcome: 'processed' });
@@ -392,7 +409,12 @@ describe('Stage 7.4a: reproduction of C1–C7 (assert the corrected behaviour)',
     });
     await send('invoice.paid', proration);
     const [c] = await changes(sub.id);
-    await adminImpl('resolve_subscription_change', [c.id, await admin(), 'stored_terms_kept', 'Anchor reset; calendar kept']);
+    await adminImpl('resolve_subscription_change', [
+      c.id,
+      await admin(),
+      'stored_terms_kept',
+      'Anchor reset; calendar kept',
+    ]);
     const { res } = await renew(sub.id, 'plan_starter', addMonths(B, 1), addMonths(B, 2));
     expect(res.body).toMatchObject({ outcome: 'processed' });
     expect((await balance(org.orgId)).allowance_available).toBe(5);
@@ -600,9 +622,9 @@ describe('Stage 7.4a: resolution rules (H.2.9)', () => {
     await send('customer.subscription.updated', sub);
     const [c] = await changes(sub.id);
     const notAdmin = (await createUser()).userId;
-    await expect(adminImpl('resolve_subscription_change', [c.id, notAdmin, 'stored_terms_kept', 'Note'])).rejects.toThrow(
-      /FORBIDDEN/,
-    );
+    await expect(
+      adminImpl('resolve_subscription_change', [c.id, notAdmin, 'stored_terms_kept', 'Note']),
+    ).rejects.toThrow(/FORBIDDEN/);
     const staff = await admin();
     await expect(adminImpl('resolve_subscription_change', [c.id, staff, 'stored_terms_kept', ' x '])).rejects.toThrow(
       /REASON_REQUIRED/,
@@ -638,9 +660,9 @@ describe('Stage 7.4a: resolution rules (H.2.9)', () => {
     expect(rows.map((r) => r.field).sort()).toEqual(['credits_per_period', 'interval', 'price', 'product', 'product']);
     const staff = await admin();
     for (const r of rows) {
-      await expect(adminImpl('resolve_subscription_change', [r.id, staff, 'stored_terms_kept', 'Keep'])).rejects.toThrow(
-        /OUTCOME_NOT_ALLOWED/,
-      );
+      await expect(
+        adminImpl('resolve_subscription_change', [r.id, staff, 'stored_terms_kept', 'Keep']),
+      ).rejects.toThrow(/OUTCOME_NOT_ALLOWED/);
     }
     await adminImpl('resolve_subscription_change', [rows[0].id, staff, 'subscription_ended', 'Cancelled in Stripe']);
   });

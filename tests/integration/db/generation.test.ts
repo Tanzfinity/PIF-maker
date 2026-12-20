@@ -4,7 +4,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { beforeAll, afterAll, afterEach, describe, expect, it } from 'vitest';
-import { adminImpl,
+import {
+  adminImpl,
   attachDeclaredCpsr,
   markSupplied,
   balance,

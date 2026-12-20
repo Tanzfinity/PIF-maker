@@ -9,7 +9,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { adminImpl,
+import {
+  adminImpl,
   addMember,
   addMonths,
   asAnon,
@@ -808,12 +809,21 @@ describe('withdrawal, release confirmation, sweep and staff (§4.6, §7.1, T-15 
       /^FORBIDDEN/,
     );
     await makePlatformAdmin(staff.userId);
-    expect(await errorOf(adminImpl('resolve_stalled_plan_change', [o.id, staff.userId, '']))).toMatch(/^REASON_REQUIRED/);
+    expect(await errorOf(adminImpl('resolve_stalled_plan_change', [o.id, staff.userId, '']))).toMatch(
+      /^REASON_REQUIRED/,
+    );
     expect(
-      (await adminImpl<Record<string, unknown>>('resolve_stalled_plan_change', [o.id, staff.userId, 'checked in Stripe']))
-        .status,
+      (
+        await adminImpl<Record<string, unknown>>('resolve_stalled_plan_change', [
+          o.id,
+          staff.userId,
+          'checked in Stripe',
+        ])
+      ).status,
     ).toBe('closed');
-    expect(await errorOf(adminImpl('resolve_stalled_plan_change', [o.id, staff.userId, 'again']))).toMatch(/^NOT_STALLED/);
+    expect(await errorOf(adminImpl('resolve_stalled_plan_change', [o.id, staff.userId, 'again']))).toMatch(
+      /^NOT_STALLED/,
+    );
   });
 });
 

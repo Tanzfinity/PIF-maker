@@ -8,7 +8,20 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { one, pool } from './helpers';
-import { WRAPPER_ARGS, claimsOf, codeOf, enrolVerify, history, pin, pinnedAdmin, privilegedCalls, rpcRaw, service, sleep, token } from './n10-support';
+import {
+  WRAPPER_ARGS,
+  claimsOf,
+  codeOf,
+  enrolVerify,
+  history,
+  pin,
+  pinnedAdmin,
+  privilegedCalls,
+  rpcRaw,
+  service,
+  sleep,
+  token,
+} from './n10-support';
 
 afterAll(async () => {
   await pool.end();
@@ -103,7 +116,7 @@ describe('N10 locks (FOR SHARE) and re-pinning', () => {
     }
   }, 60_000);
 
-  it('SEC-L2: GoTrue factor deletion waits for a privileged call\'s factor lock, then succeeds', async () => {
+  it("SEC-L2: GoTrue factor deletion waits for a privileged call's factor lock, then succeeds", async () => {
     const h = await pinnedAdmin('l2');
     const hold = await holdPrivilegedCall(claimsOf(await token(h.c)));
     const del = service.auth.admin.mfa.deleteFactor({ id: h.factor.factorId, userId: h.id });
@@ -113,7 +126,9 @@ describe('N10 locks (FOR SHARE) and re-pinning', () => {
     await hold.end();
     const { error } = await del;
     expect(error).toBeNull();
-    expect(await one(`select totp_factor_id from public.platform_admins where user_id = $1`, [h.id])).toEqual({ totp_factor_id: null });
+    expect(await one(`select totp_factor_id from public.platform_admins where user_id = $1`, [h.id])).toEqual({
+      totp_factor_id: null,
+    });
     expect((await history(h.id)).at(-1)?.event).toBe('factor_deleted');
   }, 30_000);
 
@@ -134,7 +149,9 @@ describe('N10 locks (FOR SHARE) and re-pinning', () => {
     }
     const ok = results.filter((r) => r.status === 200).length;
     expect((await privilegedCalls(j.id)).length).toBe(ok);
-    expect(await one(`select totp_factor_id from public.platform_admins where user_id = $1`, [j.id])).toEqual({ totp_factor_id: null });
+    expect(await one(`select totp_factor_id from public.platform_admins where user_id = $1`, [j.id])).toEqual({
+      totp_factor_id: null,
+    });
     expect((await history(j.id)).filter((x) => x.event === 'factor_deleted')).toHaveLength(1);
     expect(codeOf(await rpcRaw('cancel_job', WRAPPER_ARGS.cancel_job(), t))).toBe('42501');
   }, 30_000);
