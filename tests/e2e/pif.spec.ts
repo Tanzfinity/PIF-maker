@@ -261,7 +261,7 @@ test('a viewer cannot edit, and another organisation cannot open the record', as
     `/dashboard/pifs/${recordId}/5`,
   ]) {
     await strangerPage.goto(path);
-    await expect(strangerPage.getByText('This page could not be found.')).toBeVisible();
+    await expect(strangerPage.getByRole('heading', { name: 'Page not found' })).toBeVisible();
     await expect(strangerPage.getByText('Rose Face Cream')).toHaveCount(0);
     await expect(strangerPage.getByText('Rose Cosmetics Ltd')).toHaveCount(0);
   }
