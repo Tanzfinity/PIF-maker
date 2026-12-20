@@ -13,6 +13,17 @@
 --
 -- One transaction.
 
+-- Batch 1 guard: migration 20261220003890 calls app.require_platform_admin_session from
+-- public.platform_admin_session_status(); roll 3890 back first
+-- (supabase/rollback/20261220003890_service_role_least_privilege.down.sql).
+do $$
+begin
+  if to_regprocedure('public.platform_admin_session_status()') is not null
+     or to_regclass('app.m3890_service_role_grants') is not null then
+    raise exception 'N10_ROLLBACK_REFUSED: migration 20261220003890 is applied; roll it back first';
+  end if;
+end $$;
+
 do $$
 begin
   if to_regprocedure('app.require_platform_admin_session(interval)') is null then
