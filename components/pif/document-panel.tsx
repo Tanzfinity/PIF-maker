@@ -100,7 +100,7 @@ function UploadControl({
   return (
     <form action={submit} className="flex flex-wrap items-end gap-2 text-sm" aria-label={label}>
       <label className="flex flex-col gap-1">
-        <span className="text-xs text-ink/60">File (PDF, PNG, JPEG, CSV, DOCX or XLSX)</span>
+        <span className="text-xs text-muted">File (PDF, PNG, JPEG, CSV, DOCX or XLSX)</span>
         <input
           ref={fileRef}
           type="file"
@@ -112,11 +112,11 @@ function UploadControl({
         />
       </label>
       <label className="flex flex-col gap-1">
-        <span className="text-xs text-ink/60">Source</span>
+        <span className="text-xs text-muted">Source</span>
         <select
           name="source_type"
           defaultValue={defaultSource}
-          className="rounded border border-ink/20 bg-white px-2 py-1"
+          className="rounded border border-line-strong bg-white px-2 py-1"
         >
           {SOURCES.map(([v, l]) => (
             <option key={v} value={v}>
@@ -126,10 +126,14 @@ function UploadControl({
         </select>
       </label>
       <label className="flex flex-col gap-1">
-        <span className="text-xs text-ink/60">Source name (optional)</span>
-        <input name="source_name" maxLength={200} className="rounded border border-ink/20 bg-white px-2 py-1" />
+        <span className="text-xs text-muted">Source name (optional)</span>
+        <input name="source_name" maxLength={200} className="rounded border border-line-strong bg-white px-2 py-1" />
       </label>
-      <button type="submit" disabled={pending} className="rounded-md bg-ink px-3 py-1.5 text-paper disabled:opacity-60">
+      <button
+        type="submit"
+        disabled={pending}
+        className="rounded-md bg-plum-700 px-3 py-1.5 text-white disabled:opacity-60"
+      >
         {pending ? 'Uploading…' : label}
       </button>
       {error && (
@@ -138,7 +142,7 @@ function UploadControl({
         </p>
       )}
       {done && (
-        <p role="status" className="w-full text-moss">
+        <p role="status" className="w-full text-sage-800">
           {done}
         </p>
       )}
@@ -191,15 +195,15 @@ export function DocumentPanel({
     isCpsr && documents.some((d) => d.status !== 'rejected' && !d.deletion_requested_at && !supersededIds.has(d.id));
 
   return (
-    <section className="rounded-md border border-ink/10 p-4" aria-label={label} data-testid={`documents-${kind}`}>
+    <section className="rounded-md border border-line p-4" aria-label={label} data-testid={`documents-${kind}`}>
       <h3 className="mb-2 text-sm font-medium">{label}</h3>
-      {documents.length === 0 && <p className="text-sm text-ink/60">Nothing uploaded.</p>}
+      {documents.length === 0 && <p className="text-sm text-muted">Nothing uploaded.</p>}
       <ul className="flex flex-col gap-3">
         {documents.map((d) => (
-          <li key={d.id} className="rounded border border-ink/10 bg-paper/50 p-3 text-sm" data-testid="document">
+          <li key={d.id} className="rounded border border-line bg-ivory p-3 text-sm" data-testid="document">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="font-medium break-all">{d.original_filename}</span>
-              <span className="text-xs text-ink/60">Uploaded {date(d.uploaded_at)}</span>
+              <span className="text-xs text-muted">Uploaded {date(d.uploaded_at)}</span>
             </div>
             <p className="text-xs" data-testid="document-status">
               {statusLabel(d)}
@@ -207,16 +211,16 @@ export function DocumentPanel({
               {d.deletion_requested_at && ` · Deletion requested: ${d.deletion_reason ?? ''}`}
             </p>
             {d.sha256 && d.status === 'available' && (
-              <p className="font-mono text-[11px] text-ink/50">SHA-256 {d.sha256}</p>
+              <p className="font-mono text-[11px] text-muted">SHA-256 {d.sha256}</p>
             )}
             {d.signature_present && (
-              <p className="text-xs text-ink/70">
+              <p className="text-xs text-muted">
                 Contains a digital signature. PIF Studio keeps the file byte-for-byte; it has not validated the
                 signature.
               </p>
             )}
             {isCpsr && d.cpsr_signed_declaration && (
-              <p className="text-xs text-ink/70">
+              <p className="text-xs text-muted">
                 Declared by you on {d.cpsr_declared_at ? date(d.cpsr_declared_at) : '—'} as a complete assessment signed
                 by {d.cpsr_assessor_name}.
               </p>
@@ -233,24 +237,27 @@ export function DocumentPanel({
                     <input type="hidden" name="document_id" value={d.id} />
                     <input type="hidden" name="record_id" value={recordId} />
                     <label className="flex flex-col gap-1">
-                      <span className="text-ink/60">Source name</span>
+                      <span className="text-muted">Source name</span>
                       <input
                         name="source_name"
                         maxLength={200}
                         defaultValue={d.source_name ?? ''}
-                        className="rounded border border-ink/20 bg-white px-2 py-1"
+                        className="rounded border border-line-strong bg-white px-2 py-1"
                       />
                     </label>
                     <label className="flex flex-col gap-1">
-                      <span className="text-ink/60">Source reference</span>
+                      <span className="text-muted">Source reference</span>
                       <input
                         name="source_reference"
                         maxLength={200}
                         defaultValue={d.source_reference ?? ''}
-                        className="rounded border border-ink/20 bg-white px-2 py-1"
+                        className="rounded border border-line-strong bg-white px-2 py-1"
                       />
                     </label>
-                    <button type="submit" className="rounded border border-ink/20 bg-white px-2 py-1 hover:bg-sage">
+                    <button
+                      type="submit"
+                      className="rounded border border-line-strong bg-white px-2 py-1 hover:bg-plum-50"
+                    >
                       Correct source details
                     </button>
                   </ActionForm>
@@ -263,7 +270,7 @@ export function DocumentPanel({
                   <input type="hidden" name="document_id" value={d.id} />
                   <button
                     type="submit"
-                    className="rounded border border-ink/20 bg-white px-2 py-1 text-xs hover:bg-sage"
+                    className="rounded border border-line-strong bg-white px-2 py-1 text-xs hover:bg-plum-50"
                   >
                     Download original
                   </button>
@@ -275,7 +282,7 @@ export function DocumentPanel({
                   <input type="hidden" name="record_id" value={recordId} />
                   <button
                     type="submit"
-                    className="rounded border border-ink/20 bg-white px-2 py-1 text-xs hover:bg-sage"
+                    className="rounded border border-line-strong bg-white px-2 py-1 text-xs hover:bg-plum-50"
                   >
                     Cancel deletion request
                   </button>
@@ -285,7 +292,7 @@ export function DocumentPanel({
             {editable && isCpsr && d.id === currentCpsrId && d.status === 'available' && !d.cpsr_signed_declaration && (
               <ActionForm
                 action={declareCpsr}
-                className="mt-3 flex flex-col gap-2 rounded border border-moss/30 bg-sage/50 p-3"
+                className="mt-3 flex flex-col gap-2 rounded border border-sage bg-plum-50 p-3"
                 testId="cpsr-declaration"
               >
                 <input type="hidden" name="document_id" value={d.id} />
@@ -297,7 +304,7 @@ export function DocumentPanel({
                     required
                     minLength={2}
                     maxLength={200}
-                    className="rounded border border-ink/20 bg-white px-2 py-1 text-sm font-normal"
+                    className="rounded border border-line-strong bg-white px-2 py-1 text-sm font-normal"
                   />
                 </label>
                 <label className="flex items-start gap-2 text-xs">
@@ -308,18 +315,18 @@ export function DocumentPanel({
                     does not review or validate its content.
                   </span>
                 </label>
-                <button type="submit" className="self-start rounded-md bg-ink px-3 py-1.5 text-xs text-paper">
+                <button type="submit" className="self-start rounded-md bg-plum-700 px-3 py-1.5 text-xs text-white">
                   Confirm declaration
                 </button>
               </ActionForm>
             )}
             {editable && !d.deletion_requested_at && d.status !== 'quarantined' && (
               <details className="mt-2 text-xs">
-                <summary className="cursor-pointer text-ink/70">More actions</summary>
+                <summary className="cursor-pointer text-muted">More actions</summary>
                 <div className="mt-2 flex flex-col gap-3">
                   {d.status === 'available' && !supersededIds.has(d.id) && !pendingReplacement.has(d.id) && (
                     <div>
-                      <p className="mb-1 text-ink/70">
+                      <p className="mb-1 text-muted">
                         Replace with a new file. The original is kept unchanged in the document history.
                         {isCpsr && ' A new CPSR needs a new declaration.'}
                       </p>
@@ -342,14 +349,14 @@ export function DocumentPanel({
                         required
                         minLength={3}
                         maxLength={500}
-                        className="rounded border border-ink/20 bg-white px-2 py-1"
+                        className="rounded border border-line-strong bg-white px-2 py-1"
                       />
                     </label>
                     <button type="submit" className="rounded border border-red-700/40 bg-white px-2 py-1 text-red-800">
                       Request deletion
                     </button>
                   </ActionForm>
-                  <p className="text-ink/60">
+                  <p className="text-muted">
                     A deletion request removes the file from this PIF straight away. The stored original is kept until
                     the retention policy has been decided (documents may have to be kept for ten years).
                   </p>

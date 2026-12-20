@@ -30,7 +30,7 @@ async function ResetForm() {
   const recovery = await inRecoverySession(await userClient());
   return (
     <>
-      <p className="text-sm text-ink/70" data-testid={recovery ? 'reset-recovery' : 'reset-current-required'}>
+      <p className="text-sm text-muted" data-testid={recovery ? 'reset-recovery' : 'reset-current-required'}>
         Choose a new password for {user.email}. Every other session on this account will be signed out.
       </p>
       <AuthForm
@@ -63,8 +63,8 @@ async function ResetForm() {
 export default function ResetPasswordPage() {
   return (
     <>
-      <h1 className="text-2xl font-semibold">Choose a new password</h1>
-      <Suspense fallback={<p className="text-sm text-ink/60">Loading…</p>}>
+      <h1 className="text-3xl">Choose a new password</h1>
+      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
         <ResetForm />
       </Suspense>
     </>

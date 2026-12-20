@@ -75,7 +75,7 @@ function GenerateCardBody({
 }) {
   if (!canEdit || !plan) {
     return (
-      <p className="text-sm text-ink/70" data-testid="generation-viewer">
+      <p className="text-sm text-muted" data-testid="generation-viewer">
         Only owners, admins and editors can generate a PIF. Generated versions are in{' '}
         <Link className="underline" href={`/dashboard/pifs/${recordId}/versions`}>
           Versions and downloads
@@ -90,7 +90,7 @@ function GenerateCardBody({
         <p className="mt-4 text-sm font-medium" data-testid="generation-unavailable">
           Final PDF generation is not available yet.
         </p>
-        <p className="mt-1 text-sm text-ink/70">No credits are used while you prepare a PIF. {PLATFORM_DISCLAIMER}</p>
+        <p className="mt-1 text-sm text-muted">No credits are used while you prepare a PIF. {PLATFORM_DISCLAIMER}</p>
       </>
     );
   }
@@ -98,7 +98,7 @@ function GenerateCardBody({
     return (
       <div className="mt-4 flex flex-col gap-2" data-testid="generation-blocked">
         <p className="text-sm font-medium">This record cannot be generated as a final PIF yet.</p>
-        <p className="text-sm text-ink/70">
+        <p className="text-sm text-muted">
           A final PIF is generated only when all required information and documents are present and a professional CPSR
           is uploaded and its declaration confirmed, and every printed field can be printed as typed. You can keep
           working on the draft and use the draft preview at any time. Nothing is charged.
@@ -139,7 +139,7 @@ function GenerateCardBody({
       <p className="text-sm font-medium" data-testid="generation-outcome">
         {OUTCOME_TEXT[plan.outcome]}
       </p>
-      <p className="text-sm text-ink/70">
+      <p className="text-sm text-muted">
         The PIF will include {plural(plan.documentCount, 'document', 'documents')} by reference. The CPSR
         {plan.cpsrFilename ? ` (“${plan.cpsrFilename}”)` : ''} is never changed or merged: it is listed in the PIF and
         supplied as the original file in the export package.
@@ -151,7 +151,7 @@ function GenerateCardBody({
           </h3>
           <ul className="flex flex-col gap-3 text-sm" data-testid="generation-changes">
             {plan.items.map((i, n) => (
-              <li key={i.key} className="rounded-md border border-ink/10 p-3">
+              <li key={i.key} className="rounded-md border border-line p-3">
                 <p>{i.explanation}</p>
                 {i.classification === 'material_change' && (
                   <fieldset className="mt-2 flex flex-col gap-2">
@@ -165,7 +165,7 @@ function GenerateCardBody({
                       <input
                         name={`decl_${n}_reason`}
                         maxLength={500}
-                        className="rounded-md border border-ink/20 bg-white px-3 py-2"
+                        className="rounded-md border border-line-strong bg-white px-3 py-2"
                       />
                     </label>
                     {i.area === 'formulation' && (
@@ -177,7 +177,7 @@ function GenerateCardBody({
                   </fieldset>
                 )}
                 {i.classification !== 'material_change' && (
-                  <p className="mt-1 text-xs text-ink/60">Free: {i.classification.replaceAll('_', ' ')}.</p>
+                  <p className="mt-1 text-xs text-muted">Free: {i.classification.replaceAll('_', ' ')}.</p>
                 )}
               </li>
             ))}
@@ -194,7 +194,7 @@ function GenerateCardBody({
           </span>
         </label>
       )}
-      <p className="text-xs text-ink/60">
+      <p className="text-xs text-muted">
         The generated PIF organises the information and documents you supplied. It is not a safety assessment, an
         approval or a confirmation of legal compliance. {PLATFORM_DISCLAIMER}
       </p>

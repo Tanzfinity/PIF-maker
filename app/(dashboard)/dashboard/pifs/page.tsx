@@ -34,14 +34,14 @@ export default async function LibraryPage() {
         My PIF Library
       </PageTitle>
       <Card>
-        <ul className="flex flex-col divide-y divide-ink/5" data-testid="pif-library">
+        <ul className="flex flex-col divide-y divide-line" data-testid="pif-library">
           {rows.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div>
                 <Link href={`/dashboard/pifs/${r.id}/${r.current_step || 1}`} className="font-medium hover:underline">
                   {r.products?.name ?? 'Product'} · {r.market}
                 </Link>
-                <p className="text-xs text-ink/60">
+                <p className="text-xs text-muted">
                   Updated{' '}
                   {new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Europe/London' }).format(
                     new Date(r.updated_at),
@@ -60,7 +60,7 @@ export default async function LibraryPage() {
             </li>
           ))}
           {rows.length === 0 && (
-            <li className="py-3 text-sm text-ink/60">
+            <li className="py-3 text-sm text-muted">
               No PIFs yet.{' '}
               {canEdit && (
                 <Link className="underline" href="/dashboard/pifs/new">

@@ -33,10 +33,10 @@ export default async function OrganisationPage() {
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <p className="font-medium">{m.organisationName}</p>
-                      <p className="text-sm capitalize text-ink/60">{m.role}</p>
+                      <p className="text-sm capitalize text-muted">{m.role}</p>
                     </div>
                     {current ? (
-                      <span data-testid="current-organisation" className="text-sm text-ink/70">
+                      <span data-testid="current-organisation" className="text-sm text-muted">
                         Current organisation
                       </span>
                     ) : (

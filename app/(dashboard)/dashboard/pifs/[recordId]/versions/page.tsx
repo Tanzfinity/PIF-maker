@@ -120,7 +120,7 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
 
   return (
     <div className="flex max-w-5xl flex-col gap-5">
-      <Link href={`/dashboard/pifs/${recordId}/7`} className="text-sm text-ink/60 hover:underline">
+      <Link href={`/dashboard/pifs/${recordId}/7`} className="text-sm text-muted hover:underline">
         ← Review and generate
       </Link>
       <PageTitle
@@ -142,7 +142,7 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
 
       {versions.length === 0 && (
         <Card>
-          <p className="text-sm text-ink/70">No versions have been generated yet.</p>
+          <p className="text-sm text-muted">No versions have been generated yet.</p>
         </Card>
       )}
 
@@ -156,7 +156,7 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
             <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
               <Badge tone="info">{CHARGE[v.charge_type] ?? v.charge_type}</Badge>
               {v.generated_at ? (
-                <span className="text-ink/70">Generated {fmt(v.generated_at)}</span>
+                <span className="text-muted">Generated {fmt(v.generated_at)}</span>
               ) : running ? (
                 <Badge>Generating…</Badge>
               ) : (
@@ -169,7 +169,7 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
                 start generation again from the review step without being charged twice.
               </p>
             )}
-            <ul className="flex flex-col divide-y divide-ink/5" data-testid={`renditions-${v.major_no}.${v.minor_no}`}>
+            <ul className="flex flex-col divide-y divide-line" data-testid={`renditions-${v.major_no}.${v.minor_no}`}>
               {vDocs.map((d) => {
                 const ex = exports.find((e) => e.document_id === d.id && e.status !== 'failed');
                 const exFailed = !ex && exports.find((e) => e.document_id === d.id && e.status === 'failed');
@@ -180,7 +180,7 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
                         <p className="font-medium">
                           PIF v{v.major_no}.{v.minor_no} — copy {d.rendition_no}
                         </p>
-                        <p className="text-xs text-ink/60">
+                        <p className="text-xs text-muted">
                           {fmt(d.created_at)} · {size(Number(d.size_bytes))} · SHA-256{' '}
                           <code className="break-all">{d.sha256}</code>
                         </p>
@@ -229,7 +229,7 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
               <ActionForm action={rerenderPif} className="mt-3 flex items-center gap-3" testId={`rerender-${v.id}`}>
                 <input type="hidden" name="version_id" value={v.id} />
                 <Button variant="secondary">Make a new copy of this version (free)</Button>
-                <span className="text-xs text-ink/60">
+                <span className="text-xs text-muted">
                   Renders the same version again, for example after a display problem. Previous copies are kept.
                 </span>
               </ActionForm>
@@ -239,14 +239,14 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
       })}
 
       <Card title="About the export package">
-        <p className="text-sm text-ink/70">
+        <p className="text-sm text-muted">
           The export package is a ZIP file containing the PIF PDF, every referenced original document exactly as
           uploaded (including the signed CPSR as a separate file), a document index, version and generation metadata,
           and a SHA-256 manifest (<code>SHA256SUMS</code>) so anyone can check that each file is unchanged. Every
           original is checked against its recorded fingerprint before it is packaged. Keep the PIF available at the
           Responsible Person&apos;s address for at least 10 years after the last batch is placed on the market.
         </p>
-        <p className="mt-2 text-xs text-ink/60">{PLATFORM_DISCLAIMER}</p>
+        <p className="mt-2 text-xs text-muted">{PLATFORM_DISCLAIMER}</p>
       </Card>
     </div>
   );

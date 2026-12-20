@@ -19,7 +19,7 @@ async function LinkError({ searchParams }: { searchParams: PageProps<'/sign-in'>
 export default function SignInPage({ searchParams }: PageProps<'/sign-in'>) {
   return (
     <>
-      <h1 className="text-2xl font-semibold">Sign in</h1>
+      <h1 className="text-3xl">Sign in</h1>
       <Suspense fallback={null}>
         <LinkError searchParams={searchParams} />
       </Suspense>

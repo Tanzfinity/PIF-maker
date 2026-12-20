@@ -22,8 +22,8 @@ const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null);
 
 function Row({ label, value }: { label: string; value: unknown }) {
   return (
-    <div className="grid grid-cols-3 gap-4 border-b border-ink/5 py-1.5 text-sm">
-      <dt className="text-ink/60">{label}</dt>
+    <div className="grid grid-cols-3 gap-4 border-b border-line py-1.5 text-sm">
+      <dt className="text-muted">{label}</dt>
       <dd className="col-span-2 whitespace-pre-wrap">{s(value) ?? <em className="text-red-800">Not provided</em>}</dd>
     </div>
   );
@@ -54,7 +54,7 @@ export default async function PreviewPage({ params }: PageProps<'/dashboard/pifs
 
   return (
     <div className="flex max-w-4xl flex-col gap-4">
-      <Link href={`/dashboard/pifs/${recordId}/7`} className="text-sm text-ink/60 hover:underline">
+      <Link href={`/dashboard/pifs/${recordId}/7`} className="text-sm text-muted hover:underline">
         ← Back to review
       </Link>
       <article
@@ -77,13 +77,13 @@ export default async function PreviewPage({ params }: PageProps<'/dashboard/pifs
               {PREVIEW_WATERMARK}
             </p>
             <h1 className="mt-2 text-2xl font-semibold">{s(sec[1]?.name) ?? b.product.name}</h1>
-            <p className="text-sm text-ink/70">
+            <p className="text-sm text-muted">
               Draft preview for {MARKET[b.record.market]} · regulatory profile {b.profile.name} (status:{' '}
               {b.profile.status}) · produced {fmt(now)} · not stored
             </p>
             <ul className="mt-2 flex flex-wrap gap-2 text-xs">
               {recordStatuses(b.record).map((x) => (
-                <li key={x.label} className="rounded-full border border-ink/20 px-2 py-0.5">
+                <li key={x.label} className="rounded-full border border-line-strong px-2 py-0.5">
                   {x.label}
                 </li>
               ))}
@@ -147,7 +147,7 @@ export default async function PreviewPage({ params }: PageProps<'/dashboard/pifs
             <h2 className="mb-2 font-semibold">3. Formula</h2>
             {b.ingredients && b.ingredients.length > 0 ? (
               <table className="w-full text-left text-sm">
-                <thead className="text-xs text-ink/60">
+                <thead className="text-xs text-muted">
                   <tr>
                     <th>INCI name</th>
                     <th>CAS no.</th>
@@ -157,7 +157,7 @@ export default async function PreviewPage({ params }: PageProps<'/dashboard/pifs
                 </thead>
                 <tbody>
                   {b.ingredients.map((i) => (
-                    <tr key={i.id} className="border-t border-ink/5">
+                    <tr key={i.id} className="border-t border-line">
                       <td>{i.inci_name ?? '—'}</td>
                       <td>{i.cas_no ?? '—'}</td>
                       <td>
@@ -189,7 +189,7 @@ export default async function PreviewPage({ params }: PageProps<'/dashboard/pifs
           <section>
             <h2 className="mb-2 font-semibold">5. Cosmetic Product Safety Report</h2>
             <p className="text-sm">{CPSR_DETAIL[b.record.cpsr_status]}</p>
-            <p className="mt-1 text-xs text-ink/60">
+            <p className="mt-1 text-xs text-muted">
               The CPSR is attached to the final PIF exactly as uploaded. This preview does not reproduce it.
             </p>
           </section>
@@ -206,7 +206,7 @@ export default async function PreviewPage({ params }: PageProps<'/dashboard/pifs
             <h2 className="mb-2 font-semibold">Supporting document index</h2>
             {docs.length ? (
               <table className="w-full text-left text-xs">
-                <thead className="text-ink/60">
+                <thead className="text-muted">
                   <tr>
                     <th>Type</th>
                     <th>File</th>
@@ -216,7 +216,7 @@ export default async function PreviewPage({ params }: PageProps<'/dashboard/pifs
                 </thead>
                 <tbody>
                   {docs.map((d) => (
-                    <tr key={d.id} className="border-t border-ink/5 align-top">
+                    <tr key={d.id} className="border-t border-line align-top">
                       <td>{DOCUMENT_KIND_LABEL[d.kind] ?? d.kind}</td>
                       <td className="break-all">{d.original_filename}</td>
                       <td>{fmt(d.uploaded_at)}</td>
@@ -230,7 +230,7 @@ export default async function PreviewPage({ params }: PageProps<'/dashboard/pifs
             )}
           </section>
 
-          <footer className="border-t border-ink/10 pt-3 text-xs text-ink/70">{PLATFORM_DISCLAIMER}</footer>
+          <footer className="border-t border-line pt-3 text-xs text-muted">{PLATFORM_DISCLAIMER}</footer>
         </div>
       </article>
     </div>

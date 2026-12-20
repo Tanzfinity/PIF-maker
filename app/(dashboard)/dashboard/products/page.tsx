@@ -32,7 +32,7 @@ export default async function ProductsPage() {
       {!canEdit && <ReadOnlyNotice />}
       <Card>
         <table className="w-full text-sm" data-testid="products-table">
-          <thead className="text-left text-xs text-ink/60">
+          <thead className="text-left text-xs text-muted">
             <tr>
               <th className="py-2">Product</th>
               <th>Brand</th>
@@ -43,12 +43,12 @@ export default async function ProductsPage() {
           </thead>
           <tbody>
             {products.map((p) => (
-              <tr key={p.id} className="border-t border-ink/5">
+              <tr key={p.id} className="border-t border-line">
                 <td className="py-2">
                   <Link href={`/dashboard/products/${p.id}`} className="font-medium underline-offset-2 hover:underline">
                     {p.name}
                   </Link>
-                  {p.archived_at && <span className="ml-2 text-xs text-ink/50">Archived</span>}
+                  {p.archived_at && <span className="ml-2 text-xs text-muted">Archived</span>}
                 </td>
                 <td>{p.brand ?? '—'}</td>
                 <td>{p.category ?? '—'}</td>
@@ -58,7 +58,7 @@ export default async function ProductsPage() {
             ))}
             {products.length === 0 && (
               <tr>
-                <td colSpan={5} className="py-4 text-ink/60">
+                <td colSpan={5} className="py-4 text-muted">
                   No products yet.
                 </td>
               </tr>

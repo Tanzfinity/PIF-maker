@@ -184,7 +184,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
         <p
           role="note"
           data-testid="billing-unavailable"
-          className="rounded-md border border-ink/10 bg-paper px-3 py-2 text-sm text-ink/70"
+          className="rounded-md border border-line bg-ivory px-3 py-2 text-sm text-muted"
         >
           Payments are not available yet. Your records and documents are not affected.
         </p>
@@ -194,7 +194,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
         <p
           role="status"
           data-testid="checkout-success"
-          className="rounded-md border border-moss/40 bg-sage px-3 py-2 text-sm"
+          className="rounded-md border border-sage bg-plum-50 px-3 py-2 text-sm"
         >
           Thank you. Your balance updates here as soon as Stripe confirms the payment, usually within a few seconds.
           <RefreshWhilePending />
@@ -204,13 +204,13 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
         <p
           role="status"
           data-testid="checkout-cancelled"
-          className="rounded-md border border-ink/10 bg-paper px-3 py-2 text-sm"
+          className="rounded-md border border-line bg-ivory px-3 py-2 text-sm"
         >
           Checkout cancelled. Nothing has been charged.
         </p>
       )}
 
-      <Suspense fallback={<div className="h-24 rounded-lg border border-ink/10 bg-white" />}>
+      <Suspense fallback={<div className="h-24 rounded-lg border border-line bg-white" />}>
         <CreditSummaryCard organisationId={orgId} />
       </Suspense>
 
@@ -253,15 +253,15 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
         ) : null}
         {subscribed ? null : (
           <div className="flex flex-col gap-4">
-            <p className="text-sm text-ink/70">
+            <p className="text-sm text-muted">
               Every plan has the same features. Plans differ only in the number of PIF credits added each month. Unused
               monthly credits expire at the end of each month. Plans renew monthly until you cancel; cancelling takes
               effect at the end of the paid period. Annual billing is not offered.
             </p>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <div className="flex flex-col gap-2 rounded-md border border-ink/10 p-4" data-testid="plan-free">
+              <div className="flex flex-col gap-2 rounded-md border border-line p-4" data-testid="plan-free">
                 <p className="font-medium">Free · {formatGBP(0)}</p>
-                <p className="text-sm text-ink/70">
+                <p className="text-sm text-muted">
                   No subscription and no monthly credits. Buy credit packs whenever you need them. New verified accounts
                   receive 3 one-time signup credits, valid for 12 months, when the signup offer is active; any you have
                   are shown in your balance above.
@@ -270,13 +270,13 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
               {plans.map((p) => (
                 <div
                   key={p.key}
-                  className="flex flex-col gap-2 rounded-md border border-ink/10 p-4"
+                  className="flex flex-col gap-2 rounded-md border border-line p-4"
                   data-testid={`plan-${p.key}`}
                 >
                   <p className="font-medium">
                     {planLabel(p.key)} · {formatGBP(p.amountMinor)}/month
                   </p>
-                  <p className="text-sm text-ink/70">{p.credits} PIF credits every month.</p>
+                  <p className="text-sm text-muted">{p.credits} PIF credits every month.</p>
                   {configured && canBuy && p.entry.stripePriceId && (
                     <BuyButton entry={p.entry} organisationId={orgId} label={`Subscribe to ${planLabel(p.key)}`} />
                   )}
@@ -284,7 +284,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
               ))}
             </div>
             {plans.length === 0 && (
-              <p className="text-sm text-ink/70" data-testid="no-plans-offered">
+              <p className="text-sm text-muted" data-testid="no-plans-offered">
                 No subscription plans are available to buy at the moment.
               </p>
             )}
@@ -293,18 +293,18 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
       </Card>
 
       <Card title="Buy PIF credits">
-        <p className="mb-4 text-sm text-ink/70">
+        <p className="mb-4 text-sm text-muted">
           No subscription needed. One credit generates one new major version of a final PIF. Purchased credits do not
           expire while your account is active and stay yours if a subscription ends.
         </p>
         {packs.length === 0 && (
-          <p className="text-sm text-ink/70" data-testid="no-packs-offered">
+          <p className="text-sm text-muted" data-testid="no-packs-offered">
             No credit packs are available to buy at the moment.
           </p>
         )}
         <ul className="grid gap-3 sm:grid-cols-2">
           {packs.map((p) => (
-            <li key={p.key} className="flex items-center justify-between gap-4 rounded-md border border-ink/10 p-3">
+            <li key={p.key} className="flex items-center justify-between gap-4 rounded-md border border-line p-3">
               <span>
                 {p.credits} PIF credit{p.credits > 1 ? 's' : ''} ·{' '}
                 <span className="font-medium">{formatGBP(p.amountMinor)}</span>
@@ -315,16 +315,16 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
             </li>
           ))}
         </ul>
-        {!canBuy && <p className="mt-3 text-xs text-ink/60">Only owners and administrators can buy credits.</p>}
+        {!canBuy && <p className="mt-3 text-xs text-muted">Only owners and administrators can buy credits.</p>}
       </Card>
 
       <Card title="Payments">
         {canBuy ? (
           (payments ?? []).length === 0 ? (
-            <p className="text-sm text-ink/70">No payments yet.</p>
+            <p className="text-sm text-muted">No payments yet.</p>
           ) : (
             <table className="w-full text-sm" data-testid="payments">
-              <thead className="text-left text-xs text-ink/60">
+              <thead className="text-left text-xs text-muted">
                 <tr>
                   <th className="py-1">Date</th>
                   <th>Item</th>
@@ -339,7 +339,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
                     tone: 'neutral' as const,
                   };
                   return (
-                    <tr key={p.id as string} className="border-t border-ink/5">
+                    <tr key={p.id as string} className="border-t border-line">
                       <td className="py-1">{dateTime((p.paid_at ?? p.created_at) as string)}</td>
                       <td>{describe(productNames.get(p.credit_product_id as string))}</td>
                       <td>
@@ -357,16 +357,16 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
             </table>
           )
         ) : (
-          <p className="text-sm text-ink/70">Only owners and administrators can see payments.</p>
+          <p className="text-sm text-muted">Only owners and administrators can see payments.</p>
         )}
       </Card>
 
       <Card title="Credit history">
         {(ledger ?? []).length === 0 ? (
-          <p className="text-sm text-ink/70">No credit activity yet.</p>
+          <p className="text-sm text-muted">No credit activity yet.</p>
         ) : (
           <table className="w-full text-sm" data-testid="ledger">
-            <thead className="text-left text-xs text-ink/60">
+            <thead className="text-left text-xs text-muted">
               <tr>
                 <th className="py-1">Date</th>
                 <th>Activity</th>
@@ -376,11 +376,11 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
             </thead>
             <tbody>
               {(ledger ?? []).map((t) => (
-                <tr key={t.id as string} className="border-t border-ink/5">
+                <tr key={t.id as string} className="border-t border-line">
                   <td className="py-1">{dateTime(t.created_at as string)}</td>
                   <td>{LEDGER_LABELS[t.type as string] ?? (t.type as string)}</td>
                   <td className="tabular-nums">{(t.quantity as number) > 0 ? `+${t.quantity}` : String(t.quantity)}</td>
-                  <td className="text-ink/60">{SOURCE_LABELS[t.source as string] ?? 'Purchased'}</td>
+                  <td className="text-muted">{SOURCE_LABELS[t.source as string] ?? 'Purchased'}</td>
                 </tr>
               ))}
             </tbody>

@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from 'react';
 import type { AuthState } from '@/app/(auth)/actions';
+import { buttonClass, controlClass } from '@/components/ui/form';
 
 type Field = { name: string; label: string; type: string; autoComplete: string };
 
@@ -29,7 +30,7 @@ export function AuthForm({
   return (
     <form action={formAction} className="flex flex-col gap-4">
       {fields.map((f) => (
-        <label key={f.name} className="flex flex-col gap-1 text-sm font-medium">
+        <label key={f.name} className="flex flex-col gap-1.5 text-sm font-medium">
           {f.label}
           <input
             name={f.name}
@@ -37,7 +38,7 @@ export function AuthForm({
             autoComplete={f.autoComplete}
             required
             defaultValue={f.type === 'password' ? undefined : kept[f.name]}
-            className="rounded-md border border-ink/20 bg-white px-3 py-2 font-normal outline-none focus:border-moss focus:ring-2 focus:ring-moss/30"
+            className={controlClass}
           />
         </label>
       ))}
@@ -47,15 +48,11 @@ export function AuthForm({
         </p>
       )}
       {state?.message && (
-        <p role="status" className="text-sm text-moss">
+        <p role="status" className="text-sm text-sage-800">
           {state.message}
         </p>
       )}
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-md bg-ink px-4 py-2 text-paper hover:bg-ink/90 disabled:opacity-60"
-      >
+      <button type="submit" disabled={pending} className={buttonClass('primary', 'py-2.5')}>
         {pending ? 'Please wait…' : submitLabel}
       </button>
     </form>

@@ -8,7 +8,7 @@ export function OrgSelector({ memberships, selected }: { memberships: Membership
   if (memberships.length < 2) return null;
   return (
     <Card title="Working organisation">
-      <p className="mb-3 text-sm text-ink/70">
+      <p className="mb-3 text-sm text-muted">
         You belong to several organisations. Everything you do, including the assistant, acts for the organisation you
         choose here, with that organisation’s own consent and allowance.
         {selected ? ` Currently: ${selected.organisationName}.` : ' No organisation is selected yet.'}

@@ -41,7 +41,7 @@ export default async function FormulationPage({
   const productName = (f.products as unknown as { name: string } | null)?.name ?? '';
   return (
     <div className="flex max-w-6xl flex-col gap-6">
-      <Link href={`/dashboard/products/${productId}`} className="text-sm text-ink/60 hover:underline">
+      <Link href={`/dashboard/products/${productId}`} className="text-sm text-muted hover:underline">
         ← {productName}
       </Link>
       <PageTitle description="Enter each ingredient as it appears on your formula sheet. Original values are kept as typed.">
@@ -50,7 +50,7 @@ export default async function FormulationPage({
       </PageTitle>
       {!canEdit && <ReadOnlyNotice />}
       {f.status === 'locked' && (
-        <p role="note" className="text-sm text-ink/70">
+        <p role="note" className="text-sm text-muted">
           This version is locked because a generated PIF uses it. Create a new version to make changes.
         </p>
       )}

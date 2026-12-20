@@ -74,14 +74,14 @@ export default async function BusinessPage() {
       </Card>
 
       <Card title="Responsible Persons">
-        <p className="mb-4 text-sm text-ink/70">
+        <p className="mb-4 text-sm text-muted">
           The Responsible Person is the legal or natural person who places the product on the market and must keep the
           PIF readily accessible at the address given on the label, for ten years after the last batch is placed on the
           market. Responsible Persons are archived, never deleted, so earlier PIFs keep their reference.
         </p>
         <ul className="flex flex-col gap-4" data-testid="responsible-persons">
           {list.map((rp) => (
-            <li key={rp.id} className="rounded-md border border-ink/10 p-4">
+            <li key={rp.id} className="rounded-md border border-line p-4">
               <RpForm rp={rp} canEdit={canEdit} />
               {canEdit && (
                 <ActionForm action={setResponsiblePersonArchived} className="mt-2 flex gap-2">
@@ -93,10 +93,10 @@ export default async function BusinessPage() {
               )}
             </li>
           ))}
-          {list.length === 0 && <li className="text-sm text-ink/60">No Responsible Person yet.</li>}
+          {list.length === 0 && <li className="text-sm text-muted">No Responsible Person yet.</li>}
         </ul>
         {canEdit && (
-          <div className="mt-6 border-t border-ink/10 pt-4">
+          <div className="mt-6 border-t border-line pt-4">
             <h3 className="mb-3 text-sm font-medium">Add a Responsible Person</h3>
             <RpForm canEdit />
           </div>
@@ -115,7 +115,7 @@ function RpForm({ rp, canEdit }: { rp?: Rp; canEdit: boolean }) {
     >
       {rp && <input type="hidden" name="id" value={rp.id} />}
       {rp && <input type="hidden" name="revision" value={rp.revision} />}
-      {rp?.archived_at && <p className="text-xs text-ink/60 sm:col-span-2">Archived</p>}
+      {rp?.archived_at && <p className="text-xs text-muted sm:col-span-2">Archived</p>}
       <Field label="Name">
         <Input name="name" defaultValue={rp?.name ?? ''} required maxLength={200} disabled={!canEdit} />
       </Field>

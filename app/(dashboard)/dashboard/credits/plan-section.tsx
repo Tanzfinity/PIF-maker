@@ -50,11 +50,11 @@ export function PlanChangeSection({
   const canRequest = mayRequest(state, cancelAtPeriodEnd, status) && targets.length > 0 && currentPeriodEnd !== null;
 
   return (
-    <div className="mt-4 flex flex-col gap-3 border-t border-ink/10 pt-4" data-testid="plan-change">
+    <div className="mt-4 flex flex-col gap-3 border-t border-line pt-4" data-testid="plan-change">
       <h3 className="text-sm font-medium">Change plan</h3>
 
       {cancelAtPeriodEnd && (
-        <p className="text-sm text-ink/70" data-testid="plan-change-cancellation">
+        <p className="text-sm text-muted" data-testid="plan-change-cancellation">
           Plan changes are unavailable while cancellation is scheduled.
         </p>
       )}
@@ -78,7 +78,7 @@ export function PlanChangeSection({
             current plan stays active until then.
           </p>
           {state.afterCutoff ? (
-            <p className="text-sm text-ink/70" data-testid="plan-change-after-cutoff">
+            <p className="text-sm text-muted" data-testid="plan-change-after-cutoff">
               Changes close one hour before renewal; this request will take effect on {day(state.request.effective_at)}.
             </p>
           ) : (
@@ -92,20 +92,20 @@ export function PlanChangeSection({
       )}
 
       {state.kind === 'applied' && state.request.applied_at && (
-        <p className="text-sm text-ink/70" data-testid="plan-change-applied">
+        <p className="text-sm text-muted" data-testid="plan-change-applied">
           Changed from {planLabel(keyOf(state.request.from_product_id))} on {day(state.request.applied_at)}.
         </p>
       )}
 
       {state.kind === 'withdrawn' && (
-        <p className="text-sm text-ink/70" data-testid="plan-change-withdrawn">
+        <p className="text-sm text-muted" data-testid="plan-change-withdrawn">
           Your request to change to {planLabel(keyOf(state.request.to_product_id))} was {state.reason}. Your current
           plan continues.
         </p>
       )}
 
       {state.kind === 'failed' && (
-        <p className="text-sm text-ink/70" data-testid="plan-change-failed">
+        <p className="text-sm text-muted" data-testid="plan-change-failed">
           Your request to change to {planLabel(keyOf(state.request.to_product_id))} could not be scheduled. Your current
           plan continues and nothing was charged.
         </p>
@@ -117,7 +117,7 @@ export function PlanChangeSection({
           <input type="hidden" name="nonce" value={randomUUID()} />
           <label className="flex flex-col gap-1 text-sm">
             {state.kind === 'requested' ? 'Choose a different plan instead' : 'New plan'}
-            <select name="target_key" required className="rounded-md border border-ink/20 bg-white px-3 py-2">
+            <select name="target_key" required className="rounded-md border border-line-strong bg-white px-3 py-2">
               {targets.map((o) => (
                 <option key={o.key} value={o.key}>
                   {planLabel(o.key)} · {formatGBP(o.amountMinor)}/month · {o.credits} PIF credits every month
@@ -125,7 +125,7 @@ export function PlanChangeSection({
               ))}
             </select>
           </label>
-          <p className="text-sm text-ink/70">
+          <p className="text-sm text-muted">
             From {planLabel(currentKey)} to the plan you choose on {day(currentPeriodEnd)}, at your next renewal. There
             is no partial charge, and your current credits are unchanged. If you need credits now, you can buy a credit
             pack below.

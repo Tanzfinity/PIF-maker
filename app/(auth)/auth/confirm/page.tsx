@@ -34,8 +34,8 @@ async function ConfirmForm({ searchParams }: { searchParams: PageProps<'/auth/co
 
   return (
     <>
-      <h1 className="text-2xl font-semibold">{recovery ? 'Reset your password' : 'Confirm your email address'}</h1>
-      <p className="text-sm text-ink/70" data-testid="confirm-explanation">
+      <h1 className="text-3xl">{recovery ? 'Reset your password' : 'Confirm your email address'}</h1>
+      <p className="text-sm text-muted" data-testid="confirm-explanation">
         {recovery
           ? 'Continue to choose a new password for the account this link was sent to.'
           : 'Confirm the email address of the account this link was sent to and sign in to it.'}{' '}
@@ -51,7 +51,7 @@ async function ConfirmForm({ searchParams }: { searchParams: PageProps<'/auth/co
         <input type="hidden" name="token_hash" value={tokenHash} />
         <input type="hidden" name="type" value={type} />
         <input type="hidden" name="next" value={next} />
-        <button type="submit" className="rounded-md bg-ink px-4 py-2 text-paper hover:bg-ink/90">
+        <button type="submit" className="rounded-md bg-plum-700 px-4 py-2 text-white hover:bg-plum-800">
           {recovery ? 'Continue to reset password' : 'Confirm and sign in'}
         </button>
       </form>
@@ -61,7 +61,7 @@ async function ConfirmForm({ searchParams }: { searchParams: PageProps<'/auth/co
 
 export default function ConfirmPage({ searchParams }: PageProps<'/auth/confirm'>) {
   return (
-    <Suspense fallback={<p className="text-sm text-ink/60">Loading…</p>}>
+    <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
       <ConfirmForm searchParams={searchParams} />
     </Suspense>
   );

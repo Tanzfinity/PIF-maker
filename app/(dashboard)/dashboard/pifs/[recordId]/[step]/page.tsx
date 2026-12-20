@@ -239,11 +239,11 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
   return (
     <div className="flex max-w-5xl flex-col gap-5">
       <div className="flex flex-col gap-2">
-        <Link href="/dashboard/pifs" className="text-sm text-ink/60 hover:underline">
+        <Link href="/dashboard/pifs" className="text-sm text-muted hover:underline">
           ← My PIF Library
         </Link>
-        <h1 className="text-2xl font-semibold">
-          {product.name} <span className="text-ink/50">· {MARKET[record.market]} PIF</span>
+        <h1 className="text-3xl">
+          {product.name} <span className="text-muted">· {MARKET[record.market]} PIF</span>
         </h1>
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadges {...record} />
@@ -252,7 +252,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
           )}
         </div>
         {record.last_autosaved_at && (
-          <p className="text-xs text-ink/50">
+          <p className="text-xs text-muted">
             Last saved{' '}
             {new Intl.DateTimeFormat('en-GB', {
               dateStyle: 'medium',
@@ -304,7 +304,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
               );
             })()}
           {step === 3 && bundle.ingredients && (
-            <p className="mt-3 text-sm text-ink/70">
+            <p className="mt-3 text-sm text-muted">
               The selected version has {plural(bundle.ingredients.length, 'ingredient', 'ingredients')}.{' '}
               <Link
                 className="underline"
@@ -327,7 +327,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
       {STEP_DOCUMENTS[step] && (
         <Card title="Documents">
           {step === 5 && (
-            <p className="mb-3 text-sm text-ink/70" data-testid="cpsr-detail">
+            <p className="mb-3 text-sm text-muted" data-testid="cpsr-detail">
               {CPSR_DETAIL[record.cpsr_status]} The CPSR must be completed and signed by a suitably qualified safety
               assessor. PIF Studio never writes, changes or approves a CPSR; your uploaded file is stored exactly as
               received.
@@ -361,7 +361,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
               </ActionForm>
             }
           >
-            <p className="mb-4 text-sm text-ink/70">{SUPPLIED_EXPLANATION}</p>
+            <p className="mb-4 text-sm text-muted">{SUPPLIED_EXPLANATION}</p>
             {Object.keys(SECTION_TITLE).map((sec) => {
               const rows = evaluation.results.filter((r) => r.section === sec);
               if (!rows.length) return null;
@@ -374,12 +374,12 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
                         <span
                           className={
                             r.outcome === 'pass'
-                              ? 'text-moss'
+                              ? 'text-sage-800'
                               : r.severity === 'blocking'
                                 ? 'text-red-800'
                                 : r.severity === 'warning'
                                   ? 'text-amber-800'
-                                  : 'text-ink/60'
+                                  : 'text-muted'
                           }
                         >
                           {r.outcome === 'pass'
@@ -403,7 +403,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
             })}
           </Card>
           <Card title="Draft preview">
-            <p className="mb-3 text-sm text-ink/70">
+            <p className="mb-3 text-sm text-muted">
               A watermarked preview of the information entered so far. It is not stored and is not a Product Information
               File.
             </p>
@@ -415,7 +415,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
             <Suspense fallback={null}>
               <CreditSummaryCard />
             </Suspense>
-            <Suspense fallback={<p className="mt-4 text-sm text-ink/60">Checking what this generation involves…</p>}>
+            <Suspense fallback={<p className="mt-4 text-sm text-muted">Checking what this generation involves…</p>}>
               <GenerateCard orgId={org.organisationId} recordId={recordId} canEdit={editable} />
             </Suspense>
             <p className="mt-4 text-sm">
@@ -431,7 +431,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
         {step > 1 ? (
           <Link
             href={`/dashboard/pifs/${recordId}/${step - 1}`}
-            className="rounded-md border border-ink/20 bg-white px-4 py-2 hover:bg-sage"
+            className="rounded-md border border-line-strong bg-white px-4 py-2 hover:bg-plum-50"
           >
             ← Back
           </Link>
@@ -439,7 +439,10 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
           <span />
         )}
         {step < 7 && (
-          <Link href={`/dashboard/pifs/${recordId}/${step + 1}`} className="rounded-md bg-ink px-4 py-2 text-paper">
+          <Link
+            href={`/dashboard/pifs/${recordId}/${step + 1}`}
+            className="rounded-md bg-plum-700 px-4 py-2 text-white"
+          >
             Next: {STEPS[step].title} →
           </Link>
         )}

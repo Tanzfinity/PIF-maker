@@ -35,7 +35,7 @@ export function ActionForm({
         </p>
       )}
       {state?.message && (
-        <p role="status" className="text-sm text-moss">
+        <p role="status" className="text-sm text-sage-800">
           {state.message}
         </p>
       )}

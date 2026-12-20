@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: 'Create your account' };
 export default function RegisterPage() {
   return (
     <>
-      <h1 className="text-2xl font-semibold">Create your free account</h1>
+      <h1 className="text-3xl">Create your free account</h1>
       <AuthForm
         action={register}
         submitLabel="Create account"

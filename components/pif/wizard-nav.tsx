@@ -22,14 +22,18 @@ export function WizardNav({
                 href={`/dashboard/pifs/${recordId}/${s.step}`}
                 aria-current={s.step === current ? 'step' : undefined}
                 className={`flex items-center gap-1.5 rounded-full border px-3 py-1 ${
-                  s.step === current ? 'border-ink bg-ink text-paper' : 'border-ink/15 bg-white hover:bg-sage'
+                  s.step === current
+                    ? 'border-plum-700 bg-plum-700 text-white'
+                    : 'border-line bg-white hover:bg-plum-50'
                 }`}
               >
                 <span>
                   {s.step}. {s.title}
                 </span>
                 {p && (
-                  <span className={s.step === current ? 'text-paper/80' : complete ? 'text-moss' : 'text-amber-800'}>
+                  <span
+                    className={s.step === current ? 'text-white/80' : complete ? 'text-sage-800' : 'text-amber-800'}
+                  >
                     {p.done}/{p.required}
                   </span>
                 )}

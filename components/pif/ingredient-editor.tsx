@@ -38,7 +38,7 @@ function toRow(i: Loose): Row {
   };
 }
 
-const cell = 'w-full rounded border border-ink/15 bg-white px-2 py-1 text-sm disabled:bg-paper';
+const cell = 'w-full rounded border border-line bg-white px-2 py-1 text-sm disabled:bg-ivory';
 
 export function IngredientEditor({
   formulationId,
@@ -102,16 +102,16 @@ export function IngredientEditor({
   }
 
   return (
-    <section className="rounded-lg border border-ink/10 bg-white p-6" aria-label="Ingredients">
+    <section className="rounded-lg border border-line bg-white p-6" aria-label="Ingredients">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-medium">Ingredients</h2>
-        <span className="text-xs text-ink/60" data-testid="concentration-total">
+        <span className="text-xs text-muted" data-testid="concentration-total">
           Total of numeric concentrations: {total.toFixed(4).replace(/\.?0+$/, '')}%
         </span>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[900px] text-left text-sm" data-testid="ingredients-table">
-          <thead className="text-xs text-ink/60">
+          <thead className="text-xs text-muted">
             <tr>
               <th className="w-8">#</th>
               <th>INCI name</th>
@@ -126,7 +126,7 @@ export function IngredientEditor({
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.key} className="align-top">
-                <td className="py-1 text-ink/50">{i + 1}</td>
+                <td className="py-1 text-muted">{i + 1}</td>
                 {(['inci_name', 'trade_name', 'cas_no'] as const).map((f) => (
                   <td key={f} className="p-1">
                     <input
@@ -173,7 +173,7 @@ export function IngredientEditor({
                   <td className="flex gap-1 p-1">
                     <button
                       type="button"
-                      className="px-1 text-ink/60"
+                      className="px-1 text-muted"
                       aria-label={`Move row ${i + 1} up`}
                       onClick={() => move(i, -1)}
                     >
@@ -181,7 +181,7 @@ export function IngredientEditor({
                     </button>
                     <button
                       type="button"
-                      className="px-1 text-ink/60"
+                      className="px-1 text-muted"
                       aria-label={`Move row ${i + 1} down`}
                       onClick={() => move(i, 1)}
                     >
@@ -204,13 +204,13 @@ export function IngredientEditor({
             ))}
           </tbody>
         </table>
-        {rows.length === 0 && <p className="py-3 text-sm text-ink/60">No ingredients yet.</p>}
+        {rows.length === 0 && <p className="py-3 text-sm text-muted">No ingredients yet.</p>}
       </div>
       {editable && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <button
             type="button"
-            className="rounded-md border border-ink/20 px-3 py-1.5 text-sm hover:bg-sage"
+            className="rounded-md border border-line-strong px-3 py-1.5 text-sm hover:bg-plum-50"
             onClick={() => {
               setRows((rs) => [...rs, toRow({})]);
               setDirty(true);
@@ -218,7 +218,7 @@ export function IngredientEditor({
           >
             Add ingredient
           </button>
-          <label className="cursor-pointer rounded-md border border-ink/20 px-3 py-1.5 text-sm hover:bg-sage">
+          <label className="cursor-pointer rounded-md border border-line-strong px-3 py-1.5 text-sm hover:bg-plum-50">
             Import CSV
             <input
               type="file"
@@ -231,17 +231,17 @@ export function IngredientEditor({
             type="button"
             disabled={pending || !dirty || status?.kind === 'conflict'}
             onClick={save}
-            className="rounded-md bg-ink px-4 py-1.5 text-sm text-paper disabled:opacity-60"
+            className="rounded-md bg-plum-700 px-4 py-1.5 text-sm text-white disabled:opacity-60"
           >
             {pending ? 'Saving…' : 'Save ingredients'}
           </button>
-          {dirty && <span className="text-xs text-ink/60">Unsaved changes</span>}
+          {dirty && <span className="text-xs text-muted">Unsaved changes</span>}
         </div>
       )}
       {status && (
         <p
           role={status.kind === 'ok' ? 'status' : 'alert'}
-          className={`mt-3 text-sm ${status.kind === 'ok' ? 'text-moss' : 'text-red-700'}`}
+          className={`mt-3 text-sm ${status.kind === 'ok' ? 'text-sage-800' : 'text-red-700'}`}
         >
           {status.text}
           {status.kind === 'conflict' && (
@@ -251,7 +251,7 @@ export function IngredientEditor({
           )}
         </p>
       )}
-      <p className="mt-3 text-xs text-ink/60">
+      <p className="mt-3 text-xs text-muted">
         CSV import: a header row with “INCI name” and optionally “Trade name”, “CAS no”, “Concentration”, “Function” and
         “Supplier”. Nothing is sent anywhere until you save.
       </p>

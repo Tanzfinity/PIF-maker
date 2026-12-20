@@ -46,8 +46,8 @@ export function AiConsentPanel({
           ? 'The assistant is available on this platform for the data your organisation agrees to below.'
           : 'AI processing is switched off on this platform. No document is sent to any AI service.'}
       </p>
-      <p className="mb-3 text-xs text-ink/60">Notice version {AI_DISCLOSURE_VERSION} (draft, awaiting legal review).</p>
-      <ul className="mb-4 list-disc pl-5 text-sm text-ink/80">
+      <p className="mb-3 text-xs text-muted">Notice version {AI_DISCLOSURE_VERSION} (draft, awaiting legal review).</p>
+      <ul className="mb-4 list-disc pl-5 text-sm text-ink">
         {AI_DISCLOSURE_POINTS.map((p) => (
           <li key={p}>{p}</li>
         ))}
@@ -57,7 +57,7 @@ export function AiConsentPanel({
           const c = consents.find((x) => x.scope === scope && !x.withdrawn_at);
           const current = c?.disclosure_version === AI_DISCLOSURE_VERSION;
           return (
-            <div key={scope} className="rounded border border-ink/10 p-3" data-testid={`consent-${scope}`}>
+            <div key={scope} className="rounded border border-line p-3" data-testid={`consent-${scope}`}>
               <div className="mb-1 flex flex-wrap items-center gap-2">
                 <h3 className="text-sm font-medium">{AI_SCOPE_TEXT[scope].title}</h3>
                 {c && current ? (
@@ -68,7 +68,7 @@ export function AiConsentPanel({
                   <Badge>Not agreed</Badge>
                 )}
               </div>
-              <p className="mb-2 text-sm text-ink/70">{AI_SCOPE_TEXT[scope].body}</p>
+              <p className="mb-2 text-sm text-muted">{AI_SCOPE_TEXT[scope].body}</p>
               {isAdmin ? (
                 c && current ? (
                   <ActionForm action={withdrawAiConsent} className="flex flex-col gap-2">
@@ -92,7 +92,7 @@ export function AiConsentPanel({
                   </ActionForm>
                 )
               ) : (
-                <p className="text-xs text-ink/60">Only an owner or admin can change this.</p>
+                <p className="text-xs text-muted">Only an owner or admin can change this.</p>
               )}
             </div>
           );

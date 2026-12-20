@@ -25,7 +25,7 @@ type SaveState =
 
 const AUTOSAVE_MS = 1200;
 const control =
-  'rounded-md border border-ink/20 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-moss focus:ring-2 focus:ring-moss/30 disabled:bg-paper disabled:text-ink/60';
+  'rounded-md border border-line-strong bg-white px-3 py-2 text-sm font-normal outline-none focus:border-plum-600 focus:ring-2 focus:ring-lavender disabled:bg-ivory disabled:text-muted';
 
 /**
  * One wizard step with autosave. Saves are sequential and carry the revision this browser last
@@ -148,7 +148,7 @@ export function StepForm({
               />
               <span>{f.label}</span>
             </label>
-            {f.hint && <span className="text-xs text-ink/60">{f.hint}</span>}
+            {f.hint && <span className="text-xs text-muted">{f.hint}</span>}
           </div>
         ) : f.kind === 'checkboxes' ? (
           <fieldset key={f.name} className="flex flex-col gap-1 text-sm font-medium" data-testid={`field-${f.name}`}>
@@ -175,7 +175,7 @@ export function StepForm({
                 );
               })}
             </div>
-            {f.hint && <span className="text-xs font-normal text-ink/60">{f.hint}</span>}
+            {f.hint && <span className="text-xs font-normal text-muted">{f.hint}</span>}
           </fieldset>
         ) : (
           <label key={f.name} className="flex flex-col gap-1 text-sm font-medium">
@@ -222,7 +222,7 @@ export function StepForm({
                 onBlur={() => void flush()}
               />
             )}
-            {f.hint && <span className="text-xs font-normal text-ink/60">{f.hint}</span>}
+            {f.hint && <span className="text-xs font-normal text-muted">{f.hint}</span>}
             {fieldError(f.name, f.label) && (
               <span role="alert" className="text-xs font-normal text-red-700" data-testid={`field-error-${f.name}`}>
                 {fieldError(f.name, f.label)}
@@ -233,9 +233,9 @@ export function StepForm({
       )}
       {editable && (
         <div aria-live="polite" className="min-h-5 text-xs" data-testid="autosave-status">
-          {state.kind === 'dirty' && <span className="text-ink/60">Unsaved changes…</span>}
-          {state.kind === 'saving' && <span className="text-ink/60">Saving…</span>}
-          {state.kind === 'saved' && <span className="text-moss">All changes saved at {state.at}</span>}
+          {state.kind === 'dirty' && <span className="text-muted">Unsaved changes…</span>}
+          {state.kind === 'saving' && <span className="text-muted">Saving…</span>}
+          {state.kind === 'saved' && <span className="text-sage-800">All changes saved at {state.at}</span>}
           {state.kind === 'error' && (
             <span role="alert" className="text-red-700">
               {state.text}{' '}

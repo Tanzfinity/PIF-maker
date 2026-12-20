@@ -19,11 +19,11 @@ async function LinkError({ searchParams }: { searchParams: PageProps<'/forgot-pa
 export default function ForgotPasswordPage({ searchParams }: PageProps<'/forgot-password'>) {
   return (
     <>
-      <h1 className="text-2xl font-semibold">Reset your password</h1>
+      <h1 className="text-3xl">Reset your password</h1>
       <Suspense fallback={null}>
         <LinkError searchParams={searchParams} />
       </Suspense>
-      <p className="text-sm text-ink/70">
+      <p className="text-sm text-muted">
         Enter the email address of your account. We will send a link to choose a new password.
       </p>
       <AuthForm

@@ -41,7 +41,7 @@ export default async function ProductPage({ params }: PageProps<'/dashboard/prod
   }[];
   return (
     <div className="flex max-w-4xl flex-col gap-6">
-      <Link href="/dashboard/products" className="text-sm text-ink/60 hover:underline">
+      <Link href="/dashboard/products" className="text-sm text-muted hover:underline">
         ← My Products
       </Link>
       <PageTitle>{p.name}</PageTitle>
@@ -99,17 +99,17 @@ export default async function ProductPage({ params }: PageProps<'/dashboard/prod
       <Card title="Formulations">
         <ul className="flex flex-col gap-2 text-sm" data-testid="formulations">
           {fl.map((f) => (
-            <li key={f.id} className="flex items-center justify-between border-b border-ink/5 py-2">
+            <li key={f.id} className="flex items-center justify-between border-b border-line py-2">
               <Link href={`/dashboard/products/${p.id}/formulations/${f.id}`} className="font-medium hover:underline">
                 Version {f.version_no}
                 {f.version_label ? ` — ${f.version_label}` : ''}
               </Link>
-              <span className="text-ink/60">
+              <span className="text-muted">
                 {f.ingredients[0]?.count ?? 0} ingredients · {f.status === 'locked' ? 'Locked' : 'Draft'}
               </span>
             </li>
           ))}
-          {fl.length === 0 && <li className="text-ink/60">No formulation yet.</li>}
+          {fl.length === 0 && <li className="text-muted">No formulation yet.</li>}
         </ul>
         {canEdit && (
           <ActionForm
@@ -141,14 +141,14 @@ export default async function ProductPage({ params }: PageProps<'/dashboard/prod
       <Card title="PIFs for this product">
         <ul className="flex flex-col gap-2 text-sm" data-testid="product-pifs">
           {(records ?? []).map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/5 py-2">
+            <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2">
               <Link href={`/dashboard/pifs/${r.id}/1`} className="font-medium hover:underline">
                 {r.market} PIF
               </Link>
               <StatusBadges {...r} />
             </li>
           ))}
-          {(records ?? []).length === 0 && <li className="text-ink/60">No PIF started.</li>}
+          {(records ?? []).length === 0 && <li className="text-muted">No PIF started.</li>}
         </ul>
         {canEdit && (
           <ActionForm action={createPifRecord} className="mt-4 flex items-end gap-3" testId="new-pif">

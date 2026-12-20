@@ -55,7 +55,7 @@ type SuggestionRow = SuggestionFact & {
 function EvidenceList({ evidence, names }: { evidence: Evidence[]; names: Record<string, string> }) {
   if (!evidence.length) return null;
   return (
-    <ul className="mt-1 flex flex-col gap-1 text-xs text-ink/70">
+    <ul className="mt-1 flex flex-col gap-1 text-xs text-muted">
       {evidence.map((e, i) => (
         <li key={i}>
           Source: {names[e.document_id] ?? 'document'}, page {e.page}: <q className="italic">{e.quote}</q>
@@ -95,7 +95,7 @@ function NoteBody({ proposed }: { proposed: Record<string, unknown> }) {
           <ul className="list-disc pl-5">
             {(proposed.points as { point: string; page: number }[]).map((p, i) => (
               <li key={i}>
-                {p.point} <span className="text-xs text-ink/60">(page {p.page})</span>
+                {p.point} <span className="text-xs text-muted">(page {p.page})</span>
               </li>
             ))}
           </ul>
@@ -212,7 +212,7 @@ export default async function AssistantPage({ params }: PageProps<'/dashboard/pi
             AI processing is switched off on this platform. You can complete everything manually.
           </p>
         )}
-        <p className="mt-2 text-xs text-ink/60">
+        <p className="mt-2 text-xs text-muted">
           Agreements in place:{' '}
           {consentScopes.size
             ? [...consentScopes]
@@ -227,16 +227,16 @@ export default async function AssistantPage({ params }: PageProps<'/dashboard/pi
       </Card>
 
       <Card title="Documents">
-        {docs.length === 0 && <p className="text-sm text-ink/60">No available documents in this PIF yet.</p>}
+        {docs.length === 0 && <p className="text-sm text-muted">No available documents in this PIF yet.</p>}
         <ul className="flex flex-col gap-4">
           {docs.map((d) => {
             const tasks = (Object.keys(TASKS) as TaskId[]).filter((t) => TASKS[t].kinds.includes(d.kind));
             const isCpsr = d.kind === 'cpsr';
             return (
-              <li key={d.id} className="border-b border-ink/5 pb-3" data-testid={`ai-doc-${d.original_filename}`}>
+              <li key={d.id} className="border-b border-line pb-3" data-testid={`ai-doc-${d.original_filename}`}>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span className="font-medium">{d.original_filename}</span>
-                  <span className="text-ink/60">{DOCUMENT_KIND_LABEL[d.kind] ?? d.kind.replaceAll('_', ' ')}</span>
+                  <span className="text-muted">{DOCUMENT_KIND_LABEL[d.kind] ?? d.kind.replaceAll('_', ' ')}</span>
                   {d.confidentiality === 'confidential_formulation' && (
                     <Badge tone="warning">Confidential formulation</Badge>
                   )}
@@ -259,7 +259,7 @@ export default async function AssistantPage({ params }: PageProps<'/dashboard/pi
                   </ActionForm>
                 )}
                 {!isCpsr && !isAiReadable(d.mime_type) && (
-                  <p className="mt-1 text-xs text-ink/60">
+                  <p className="mt-1 text-xs text-muted">
                     The assistant cannot read this file type (it reads PDFs with text and CSV files).
                   </p>
                 )}
@@ -286,7 +286,7 @@ export default async function AssistantPage({ params }: PageProps<'/dashboard/pi
       </Card>
 
       <Card title="Suggestions to review">
-        {fieldSuggestions.length === 0 && <p className="text-sm text-ink/60">No suggestions waiting for review.</p>}
+        {fieldSuggestions.length === 0 && <p className="text-sm text-muted">No suggestions waiting for review.</p>}
         <ul className="flex flex-col gap-4" data-testid="suggestions">
           {fieldSuggestions.map((s) => {
             const current =
@@ -297,12 +297,12 @@ export default async function AssistantPage({ params }: PageProps<'/dashboard/pi
                 ? `Step ${s.target_step} (${STEPS[(s.target_step ?? 1) - 1]?.title}) · ${s.label}`
                 : `Ingredient for the formulation · ${s.label}`;
             return (
-              <li key={s.id} className="rounded border border-ink/10 p-3" data-testid="suggestion">
+              <li key={s.id} className="rounded border border-line p-3" data-testid="suggestion">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <Badge tone="info">AI-proposed</Badge>
                   <span className="font-medium">{where}</span>
                   {s.confidence !== null && (
-                    <span className="text-xs text-ink/60">confidence {Math.round(Number(s.confidence) * 100)} %</span>
+                    <span className="text-xs text-muted">confidence {Math.round(Number(s.confidence) * 100)} %</span>
                   )}
                 </div>
                 {s.target === 'ingredient' ? (
@@ -330,7 +330,7 @@ export default async function AssistantPage({ params }: PageProps<'/dashboard/pi
                       <input type="hidden" name="suggestion_id" value={s.id} />
                       <input type="hidden" name="decision" value="accept" />
                       {s.target === 'section_field' && (
-                        <label className="flex flex-col gap-1 text-xs text-ink/70">
+                        <label className="flex flex-col gap-1 text-xs text-muted">
                           Value to save (you can edit it)
                           <Textarea name="value" defaultValue={String(s.proposed)} rows={2} maxLength={10000} />
                         </label>
@@ -364,14 +364,14 @@ export default async function AssistantPage({ params }: PageProps<'/dashboard/pi
       </Card>
 
       <Card title="Notes from your documents">
-        {notes.length === 0 && <p className="text-sm text-ink/60">No notes.</p>}
+        {notes.length === 0 && <p className="text-sm text-muted">No notes.</p>}
         <ul className="flex flex-col gap-3" data-testid="notes">
           {notes.map((n) => (
-            <li key={n.id} className="rounded border border-ink/10 p-3" data-testid="note">
+            <li key={n.id} className="rounded border border-line p-3" data-testid="note">
               <div className="mb-1 flex items-center gap-2 text-sm">
                 <Badge tone="info">AI-assisted</Badge>
                 <span className="font-medium">{n.label}</span>
-                {n.source_document_id && <span className="text-xs text-ink/60">{names[n.source_document_id]}</span>}
+                {n.source_document_id && <span className="text-xs text-muted">{names[n.source_document_id]}</span>}
               </div>
               <NoteBody proposed={n.proposed as Record<string, unknown>} />
               <EvidenceList evidence={n.evidence} names={names} />
@@ -398,12 +398,12 @@ export default async function AssistantPage({ params }: PageProps<'/dashboard/pi
       </Card>
 
       <Card title="Consistency between your documents and records">
-        <p className="mb-2 text-xs text-ink/60">
+        <p className="mb-2 text-xs text-muted">
           Checked by fixed rules, not by AI. These are differences to look at; PIF Studio does not decide which value is
           right.
         </p>
         {findings.length === 0 ? (
-          <p className="text-sm text-ink/60">No differences found in the information read so far.</p>
+          <p className="text-sm text-muted">No differences found in the information read so far.</p>
         ) : (
           <ul className="flex flex-col gap-2 text-sm" data-testid="consistency">
             {findings.map((f, i) => (
@@ -416,15 +416,15 @@ export default async function AssistantPage({ params }: PageProps<'/dashboard/pi
       </Card>
 
       <Card title="What is still missing, and why it is needed">
-        <p className="mb-2 text-xs text-ink/60">{EXPLANATION_STATUS}</p>
+        <p className="mb-2 text-xs text-muted">{EXPLANATION_STATUS}</p>
         {missing.length === 0 ? (
-          <p className="text-sm text-ink/60">No missing items found by the completeness check.</p>
+          <p className="text-sm text-muted">No missing items found by the completeness check.</p>
         ) : (
           <ul className="flex flex-col gap-2 text-sm" data-testid="explanations">
             {missing.map((r) => (
               <li key={r.code}>
                 <span className="font-medium">{r.message}</span>{' '}
-                <span className="text-ink/70">{explainRule(r.code, record.market as Market)}</span>
+                <span className="text-muted">{explainRule(r.code, record.market as Market)}</span>
               </li>
             ))}
           </ul>
@@ -433,7 +433,7 @@ export default async function AssistantPage({ params }: PageProps<'/dashboard/pi
 
       {withdrawn.length > 0 && (
         <Card title="Suggestions without current evidence">
-          <p className="mb-2 text-xs text-ink/60">
+          <p className="mb-2 text-xs text-muted">
             These can no longer be accepted. They are kept, not deleted, and become available again if the source
             document does.
           </p>

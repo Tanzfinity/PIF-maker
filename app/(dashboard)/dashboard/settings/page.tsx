@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { ActionForm } from '@/components/forms/action-form';
+import { ButtonLink } from '@/components/ui/button-link';
 import { Badge, Button, Card, Field, PageTitle, Textarea } from '@/components/ui/form';
 import { hasRole } from '@/lib/auth/session';
 import { serverEnv } from '@/lib/config';
@@ -82,7 +83,18 @@ export default async function SettingsPage() {
 
   return (
     <div className="flex max-w-4xl flex-col gap-6">
-      <PageTitle>Settings</PageTitle>
+      <PageTitle description="Organisation settings, assistant consent, storage, data export and account closure.">
+        Settings
+      </PageTitle>
+
+      <Card title="Your account">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted">Your name and password are managed on your account page.</p>
+          <ButtonLink href="/dashboard/settings/account" variant="secondary">
+            Manage your account
+          </ButtonLink>
+        </div>
+      </Card>
 
       <OrgSelector memberships={memberships} selected={selected} />
       {selected && ai && (
@@ -100,14 +112,14 @@ export default async function SettingsPage() {
         <p className="text-sm" data-testid="storage-usage">
           {mb(used)} used of {mb(quota)} included storage.
         </p>
-        <p className="mt-1 text-xs text-ink/60">
+        <p className="mt-1 text-xs text-muted">
           The storage allowance is a provisional figure and may change before launch. Generated PIFs do not count
           towards it.
         </p>
       </Card>
 
       <Card title="Export your data">
-        <p className="mb-3 text-sm text-ink/70">
+        <p className="mb-3 text-sm text-muted">
           A ZIP file with your business, product, formulation and PIF data (as JSON) and every original document exactly
           as uploaded, with its SHA-256 checksum. Owners and admins can request it; the download link works for{' '}
           {serverEnv().EXPORT_LINK_DAYS} days.
@@ -121,7 +133,7 @@ export default async function SettingsPage() {
             </ActionForm>
             <ul className="mt-4 flex flex-col gap-2 text-sm" data-testid="exports">
               {exports.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/5 py-2">
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2">
                   <span>
                     Requested {fmt(r.created_at)} · {REQUEST_STATUS[r.status] ?? r.status}
                     {r.export_size_bytes ? ` · ${mb(r.export_size_bytes)}` : ''}
@@ -137,12 +149,12 @@ export default async function SettingsPage() {
             </ul>
           </>
         ) : (
-          <p className="text-sm text-ink/60">Ask an owner or admin of your organisation to request an export.</p>
+          <p className="text-sm text-muted">Ask an owner or admin of your organisation to request an export.</p>
         )}
       </Card>
 
       <Card title="Close your account">
-        <p className="text-sm text-ink/70">
+        <p className="text-sm text-muted">
           Closing an account is separate from deleting documents. PIF documentation may have to be kept for ten years
           after the last batch of a product is placed on the market, and billing records for the statutory accounting
           period. A closure request is recorded now; no data is deleted until the retention policy has been reviewed by
@@ -174,16 +186,16 @@ export default async function SettingsPage() {
             </div>
           </ActionForm>
         ) : (
-          <p className="mt-3 text-sm text-ink/60">Only an owner can request account closure.</p>
+          <p className="mt-3 text-sm text-muted">Only an owner can request account closure.</p>
         )}
       </Card>
 
       <Card title="How long information is kept">
-        <p className="mb-3 text-sm text-ink/70">
+        <p className="mb-3 text-sm text-muted">
           These policies are proposals pending legal review. Nothing is deleted automatically.
         </p>
         <table className="w-full text-left text-sm" data-testid="retention-policies">
-          <thead className="text-xs text-ink/60">
+          <thead className="text-xs text-muted">
             <tr>
               <th className="py-1">Information</th>
               <th>Proposed handling</th>
@@ -192,7 +204,7 @@ export default async function SettingsPage() {
           </thead>
           <tbody>
             {(policies ?? []).map((p) => (
-              <tr key={p.key} className="border-t border-ink/5 align-top">
+              <tr key={p.key} className="border-t border-line align-top">
                 <td className="py-2">{String(p.key).replaceAll('_', ' ')}</td>
                 <td className="py-2">
                   {p.description}
