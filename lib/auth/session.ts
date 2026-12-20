@@ -6,7 +6,6 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
 import { userClient } from '@/lib/database/server';
-import { serviceClient } from '@/lib/database/service';
 import { platformAdminDecision } from '@/lib/auth/admin';
 
 export type Role = 'viewer' | 'editor' | 'admin' | 'owner';
@@ -64,12 +63,12 @@ export async function requireOrgRole(organisationId: string, role: Role) {
 }
 
 /**
- * Platform administrators: listed in platform_admins and signed in with a second factor in this
- * session (aal2). Anything else is refused (lib/auth/admin.ts).
+ * Platform administrators: the database decides (public.platform_admin_session_status: listed, live
+ * aal2 session with the pinned TOTP factor). Anything else is refused (lib/auth/admin.ts).
  */
 export async function requirePlatformAdmin() {
   const user = await requireUser();
-  const decision = await platformAdminDecision(await userClient(), serviceClient());
+  const decision = await platformAdminDecision(await userClient());
   if (!decision.allowed || decision.userId !== user.id) {
     throw new Error(decision.allowed ? 'FORBIDDEN' : decision.reason === 'mfa_required' ? 'MFA_REQUIRED' : 'FORBIDDEN');
   }
