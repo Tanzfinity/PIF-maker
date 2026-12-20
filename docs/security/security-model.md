@@ -42,12 +42,16 @@ the missing filter was fixed in Stage 1).
 **Platform administrators** (`platform_admins`) are separate from customer roles:
 
 - `requirePlatformAdmin()` requires a `platform_admins` row **and** an `aal2` session (a TOTP
-  factor verified in this session; `lib/auth/admin.ts`). A password-only session is refused. Tested
-  against the local Auth server (`tests/integration/db/auth-security.test.ts`). There is no admin
+  factor verified in this session; `lib/auth/admin.ts`). A password-only session is refused. Since
+  Batch 1 (migration 3890, L-1) the decision is the database's `platform_admin_session_status()`:
+  the live session must also use the administrator's **pinned** factor, as for the privileged
+  operations. Tested against the local Auth server (`tests/integration/db/auth-security.test.ts`,
+  `tests/integration/db/n10-session-status.test.ts`). There is no admin
   console yet (a later stage); TOTP enrolment is enabled in the local Auth configuration and must be
   enabled on the hosted project.
-- The admin console uses the service client, and every admin view of customer documents writes
-  an audit entry.
+- The admin console (planned, Batch 3, not authorised) is to use the service client for reads,
+  and every admin view of customer documents is to write an audit entry. Since Batch 1 the service
+  client cannot write tables directly.
 - Credit adjustments and job requeue or cancel require a reason and are audited.
 - **N10-1 (migration 3880; implemented locally, not accepted, not applied to any hosted database).**
   The five privileged database operations (`admin_adjust_credits`, `cancel_job`, `requeue_job`,
@@ -60,10 +64,48 @@ the missing filter was fixed in Stage 1).
   then the registry row are locked `FOR SHARE`. Each successful call writes one
   `admin.privileged_call` audit row in the same transaction, with SHA-256 hashes instead of raw
   session or factor ids (OQ-7). Business bodies are unchanged in `app.*_impl`, executable by the
-  database owner only. `service_role` has **no** execution path and may only read
-  `platform_admins`; pins, grants and revocations are owner-only and recorded in the append-only
-  `platform_admin_changes`. Default privileges are revoked explicitly from `service_role` and
-  checked by effective privilege at the end of the migration (S0-1).
+  database owner only. `service_role` has no EXECUTE on the five operations or their bodies and may
+  only read `platform_admins`; pins, grants and revocations are owner-only and recorded in the
+  append-only `platform_admin_changes`. Default privileges are revoked explicitly from
+  `service_role` and checked by effective privilege at the end of the migration (S0-1).
+  *Correction (Batch 1):* an earlier version of this paragraph said `service_role` had "no
+  execution path" to the five operations without qualification. That was true of EXECUTE only:
+  until migration 3890 `service_role` still held direct INSERT, UPDATE and DELETE on most public
+  tables (open finding M-1), could insert forged audit rows (M-2) and could execute
+  `app.is_platform_admin` (M-3), and the application's page gate did not check the pinned factor
+  (L-1).
+- **Batch 1 (migration 3890; implemented locally, not yet verified on a database, not accepted, not
+  applied to any hosted database).** Least privilege for `service_role` and the page gate:
+  - *M-1:* `service_role` loses INSERT, UPDATE and DELETE on every table and view in `public` and
+    keeps SELECT (except `platform_admin_changes`, closed since 3880). The default privileges of
+    `postgres` (schema `public` and global) no longer give these rights to later tables; the
+    migration proves both with a probe table. Every legitimate server write already goes through a
+    SECURITY DEFINER function owned by `postgres`. Not covered: default privileges of other roles
+    (for example `supabase_admin`, which the migrations cannot change), sequence privileges, and
+    REFERENCES, TRIGGER and MAINTAIN on tables (not revoked; listed for an owner decision).
+  - *M-2:* direct audit and history inserts are refused to every API role (the general revoke), and
+    a row-level `BEFORE DELETE` trigger (`audit_logs_no_delete`) refuses deletion of audit rows for
+    every role, the owner included. Audit rows are written by `app.audit` and the change triggers.
+  - *M-3:* `service_role` loses EXECUTE on `app.is_platform_admin(uuid)`. A regression guard in the
+    postcondition fails the migration if any function in `public` or `app` that `anon`,
+    `authenticated` or `service_role` can execute takes an argument named like an administrator id
+    (`^p_(platform_)?admin(_id|_user|_user_id)?$`, case-insensitive) or calls `is_platform_admin(`.
+    A static test (`tests/unit/migration-3890-static.test.ts`) lists every such definition in the
+    migration files, so a new one fails until reviewed. *Limits:* detection is by argument name and
+    body text. A renamed argument (for example `p_staff`), an indirect call through another
+    function, or dynamic SQL (`execute format(...)`) is not detected; review of new privileged
+    functions stays necessary. The guard runs only when a migration that contains it is applied.
+  - *L-1:* `public.platform_admin_session_status()` (SECURITY DEFINER, VOLATILE because the helper
+    takes `FOR SHARE` locks, no argument, `authenticated` only) runs
+    `app.require_platform_admin_session()` and returns true or false; it writes no audit row.
+    `lib/auth/admin.ts` uses it with the user's own session and no longer reads `platform_admins`
+    through the service client. There is still no Admin Console.
+  - Configuration: `graphql_public` is no longer exposed by the API; Auth e-mail `max_frequency` is
+    60 s (local `supabase/config.jsonc`; hosted settings are separate and not changed).
+  - Rollback: development only, behind `pif.allow_pre_3890_rollback = 'development'`; it restores
+    the recorded pre-3890 privileges exactly and therefore re-opens M-1 to M-3. The 3880 rollback
+    refuses while 3890 is applied.
+  M-1, M-2, M-3 and L-1 are recorded as resolved only after the database tests pass in CI.
 - **Timeouts (S0-5).** Through PostgREST a privileged call runs under `statement_timeout = 8s`
   (`authenticated`) and `lock_timeout = 8s` (`authenticator`). A lock not obtained in time raises
   `55P03` or `57014`; the transaction rolls back with no audit row and no business change. The
@@ -77,7 +119,9 @@ the missing filter was fixed in Stage 1).
 1. **RLS** on every customer table via `app.has_org_role` (the main IDOR defence).
 2. **Server Actions** re-check the role with `requireOrgRole`.
 3. **SQL functions** for credits, billing and jobs re-check membership and run in one transaction.
-   `EXECUTE` is granted only to `service_role`.
+   `EXECUTE` is granted only to `service_role` (the platform-admin operations and the session
+   check: `authenticated` only, N10-1 and Batch 1). Since Batch 1 these functions are the only way
+   `service_role` can change data in `public`.
 4. **Storage policies**: the first path segment must be a member organisation. All buckets are
    private. Downloads use **60-second signed URLs** issued after an RLS-checked lookup.
 
@@ -91,7 +135,7 @@ the missing filter was fixed in Stage 1).
 | Webhook spoofing or replay | Signature on the raw body, timestamp tolerance, `stripe_events` dedupe |
 | Forged job execution | `/api/jobs/run` and `/api/cron/tick` need an HMAC-signed request (internal secret; Vercel's `CRON_SECRET` for cron). Job IDs alone give no access. Handlers re-load all state from the DB. |
 | Stale worker overwriting results | Lease tokens on `complete_job` / `fail_job` |
-| Service-role key leak | `server-only` module, lint ban, never `NEXT_PUBLIC_*`, env scoped per environment, rotation runbook |
+| Service-role key leak | `server-only` module, lint ban, never `NEXT_PUBLIC_*`, env scoped per environment. Since Batch 1 (3890) a leaked key cannot write public tables directly, forge or delete audit rows, or call the privileged operations; it can still read every public table, call the server's SECURITY DEFINER functions (including the billing functions that record webhook outcomes and grant credits) and use the Auth admin API (key custody stays essential). A key rotation runbook is **not yet written** (pre-launch item). |
 | Malicious uploads | Quarantine bucket, 25 MB cap, magic-byte MIME check, allow-list (PDF, PNG, JPEG, DOCX, XLSX, CSV), malware scan before promotion, page cap, downloads as `attachment` only |
 | Prompt injection | No tools, data-delimited input, schema-constrained output, human confirmation, output escaped, red-team fixtures |
 | Confidential formulations leaving the platform | Platform AI gate (default off), per-organisation consent per scope, per-document AI exclusion (default on for confidential documents), stateless calls, no content in logs (`ai-data-processing.md`) |

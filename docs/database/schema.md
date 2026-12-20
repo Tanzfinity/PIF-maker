@@ -139,7 +139,7 @@ migrations (`20261215001000`). The checker that evaluates them is `lib/regulator
 | Table | Notes |
 |---|---|
 | `jobs` | Generic queue. See `overview.md` §4 for columns, leases, retries and dead-letter handling. Index `(status, run_after)`; `idempotency_key unique`. |
-| `audit_logs` | `organisation_id?`, `actor_user_id`, `actor_type` (`user`,`admin`,`system`,`stripe`), `action`, `target_table`, `target_id`, `metadata`, `ip_hash`. Append-only. |
+| `audit_logs` | `organisation_id?`, `actor_user_id`, `actor_type` (`user`,`admin`,`system`,`stripe`), `action`, `target_table`, `target_id`, `metadata`, `ip_hash`. Append-only (UPDATE and, since 3890, DELETE refused by row triggers; TRUNCATE by a statement trigger). |
 | `change_history` | `organisation_id`, `table_name`, `row_id`, `operation` (`insert`,`update`,`delete`), `changed_fields text[]`, `old_values jsonb`, `new_values jsonb` (changed fields only), `actor_user_id`, `created_at`. Written by triggers on products, product_formulations, ingredients, pif_records, pif_sections and responsible_persons. Append-only; members can read. |
 | `ai_usage_events` | `organisation_id`, `engine`, `model`, `prompt_version`, tokens, `cost_micro_gbp`, `latency_ms`, `document_id`, `pif_record_id`, `cache_hit`, `outcome`; M3 adds `scope`, `provider`, `provider_called`, `injection_suspected`, `actor_user_id`, `finished_at`; migration 1600 adds `reserved_cost_micro_gbp` (worst-case cost held while a run is open). Metadata only, never content. Cannot name a CPSR or generated PIF for a run or cache hit (D24 trigger). |
 | `ai_suggestions` (PIF area, M3) | `organisation_id`, `pif_record_id`, `formulation_id`, `extraction_id`, `source_document_id`, `engine`, `target` (`section_field`, `ingredient`, `note`), `target_step`, `target_field` (whitelisted by `app.ai_section_field_allowed`), `label`, `proposed`, `base_value`, `evidence` (document, page, quote), `confidence`, `flags`, `status` (`proposed`, `accepted`, `rejected`, `superseded`), `decided_by`, `decided_at`, `decision_replaced_existing`; migration 1600 adds `evidence_state` (`current`, `source_replaced`, `source_removal_requested`, `source_unavailable`) and `evidence_state_changed_at`, kept in step with the source documents by trigger; a proposal without current evidence cannot be accepted. Viewer read; writes only through service functions. |
@@ -225,7 +225,7 @@ use 60-second signed URLs issued after a SHA-256 re-check.
   `app.plan_change_json`, `app.plan_change_owner_audit`. No function writes credits, the ledger,
   lots or allowances. Switch row `plan_changes` (off) in `app.feature_flags`.
 - Jobs: `enqueue_job`, `claim_jobs`, `complete_job`, `fail_job`, `requeue_job`, `cancel_job`.
-- N10-1 (migration 3880; implemented locally, not accepted): `admin_adjust_credits`, `cancel_job`,
+- N10-1 (migration 3880; accepted by the owner 2026-12-20): `admin_adjust_credits`, `cancel_job`,
   `requeue_job`, `resolve_subscription_change` and `resolve_stalled_plan_change` are replaced in
   `public` by wrappers without an administrator argument, executable by `authenticated` only. The
   former bodies move unchanged to `app.admin_adjust_credits_impl`, `app.cancel_job_impl`,
@@ -235,6 +235,13 @@ use 60-second signed URLs issued after a SHA-256 re-check.
   `app.revoke_platform_admin`, `app.pin_platform_admin_factor`, `app.unpin_platform_admin_factor`,
   `app.platform_admin_reason`, `app.sha256_hex`, triggers `app.platform_admin_pin_check` and
   `app.platform_admin_history`. Table count 44 in the permission matrix.
+- Batch 1 (migration 3890; implemented locally, not yet verified, not accepted):
+  `public.platform_admin_session_status()` (no argument, SECURITY DEFINER, `authenticated` only,
+  read-only; true when the caller's live session is a pinned-factor platform-admin `aal2` session).
+  `service_role` keeps SELECT and loses INSERT, UPDATE and DELETE on every `public` table (also for
+  later tables via postgres's default privileges) and EXECUTE on `app.is_platform_admin`. Trigger
+  `audit_logs_no_delete` (row-level, `app.reject_mutation`). Owner-only snapshot table
+  `app.m3890_service_role_grants` used by the development rollback.
 - Operations: `consume_rate_limit`.
 - Milestone 6 Stage 2 (migrations 2200, 2300; service role only): `integrity_sweep_batch` (documents
   due for re-verification, oldest first), `integrity_orphan_report` (counts only; deletes nothing),
