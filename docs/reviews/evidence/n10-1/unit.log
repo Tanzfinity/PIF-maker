@@ -1,0 +1,14 @@
+
+ RUN  v5.1.2 /home/user/PIF-maker
+
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+
+ Test Files  46 passed (46)
+      Tests  522 passed (522)
+   Start at  00:38:50
+   Duration  7.30s (tests 60%, import 30%, transform 10%, worker 1%)
+
+    Isolate  46 workers spawned · ~116ms startup each (spawn + environment, per file)
+             at least ~1.67s faster with isolate: false — reuses workers across files instead of one per file
+

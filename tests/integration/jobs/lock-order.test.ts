@@ -412,8 +412,6 @@ describe('migration 2700: privileges and rollback', () => {
       'public.reap_expired_leases()',
       'app.reap_expired_leases_bounded(integer)',
       'public.claim_jobs(text, integer, text[], integer)',
-      'public.cancel_job(uuid, uuid, text)',
-      'public.requeue_job(uuid, uuid, text)',
       'public.release_reservation(uuid, text, text)',
       'public.sweep_expired_reservations()',
     ]) {
@@ -427,12 +425,34 @@ describe('migration 2700: privileges and rollback', () => {
       );
       expect(r, sig).toEqual({ anon: false, auth: false, svc: true, pub: false });
     }
-    // The implementation behind requeue_job stays owner-only (reached through the wrapper).
-    expect(
-      await one(
-        `select has_function_privilege('service_role', 'app.requeue_job_impl(uuid, uuid, text)', 'execute') as svc`,
-      ),
-    ).toEqual({ svc: false });
+    // N10-1 (migration 20261219003880): cancel_job and requeue_job lost their caller-supplied
+    // administrator. The public wrappers are for signed-in administrators (authenticated) only; the
+    // preserved bodies, including requeue_job's implementation, are owner-only.
+    for (const sig of ['public.cancel_job(uuid, text)', 'public.requeue_job(uuid, text)']) {
+      const r = await one<{ anon: boolean; auth: boolean; svc: boolean; pub: boolean }>(
+        `select has_function_privilege('anon', $1::regprocedure, 'execute') as anon,
+                has_function_privilege('authenticated', $1::regprocedure, 'execute') as auth,
+                has_function_privilege('service_role', $1::regprocedure, 'execute') as svc,
+                exists (select 1 from pg_proc p, aclexplode(p.proacl) a
+                         where p.oid = $1::regprocedure and a.grantee = 0) as pub`,
+        [sig],
+      );
+      expect(r, sig).toEqual({ anon: false, auth: true, svc: false, pub: false });
+    }
+    for (const sig of [
+      'app.cancel_job_impl(uuid, uuid, text)',
+      'app.requeue_job_gate_impl(uuid, uuid, text)',
+      'app.requeue_job_impl(uuid, uuid, text)',
+    ]) {
+      expect(
+        await one(
+          `select has_function_privilege('service_role', $1::regprocedure, 'execute') as svc,
+                  has_function_privilege('authenticated', $1::regprocedure, 'execute') as auth`,
+          [sig],
+        ),
+        sig,
+      ).toEqual({ svc: false, auth: false });
+    }
   });
 
   it('the rollback migration applies cleanly and restores the 2600 definitions', async () => {
@@ -440,6 +460,9 @@ describe('migration 2700: privileges and rollback', () => {
     const c = await pool.connect();
     try {
       await c.query('begin');
+      // The 2700 rollback refuses on an N10 database (it would restore a p_admin service-role path);
+      // this test database is disposable and the transaction is rolled back.
+      await c.query(`select set_config('pif.allow_pre_n10_rollback', 'development', true)`);
       // Rollbacks apply newest first.
       await c.query(readFileSync('supabase/rollback/20261216002900_billing_fanout_lanes.down.sql', 'utf8'));
       await c.query(down);

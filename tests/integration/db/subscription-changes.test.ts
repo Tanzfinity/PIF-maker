@@ -11,7 +11,7 @@ import { createClient } from '@supabase/supabase-js';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { findUnreconciledPayments, handleStripeWebhook, type WebhookDeps } from '@/lib/payments/webhook';
 import { FakeStripe, rid, unix } from '../../support/fake-stripe';
-import { addMonths, asService, balance, createUser, makePlatformAdmin, one, pool, setClock, sql, svc } from './helpers';
+import { adminImpl, addMonths, asService, balance, createUser, makePlatformAdmin, one, pool, setClock, sql, svc } from './helpers';
 
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
@@ -259,7 +259,7 @@ describe('Stage 7.4a: reproduction of C1–C7 (assert the corrected behaviour)',
 
     // D76-A: staff keep the stored calendar. Renewals follow Stripe's new dates.
     const [c] = await changes(sub.id);
-    await svc('resolve_subscription_change', [c.id, await admin(), 'stored_terms_kept', 'Anchor reset; calendar kept']);
+    await adminImpl('resolve_subscription_change', [c.id, await admin(), 'stored_terms_kept', 'Anchor reset; calendar kept']);
 
     const r1 = await renew(sub.id, 'plan_starter', addMonths(B, 1), addMonths(B, 2));
     expect(r1.res.body).toMatchObject({ outcome: 'processed' });
@@ -392,7 +392,7 @@ describe('Stage 7.4a: reproduction of C1–C7 (assert the corrected behaviour)',
     });
     await send('invoice.paid', proration);
     const [c] = await changes(sub.id);
-    await svc('resolve_subscription_change', [c.id, await admin(), 'stored_terms_kept', 'Anchor reset; calendar kept']);
+    await adminImpl('resolve_subscription_change', [c.id, await admin(), 'stored_terms_kept', 'Anchor reset; calendar kept']);
     const { res } = await renew(sub.id, 'plan_starter', addMonths(B, 1), addMonths(B, 2));
     expect(res.body).toMatchObject({ outcome: 'processed' });
     expect((await balance(org.orgId)).allowance_available).toBe(5);
@@ -600,18 +600,18 @@ describe('Stage 7.4a: resolution rules (H.2.9)', () => {
     await send('customer.subscription.updated', sub);
     const [c] = await changes(sub.id);
     const notAdmin = (await createUser()).userId;
-    await expect(svc('resolve_subscription_change', [c.id, notAdmin, 'stored_terms_kept', 'Note'])).rejects.toThrow(
+    await expect(adminImpl('resolve_subscription_change', [c.id, notAdmin, 'stored_terms_kept', 'Note'])).rejects.toThrow(
       /FORBIDDEN/,
     );
     const staff = await admin();
-    await expect(svc('resolve_subscription_change', [c.id, staff, 'stored_terms_kept', ' x '])).rejects.toThrow(
+    await expect(adminImpl('resolve_subscription_change', [c.id, staff, 'stored_terms_kept', ' x '])).rejects.toThrow(
       /REASON_REQUIRED/,
     );
-    await expect(svc('resolve_subscription_change', [c.id, staff, 'accepted', 'Note'])).rejects.toThrow(
+    await expect(adminImpl('resolve_subscription_change', [c.id, staff, 'accepted', 'Note'])).rejects.toThrow(
       /OUTCOME_NOT_ALLOWED/,
     );
-    await svc('resolve_subscription_change', [c.id, staff, 'stored_terms_kept', 'Anchor reset; calendar kept']);
-    await expect(svc('resolve_subscription_change', [c.id, staff, 'stripe_reverted', 'Again'])).rejects.toThrow(
+    await adminImpl('resolve_subscription_change', [c.id, staff, 'stored_terms_kept', 'Anchor reset; calendar kept']);
+    await expect(adminImpl('resolve_subscription_change', [c.id, staff, 'stripe_reverted', 'Again'])).rejects.toThrow(
       /ALREADY_RESOLVED/,
     );
     expect(
@@ -638,11 +638,11 @@ describe('Stage 7.4a: resolution rules (H.2.9)', () => {
     expect(rows.map((r) => r.field).sort()).toEqual(['credits_per_period', 'interval', 'price', 'product', 'product']);
     const staff = await admin();
     for (const r of rows) {
-      await expect(svc('resolve_subscription_change', [r.id, staff, 'stored_terms_kept', 'Keep'])).rejects.toThrow(
+      await expect(adminImpl('resolve_subscription_change', [r.id, staff, 'stored_terms_kept', 'Keep'])).rejects.toThrow(
         /OUTCOME_NOT_ALLOWED/,
       );
     }
-    await svc('resolve_subscription_change', [rows[0].id, staff, 'subscription_ended', 'Cancelled in Stripe']);
+    await adminImpl('resolve_subscription_change', [rows[0].id, staff, 'subscription_ended', 'Cancelled in Stripe']);
   });
 
   it('after stored_terms_kept the same anchor is not raised again and regular invoices extend paid_through', async () => {
@@ -651,7 +651,7 @@ describe('Stage 7.4a: resolution rules (H.2.9)', () => {
     changeAnchor(sub.id, days(A, 4));
     await send('customer.subscription.updated', sub);
     const [c] = await changes(sub.id);
-    await svc('resolve_subscription_change', [c.id, await admin(), 'stored_terms_kept', 'Calendar kept']);
+    await adminImpl('resolve_subscription_change', [c.id, await admin(), 'stored_terms_kept', 'Calendar kept']);
     const before = await objectReviews(org.orgId);
     expect((await send('customer.subscription.updated', sub)).body).toMatchObject({ outcome: 'processed' });
     expect(await svcRows('pending_subscription_changes', [org.orgId])).toEqual([]);
@@ -670,7 +670,7 @@ describe('Stage 7.4a: resolution rules (H.2.9)', () => {
     await send('customer.subscription.updated', sub);
     const first = await changes(sub.id);
     const staff = await admin();
-    for (const c of first) await svc('resolve_subscription_change', [c.id, staff, 'stripe_reverted', 'Reverted']);
+    for (const c of first) await adminImpl('resolve_subscription_change', [c.id, staff, 'stripe_reverted', 'Reverted']);
     const before = await objectReviews(org.orgId);
     expect((await send('customer.subscription.updated', sub)).body).toMatchObject({ outcome: 'needs_review' });
     expect((await changes(sub.id)).map((c) => [c.field, c.occurrence])).toEqual([
@@ -683,7 +683,7 @@ describe('Stage 7.4a: resolution rules (H.2.9)', () => {
     // Reverted for real: nothing differs, nothing is pending once resolved, normal sync resumes.
     fake(sub.id).items.data[0].price.id = PRICE.plan_starter;
     for (const c of await svcRows<{ id: string }>('pending_subscription_changes', [org.orgId]))
-      await svc('resolve_subscription_change', [c.id, staff, 'stripe_reverted', 'Reverted']);
+      await adminImpl('resolve_subscription_change', [c.id, staff, 'stripe_reverted', 'Reverted']);
     expect((await send('customer.subscription.updated', sub)).body).toMatchObject({ outcome: 'processed' });
     expect(await svcRows('pending_subscription_changes', [org.orgId])).toEqual([]);
   });
@@ -696,7 +696,7 @@ describe('Stage 7.4a: append-only history (H.2.10)', () => {
     changeAnchor(sub.id, days(A, 2));
     await send('customer.subscription.updated', sub);
     const [c] = await changes(sub.id);
-    await svc('resolve_subscription_change', [c.id, await admin(), 'stored_terms_kept', 'Calendar kept']);
+    await adminImpl('resolve_subscription_change', [c.id, await admin(), 'stored_terms_kept', 'Calendar kept']);
     for (const t of ['subscription_changes', 'subscription_change_resolutions']) {
       for (const role of [null, 'service_role', 'authenticated']) {
         for (const stmt of [

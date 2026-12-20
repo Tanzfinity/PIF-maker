@@ -88,6 +88,26 @@ export async function svc<T = unknown>(fnName: string, args: unknown[]): Promise
   });
 }
 
+/**
+ * N10-1 (migration 20261219003880): the five privileged operations take the administrator from the
+ * live Auth session and are no longer callable with the service role. Business-logic tests call
+ * the preserved bodies (`app.<fn>_impl`, same arguments as the old public signatures, including the
+ * administrator) as the database owner. The identity checks are tested in n10-*.test.ts.
+ */
+const ADMIN_IMPL: Record<string, string> = {
+  admin_adjust_credits: 'app.admin_adjust_credits_impl',
+  cancel_job: 'app.cancel_job_impl',
+  requeue_job: 'app.requeue_job_gate_impl',
+  resolve_subscription_change: 'app.resolve_subscription_change_impl',
+  resolve_stalled_plan_change: 'app.resolve_stalled_plan_change_impl',
+};
+export async function adminImpl<T = unknown>(fnName: string, args: unknown[], db: Pool = pool): Promise<T> {
+  const target = ADMIN_IMPL[fnName];
+  if (!target) throw new Error(`adminImpl: ${fnName} is not one of the five privileged operations`);
+  const r = await db.query(`select ${target}(${args.map((_, i) => `$${i + 1}`).join(', ')}) as v`, args);
+  return r.rows[0].v as T;
+}
+
 /** Postgres error message for a failing call (asserts it fails). */
 export async function errorOf(p: Promise<unknown>): Promise<string> {
   try {

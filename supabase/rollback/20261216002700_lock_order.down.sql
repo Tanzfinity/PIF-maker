@@ -4,6 +4,21 @@
 -- deadlock between commit_generation and the job-failure paths that 2700 fixes (see
 -- tests/integration/jobs/lock-order.test.ts), so roll back only together with the code that
 -- needs it. Documents committed under 2700 are unaffected.
+--
+-- N10 guard (migration 20261219003880): this rollback re-creates public.cancel_job(uuid, uuid, text)
+-- with a caller-supplied administrator and the service_role default grants. It must never run on a
+-- database where N10 is applied or was applied and rolled back (app.cancel_job_impl exists), because
+-- that would re-open the AV-2 path. Development and test databases only may override it with
+--   select set_config('pif.allow_pre_n10_rollback', 'development', true);
+do $$
+begin
+  if (to_regprocedure('app.cancel_job_impl(uuid, uuid, text)') is not null
+      or to_regprocedure('app.require_platform_admin_session(interval)') is not null)
+     and coalesce(current_setting('pif.allow_pre_n10_rollback', true), '') <> 'development' then
+    raise exception 'N10_GUARD: rollback of 2700 would restore a p_admin service-role path removed by '
+      'migration 20261219003880. Development databases only: set pif.allow_pre_n10_rollback to development.';
+  end if;
+end $$;
 
 CREATE OR REPLACE FUNCTION public.commit_generation(p_generation_job_id uuid, p_lease uuid, p_storage_path text, p_sha256 text, p_size_bytes bigint, p_render jsonb DEFAULT NULL::jsonb)
  RETURNS uuid

@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
+import { adminImpl,
   balance,
   buyPack,
   createPifRecord,
@@ -87,13 +87,13 @@ describe('generation switch (off by default)', () => {
     const g = await one<{ job_id: string }>(`select job_id from public.generation_jobs where id = $1`, [
       failed.generation_job_id,
     ]);
-    expect(await errorOf(svc('requeue_job', [g.job_id, admin.userId, 'retry after fix']))).toMatch(
+    expect(await errorOf(adminImpl('requeue_job', [g.job_id, admin.userId, 'retry after fix']))).toMatch(
       /^GENERATION_UNAVAILABLE/,
     );
     // Other job kinds are unaffected.
     const noop = await svc<string>('enqueue_job', ['noop', null, '{}', 'noop_' + randomUUID(), null, 1, 30]);
     await pool.query(`update public.jobs set status = 'dead' where id = $1`, [noop]);
-    expect(await svc('requeue_job', [noop, admin.userId, 'retry noop'])).toBe(true);
+    expect(await adminImpl('requeue_job', [noop, admin.userId, 'retry noop'])).toBe(true);
   });
 
   it('customers cannot change the switch, and the internal implementations are not callable', async () => {

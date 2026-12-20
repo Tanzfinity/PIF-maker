@@ -1,0 +1,5 @@
+ FAIL  |db| tests/integration/db/billing.test.ts > billing emails and duplicate subscriptions > a duplicate subscription is never cancelled: staff are alerted and the customer is told
+ FAIL  |db| tests/integration/db/billing.test.ts > billing emails and duplicate subscriptions > test delivery reaches owners and admins only; the audit log keeps no addresses
+ FAIL  |db| tests/integration/jobs/job-kinds.test.ts > billing e-mail delivery record (condition 2) > killed after the marker (before complete_job): the retry sends nothing (B6, e-mail)
+ FAIL  |db| tests/integration/jobs/job-kinds.test.ts > billing e-mail delivery record (condition 2) > killed before the send: the retry sends exactly once (flagged, because the outcome was unknown)
+ FAIL  |db| tests/integration/jobs/job-kinds.test.ts > billing e-mail delivery record (condition 2) > killed between acceptance and the marker: sent again and flagged possible_duplicate (documented limitation)

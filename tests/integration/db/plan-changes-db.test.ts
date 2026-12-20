@@ -9,7 +9,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import {
+import { adminImpl,
   addMember,
   addMonths,
   asAnon,
@@ -804,16 +804,16 @@ describe('withdrawal, release confirmation, sweep and staff (§4.6, §7.1, T-15 
     expect(listed).toBe(true);
 
     const staff = await createUser();
-    expect(await errorOf(svc('resolve_stalled_plan_change', [o.id, staff.userId, 'checked in Stripe']))).toMatch(
+    expect(await errorOf(adminImpl('resolve_stalled_plan_change', [o.id, staff.userId, 'checked in Stripe']))).toMatch(
       /^FORBIDDEN/,
     );
     await makePlatformAdmin(staff.userId);
-    expect(await errorOf(svc('resolve_stalled_plan_change', [o.id, staff.userId, '']))).toMatch(/^REASON_REQUIRED/);
+    expect(await errorOf(adminImpl('resolve_stalled_plan_change', [o.id, staff.userId, '']))).toMatch(/^REASON_REQUIRED/);
     expect(
-      (await svc<Record<string, unknown>>('resolve_stalled_plan_change', [o.id, staff.userId, 'checked in Stripe']))
+      (await adminImpl<Record<string, unknown>>('resolve_stalled_plan_change', [o.id, staff.userId, 'checked in Stripe']))
         .status,
     ).toBe('closed');
-    expect(await errorOf(svc('resolve_stalled_plan_change', [o.id, staff.userId, 'again']))).toMatch(/^NOT_STALLED/);
+    expect(await errorOf(adminImpl('resolve_stalled_plan_change', [o.id, staff.userId, 'again']))).toMatch(/^NOT_STALLED/);
   });
 });
 
@@ -879,7 +879,7 @@ describe('security (T-20 database part, S-4, S-5, S-6)', () => {
       audit_plan_change_schedule: 'uuid, text, text',
       plan_change_request_for_period: 'uuid',
       sweep_plan_changes: 'timestamp with time zone',
-      resolve_stalled_plan_change: 'uuid, uuid, text',
+      // resolve_stalled_plan_change: moved to app.resolve_stalled_plan_change_impl by N10-1; checked below.
     };
     const rows = await sql<{
       proname: string;
@@ -928,6 +928,18 @@ describe('security (T-20 database part, S-4, S-5, S-6)', () => {
     expect(priv).toHaveLength(7);
     for (const r of priv)
       expect([r.public_exec, r.anon, r.auth, r.service], r.proname).toEqual([false, false, false, false]);
+    // N10-1 (migration 20261219003880): the staff resolution takes the administrator from the session.
+    const n10 = await sql<{ fn: string; anon: boolean; auth: boolean; service: boolean }>(
+      `select s as fn, has_function_privilege('anon', s::regprocedure, 'EXECUTE') as anon,
+              has_function_privilege('authenticated', s::regprocedure, 'EXECUTE') as auth,
+              has_function_privilege('service_role', s::regprocedure, 'EXECUTE') as service
+         from unnest(array['public.resolve_stalled_plan_change(uuid, text)',
+                           'app.resolve_stalled_plan_change_impl(uuid, uuid, text)']) s`,
+    );
+    expect(n10).toEqual([
+      { fn: 'public.resolve_stalled_plan_change(uuid, text)', anon: false, auth: true, service: false },
+      { fn: 'app.resolve_stalled_plan_change_impl(uuid, uuid, text)', anon: false, auth: false, service: false },
+    ]);
   });
 
   it('S-3: for every subscription with a terms history, the stored terms equal its latest row', async () => {

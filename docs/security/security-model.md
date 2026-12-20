@@ -49,6 +49,28 @@ the missing filter was fixed in Stage 1).
 - The admin console uses the service client, and every admin view of customer documents writes
   an audit entry.
 - Credit adjustments and job requeue or cancel require a reason and are audited.
+- **N10-1 (migration 3880; implemented locally, not accepted, not applied to any hosted database).**
+  The five privileged database operations (`admin_adjust_credits`, `cancel_job`, `requeue_job`,
+  `resolve_subscription_change`, `resolve_stalled_plan_change`) take no administrator argument.
+  They are `authenticated`-only wrappers that call `app.require_platform_admin_session()`, which
+  derives the administrator from the verified JWT, requires a registry row with a **pinned** TOTP
+  factor, and decides on the **live** `auth.sessions` row (`aal2`, the session's `factor_id` equal
+  to the pin, not expired); the JWT `aal` is preliminary only (S0-2). `admin_adjust_credits` also
+  needs a TOTP verification within 15 minutes (`auth.mfa_amr_claims`, OQ-6). The factor row and
+  then the registry row are locked `FOR SHARE`. Each successful call writes one
+  `admin.privileged_call` audit row in the same transaction, with SHA-256 hashes instead of raw
+  session or factor ids (OQ-7). Business bodies are unchanged in `app.*_impl`, executable by the
+  database owner only. `service_role` has **no** execution path and may only read
+  `platform_admins`; pins, grants and revocations are owner-only and recorded in the append-only
+  `platform_admin_changes`. Default privileges are revoked explicitly from `service_role` and
+  checked by effective privilege at the end of the migration (S0-1).
+- **Timeouts (S0-5).** Through PostgREST a privileged call runs under `statement_timeout = 8s`
+  (`authenticated`) and `lock_timeout = 8s` (`authenticator`). A lock not obtained in time raises
+  `55P03` or `57014`; the transaction rolls back with no audit row and no business change. The
+  `_impl` bodies are not changed to hide this; staff retry.
+- Rate limiting of these RPCs and a function-by-function audit of Supabase-owned schemas
+  (`graphql`, `storage`, `extensions`) are not part of N10-1 (separate considerations).
+  Specification: `docs/reviews/n10-1-platform-admin-identity-specification.md`.
 
 ## 2. Defence layers
 
@@ -306,7 +328,7 @@ claimed.
 | No account enumeration | Same answer for new and existing addresses at registration (including Supabase's `user_already_exists` and, since the closure review, its `over_email_send_rate_limit` resend refusal for unconfirmed addresses) and for unknown and known addresses at reset; sign-in says "Incorrect email or password." | e2e |
 | Throttling | Sign-in 10 per account per 15 min; registration and reset 5 per account per hour; per address `RATE_LIMIT_AUTH_PER_IP` per 15 min; password change 5 per user per hour | e2e (sign-in; registration since the closure review), DB `rate-limit.test.ts` |
 | Cookies | Supabase session cookies and `pif_org`: HttpOnly, Secure (outside `next dev`), SameSite=Lax, path `/`. No browser code reads the session (uploads use a session-less client with the one-time token) | e2e |
-| Platform admin MFA | `requirePlatformAdmin` refuses anything below `aal2` (§1). **Not yet reachable:** no admin route, action or MFA enrolment UI exists, and the database admin functions (`admin_adjust_credits`, job admin functions) check `is_platform_admin` only, not `aal`. Every future admin entry point must call `requirePlatformAdmin` (Admin Console milestone) | DB `auth-security.test.ts` (decision function only) |
+| Platform admin MFA | `requirePlatformAdmin` refuses anything below `aal2` (§1). **Not yet reachable:** no admin route, action or MFA enrolment UI exists, and the database admin functions checked `is_platform_admin` only, not `aal`, until N10-1 (migration 3880, implemented locally and not accepted), which checks the live session, a pinned factor and `aal2` in the database (§1). Every future admin entry point must call `requirePlatformAdmin` (Admin Console milestone) | DB `auth-security.test.ts` (decision function only) |
 | CAPTCHA | Hook only (`lib/security/captcha.ts`, `CAPTCHA_PROVIDER=off`); nothing is sent anywhere | unit |
 | CSP | Per-request nonce, `script-src 'self' 'nonce-…' 'strict-dynamic'`, sent as `Content-Security-Policy-Report-Only` with `report-uri`/`report-to` → `/api/csp-report` (size-limited, rate-limited, logs only directive and origin+path) | e2e, unit |
 | Upload size | Stored size (Storage metadata) must equal the declared size at completion; the scan job checks again; mismatches are rejected, audited and the real size recorded | storage `storage.test.ts` |

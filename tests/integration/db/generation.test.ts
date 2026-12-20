@@ -4,7 +4,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { beforeAll, afterAll, afterEach, describe, expect, it } from 'vitest';
-import {
+import { adminImpl,
   attachDeclaredCpsr,
   markSupplied,
   balance,
@@ -395,10 +395,10 @@ describe('failures and retries', () => {
     const g = await one<{ job_id: string }>(`select job_id from public.generation_jobs where id = $1`, [
       r.generation_job_id,
     ]);
-    expect(await errorOf(svc('requeue_job', [g.job_id, u.userId, 'please']))).toMatch(/FORBIDDEN/);
-    expect(await svc('requeue_job', [g.job_id, admin.userId, 'renderer fixed'])).toBe(true);
+    expect(await errorOf(adminImpl('requeue_job', [g.job_id, u.userId, 'please']))).toMatch(/FORBIDDEN/);
+    expect(await adminImpl('requeue_job', [g.job_id, admin.userId, 'renderer fixed'])).toBe(true);
     expect(await balance(u.orgId)).toMatchObject({ purchased_available: 0, purchased_held: 1 });
-    expect(await svc('cancel_job', [g.job_id, admin.userId, 'customer asked to stop'])).toBe(true);
+    expect(await adminImpl('cancel_job', [g.job_id, admin.userId, 'customer asked to stop'])).toBe(true);
     expect(await balance(u.orgId)).toMatchObject({ purchased_available: 1, purchased_held: 0 });
     const audits = await sql(`select action from public.audit_logs where target_id = $1 order by created_at`, [
       g.job_id,

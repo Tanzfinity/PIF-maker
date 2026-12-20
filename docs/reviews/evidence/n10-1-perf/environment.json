@@ -1,0 +1,232 @@
+{
+  "label": "N10-1 performance, protocol revision 2",
+  "started_at": "2026-12-20T14:28:18.765Z",
+  "protocol_sha256": "6f5149ec391c86ee8b16b98baebb98c30147d78a44c7d545a39a2cd1d97dbfae",
+  "approved_sha256": "6f5149ec391c86ee8b16b98baebb98c30147d78a44c7d545a39a2cd1d97dbfae",
+  "frozen": {
+    "tests/perf/n10-wrapper.test.ts": "383282a092db890e78889f215b970bac42acec3e70ea3a8b9b8448f9b276e164",
+    "scripts/n10-perf/guard.mjs": "dcafd4bf7edcb470ad7f4a00f0595f065acb4eca5ea0dbf14e9c5cf19622c18b",
+    "scripts/n10-perf/analyse.mjs": "e8626af61788787523546caa0e803862be1d1dfe33fcc23720724b96f0b26047",
+    "tests/integration/db/n10-support.ts": "9f66be249a31ee97c08402cdcd9c3a719183f566a6808988e0767afd1dd8ddf1",
+    "tests/integration/db/helpers.ts": "5d73436f637206628378b596d6d5ecc6260e140ab9d43cf5908ac3e63069128c",
+    "tests/support/totp.ts": "46581c2e7f646a4552e7e6fd0a6a9297ee4fb27a8182470d6caf315c9db0788f",
+    "supabase/migrations/20261219003880_platform_admin_identity.sql": "4a91d3ec634413553101e9141a66eaf7a2e57685f9bf96dccc7e2a37076138bf",
+    "vitest.config.mts": "45cfea0fd0ff2f523428bb5dcc1877353eb5e381cee705e04090e7620fbb256b"
+  },
+  "sizes": {
+    "rounds": 4,
+    "warmup": 10,
+    "single": 400,
+    "sessions": 8,
+    "concurrentSteps": 50,
+    "rest": 400
+  },
+  "git_head": "62fe3b00f290e09f6e7278dcd5f5ef4691248569",
+  "git_status_lines": 36,
+  "host": {
+    "os": "Linux",
+    "release": "6.18.44-fc-v3140",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpus": 4,
+    "totalmem": 16868483072,
+    "freemem_at_start": 15721979904,
+    "loadavg_at_start": [
+      0.02,
+      0.02,
+      0
+    ]
+  },
+  "node": "v22.23.5",
+  "postgres": {
+    "version": "PostgreSQL 17.12 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit",
+    "server_version": "17.12",
+    "settings": [
+      {
+        "name": "fsync",
+        "setting": "on"
+      },
+      {
+        "name": "jit",
+        "setting": "on"
+      },
+      {
+        "name": "max_connections",
+        "setting": "100"
+      },
+      {
+        "name": "shared_buffers",
+        "setting": "16384"
+      },
+      {
+        "name": "synchronous_commit",
+        "setting": "on"
+      },
+      {
+        "name": "work_mem",
+        "setting": "4096"
+      }
+    ]
+  },
+  "database": {
+    "latest_migration": "20261219003880",
+    "switches": {
+      "billing_fanout": true,
+      "credit_rollover": false,
+      "inline_reap": true,
+      "job_lanes": true,
+      "pdf_generation": false,
+      "plan_changes": false,
+      "signup_credits": false,
+      "storage_object_guard": true,
+      "strict_claim_filter": true
+    },
+    "functions": [
+      {
+        "sig": "app.admin_adjust_credits_impl(p_org uuid, p_admin uuid, p_quantity integer, p_reason text, p_key text)",
+        "md5": "1719581437a4cc26e36e5eb2746df0fb"
+      },
+      {
+        "sig": "app.cancel_job_impl(p_job_id uuid, p_admin uuid, p_reason text)",
+        "md5": "959de7890cd2c40b7c3d9a78b2622f3f"
+      },
+      {
+        "sig": "app.record_privileged_call(p_admin uuid, p_fn text, p_org uuid, p_target jsonb)",
+        "md5": "b7989a89b4e6496a68d101fec183c3f6"
+      },
+      {
+        "sig": "app.require_platform_admin_session(p_fresh_mfa interval)",
+        "md5": "b83008a2e81c704d4762af81b79c694a"
+      },
+      {
+        "sig": "public.admin_adjust_credits(p_org uuid, p_quantity integer, p_reason text, p_key text)",
+        "md5": "f6be016700e1575b02646634156ebd49"
+      },
+      {
+        "sig": "public.cancel_job(p_job_id uuid, p_reason text)",
+        "md5": "216b827731a245bd4c5404f1ca6a3333"
+      }
+    ]
+  },
+  "stack": {
+    "database_port": 55322,
+    "api_port": 55321,
+    "environment_checked": true,
+    "same_stack_checked": true,
+    "artefacts_checked": true
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "verified_at": "2026-12-20T14:28:31.221Z",
+      "server_verified_at": "2026-12-20T14:28:31.216Z",
+      "measure_started_at": "2026-12-20T14:28:31.224Z",
+      "round_ended_at": "2026-12-20T14:28:36.687Z",
+      "last_adjust_at": "2026-12-20T14:28:35.676Z",
+      "function_order": [
+        "admin_adjust_credits",
+        "cancel_job"
+      ],
+      "cpu_idle_pct_during_verify_wait": 97.54080035770177,
+      "loadavg_at_end": [
+        0.17,
+        0.05,
+        0.01
+      ]
+    },
+    {
+      "round": 2,
+      "verified_at": "2026-12-20T14:29:01.228Z",
+      "server_verified_at": "2026-12-20T14:29:01.220Z",
+      "measure_started_at": "2026-12-20T14:29:01.229Z",
+      "round_ended_at": "2026-12-20T14:29:06.049Z",
+      "last_adjust_at": "2026-12-20T14:29:06.049Z",
+      "function_order": [
+        "cancel_job",
+        "admin_adjust_credits"
+      ],
+      "cpu_idle_pct_during_verify_wait": 98.94769105026563,
+      "loadavg_at_end": [
+        0.25,
+        0.08,
+        0.02
+      ]
+    },
+    {
+      "round": 3,
+      "verified_at": "2026-12-20T14:29:31.239Z",
+      "server_verified_at": "2026-12-20T14:29:31.235Z",
+      "measure_started_at": "2026-12-20T14:29:31.240Z",
+      "round_ended_at": "2026-12-20T14:29:35.599Z",
+      "last_adjust_at": "2026-12-20T14:29:34.707Z",
+      "function_order": [
+        "admin_adjust_credits",
+        "cancel_job"
+      ],
+      "cpu_idle_pct_during_verify_wait": 98.75621890547264,
+      "loadavg_at_end": [
+        0.23,
+        0.09,
+        0.02
+      ]
+    },
+    {
+      "round": 4,
+      "verified_at": "2026-12-20T14:30:01.221Z",
+      "server_verified_at": "2026-12-20T14:30:01.216Z",
+      "measure_started_at": "2026-12-20T14:30:01.223Z",
+      "round_ended_at": "2026-12-20T14:30:05.473Z",
+      "last_adjust_at": "2026-12-20T14:30:05.473Z",
+      "function_order": [
+        "cancel_job",
+        "admin_adjust_credits"
+      ],
+      "cpu_idle_pct_during_verify_wait": 98.83436183759427,
+      "loadavg_at_end": [
+        0.22,
+        0.09,
+        0.03
+      ]
+    }
+  ],
+  "database_at_end": {
+    "latest_migration": "20261219003880",
+    "switches": {
+      "billing_fanout": true,
+      "credit_rollover": false,
+      "inline_reap": true,
+      "job_lanes": true,
+      "pdf_generation": false,
+      "plan_changes": false,
+      "signup_credits": false,
+      "storage_object_guard": true,
+      "strict_claim_filter": true
+    },
+    "functions": [
+      {
+        "sig": "app.admin_adjust_credits_impl(p_org uuid, p_admin uuid, p_quantity integer, p_reason text, p_key text)",
+        "md5": "1719581437a4cc26e36e5eb2746df0fb"
+      },
+      {
+        "sig": "app.cancel_job_impl(p_job_id uuid, p_admin uuid, p_reason text)",
+        "md5": "959de7890cd2c40b7c3d9a78b2622f3f"
+      },
+      {
+        "sig": "app.record_privileged_call(p_admin uuid, p_fn text, p_org uuid, p_target jsonb)",
+        "md5": "b7989a89b4e6496a68d101fec183c3f6"
+      },
+      {
+        "sig": "app.require_platform_admin_session(p_fresh_mfa interval)",
+        "md5": "b83008a2e81c704d4762af81b79c694a"
+      },
+      {
+        "sig": "public.admin_adjust_credits(p_org uuid, p_quantity integer, p_reason text, p_key text)",
+        "md5": "f6be016700e1575b02646634156ebd49"
+      },
+      {
+        "sig": "public.cancel_job(p_job_id uuid, p_reason text)",
+        "md5": "216b827731a245bd4c5404f1ca6a3333"
+      }
+    ]
+  },
+  "finished_at": "2026-12-20T14:30:05.503Z"
+}

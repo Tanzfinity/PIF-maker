@@ -61,6 +61,16 @@ The local reference is `supabase/config.jsonc` and `supabase/templates/`. The ho
 - [ ] TOTP enrol and verify **on**; maximum factors 10.
 - [ ] Platform administrators enrol before the Admin Console is operational. Every privileged
       database entry point must check administrator identity and `aal2` (N10).
+- [ ] **N10-1 (migration 3880) is not applied to the hosted project.** Before it may be:
+      AV-4 must be authorised and run (hosted read and `FOR SHARE` access to `auth.sessions`,
+      `auth.mfa_factors`, `auth.mfa_amr_claims`, and REFERENCES on `auth.mfa_factors`); clock skew
+      between Auth and the database checked for the 15-minute freshness rule (OQ-6).
+- [ ] After 3880: every administrator is unpinned and every privileged call fails closed until the
+      database owner pins a verified TOTP factor (`app.pin_platform_admin_factor`). Recovery and
+      re-pinning: `docs/operations/admin-recovery.md`.
+- [ ] After 3880: confirm effective privileges (wrappers executable by `authenticated` only;
+      `service_role` SELECT only on `platform_admins`; no API role on `platform_admin_changes` or
+      any `app.*_impl`).
 
 ## 8. Keys
 

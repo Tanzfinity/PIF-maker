@@ -1,0 +1,9 @@
+
+ RUN  v5.1.2 /home/user/PIF-maker
+
+
+ Test Files  1 passed (1)
+      Tests  18 passed (18)
+   Start at  00:37:50
+   Duration  12.60s (tests 99%, transform 1%, import 1%)
+

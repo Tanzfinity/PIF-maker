@@ -24,7 +24,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { DEFERRAL_WINDOW_MS } from '@/lib/payments/webhook';
 import { requestPlanChange, type PlanChangeDeps } from '@/lib/payments/plan-changes';
 import { PRICE, addMonths, hour, ms, o1Env, type Key, type O1Env } from '../../support/o1-env';
-import { makePlatformAdmin, pool } from './helpers';
+import { adminImpl, makePlatformAdmin, pool } from './helpers';
 
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
@@ -169,7 +169,7 @@ async function heldThenCleared(A: string) {
   );
   expect(changes.length).toBeGreaterThan(0);
   for (const ch of changes) {
-    await env.svc('resolve_subscription_change', [ch.id, staff.userId, 'stripe_reverted', 'Reverted in Stripe']);
+    await adminImpl('resolve_subscription_change', [ch.id, staff.userId, 'stripe_reverted', 'Reverted in Stripe']);
   }
   return { s, inv, before };
 }
@@ -421,7 +421,7 @@ describe('case 5: duplicate delivery and reversed ordering', () => {
         where s.stripe_subscription_id = $1`,
       [s.sub.id],
     )) {
-      await env.svc('resolve_subscription_change', [ch.id, staff.userId, 'stripe_reverted', 'Reverted in Stripe']);
+      await adminImpl('resolve_subscription_change', [ch.id, staff.userId, 'stripe_reverted', 'Reverted in Stripe']);
     }
     const r = await env.send('invoice.paid', stored(inv.id));
     const after = await snap(s.org.orgId, s.sub.id, inv.id);

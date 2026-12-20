@@ -59,8 +59,17 @@ generation job, job) and write an audit row that names the job id, its kind and 
 
 | Operation | Allowed from | Effect | Audit |
 |---|---|---|---|
-| `public.requeue_job(job, admin, reason)` | `dead`, `cancelled` | Back to `queued` with a fresh attempt budget. For a `pif_generation` that the customer confirmed for a credit, and whose reservation was released, it re-holds **one** credit through the normal `hold_credit` rules (`INSUFFICIENT_CREDITS` if none is available; nothing changes then). | `job.requeued` |
-| `public.cancel_job(job, admin, reason)` | `queued`, `retry_scheduled` | Ends the job through the dead-letter path, which releases a held reservation and marks the generation or export failed. A running job cannot be cancelled; wait for it or for its lease to expire. | `job.cancelled` |
+| `public.requeue_job(job, reason)` (before 3880: `(job, admin, reason)`) | `dead`, `cancelled` | Back to `queued` with a fresh attempt budget. For a `pif_generation` that the customer confirmed for a credit, and whose reservation was released, it re-holds **one** credit through the normal `hold_credit` rules (`INSUFFICIENT_CREDITS` if none is available; nothing changes then). | `job.requeued` |
+| `public.cancel_job(job, reason)` (before 3880: `(job, admin, reason)`) | `queued`, `retry_scheduled` | Ends the job through the dead-letter path, which releases a held reservation and marks the generation or export failed. A running job cannot be cancelled; wait for it or for its lease to expire. | `job.cancelled` |
+
+**Since migration 3880 (N10-1; implemented locally, not accepted):** the administrator is not an
+argument. The call must come from a signed-in platform administrator through the Data API, with a
+live `aal2` session verified with the administrator's **pinned** TOTP factor; otherwise `42501
+FORBIDDEN: platform admin required`. The service-role key cannot call these operations. Each call
+writes one `admin.privileged_call` audit row besides the business row. A call that waits more than
+8 s for a lock fails with no change (retry). There is no Admin Console yet; the database owner can
+run the unchanged bodies (`app.requeue_job_gate_impl`, `app.cancel_job_impl`) with the old
+arguments, which is an owner credential operation outside the application.
 
 What these operations never do:
 
@@ -110,7 +119,8 @@ resolve the change. Customers are not notified automatically (D78, the general b
    Accepting a new plan, interval or credit quantity is plan switching (Stage 7.4b) and is not
    possible.
 3. Resolve each change: `select public.resolve_subscription_change('<change id>',
-   '<platform admin user id>', '<outcome>', '<note>');` The resolution is append-only, audited
+   '<outcome>', '<note>');` as a signed-in platform administrator with a pinned `aal2` session
+   (migration 3880; before it the administrator id was the second argument). The resolution is append-only, audited
    (`billing.subscription_change_resolved`) and changes no subscription field. If the difference
    is still present after `stripe_reverted`, the next read raises a new review.
 4. Non-standard payments (`payments.billing_class = 'non_standard'`) need no resolution. Each has
@@ -141,9 +151,10 @@ credits page is the customer's record.
 1. **Stalled request** (Stripe did not apply the change at renewal; the 7.4a hold usually applies
    too). Check the subscription and schedule in the Stripe Dashboard (**test mode**), resolve the
    7.4a change as in §5a, then close the request:
-   `select public.resolve_stalled_plan_change('<request>', '<platform admin user id>', '<note>');`
-   The admin id is supplied by the caller and MFA is not checked in the database (N10, production
-   blocker); use it only from server-side tooling in test mode.
+   `select public.resolve_stalled_plan_change('<request>', '<note>');` as a signed-in platform
+   administrator with a pinned `aal2` session. Since migration 3880 (N10-1, implemented locally and
+   not accepted) the administrator comes from the verified session; before it the id was supplied
+   by the caller and MFA was not checked in the database (N10, production blocker).
 2. **Dead release job.** New plan changes for that subscription stay refused until the release is
    confirmed. Check the schedule in Stripe; Stripe releases it at the following renewal, and the
    `released` event or the next sweep then confirms it. Do not release real schedules by hand

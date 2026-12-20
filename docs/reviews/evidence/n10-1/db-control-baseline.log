@@ -1,0 +1,154 @@
+
+ RUN  v5.1.2 /tmp/claude-0/s/006175417288/scratchpad/n10impl/base
+
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+ ❯ |db| tests/integration/db/billing.test.ts (71 tests | 2 failed) 10331ms
+   ❯ billing emails and duplicate subscriptions (4)
+     × test delivery reaches owners and admins only; the audit log keeps no addresses 75ms
+     × a duplicate subscription is never cancelled: staff are alerted and the customer is told 72ms
+ ❯ |db| tests/integration/jobs/job-kinds.test.ts (8 tests | 3 failed) 4725ms
+   ❯ billing e-mail delivery record (condition 2) (3)
+     × killed after the marker (before complete_job): the retry sends nothing (B6, e-mail) 885ms
+     × killed between acceptance and the marker: sent again and flagged possible_duplicate (documented limitation) 904ms
+     × killed before the send: the retry sends exactly once (flagged, because the outcome was unknown) 871ms
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+ ❯ |db| tests/integration/db/plan-changes-db.test.ts (22 tests | 1 failed) 1523ms
+   ❯ request lifecycle and schedule ownership (§6.1, §6.4, T-19 database part) (4)
+     × creating request: owns its schedule from record_plan_change_schedule; replacement transfers ownership on confirm 68ms
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |db| tests/integration/db/billing.test.ts > billing emails and duplicate subscriptions > test delivery reaches owners and admins only; the audit log keeps no addresses
+TypeError: fetch failed
+ ❯ deliver lib/email/transport.ts:28:15
+     26| ): Promise<Delivery> {
+     27|   if (cfg.transport === 'none' || to.length === 0) return { recipients…
+     28|   const res = await fetch(new URL('/api/v1/send', cfg.testUrl), {
+       |               ^
+     29|     method: 'POST',
+     30|     headers: { 'content-type': 'application/json' },
+ ❯ sendBillingEmail lib/payments/emails.ts:114:20
+ ❯ runEmailJobs tests/integration/db/billing.test.ts:1356:9
+ ❯ tests/integration/db/billing.test.ts:1445:21
+
+Caused by: Error: connect ECONNREFUSED 127.0.0.1:54324
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { errno: -111, code: 'ECONNREFUSED', syscall: 'connect', address: '127.0.0.1', port: 54324 }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  |db| tests/integration/db/billing.test.ts > billing emails and duplicate subscriptions > a duplicate subscription is never cancelled: staff are alerted and the customer is told
+TypeError: fetch failed
+ ❯ deliver lib/email/transport.ts:28:15
+     26| ): Promise<Delivery> {
+     27|   if (cfg.transport === 'none' || to.length === 0) return { recipients…
+     28|   const res = await fetch(new URL('/api/v1/send', cfg.testUrl), {
+       |               ^
+     29|     method: 'POST',
+     30|     headers: { 'content-type': 'application/json' },
+ ❯ sendBillingEmail lib/payments/emails.ts:114:20
+ ❯ runEmailJobs tests/integration/db/billing.test.ts:1356:9
+ ❯ tests/integration/db/billing.test.ts:1510:5
+
+Caused by: Error: connect ECONNREFUSED 127.0.0.1:54324
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { errno: -111, code: 'ECONNREFUSED', syscall: 'connect', address: '127.0.0.1', port: 54324 }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  |db| tests/integration/db/plan-changes-db.test.ts > request lifecycle and schedule ownership (§6.1, §6.4, T-19 database part) > creating request: owns its schedule from record_plan_change_schedule; replacement transfers ownership on confirm
+AssertionError: expected [ 'open', 'superseded', 'superseded' ] to deeply equal [ 'superseded', 'superseded', 'open' ]
+
+- Expected
++ Received
+
+  [
++   "open",
+    "superseded",
+    "superseded",
+-   "open",
+  ]
+
+ ❯ tests/integration/db/plan-changes-db.test.ts:355:40
+    353|       [r1.sched],
+    354|     );
+    355|     expect(chain.map((x) => x.status)).toEqual(['superseded', 'superse…
+       |                                        ^
+    356|     expect(chain.filter((x) => x.f && !x.u)).toHaveLength(1);
+    357|     expect(chain[0].u).toEqual(chain[1].f);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  |db| tests/integration/jobs/job-kinds.test.ts > billing e-mail delivery record (condition 2) > killed after the marker (before complete_job): the retry sends nothing (B6, e-mail)
+AssertionError: expected null to be 'SIGKILL' // Object.is equality
+
+- Expected:
+"SIGKILL"
+
++ Received:
+null
+
+ ❯ tests/integration/jobs/job-kinds.test.ts:254:27
+    252|       env: mailpit,
+    253|     });
+    254|     expect(killed.signal).toBe('SIGKILL');
+       |                           ^
+    255|     expect(await delivery(e.key)).toMatchObject({ status: 'accepted', …
+    256|     expect(await mailTo(u.email)).toHaveLength(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  |db| tests/integration/jobs/job-kinds.test.ts > billing e-mail delivery record (condition 2) > killed between acceptance and the marker: sent again and flagged possible_duplicate (documented limitation)
+AssertionError: expected null to be 'SIGKILL' // Object.is equality
+
+- Expected:
+"SIGKILL"
+
++ Received:
+null
+
+ ❯ tests/integration/jobs/job-kinds.test.ts:280:27
+    278|       env: mailpit,
+    279|     });
+    280|     expect(killed.signal).toBe('SIGKILL');
+       |                           ^
+    281|     // The mailbox accepted it, but the marker was never written.
+    282|     expect(await mailTo(u.email)).toHaveLength(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  |db| tests/integration/jobs/job-kinds.test.ts > billing e-mail delivery record (condition 2) > killed before the send: the retry sends exactly once (flagged, because the outcome was unknown)
+TypeError: fetch failed
+ ❯ mailTo tests/integration/jobs/job-kinds.test.ts:215:15
+    213| describe('billing e-mail delivery record (condition 2)', { timeout: 12…
+    214|   async function mailTo(address: string) {
+    215|     const r = await fetch(`${MAILBOX}/api/v1/search?query=${encodeURIC…
+       |               ^
+    216|     return ((await r.json()) as { messages: { ID: string }[] }).messag…
+    217|   }
+ ❯ tests/integration/jobs/job-kinds.test.ts:309:12
+
+Caused by: Error: connect ECONNREFUSED 127.0.0.1:54324
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { errno: -111, code: 'ECONNREFUSED', syscall: 'connect', address: '127.0.0.1', port: 54324 }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  3 failed | 44 passed (47)
+      Tests  6 failed | 699 passed (705)
+   Start at  00:31:21
+   Duration  350.80s (tests 97%, import 2%)
+
+EXIT=1

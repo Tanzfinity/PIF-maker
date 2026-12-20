@@ -1,0 +1,54 @@
+                                                       fn                                                        | definer |         cfg          | anon | authn | svc |                     proacl                     
+-----------------------------------------------------------------------------------------------------------------+---------+----------------------+------+-------+-----+------------------------------------------------
+ app.is_platform_admin(uuid)                                                                                     | t       | {"search_path=\"\""} | f    | f     | t   | {postgres=X/postgres,service_role=X/postgres}
+ app.request_generation_impl(uuid,uuid,uuid,jsonb,text,text,text,jsonb,uuid[],text,boolean,text,integer,integer) | t       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.cancel_job_impl(uuid,uuid,text)                                                                             | t       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.requeue_job_gate_impl(uuid,uuid,text)                                                                       | t       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.request_rerender_impl(uuid,uuid,uuid,text,integer)                                                          | t       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.preview_generation_impl(uuid,uuid,uuid,text,text,jsonb)                                                     | t       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.requeue_job_impl(uuid,uuid,text)                                                                            | t       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.platform_admin_pin_check()                                                                                  | t       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.platform_admin_history()                                                                                    | t       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.platform_admin_reason(text)                                                                                 | f       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.grant_platform_admin(uuid,text,uuid)                                                                        | t       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.revoke_platform_admin(uuid,text)                                                                            | t       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.unpin_platform_admin_factor(uuid,text)                                                                      | t       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.pin_platform_admin_factor(uuid,uuid,text)                                                                   | t       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.admin_adjust_credits_impl(uuid,uuid,integer,text,text)                                                      | t       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.resolve_subscription_change_impl(uuid,uuid,text,text)                                                       | t       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.resolve_stalled_plan_change_impl(uuid,uuid,text)                                                            | t       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.sha256_hex(uuid)                                                                                            | f       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.require_platform_admin_session(interval)                                                                    | t       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ app.record_privileged_call(uuid,text,uuid,jsonb)                                                                | t       | {"search_path=\"\""} | f    | f     | f   | {postgres=X/postgres}
+ admin_adjust_credits(uuid,integer,text,text)                                                                    | t       | {"search_path=\"\""} | f    | t     | f   | {postgres=X/postgres,authenticated=X/postgres}
+ cancel_job(uuid,text)                                                                                           | t       | {"search_path=\"\""} | f    | t     | f   | {postgres=X/postgres,authenticated=X/postgres}
+ requeue_job(uuid,text)                                                                                          | t       | {"search_path=\"\""} | f    | t     | f   | {postgres=X/postgres,authenticated=X/postgres}
+ resolve_subscription_change(uuid,text,text)                                                                     | t       | {"search_path=\"\""} | f    | t     | f   | {postgres=X/postgres,authenticated=X/postgres}
+ resolve_stalled_plan_change(uuid,text)                                                                          | t       | {"search_path=\"\""} | f    | t     | f   | {postgres=X/postgres,authenticated=X/postgres}
+
+        relname         |    rolname    | sel | ins | upd | del | trn | ref | trg 
+------------------------+---------------+-----+-----+-----+-----+-----+-----+-----
+ platform_admin_changes | anon          | f   | f   | f   | f   | f   | f   | f
+ platform_admin_changes | authenticated | f   | f   | f   | f   | f   | f   | f
+ platform_admin_changes | service_role  | f   | f   | f   | f   | f   | f   | f
+ platform_admins        | anon          | f   | f   | f   | f   | f   | f   | f
+ platform_admins        | authenticated | f   | f   | f   | f   | f   | f   | f
+ platform_admins        | service_role  | t   | f   | f   | f   | f   | f   | f
+
+        relname         |                        relacl                        
+------------------------+------------------------------------------------------
+ platform_admins        | {postgres=arwdDxtm/postgres,service_role=r/postgres}
+ platform_admin_changes | {postgres=arwdDxtm/postgres}
+
+                      fn                      | anon | authn 
+----------------------------------------------+------+-------
+ app.has_org_role(uuid,member_role)           | f    | t
+ app.shares_org_with(uuid)                    | f    | t
+ app.now()                                    | f    | t
+ app.ai_section_field_allowed(smallint,text)  | f    | t
+ admin_adjust_credits(uuid,integer,text,text) | f    | t
+ cancel_job(uuid,text)                        | f    | t
+ requeue_job(uuid,text)                       | f    | t
+ resolve_subscription_change(uuid,text,text)  | f    | t
+ resolve_stalled_plan_change(uuid,text)       | f    | t
+

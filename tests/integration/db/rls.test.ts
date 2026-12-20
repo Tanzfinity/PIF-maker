@@ -4,7 +4,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
+import { adminImpl,
   addMember,
   asAnon,
   asUser,
@@ -114,7 +114,7 @@ beforeAll(async () => {
   const change = await one<{ id: string }>(`select id from public.subscription_changes where organisation_id = $1`, [
     A.orgId,
   ]);
-  await svc('resolve_subscription_change', [change.id, staff.userId, 'stored_terms_kept', 'Fixture resolution']);
+  await adminImpl('resolve_subscription_change', [change.id, staff.userId, 'stored_terms_kept', 'Fixture resolution']);
   // A plan change request (plan_change_requests) through begin_plan_change. The plan_changes switch
   // is on only for this call in the local test database and is switched off again at once.
   await pool.query(`update app.feature_flags set enabled = true where key = 'plan_changes'`);
@@ -241,8 +241,9 @@ describe('organisation isolation', () => {
     expect(rows).toEqual([]);
     // Table inventory: 38 after Stage 7.1, + signup_credit_grants (Stage 7.2, migration 3300),
     // + subscription_changes and subscription_change_resolutions (Stage 7.4a, migration 3700),
-    // + plan_change_requests and subscription_terms (Stage 7.4b, migration 3800).
-    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(43);
+    // + plan_change_requests and subscription_terms (Stage 7.4b, migration 3800),
+    // + platform_admin_changes (N10-1, migration 3880).
+    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(44);
   });
 
   it('an outsider sees none of another organisation’s rows in any table', async () => {
@@ -767,6 +768,7 @@ const MATRIX: Record<string, string> = {
   pif_records: '---- ---- r--- riu- riu- riu-',
   pif_sections: '---- ---- r--- r-u- r-u- r-u-',
   pif_versions: '---- ---- r--- r--- r--- r---',
+  platform_admin_changes: '---- ---- ---- ---- ---- ----',
   platform_admins: '---- ---- ---- ---- ---- ----',
   product_formulations: '---- ---- r--- r-u! r-u! r-u!',
   products: '---- ---- r--- riu- riu- riu-',

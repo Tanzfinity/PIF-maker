@@ -1,0 +1,128 @@
+
+ RUN  v5.1.2 /home/user/PIF-maker
+
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+ ❯ |db| tests/integration/db/billing.test.ts (71 tests | 2 failed) 12783ms
+   ❯ billing emails and duplicate subscriptions (4)
+     × test delivery reaches owners and admins only; the audit log keeps no addresses 71ms
+     × a duplicate subscription is never cancelled: staff are alerted and the customer is told 75ms
+ ❯ |db| tests/integration/jobs/job-kinds.test.ts (8 tests | 3 failed) 4795ms
+   ❯ billing e-mail delivery record (condition 2) (3)
+     × killed after the marker (before complete_job): the retry sends nothing (B6, e-mail) 811ms
+     × killed between acceptance and the marker: sent again and flagged possible_duplicate (documented limitation) 869ms
+     × killed before the send: the retry sends exactly once (flagged, because the outcome was unknown) 866ms
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |db| tests/integration/jobs/job-kinds.test.ts > billing e-mail delivery record (condition 2) > killed after the marker (before complete_job): the retry sends nothing (B6, e-mail)
+AssertionError: expected null to be 'SIGKILL' // Object.is equality
+
+- Expected:
+"SIGKILL"
+
++ Received:
+null
+
+ ❯ tests/integration/jobs/job-kinds.test.ts:254:27
+    252|       env: mailpit,
+    253|     });
+    254|     expect(killed.signal).toBe('SIGKILL');
+       |                           ^
+    255|     expect(await delivery(e.key)).toMatchObject({ status: 'accepted', …
+    256|     expect(await mailTo(u.email)).toHaveLength(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  |db| tests/integration/jobs/job-kinds.test.ts > billing e-mail delivery record (condition 2) > killed between acceptance and the marker: sent again and flagged possible_duplicate (documented limitation)
+AssertionError: expected null to be 'SIGKILL' // Object.is equality
+
+- Expected:
+"SIGKILL"
+
++ Received:
+null
+
+ ❯ tests/integration/jobs/job-kinds.test.ts:280:27
+    278|       env: mailpit,
+    279|     });
+    280|     expect(killed.signal).toBe('SIGKILL');
+       |                           ^
+    281|     // The mailbox accepted it, but the marker was never written.
+    282|     expect(await mailTo(u.email)).toHaveLength(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  |db| tests/integration/jobs/job-kinds.test.ts > billing e-mail delivery record (condition 2) > killed before the send: the retry sends exactly once (flagged, because the outcome was unknown)
+TypeError: fetch failed
+ ❯ mailTo tests/integration/jobs/job-kinds.test.ts:215:15
+    213| describe('billing e-mail delivery record (condition 2)', { timeout: 12…
+    214|   async function mailTo(address: string) {
+    215|     const r = await fetch(`${MAILBOX}/api/v1/search?query=${encodeURIC…
+       |               ^
+    216|     return ((await r.json()) as { messages: { ID: string }[] }).messag…
+    217|   }
+ ❯ tests/integration/jobs/job-kinds.test.ts:309:12
+
+Caused by: Error: connect ECONNREFUSED 127.0.0.1:54324
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { errno: -111, code: 'ECONNREFUSED', syscall: 'connect', address: '127.0.0.1', port: 54324 }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  |db| tests/integration/db/billing.test.ts > billing emails and duplicate subscriptions > test delivery reaches owners and admins only; the audit log keeps no addresses
+TypeError: fetch failed
+ ❯ deliver lib/email/transport.ts:28:15
+     26| ): Promise<Delivery> {
+     27|   if (cfg.transport === 'none' || to.length === 0) return { recipients…
+     28|   const res = await fetch(new URL('/api/v1/send', cfg.testUrl), {
+       |               ^
+     29|     method: 'POST',
+     30|     headers: { 'content-type': 'application/json' },
+ ❯ sendBillingEmail lib/payments/emails.ts:114:20
+ ❯ runEmailJobs tests/integration/db/billing.test.ts:1356:9
+ ❯ tests/integration/db/billing.test.ts:1445:21
+
+Caused by: Error: connect ECONNREFUSED 127.0.0.1:54324
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { errno: -111, code: 'ECONNREFUSED', syscall: 'connect', address: '127.0.0.1', port: 54324 }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  |db| tests/integration/db/billing.test.ts > billing emails and duplicate subscriptions > a duplicate subscription is never cancelled: staff are alerted and the customer is told
+TypeError: fetch failed
+ ❯ deliver lib/email/transport.ts:28:15
+     26| ): Promise<Delivery> {
+     27|   if (cfg.transport === 'none' || to.length === 0) return { recipients…
+     28|   const res = await fetch(new URL('/api/v1/send', cfg.testUrl), {
+       |               ^
+     29|     method: 'POST',
+     30|     headers: { 'content-type': 'application/json' },
+ ❯ sendBillingEmail lib/payments/emails.ts:114:20
+ ❯ runEmailJobs tests/integration/db/billing.test.ts:1356:9
+ ❯ tests/integration/db/billing.test.ts:1510:5
+
+Caused by: Error: connect ECONNREFUSED 127.0.0.1:54324
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { errno: -111, code: 'ECONNREFUSED', syscall: 'connect', address: '127.0.0.1', port: 54324 }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  2 failed | 48 passed (50)
+      Tests  5 failed | 732 passed (737)
+   Start at  00:38:47
+   Duration  378.17s (tests 97%, import 2%)
+
+EXIT=1

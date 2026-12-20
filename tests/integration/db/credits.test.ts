@@ -3,7 +3,7 @@
  * reconciliation and ledger immutability (docs/billing/credit-engine.md §10a).
  */
 import { beforeAll, afterAll, afterEach, describe, expect, it } from 'vitest';
-import {
+import { adminImpl,
   addMonths,
   balance,
   buyPack,
@@ -312,17 +312,17 @@ describe('administrative adjustments', () => {
   it('require a platform admin and a reason, and are audited', async () => {
     const u = await createUser();
     const admin = await createUser('Platform');
-    expect(await errorOf(svc('admin_adjust_credits', [u.orgId, u.userId, 5, 'goodwill', 'adj_a_' + u.orgId]))).toMatch(
+    expect(await errorOf(adminImpl('admin_adjust_credits', [u.orgId, u.userId, 5, 'goodwill', 'adj_a_' + u.orgId]))).toMatch(
       /FORBIDDEN/,
     );
     await makePlatformAdmin(admin.userId);
-    expect(await errorOf(svc('admin_adjust_credits', [u.orgId, admin.userId, 5, '', 'adj_b_' + u.orgId]))).toMatch(
+    expect(await errorOf(adminImpl('admin_adjust_credits', [u.orgId, admin.userId, 5, '', 'adj_b_' + u.orgId]))).toMatch(
       /REASON_REQUIRED/,
     );
     expect(
-      await errorOf(svc('admin_adjust_credits', [u.orgId, admin.userId, -1, 'correction', 'adj_c_' + u.orgId])),
+      await errorOf(adminImpl('admin_adjust_credits', [u.orgId, admin.userId, -1, 'correction', 'adj_c_' + u.orgId])),
     ).toMatch(/INSUFFICIENT_CREDITS/);
-    await svc('admin_adjust_credits', [u.orgId, admin.userId, 3, 'goodwill after outage', 'adj_d_' + u.orgId]);
+    await adminImpl('admin_adjust_credits', [u.orgId, admin.userId, 3, 'goodwill after outage', 'adj_d_' + u.orgId]);
     expect((await balance(u.orgId)).purchased_available).toBe(3);
     const a = await one(
       `select actor_type, metadata->>'reason' as reason from public.audit_logs where organisation_id = $1 and action = 'credit.admin_adjustment'`,

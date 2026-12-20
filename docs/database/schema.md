@@ -87,7 +87,8 @@ stripe_events, platform_admins, rate_limit_buckets: global, service-only
 | `organisation_members` | `organisation_id`, `user_id`, `role member_role` (`owner`,`admin`,`editor`,`viewer`) | `unique(organisation_id, user_id)`. A trigger keeps at least one owner. Only owners can grant or revoke `owner`. Since migration 2100: no customer INSERT (policy dropped, privilege revoked); trigger `organisation_members_server_fields` sets `id`, `created_at`, `updated_at` on insert and refuses changes to `id`, `organisation_id`, `user_id`, `created_at` (`IMMUTABLE`). |
 | `organisation_invitations` | `email`, `role`, `token_hash`, `invited_by`, `expires_at`, `accepted_at`, `accepted_by`, `revoked_at`, `revoked_by` | `token_hash` is SHA-256 hex (check constraint) and not readable by customers (column grants). Created and accepted only through `create_invitation` / `accept_invitation` / `revoke_invitation` (service role, migration 2100). No sending UI yet. |
 | `organisation_ai_consents` | `scope` (`general_documents`,`formulation_data`), `disclosure_version`, `accepted_by`, `accepted_at`, `withdrawn_by`, `withdrawn_at` | One current row per scope (partial unique where `withdrawn_at is null`). Admin+ can write; members can read. Checked before every AI call (`docs/security/ai-data-processing.md`). |
-| `platform_admins` | `user_id pk`, `granted_by`, `granted_at` | Staff access. RLS on with no policies (service-only). |
+| `platform_admins` | `user_id pk`, `granted_by`, `granted_at`; migration 3880: `totp_factor_id` (FK `auth.mfa_factors`, on delete set null), `pinned_at`, check `platform_admins_pin_consistent` | Staff access. RLS on with no policies. Since 3880 `service_role` may only SELECT; writes are owner-only functions. |
+| `platform_admin_changes` | `id`, `user_id`, `event` (`granted`,`revoked`,`pinned`,`unpinned`,`factor_deleted`), `old_factor_sha256`, `new_factor_sha256`, `reason`, `db_user`, `occurred_at` | Migration 3880 (N10-1). Append-only history written only by a trigger on `platform_admins`; no API role has any privilege. |
 
 ## 4. Business, product and PIF
 
@@ -215,7 +216,7 @@ use 60-second signed URLs issued after a SHA-256 re-check.
   `begin_plan_change`, `record_plan_change_schedule`, `fail_plan_change`, `confirm_plan_change`,
   `withdraw_plan_change`, `mark_plan_change_released`, `audit_plan_change_schedule`,
   `subscription_terms_for_invoice`, `plan_change_request_for_period`, `sweep_plan_changes`,
-  `resolve_stalled_plan_change` (platform admin id supplied by the caller; N10 open). Replaced with
+  `resolve_stalled_plan_change` (platform admin id supplied by the caller until migration 3880). Replaced with
   new signatures (dropped exactly and recreated, grants re-applied): `observe_subscription`
   (+ `p_stripe_schedule_id`, acceptance), `record_invoice_paid`, `record_invoice_non_standard` and
   `record_payment_failed` (+ `p_product_key`). One marked hook each in `record_charge_refund` and
@@ -224,6 +225,16 @@ use 60-second signed URLs issued after a SHA-256 re-check.
   `app.plan_change_json`, `app.plan_change_owner_audit`. No function writes credits, the ledger,
   lots or allowances. Switch row `plan_changes` (off) in `app.feature_flags`.
 - Jobs: `enqueue_job`, `claim_jobs`, `complete_job`, `fail_job`, `requeue_job`, `cancel_job`.
+- N10-1 (migration 3880; implemented locally, not accepted): `admin_adjust_credits`, `cancel_job`,
+  `requeue_job`, `resolve_subscription_change` and `resolve_stalled_plan_change` are replaced in
+  `public` by wrappers without an administrator argument, executable by `authenticated` only. The
+  former bodies move unchanged to `app.admin_adjust_credits_impl`, `app.cancel_job_impl`,
+  `app.requeue_job_gate_impl`, `app.resolve_subscription_change_impl` and
+  `app.resolve_stalled_plan_change_impl` (owner only). Internal and owner only:
+  `app.require_platform_admin_session`, `app.record_privileged_call`, `app.grant_platform_admin`,
+  `app.revoke_platform_admin`, `app.pin_platform_admin_factor`, `app.unpin_platform_admin_factor`,
+  `app.platform_admin_reason`, `app.sha256_hex`, triggers `app.platform_admin_pin_check` and
+  `app.platform_admin_history`. Table count 44 in the permission matrix.
 - Operations: `consume_rate_limit`.
 - Milestone 6 Stage 2 (migrations 2200, 2300; service role only): `integrity_sweep_batch` (documents
   due for re-verification, oldest first), `integrity_orphan_report` (counts only; deletes nothing),

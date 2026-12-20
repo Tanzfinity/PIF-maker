@@ -293,6 +293,8 @@ describe('job_queue_health (service role only, read-only)', () => {
     const c = await pool.connect();
     try {
       await c.query('begin');
+      // The 2700 rollback refuses on an N10 database unless told this is a disposable database.
+      await c.query(`select set_config('pif.allow_pre_n10_rollback', 'development', true)`);
       // Rollbacks apply newest first: undo the later migrations that change these functions.
       await c.query(readFileSync('supabase/rollback/20261216002900_billing_fanout_lanes.down.sql', 'utf8'));
       await c.query(readFileSync('supabase/rollback/20261216002800_job_kinds_recovery.down.sql', 'utf8'));

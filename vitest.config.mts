@@ -7,10 +7,25 @@ const alias = {
   'server-only': path.resolve(import.meta.dirname, 'tests/support/server-only.ts'),
 };
 
+// N10-1 performance instrument (OQ-5): local disposable stack only, never in CI, and it refuses to
+// measure until the owner has approved the exact hash of docs/reviews/n10-1-performance-protocol.md.
+// When N10_PERF is set it is the ONLY project, so no database test can run beside it (protocol §3, R2-04).
+const n10perf = {
+  resolve: { alias },
+  test: {
+    name: 'n10perf',
+    include: ['tests/perf/n10-wrapper.test.ts'],
+    environment: 'node' as const,
+    fileParallelism: false,
+    testTimeout: 3_600_000,
+    hookTimeout: 120_000,
+  },
+};
+
 export default defineConfig({
   resolve: { alias },
   test: {
-    projects: [
+    projects: process.env.N10_PERF ? [n10perf] : [
       {
         resolve: { alias },
         test: {
