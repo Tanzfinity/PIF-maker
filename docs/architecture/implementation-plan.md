@@ -186,4 +186,4 @@ approval.**
 
 ## Later release
 
-Invitation and team management UI; multi-organisation switcher.
+Invitation-sending UI. Team management (member list, role changes and removal) was delivered in Batch 2; organisation selection exists since Milestone 6 Stage 1.

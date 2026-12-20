@@ -3,7 +3,7 @@
  * sign-up trigger or by accepting an invitation through the service-only SQL function
  * `accept_invitation`, which checks the token hash, the intended confirmed e-mail address, expiry
  * and single use. The plaintext token exists only in the invitation link; the database stores its
- * SHA-256 hash. There is no invitation-sending UI yet (team management is a later release).
+ * SHA-256 hash. There is no invitation-sending UI yet; member management is in /dashboard/members (Batch 2).
  */
 import { createHash, randomBytes } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';

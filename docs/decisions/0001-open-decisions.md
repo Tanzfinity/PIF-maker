@@ -707,3 +707,13 @@ New owner decisions arising, all **open**:
 Accountant questions AX-1 to AX-7 are added alongside A1–A8. Production use stays blocked until the accountant's position is documented, the owner has approved any resulting policy, and N10 is closed.
 
 **Not authorised:** R-D4b, migration 3900, implementation, SQL, migrations, rollback edits, tests, database changes, Stripe calls (including test mode), hosted operations, deployment, switches, customer e-mail, actual restoration and production. Switches stay **off**. Stage 7.4b remains **NOT ACCEPTED**; production is not authorised.
+
+### Batch 2 customer product shell (2026-12-20)
+
+- **Visual direction: Editorial Luxury — approved by the owner (2026-12-20).** No register ID has been assigned. The six reference images (`docs/design/references/01–06`) are the visual source of truth for the web UI; implementation and guardrails are in `docs/design/visual-identity.md`. Palette: warm ivory #F6F1EF, aubergine/plum #593A59, lavender #CDB8D6, muted sage #A9B39A. Playfair Display for headings, Inter for body text. It supersedes CLAUDE.md §13 for the web UI only; the PDF and e-mail templates are unchanged.
+- **Open owner decisions (Batch 2 integration preparation, items D1–D5 of that brief).** These labels are not register IDs; they share numbers with existing entries D1–D5, so register IDs are to be assigned by the owner. None is approved or implemented:
+  - authenticated invitation wrappers (creation, revocation and acceptance without the service role; needs a migration, not 3900);
+  - display of member e-mail addresses to administrators (recommended: not shown);
+  - the public pricing page before live prices are re-approved (recommended: preview only, not indexed, prominent test-price notice);
+  - owner-supplied contact and company details;
+  - free-plan wording while `signup_credits`, D37 and live payments are off.

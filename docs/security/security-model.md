@@ -19,7 +19,25 @@ by the server (trigger), and identity columns cannot be changed later.
 (`/dashboard/invitations/accept`, a POST) requires the signed-in user's **confirmed** e-mail
 address to match the invitation, an unexpired, unrevoked, unused invitation, and is single use,
 row-locked and audited. A new invitation for the same address revokes earlier open ones. There is
-no invitation-sending screen yet; that comes with team management.
+no invitation-sending screen: `create_invitation` and `revoke_invitation` are service-role only, and
+authenticated wrappers await an owner decision.
+
+**Team management (Batch 2).** `/dashboard/members` lists the members and open invitations of the
+selected organisation. Admins change roles and remove members through server actions
+(`app/(dashboard)/dashboard/_actions/members.ts`) on the RLS-scoped user client. Enforcement:
+
+- policies `members_update` and `members_delete` (admins; only owners grant, change or remove the
+  owner role);
+- the column grant `update (role)`;
+- the trigger `organisation_members_server_fields` (membership identity is IMMUTABLE);
+- the deferred last-owner trigger (SEC-L4).
+
+Users cannot change their own role or remove themselves. Member e-mail addresses are not shown;
+invitee addresses are visible to admins through the existing `organisation_invitations` column
+grant. The Batch 2 profile action (`app/(dashboard)/dashboard/_actions/account.ts`) updates
+`full_name` only, through `profiles_update` on the user's own row; it does not change `locale` or
+`marketing_opt_in`, although the existing column grant also allows those two columns. Tests:
+`tests/integration/db/batch2-members-profile.test.ts`.
 
 **Selected organisation (SEC-L9).** One rule everywhere (`lib/auth/selection.ts`,
 `lib/pif/context.ts`): the only membership, or an explicit selection stored in an HttpOnly cookie

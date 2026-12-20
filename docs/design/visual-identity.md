@@ -2,9 +2,8 @@
 
 **Status:** approved direction (owner decision, 2026-12-20). Implemented in the web UI in Batch 2
 (customer product shell). It supersedes the palette in CLAUDE.md §13 (warm off-white #F7F6F2, soft
-sage #E9EDE6, muted green #728575, deep charcoal #303C35) **for the web UI only**. CLAUDE.md is not
-edited by Batch 2; its §13 needs updating by the owner or the next documentation change. E-mail and
-PDF are unchanged (see §8).
+sage #E9EDE6, muted green #728575, deep charcoal #303C35) **for the web UI only**. CLAUDE.md §13
+records this direction. E-mail and PDF are unchanged (see §8).
 
 ## 1. The decision
 
