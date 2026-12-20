@@ -61,7 +61,7 @@ const SERVICE_STATE = `
       cross join lateral aclexplode(att.attacl) a
      where c.relnamespace = 'public'::regnamespace and a.grantee = 'service_role'::regrole
     union all
-    select concat_ws('|', case when d.defaclobjtype = 'r' then 'default' else 'default-' || d.defaclobjtype end,
+    select concat_ws('|', case when d.defaclobjtype = 'r' then 'default' else 'default-' || d.defaclobjtype::text end,
                      case when d.defaclnamespace = 0 then '' else d.defaclnamespace::regnamespace::text end,
                      '', a.privilege_type, a.is_grantable)
       from pg_default_acl d cross join lateral aclexplode(d.defaclacl) a
@@ -181,7 +181,8 @@ describe('service_role residual privileges after 3890 (inventory, review item 4)
                           where m.member = 'service_role'::regrole order by 1`),
       publicTableNonSelect: await q(
         `select a.privilege_type, count(*)::int as tables from pg_class c cross join lateral aclexplode(c.relacl) a
-          where c.relnamespace = 'public'::regnamespace and a.grantee = 'service_role'::regrole
+          where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'f')
+            and a.grantee = 'service_role'::regrole
             and a.privilege_type <> 'SELECT' group by 1 order by 1`,
       ),
       publicSequences: await q(
