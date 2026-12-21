@@ -53,14 +53,16 @@ export function Card({
   children,
   actions,
   className = '',
+  id,
 }: {
   title?: string;
   children: ReactNode;
   actions?: ReactNode;
   className?: string;
+  id?: string;
 }) {
   return (
-    <section className={`rounded-lg border border-line bg-surface p-5 sm:p-6 ${className}`}>
+    <section id={id} className={`rounded-lg border border-line bg-surface p-5 sm:p-6 ${className}`}>
       {(title || actions) && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           {title && <h2 className="text-xl">{title}</h2>}
@@ -100,19 +102,31 @@ export function PageTitle({
   description,
   actions,
   breadcrumbs,
+  leading,
+  meta,
 }: {
   children: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
   breadcrumbs?: Crumb[];
+  /** A small image or thumbnail before the title (references R4.3, R6). */
+  leading?: ReactNode;
+  /** A status pill shown beside the title. */
+  meta?: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-3">
       {breadcrumbs && breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} />}
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <h1 className="text-3xl leading-tight sm:text-4xl">{children}</h1>
-          {description && <p className="max-w-2xl text-sm text-muted">{description}</p>}
+        <div className="flex min-w-0 items-center gap-4">
+          {leading}
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="text-3xl leading-tight sm:text-4xl">{children}</h1>
+              {meta}
+            </div>
+            {description && <p className="max-w-2xl text-sm text-muted">{description}</p>}
+          </div>
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>

@@ -2,7 +2,8 @@ import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CreditSummaryCard } from '@/components/dashboard/credit-summary';
-import { Card, PageTitle } from '@/components/ui/form';
+import { Card } from '@/components/ui/form';
+import { WelcomeBanner } from '@/components/dashboard/welcome-banner';
 import { ButtonLink } from '@/components/ui/button-link';
 import { BotanicalSprig } from '@/components/ui/botanical';
 import { AlertIcon, BoxIcon, CheckIcon, DocumentIcon, PlusIcon } from '@/components/ui/icons';
@@ -10,6 +11,7 @@ import { ProgressRing } from '@/components/ui/progress';
 import { StatCard } from '@/components/ui/stat';
 import { Table, Td, Th } from '@/components/ui/table';
 import { StatusBadges } from '@/components/pif/status-badges';
+import { ProductThumbnail } from '@/components/ui/prototype-image';
 import { userClient } from '@/lib/database/server';
 import { currentOrg } from '@/lib/pif/context';
 import {
@@ -19,7 +21,7 @@ import {
   type LifecycleStatus,
 } from '@/lib/regulatory/status';
 
-export const metadata: Metadata = { title: 'Overview' };
+export const metadata: Metadata = { title: 'Dashboard' };
 
 const fmt = (iso: string) =>
   new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/London' }).format(
@@ -69,10 +71,10 @@ type Version = {
 };
 
 /**
- * Overview. Every figure is read through the RLS-scoped user client for the explicitly selected
+ * Dashboard (references R5.1, R4.1, R1.1). Every figure is read through the RLS-scoped user client for the explicitly selected
  * organisation; nothing is estimated or invented. Counts that fail to load show as "—".
  */
-export default async function OverviewPage() {
+export default async function DashboardPage() {
   const { org, user } = await currentOrg();
   const db = await userClient();
   const countRecords = () =>
@@ -141,17 +143,16 @@ export default async function OverviewPage() {
 
   return (
     <div className="flex max-w-6xl flex-col gap-8">
-      <PageTitle
-        description={`Your PIF documentation workspace for ${org.organisationName}.`}
+      <WelcomeBanner
+        title={firstName ? `Welcome back, ${firstName}` : 'Dashboard'}
+        subtitle={`Your PIF documentation workspace for ${org.organisationName}.`}
         actions={
           <ButtonLink href="/dashboard/pifs/new">
             <PlusIcon className="h-4 w-4" />
             New PIF
           </ButtonLink>
         }
-      >
-        {firstName ? `Welcome back, ${firstName}` : 'Overview'}
-      </PageTitle>
+      />
 
       <section aria-label="Summary" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard icon={<BoxIcon />} value={n(products)} label="Products" testId="stat-products" />
@@ -173,7 +174,7 @@ export default async function OverviewPage() {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-5">
-        <Card title="Documentation progress" className="lg:col-span-2">
+        <Card title="PIF completeness" className="lg:col-span-2">
           {pifs ? (
             <div className="flex items-center gap-6">
               <div className="relative">
@@ -210,22 +211,25 @@ export default async function OverviewPage() {
         >
           <ul className="flex flex-col divide-y divide-line text-sm" data-testid="recent-pifs">
             {recent.map((r) => (
-              <li key={r.id} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <Link
-                    href={`/dashboard/pifs/${r.id}/${r.current_step || 1}`}
-                    className="font-medium text-plum-900 hover:underline"
-                  >
-                    {r.products?.name} · {r.market}
-                  </Link>
-                  <span className="text-xs text-muted">Updated {day(r.updated_at)}</span>
+              <li key={r.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                <ProductThumbnail />
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <Link
+                      href={`/dashboard/pifs/${r.id}/${r.current_step || 1}`}
+                      className="font-medium text-plum-900 hover:underline"
+                    >
+                      {r.products?.name} · {r.market}
+                    </Link>
+                    <span className="text-xs text-muted">Updated {day(r.updated_at)}</span>
+                  </div>
+                  <StatusBadges {...r} />
                 </div>
-                <StatusBadges {...r} />
               </li>
             ))}
             {recent.length === 0 && (
               <li className="py-2 text-muted">
-                {products ? 'No PIF started yet.' : 'Start by adding a product in My Products.'}
+                {products ? 'No PIF started yet.' : 'Start by adding a product in Products.'}
               </li>
             )}
           </ul>
@@ -234,7 +238,7 @@ export default async function OverviewPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card
-          title="Subscription and credits"
+          title="Subscription & credits"
           actions={
             <Link href="/dashboard/credits" className="text-sm text-plum-700 underline underline-offset-2">
               Manage

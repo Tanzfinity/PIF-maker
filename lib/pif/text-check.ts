@@ -49,7 +49,7 @@ export function snapshotTextIssues(s: FinalSnapshot, ctx: TextCheckContext): Tex
     field,
   });
   const rows: Row[] = [
-    ['Business name', s.organisationName, { place: 'My Business', href: '/dashboard/business' }],
+    ['Business name', s.organisationName, { place: 'Organisation', href: '/dashboard/business' }],
     ['Product name', s.product.name, onStep(1, 'name', 'Product information')],
     ['Brand', s.product.brand, onStep(1, 'brand', 'Product information')],
     ['Category', s.product.category, onStep(1, 'category', 'Product information')],
@@ -63,32 +63,32 @@ export function snapshotTextIssues(s: FinalSnapshot, ctx: TextCheckContext): Tex
     [
       'Responsible Person name',
       s.responsiblePerson.name,
-      { place: 'My Business, Responsible Persons', href: '/dashboard/business' },
+      { place: 'Organisation, Responsible Persons', href: '/dashboard/business' },
     ],
     [
       'Responsible Person address',
       s.responsiblePerson.address,
-      { place: 'My Business, Responsible Persons', href: '/dashboard/business' },
+      { place: 'Organisation, Responsible Persons', href: '/dashboard/business' },
     ],
     [
       'Responsible Person country',
       s.responsiblePerson.country,
-      { place: 'My Business, Responsible Persons', href: '/dashboard/business' },
+      { place: 'Organisation, Responsible Persons', href: '/dashboard/business' },
     ],
     [
       'Responsible Person e-mail',
       s.responsiblePerson.email,
-      { place: 'My Business, Responsible Persons', href: '/dashboard/business' },
+      { place: 'Organisation, Responsible Persons', href: '/dashboard/business' },
     ],
     [
       'Responsible Person telephone',
       s.responsiblePerson.phone,
-      { place: 'My Business, Responsible Persons', href: '/dashboard/business' },
+      { place: 'Organisation, Responsible Persons', href: '/dashboard/business' },
     ],
     [
       'Formulation version label',
       s.formulation.versionLabel,
-      { place: 'My Products, formulation details', href: formulation },
+      { place: 'Products, formulation details', href: formulation },
     ],
     ['Notes on the formula', s.formulation.notes, onStep(3, 'formula_notes', 'Formulation')],
     ['Method of manufacture', s.manufacturer.method, onStep(4, 'method', 'Manufacturing')],
@@ -104,7 +104,7 @@ export function snapshotTextIssues(s: FinalSnapshot, ctx: TextCheckContext): Tex
     ['Animal testing information', s.animalTesting, onStep(6, 'animal_testing_statement', 'Claims and declarations')],
     ['Other declarations', s.declarationsNotes, onStep(6, 'declarations_notes', 'Claims and declarations')],
   ];
-  const ingredientPlace = { place: 'My Products, ingredient list', href: formulation };
+  const ingredientPlace = { place: 'Products, ingredient list', href: formulation };
   const lockedHint =
     ' If this formulation version is locked, create a new version from it and correct the ingredient there.';
   s.ingredients.forEach((i, n) => {

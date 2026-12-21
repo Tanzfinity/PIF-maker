@@ -211,7 +211,7 @@ export function DocumentPanel({
               {d.deletion_requested_at && ` · Deletion requested: ${d.deletion_reason ?? ''}`}
             </p>
             {d.sha256 && d.status === 'available' && (
-              <p className="font-mono text-[11px] text-muted">SHA-256 {d.sha256}</p>
+              <p className="font-mono text-[11px] wrap-anywhere text-muted">SHA-256 {d.sha256}</p>
             )}
             {d.signature_present && (
               <p className="text-xs text-muted">

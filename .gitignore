@@ -47,3 +47,6 @@ next-env.d.ts
 
 # example env is committed (no secrets)
 !.env.example
+
+# Batch 2B prototype reference crops (internal review only; never commit)
+/public/prototype-reference/

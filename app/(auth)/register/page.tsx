@@ -8,7 +8,12 @@ export const metadata: Metadata = { title: 'Create your account' };
 export default function RegisterPage() {
   return (
     <>
-      <h1 className="text-3xl">Create your free account</h1>
+      <header className="flex flex-col gap-2 text-center">
+        <h1 className="text-3xl leading-tight">Create your account</h1>
+        <p className="text-sm text-muted">
+          Set up a PIF Studio workspace for your business. We will send you an email to confirm your address.
+        </p>
+      </header>
       <AuthForm
         action={register}
         submitLabel="Create account"
@@ -23,9 +28,12 @@ export default function RegisterPage() {
           },
         ]}
       />
-      <p className="text-sm">
+      <p className="border-t border-line pt-6 text-center text-sm text-muted">
         Already registered?{' '}
-        <Link className="underline" href="/sign-in">
+        <Link
+          className="font-medium text-plum-700 underline decoration-plum-600/40 underline-offset-4 hover:text-plum-800 hover:decoration-plum-700"
+          href="/sign-in"
+        >
           Sign in
         </Link>
       </p>

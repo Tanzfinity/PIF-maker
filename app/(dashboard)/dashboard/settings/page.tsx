@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { ActionForm } from '@/components/forms/action-form';
 import { ButtonLink } from '@/components/ui/button-link';
 import { Badge, Button, Card, Field, PageTitle, Textarea } from '@/components/ui/form';
+import { TabLinks } from '@/components/ui/tabs';
 import { hasRole } from '@/lib/auth/session';
 import { serverEnv } from '@/lib/config';
 import { userClient } from '@/lib/database/server';
@@ -86,6 +87,13 @@ export default async function SettingsPage() {
       <PageTitle description="Organisation settings, assistant consent, storage, data export and account closure.">
         Settings
       </PageTitle>
+      <TabLinks
+        label="Settings sections"
+        items={[
+          { label: 'Organisation settings', href: '/dashboard/settings', current: true },
+          { label: 'Your account', href: '/dashboard/settings/account' },
+        ]}
+      />
 
       <Card title="Your account">
         <div className="flex flex-wrap items-center justify-between gap-3">

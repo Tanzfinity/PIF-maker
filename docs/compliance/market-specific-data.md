@@ -122,7 +122,7 @@ platform accepts this without comment. Findings:
 2. **Wizard.** The step 2 selector marks a Responsible Person whose `market_scope` does not
    include the PIF's market as "— not set for this market". This is a label only: selection is
    allowed and nothing else checks it.
-3. **Default.** In My Business, a new Responsible Person has **all three markets ticked by
+3. **Default.** In Organisation (formerly My Business), a new Responsible Person has **all three markets ticked by
    default**. A GB-based person is therefore declared for NI and the EU unless the customer
    unticks them.
 4. **Completeness.** `BUSINESS.RESPONSIBLE_PERSON` checks only that a name, address and country

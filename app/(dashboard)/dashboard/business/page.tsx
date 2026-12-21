@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
 import { ActionForm } from '@/components/forms/action-form';
 import { Button, Card, Field, Input, PageTitle, ReadOnlyNotice, Textarea } from '@/components/ui/form';
+import { TabLinks } from '@/components/ui/tabs';
 import { userClient } from '@/lib/database/server';
 import { currentOrg } from '@/lib/pif/context';
 import { hasRole } from '@/lib/auth/session';
 import { saveResponsiblePerson, setResponsiblePersonArchived, updateOrganisation } from '../_actions/business';
 
-export const metadata: Metadata = { title: 'My Business' };
+export const metadata: Metadata = { title: 'Organisation' };
 
 type Rp = {
   id: string;
@@ -32,8 +33,15 @@ export default async function BusinessPage() {
   return (
     <div className="flex max-w-4xl flex-col gap-6">
       <PageTitle description="Your business details and the Responsible Persons named in your PIFs.">
-        My Business
+        Organisation
       </PageTitle>
+      <TabLinks
+        label="Organisation sections"
+        items={[
+          { label: 'Organisation', href: '/dashboard/business', current: true },
+          { label: 'Users', href: '/dashboard/members' },
+        ]}
+      />
       {!canEdit && <ReadOnlyNotice />}
       <Card title="Business details">
         <ActionForm action={updateOrganisation} testId="organisation-form" className="grid gap-4 sm:grid-cols-2">

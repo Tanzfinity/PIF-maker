@@ -101,3 +101,38 @@ export const ArrowRightIcon = (p: P) => (
     <path d="M5 12h14M13 6l6 6-6 6" />
   </Icon>
 );
+export const ChevronDownIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="m6 9 6 6 6-6" />
+  </Icon>
+);
+export const ChevronRightIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="m9 6 6 6-6 6" />
+  </Icon>
+);
+/** A filled tick in a circle: a completed step or a supplied item (always beside text). */
+export const CheckCircleIcon = ({ className = 'h-5 w-5' }: P) => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className={className}>
+    <circle cx="12" cy="12" r="10" fill="var(--color-sage)" />
+    <path
+      d="m7.5 12.3 3 3 6-6.3"
+      fill="none"
+      stroke="#fff"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+/** An empty circle: an open step or a missing item (always beside text). */
+export const CircleIcon = ({ className = 'h-5 w-5' }: P) => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className={className}>
+    <circle cx="12" cy="12" r="9.25" fill="none" stroke="var(--color-line-strong)" strokeWidth="1.5" />
+  </svg>
+);
+export const DownloadIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />
+  </Icon>
+);

@@ -35,7 +35,10 @@ test('assistant: consent, source-backed suggestions, human confirmation, exclusi
   test.setTimeout(180_000);
   const orgId = await register(page);
 
-  await page.getByRole('link', { name: 'My Products' }).click();
+  await page
+    .getByRole('navigation', { name: 'Dashboard' })
+    .getByRole('link', { name: 'Products', exact: true })
+    .click();
   const np = page.getByTestId('new-product');
   await np.getByLabel('Product name').fill('Rose Face Cream');
   await np.getByLabel('Category').fill('Face cream');

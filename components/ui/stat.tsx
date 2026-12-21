@@ -15,9 +15,9 @@ export function StatCard({
   testId?: string;
 }) {
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-5">
-      {icon && <span className="text-plum-700">{icon}</span>}
-      <span data-testid={testId} className="font-serif text-3xl text-plum-900">
+    <div className="flex flex-col gap-1.5 rounded-lg border border-line bg-surface p-4 sm:p-5">
+      {icon && <span className="mb-1 text-plum-700">{icon}</span>}
+      <span data-testid={testId} className="font-serif text-3xl leading-none text-plum-900 sm:text-4xl">
         {value}
       </span>
       <span className="text-sm text-ink">{label}</span>

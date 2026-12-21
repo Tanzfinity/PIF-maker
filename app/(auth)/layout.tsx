@@ -1,32 +1,29 @@
 import Link from 'next/link';
-import { BotanicalSprig } from '@/components/ui/botanical';
+import { Logo } from '@/components/ui/logo';
 
+/**
+ * Sign-in, registration and password pages: "Centred Luxury" (owner decision, Option A). One
+ * centred column on warm ivory: the approved compact logo, then a single white card holding the
+ * page. The same layout on every screen size. Presentation only: the forms and actions are unchanged.
+ */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-full flex-1">
-      <aside className="relative hidden w-[26rem] shrink-0 flex-col justify-between overflow-hidden bg-plum-700 p-10 text-white lg:flex">
-        <Link href="/" className="font-serif text-3xl tracking-tight focus-visible:outline-lavender">
-          PIF Studio
+    <main
+      id="main-content"
+      className="flex min-h-full flex-1 flex-col items-center justify-center bg-ivory px-4 py-10 sm:px-6 sm:py-16"
+    >
+      <div className="flex w-full max-w-[460px] flex-col items-center gap-8">
+        <Link href="/" className="rounded-sm focus-visible:outline-plum-600">
+          <Logo variant="compact" className="h-11 w-auto sm:h-12" priority />
         </Link>
-        <p className="relative z-10 max-w-xs font-serif text-2xl leading-snug text-white">
-          Product Information File documentation, organised.
-        </p>
-        <div className="pointer-events-none absolute -right-6 bottom-24 opacity-60">
-          <BotanicalSprig onDark className="h-64 w-52" />
+        <div className="flex w-full flex-col gap-6 rounded-2xl border border-line bg-surface px-6 py-8 shadow-[0_1px_2px_rgb(89_58_89/0.04),0_16px_40px_-20px_rgb(89_58_89/0.18)] sm:px-10 sm:py-10">
+          {children}
         </div>
-        <p className="relative z-10 text-xs text-white/80">
+        <p className="max-w-sm text-center text-xs leading-relaxed text-muted">
           PIF Studio organises your documents. It does not replace your Responsible Person or a qualified safety
           assessor.
         </p>
-      </aside>
-      <main id="main-content" className="flex flex-1 items-center justify-center px-6 py-16">
-        <div className="flex w-full max-w-sm flex-col gap-6">
-          <Link href="/" className="font-serif text-2xl text-plum-900 lg:hidden">
-            PIF Studio
-          </Link>
-          {children}
-        </div>
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }

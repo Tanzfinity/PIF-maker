@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { downloadDocument } from '../../../_actions/documents';
 import { downloadPackage, requestPackage, rerenderPif } from '../../../_actions/generation';
 import { ActionForm } from '@/components/forms/action-form';
 import { Badge, Button, Card, PageTitle } from '@/components/ui/form';
+import { ButtonLink } from '@/components/ui/button-link';
+import { ProductThumbnail } from '@/components/ui/prototype-image';
 import { userClient } from '@/lib/database/server';
 import { currentOrg } from '@/lib/pif/context';
 import { PLATFORM_DISCLAIMER } from '@/lib/regulatory/status';
@@ -119,11 +120,22 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
   const active = jobs.filter((j) => j.status === 'queued' || j.status === 'running');
 
   return (
-    <div className="flex max-w-5xl flex-col gap-5">
-      <Link href={`/dashboard/pifs/${recordId}/7`} className="text-sm text-muted hover:underline">
-        ← Review and generate
-      </Link>
+    <div className="flex max-w-5xl flex-col gap-6">
       <PageTitle
+        breadcrumbs={[
+          { label: 'PIFs', href: '/dashboard/pifs' },
+          {
+            label: `${record.products?.name ?? 'Product'} · ${MARKET[record.market]} PIF`,
+            href: `/dashboard/pifs/${recordId}/7`,
+          },
+          { label: 'Versions' },
+        ]}
+        leading={<ProductThumbnail size="md" />}
+        actions={
+          <ButtonLink variant="secondary" href={`/dashboard/pifs/${recordId}/7`}>
+            ← Review and generate
+          </ButtonLink>
+        }
         description={`Every generated version of this ${MARKET[record.market]} PIF. Downloading and exporting are always free.`}
       >
         {record.products?.name ?? 'Product'} · versions and downloads
@@ -152,24 +164,49 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
         const failed = vJobs.find((j) => j.status === 'dead' || j.status === 'failed');
         const running = vJobs.some((j) => j.status === 'queued' || j.status === 'running');
         return (
-          <Card key={v.id} title={`Version ${v.major_no}.${v.minor_no}`}>
-            <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-              <Badge tone="info">{CHARGE[v.charge_type] ?? v.charge_type}</Badge>
-              {v.generated_at ? (
-                <span className="text-muted">Generated {fmt(v.generated_at)}</span>
+          <Card
+            key={v.id}
+            title={`Version ${v.major_no}.${v.minor_no}`}
+            actions={
+              v.generated_at ? (
+                <Badge tone="info">Generated</Badge>
               ) : running ? (
                 <Badge>Generating…</Badge>
               ) : (
                 <Badge tone="warning">Not generated</Badge>
-              )}
-            </div>
+              )
+            }
+          >
+            <dl className="mb-4 grid grid-cols-2 gap-x-6 gap-y-3 rounded-md bg-ivory px-4 py-3 text-sm sm:grid-cols-4">
+              <div>
+                <dt className="text-xs text-muted">Version</dt>
+                <dd className="font-medium text-plum-900">
+                  v{v.major_no}.{v.minor_no}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Created</dt>
+                <dd>{fmt(v.created_at)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Generated</dt>
+                <dd>{v.generated_at ? fmt(v.generated_at) : '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Notes</dt>
+                <dd>{CHARGE[v.charge_type] ?? v.charge_type}</dd>
+              </div>
+            </dl>
             {!v.generated_at && failed && !running && (
               <p className="mb-3 text-sm text-red-800" data-testid="generation-failed">
                 Generation failed because of a technical problem. Any credit reserved for it has been returned. You can
                 start generation again from the review step without being charged twice.
               </p>
             )}
-            <ul className="flex flex-col divide-y divide-line" data-testid={`renditions-${v.major_no}.${v.minor_no}`}>
+            <ul
+              className="flex flex-col divide-y divide-line border-t border-line"
+              data-testid={`renditions-${v.major_no}.${v.minor_no}`}
+            >
               {vDocs.map((d) => {
                 const ex = exports.find((e) => e.document_id === d.id && e.status !== 'failed');
                 const exFailed = !ex && exports.find((e) => e.document_id === d.id && e.status === 'failed');

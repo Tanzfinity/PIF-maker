@@ -6,6 +6,8 @@ import { CreditSummaryCard } from '@/components/dashboard/credit-summary';
 import { RefreshWhilePending } from '@/components/billing/refresh-while-pending';
 import { ActionForm } from '@/components/forms/action-form';
 import { Badge, Button, Card, PageTitle } from '@/components/ui/form';
+import { TabLinks } from '@/components/ui/tabs';
+import { Table, Td, Th } from '@/components/ui/table';
 import { hasRole } from '@/lib/auth/session';
 import { serviceClient } from '@/lib/database/service';
 import { userClient } from '@/lib/database/server';
@@ -18,7 +20,7 @@ import type { PlanRequestRow } from '@/lib/payments/plan-change-view';
 import { openBillingPortal, requestPlanChange, startCheckout, withdrawPlanChange } from '../_actions/billing';
 import { PlanChangeSection } from './plan-section';
 
-export const metadata: Metadata = { title: 'Credits and Subscription' };
+export const metadata: Metadata = { title: 'Billing & Credits' };
 
 const LEDGER_LABELS: Record<string, string> = {
   subscription_allocation: 'Monthly credits added',
@@ -50,6 +52,21 @@ const PAYMENT_STATUS: Record<string, { label: string; tone: 'neutral' | 'info' |
   disputed: { label: 'Disputed', tone: 'alert' },
 };
 
+// Display labels for the stored Stripe subscription status (no new states).
+const SUBSCRIPTION_STATUS: Record<string, string> = {
+  active: 'Active',
+  trialing: 'Active',
+  past_due: 'Payment failed',
+  unpaid: 'Unpaid',
+  incomplete: 'Incomplete',
+  paused: 'Paused',
+};
+
+const day = (iso: string | null | undefined) =>
+  iso
+    ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Europe/London' }).format(new Date(iso))
+    : '—';
+
 const dateTime = (iso: string) =>
   new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/London' }).format(
     new Date(iso),
@@ -74,7 +91,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
   if (!selected) {
     return (
       <div className="flex max-w-4xl flex-col gap-6">
-        <PageTitle>Credits and Subscription</PageTitle>
+        <PageTitle>Billing &amp; Credits</PageTitle>
         <Card>
           <p className="text-sm">
             You belong to more than one organisation.{' '}
@@ -167,10 +184,18 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
   }
 
   return (
-    <div className="flex max-w-4xl flex-col gap-6">
-      <PageTitle description="Included monthly credits are used first, then purchased credits. Downloads of existing PIFs are always free.">
-        Credits and Subscription
+    <div className="flex max-w-5xl flex-col gap-6">
+      <PageTitle description="Manage your subscription, credits and billing history. Included monthly credits are used first, then purchased credits. Downloads of existing PIFs are always free.">
+        Billing &amp; Credits
       </PageTitle>
+      <TabLinks
+        label="Sections on this page"
+        items={[
+          { label: 'Plan & usage', href: '#plan' },
+          { label: 'Payment history', href: '#payments' },
+          { label: 'Credit history', href: '#credit-history' },
+        ]}
+      />
 
       {configured ? (
         <p
@@ -210,12 +235,57 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
         </p>
       )}
 
-      <Suspense fallback={<div className="h-24 rounded-lg border border-line bg-white" />}>
-        <CreditSummaryCard organisationId={orgId} />
-      </Suspense>
+      <div id="plan" className="grid scroll-mt-6 gap-6 lg:grid-cols-2">
+        <Card
+          title="Current plan"
+          actions={
+            subscribed ? (
+              <Badge
+                tone={
+                  summary.subscription_status === 'past_due'
+                    ? 'alert'
+                    : summary.cancel_at_period_end
+                      ? 'warning'
+                      : 'info'
+                }
+              >
+                {summary.cancel_at_period_end
+                  ? 'Ends at period end'
+                  : (SUBSCRIPTION_STATUS[summary.subscription_status ?? ''] ??
+                    String(summary.subscription_status).replaceAll('_', ' '))}
+              </Badge>
+            ) : (
+              <Badge>No subscription</Badge>
+            )
+          }
+        >
+          <p className="font-serif text-2xl text-plum-900">
+            {subscribed ? `${planLabel(currentKey)} plan` : 'Free account'}
+          </p>
+          <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+            <div>
+              <dt className="text-xs text-muted">Included credits each month</dt>
+              <dd className="mt-0.5">{subscribed && current ? (current.credits_per_period as number) : 0}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">{summary.cancel_at_period_end ? 'Ends on' : 'Renews on'}</dt>
+              <dd className="mt-0.5">
+                {subscribed
+                  ? day(summary.cancel_at_period_end ? summary.subscription_period_end : summary.next_billing_date)
+                  : '—'}
+              </dd>
+            </div>
+          </dl>
+        </Card>
+        <Card title="Credits">
+          <Suspense fallback={<div className="h-24" />}>
+            <CreditSummaryCard organisationId={orgId} bare />
+          </Suspense>
+        </Card>
+      </div>
 
       <Card
-        title="Subscription"
+        title={subscribed ? 'Subscription' : 'Subscription plans'}
         actions={
           configured && canBuy && subscribed ? (
             <ActionForm action={openBillingPortal} className="flex flex-col gap-2" testId="portal">
@@ -318,18 +388,18 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
         {!canBuy && <p className="mt-3 text-xs text-muted">Only owners and administrators can buy credits.</p>}
       </Card>
 
-      <Card title="Payments">
+      <Card title="Payment history" id="payments" className="scroll-mt-6">
         {canBuy ? (
           (payments ?? []).length === 0 ? (
             <p className="text-sm text-muted">No payments yet.</p>
           ) : (
-            <table className="w-full text-sm" data-testid="payments">
-              <thead className="text-left text-xs text-muted">
+            <Table data-testid="payments" label="Payment history">
+              <thead>
                 <tr>
-                  <th className="py-1">Date</th>
-                  <th>Item</th>
-                  <th>Amount</th>
-                  <th>Status</th>
+                  <Th>Date</Th>
+                  <Th>Item</Th>
+                  <Th>Amount</Th>
+                  <Th>Status</Th>
                 </tr>
               </thead>
               <tbody>
@@ -339,52 +409,52 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
                     tone: 'neutral' as const,
                   };
                   return (
-                    <tr key={p.id as string} className="border-t border-line">
-                      <td className="py-1">{dateTime((p.paid_at ?? p.created_at) as string)}</td>
-                      <td>{describe(productNames.get(p.credit_product_id as string))}</td>
-                      <td>
+                    <tr key={p.id as string}>
+                      <Td className="whitespace-nowrap">{dateTime((p.paid_at ?? p.created_at) as string)}</Td>
+                      <Td>{describe(productNames.get(p.credit_product_id as string))}</Td>
+                      <Td className="whitespace-nowrap">
                         {formatGBP(p.amount_total_minor as number)}
                         {(p.amount_refunded_minor as number) > 0 &&
                           ` (${formatGBP(p.amount_refunded_minor as number)} refunded)`}
-                      </td>
-                      <td>
+                      </Td>
+                      <Td>
                         <Badge tone={st.tone}>{st.label}</Badge>
-                      </td>
+                      </Td>
                     </tr>
                   );
                 })}
               </tbody>
-            </table>
+            </Table>
           )
         ) : (
           <p className="text-sm text-muted">Only owners and administrators can see payments.</p>
         )}
       </Card>
 
-      <Card title="Credit history">
+      <Card title="Credit history" id="credit-history" className="scroll-mt-6">
         {(ledger ?? []).length === 0 ? (
           <p className="text-sm text-muted">No credit activity yet.</p>
         ) : (
-          <table className="w-full text-sm" data-testid="ledger">
-            <thead className="text-left text-xs text-muted">
+          <Table data-testid="ledger" label="Credit history">
+            <thead>
               <tr>
-                <th className="py-1">Date</th>
-                <th>Activity</th>
-                <th>Credits</th>
-                <th>Type</th>
+                <Th>Date</Th>
+                <Th>Activity</Th>
+                <Th>Credits</Th>
+                <Th>Type</Th>
               </tr>
             </thead>
             <tbody>
               {(ledger ?? []).map((t) => (
-                <tr key={t.id as string} className="border-t border-line">
-                  <td className="py-1">{dateTime(t.created_at as string)}</td>
-                  <td>{LEDGER_LABELS[t.type as string] ?? (t.type as string)}</td>
-                  <td className="tabular-nums">{(t.quantity as number) > 0 ? `+${t.quantity}` : String(t.quantity)}</td>
-                  <td className="text-muted">{SOURCE_LABELS[t.source as string] ?? 'Purchased'}</td>
+                <tr key={t.id as string}>
+                  <Td className="whitespace-nowrap">{dateTime(t.created_at as string)}</Td>
+                  <Td>{LEDGER_LABELS[t.type as string] ?? (t.type as string)}</Td>
+                  <Td className="tabular-nums">{(t.quantity as number) > 0 ? `+${t.quantity}` : String(t.quantity)}</Td>
+                  <Td className="text-muted">{SOURCE_LABELS[t.source as string] ?? 'Purchased'}</Td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
       </Card>
     </div>

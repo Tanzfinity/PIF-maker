@@ -1,13 +1,15 @@
 import type { Metadata } from 'next';
 import { ActionForm } from '@/components/forms/action-form';
 import { Badge, Button, Card, PageTitle, ReadOnlyNotice, Select } from '@/components/ui/form';
-import { Table, Td, Th } from '@/components/ui/table';
+import { DataTableCard, Table, Td, Th } from '@/components/ui/table';
+import { TabLinks } from '@/components/ui/tabs';
+import { initialsOf } from '@/components/dashboard/initials';
 import { hasRole, type Role } from '@/lib/auth/session';
 import { userClient } from '@/lib/database/server';
 import { currentOrg } from '@/lib/pif/context';
 import { changeMemberRole, removeMember } from '../_actions/members';
 
-export const metadata: Metadata = { title: 'Members', robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: 'Users', robots: { index: false, follow: false } };
 
 const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', admin: 'Admin', editor: 'Editor', viewer: 'Viewer' };
 // docs/security/security-model.md §1 (capability table).
@@ -80,23 +82,25 @@ export default async function MembersPage() {
 
   return (
     <div className="flex max-w-5xl flex-col gap-8">
-      <PageTitle
-        breadcrumbs={[{ label: 'Organisation' }, { label: 'Members' }]}
-        description={`People who can work in ${org.organisationName}, and their roles.`}
-      >
-        Members
-      </PageTitle>
+      <PageTitle description={`People who can work in ${org.organisationName}, and their roles.`}>Users</PageTitle>
+      <TabLinks
+        label="Organisation sections"
+        items={[
+          { label: 'Organisation', href: '/dashboard/business' },
+          { label: 'Users', href: '/dashboard/members', current: true },
+        ]}
+      />
       {!isAdmin && <ReadOnlyNotice />}
 
-      <Card title="Members">
-        <Table data-testid="members" label="Members">
+      <DataTableCard title="Users">
+        <Table flush data-testid="members" label="Users">
           <caption className="sr-only">Members of {org.organisationName}</caption>
           <thead>
             <tr>
               <Th>Name</Th>
               <Th>Role</Th>
               <Th>Member since</Th>
-              {isAdmin && <Th className="text-right">Manage</Th>}
+              {isAdmin && <Th className="pr-5 text-right">Manage</Th>}
             </tr>
           </thead>
           <tbody>
@@ -107,16 +111,26 @@ export default async function MembersPage() {
               const name = names.get(m.user_id)?.trim();
               return (
                 <tr key={m.id} data-testid="member">
-                  <Td>
-                    <span className="font-medium text-plum-900">{name || 'Member'}</span>
-                    {self && <span className="ml-2 text-xs text-muted">(you)</span>}
+                  <Td className="align-middle">
+                    <span className="flex items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-lavender-100 text-xs font-semibold text-plum-800"
+                      >
+                        {initialsOf(name || null, null)}
+                      </span>
+                      <span>
+                        <span className="font-medium text-plum-900">{name || 'Member'}</span>
+                        {self && <span className="ml-2 text-xs text-muted">(you)</span>}
+                      </span>
+                    </span>
                   </Td>
-                  <Td>
+                  <Td className="align-middle">
                     <Badge tone={m.role === 'owner' ? 'accent' : 'neutral'}>{ROLE_LABEL[m.role]}</Badge>
                   </Td>
-                  <Td className="whitespace-nowrap text-muted">{day(m.created_at)}</Td>
+                  <Td className="align-middle whitespace-nowrap text-muted">{day(m.created_at)}</Td>
                   {isAdmin && (
-                    <Td className="text-right">
+                    <Td className="pr-5 text-right">
                       {manageable ? (
                         <div className="flex flex-col items-end gap-3">
                           <ActionForm
@@ -169,10 +183,10 @@ export default async function MembersPage() {
             })}
           </tbody>
         </Table>
-        <p className="mt-4 text-xs text-muted">
+        <p className="border-t border-line px-5 py-3 text-xs text-muted">
           An organisation always keeps at least one owner. Member e-mail addresses are not shown here.
         </p>
-      </Card>
+      </DataTableCard>
 
       <Card title="Roles">
         <dl className="grid gap-4 text-sm sm:grid-cols-2">

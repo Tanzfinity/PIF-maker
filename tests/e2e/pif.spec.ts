@@ -47,7 +47,10 @@ async function saved(page: Page, step: number) {
 
 /** Builds a product with one formulation and a GB PIF; returns the record id. */
 async function setUpRecord(page: Page) {
-  await page.getByRole('link', { name: 'My Business' }).click();
+  await page
+    .getByRole('navigation', { name: 'Dashboard' })
+    .getByRole('link', { name: 'Organisation', exact: true })
+    .click();
   const rp = page.getByTestId('rp-new');
   await rp.getByLabel('Name').fill('Rose Cosmetics Ltd');
   await rp.getByLabel('Country').fill('GB');
@@ -55,7 +58,10 @@ async function setUpRecord(page: Page) {
   await rp.getByRole('button', { name: 'Add Responsible Person' }).click();
   await expect(page.getByText('Responsible Person added.')).toBeVisible();
 
-  await page.getByRole('link', { name: 'My Products' }).click();
+  await page
+    .getByRole('navigation', { name: 'Dashboard' })
+    .getByRole('link', { name: 'Products', exact: true })
+    .click();
   const np = page.getByTestId('new-product');
   await np.getByLabel('Product name').fill('Rose Face Cream');
   await np.getByLabel('Category').fill('Face cream');

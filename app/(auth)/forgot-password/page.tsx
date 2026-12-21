@@ -19,20 +19,25 @@ async function LinkError({ searchParams }: { searchParams: PageProps<'/forgot-pa
 export default function ForgotPasswordPage({ searchParams }: PageProps<'/forgot-password'>) {
   return (
     <>
-      <h1 className="text-3xl">Reset your password</h1>
+      <header className="flex flex-col gap-2 text-center">
+        <h1 className="text-3xl leading-tight">Reset your password</h1>
+        <p className="text-sm text-muted">
+          Enter the email address of your account. We will send a link to choose a new password.
+        </p>
+      </header>
       <Suspense fallback={null}>
         <LinkError searchParams={searchParams} />
       </Suspense>
-      <p className="text-sm text-muted">
-        Enter the email address of your account. We will send a link to choose a new password.
-      </p>
       <AuthForm
         action={requestPasswordReset}
         submitLabel="Send reset link"
         fields={[{ name: 'email', label: 'Email', type: 'email', autoComplete: 'email' }]}
       />
-      <p className="text-sm">
-        <Link className="underline" href="/sign-in">
+      <p className="border-t border-line pt-6 text-center text-sm">
+        <Link
+          className="font-medium text-plum-700 underline decoration-plum-600/40 underline-offset-4 hover:text-plum-800 hover:decoration-plum-700"
+          href="/sign-in"
+        >
           Back to sign in
         </Link>
       </p>

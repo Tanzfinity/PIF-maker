@@ -38,7 +38,11 @@ function toRow(i: Loose): Row {
   };
 }
 
-const cell = 'w-full rounded border border-line bg-white px-2 py-1 text-sm disabled:bg-ivory';
+const cell =
+  'w-full rounded-md border border-line-strong/60 bg-surface px-2 py-1.5 text-sm focus:border-plum-600 focus:ring-2 focus:ring-lavender focus:outline-none disabled:border-transparent disabled:bg-transparent disabled:text-ink';
+// Sticky first columns (row number and INCI name) while the table scrolls sideways (reference R2.5).
+const stickyNo = 'sticky left-0 z-10 w-10 bg-surface';
+const stickyInci = 'sticky left-10 z-10 min-w-56 bg-surface shadow-[1px_0_0_var(--color-line)]';
 
 export function IngredientEditor({
   formulationId,
@@ -102,33 +106,81 @@ export function IngredientEditor({
   }
 
   return (
-    <section className="rounded-lg border border-line bg-white p-6" aria-label="Ingredients">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-medium">Ingredients</h2>
-        <span className="text-xs text-muted" data-testid="concentration-total">
-          Total of numeric concentrations: {total.toFixed(4).replace(/\.?0+$/, '')}%
-        </span>
+    <section className="flex flex-col gap-4" aria-label="Ingredients">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-2xl">Ingredients ({rows.length})</h2>
+          <span className="text-xs text-muted" data-testid="concentration-total">
+            Total of numeric concentrations: {total.toFixed(4).replace(/\.?0+$/, '')}%
+          </span>
+        </div>
+        {editable && (
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="cursor-pointer rounded-md border border-line-strong bg-surface px-4 py-2 text-sm font-medium text-plum-900 focus-within:outline-2 focus-within:outline-plum-600 hover:bg-plum-50">
+              Import CSV
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                className="sr-only"
+                onChange={(e) => onImport(e.target.files?.[0])}
+              />
+            </label>
+            <button
+              type="button"
+              className="rounded-md border border-plum-700 bg-plum-700 px-4 py-2 text-sm font-medium text-white hover:bg-plum-800"
+              onClick={() => {
+                setRows((rs) => [...rs, toRow({})]);
+                setDirty(true);
+              }}
+            >
+              Add ingredient
+            </button>
+          </div>
+        )}
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[900px] text-left text-sm" data-testid="ingredients-table">
+      <div
+        className="relative overflow-x-auto rounded-lg border border-line bg-surface"
+        tabIndex={0}
+        role="region"
+        aria-label="Ingredient table"
+      >
+        <table className="w-full min-w-[960px] border-collapse text-left text-sm" data-testid="ingredients-table">
           <thead className="text-xs text-muted">
-            <tr>
-              <th className="w-8">#</th>
-              <th>INCI name</th>
-              <th>Trade name</th>
-              <th>CAS no.</th>
-              <th className="w-28">Concentration (%)</th>
-              <th>Function</th>
-              <th>Supplier</th>
-              {editable && <th className="w-28" />}
+            <tr className="border-b border-line">
+              <th scope="col" className={`${stickyNo} bg-ivory py-2.5 pl-4 font-medium`}>
+                #
+              </th>
+              <th scope="col" className={`${stickyInci} bg-ivory px-1 py-2.5 font-medium`}>
+                INCI name
+              </th>
+              <th scope="col" className="px-1 py-2.5 font-medium">
+                Trade name
+              </th>
+              <th scope="col" className="px-1 py-2.5 font-medium">
+                CAS no.
+              </th>
+              <th scope="col" className="w-32 px-1 py-2.5 font-medium">
+                Concentration (%)
+              </th>
+              <th scope="col" className="px-1 py-2.5 font-medium">
+                Function
+              </th>
+              <th scope="col" className="px-1 py-2.5 font-medium">
+                Supplier
+              </th>
+              {editable && (
+                <th scope="col" className="w-28 py-2.5 pr-3">
+                  <span className="sr-only">Row actions</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
             {rows.map((r, i) => (
-              <tr key={r.key} className="align-top">
-                <td className="py-1 text-muted">{i + 1}</td>
+              <tr key={r.key} className="border-b border-line align-top last:border-b-0">
+                <td className={`${stickyNo} py-2.5 pl-4 text-muted`}>{i + 1}</td>
                 {(['inci_name', 'trade_name', 'cas_no'] as const).map((f) => (
-                  <td key={f} className="p-1">
+                  <td key={f} className={`px-1 py-1.5 ${f === 'inci_name' ? stickyInci : ''}`}>
                     <input
                       aria-label={`${f.replace('_', ' ')} ${i + 1}`}
                       className={cell}
@@ -139,7 +191,7 @@ export function IngredientEditor({
                     />
                   </td>
                 ))}
-                <td className="p-1">
+                <td className="px-1 py-1.5">
                   <input
                     aria-label={`concentration ${i + 1}`}
                     className={cell}
@@ -158,7 +210,7 @@ export function IngredientEditor({
                   )}
                 </td>
                 {(['function', 'supplier_name'] as const).map((f) => (
-                  <td key={f} className="p-1">
+                  <td key={f} className="px-1 py-1.5">
                     <input
                       aria-label={`${f.replace('_', ' ')} ${i + 1}`}
                       className={cell}
@@ -170,10 +222,10 @@ export function IngredientEditor({
                   </td>
                 ))}
                 {editable && (
-                  <td className="flex gap-1 p-1">
+                  <td className="flex justify-end gap-1 py-1.5 pr-3">
                     <button
                       type="button"
-                      className="px-1 text-muted"
+                      className="rounded px-1.5 py-1 text-muted hover:bg-plum-50 hover:text-plum-900"
                       aria-label={`Move row ${i + 1} up`}
                       onClick={() => move(i, -1)}
                     >
@@ -181,7 +233,7 @@ export function IngredientEditor({
                     </button>
                     <button
                       type="button"
-                      className="px-1 text-muted"
+                      className="rounded px-1.5 py-1 text-muted hover:bg-plum-50 hover:text-plum-900"
                       aria-label={`Move row ${i + 1} down`}
                       onClick={() => move(i, 1)}
                     >
@@ -189,7 +241,7 @@ export function IngredientEditor({
                     </button>
                     <button
                       type="button"
-                      className="px-1 text-red-800"
+                      className="rounded px-1.5 py-1 text-red-800 hover:bg-red-50"
                       aria-label={`Remove row ${i + 1}`}
                       onClick={() => {
                         setRows((rs) => rs.filter((x) => x.key !== r.key));
@@ -204,34 +256,15 @@ export function IngredientEditor({
             ))}
           </tbody>
         </table>
-        {rows.length === 0 && <p className="py-3 text-sm text-muted">No ingredients yet.</p>}
+        {rows.length === 0 && <p className="px-4 py-4 text-sm text-muted">No ingredients yet.</p>}
       </div>
       {editable && (
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            className="rounded-md border border-line-strong px-3 py-1.5 text-sm hover:bg-plum-50"
-            onClick={() => {
-              setRows((rs) => [...rs, toRow({})]);
-              setDirty(true);
-            }}
-          >
-            Add ingredient
-          </button>
-          <label className="cursor-pointer rounded-md border border-line-strong px-3 py-1.5 text-sm hover:bg-plum-50">
-            Import CSV
-            <input
-              type="file"
-              accept=".csv,text/csv"
-              className="sr-only"
-              onChange={(e) => onImport(e.target.files?.[0])}
-            />
-          </label>
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             disabled={pending || !dirty || status?.kind === 'conflict'}
             onClick={save}
-            className="rounded-md bg-plum-700 px-4 py-1.5 text-sm text-white disabled:opacity-60"
+            className="rounded-md border border-plum-700 bg-plum-700 px-4 py-2 text-sm font-medium text-white hover:bg-plum-800 disabled:opacity-60"
           >
             {pending ? 'Saving…' : 'Save ingredients'}
           </button>
@@ -241,7 +274,7 @@ export function IngredientEditor({
       {status && (
         <p
           role={status.kind === 'ok' ? 'status' : 'alert'}
-          className={`mt-3 text-sm ${status.kind === 'ok' ? 'text-sage-800' : 'text-red-700'}`}
+          className={`text-sm ${status.kind === 'ok' ? 'text-sage-800' : 'text-red-700'}`}
         >
           {status.text}
           {status.kind === 'conflict' && (
@@ -251,7 +284,7 @@ export function IngredientEditor({
           )}
         </p>
       )}
-      <p className="mt-3 text-xs text-muted">
+      <p className="text-xs text-muted">
         CSV import: a header row with “INCI name” and optionally “Trade name”, “CAS no”, “Concentration”, “Function” and
         “Supplier”. Nothing is sent anywhere until you save.
       </p>

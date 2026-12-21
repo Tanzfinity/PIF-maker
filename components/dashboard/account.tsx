@@ -3,11 +3,12 @@ import { requireUser } from '@/lib/auth/session';
 import { userClient } from '@/lib/database/server';
 import { selectedOrganisation } from '@/lib/pif/context';
 import { signOut } from '@/app/(auth)/actions';
-import { BuildingIcon } from '@/components/ui/icons';
+import { BuildingIcon, ChevronDownIcon } from '@/components/ui/icons';
 import { initialsOf } from './initials';
 
 /**
- * Top bar: the explicitly selected organisation, the user's initials and sign-out. Reads the
+ * Top bar (references R4.1, R5): the explicitly selected organisation as a pill, the user's initials
+ * and sign-out. Sign-out stays a visible button (not hidden in a menu). Reads the
  * session: always rendered inside a Suspense boundary. The profile is the user's own row (RLS).
  */
 export async function AccountBadge() {
@@ -17,42 +18,50 @@ export async function AccountBadge() {
     (await userClient()).from('profiles').select('full_name').eq('id', user.id).maybeSingle(),
   ]);
   const name = (profile.data?.full_name as string | null | undefined) ?? null;
+  const orgName = selected?.organisationName ?? (memberships.length > 1 ? 'No organisation selected' : '');
+  const pill = (
+    <>
+      <BuildingIcon className="h-4 w-4 shrink-0 text-plum-700" />
+      <span data-testid="organisation-name" className="truncate font-medium text-plum-900">
+        {orgName}
+      </span>
+    </>
+  );
+  const pillClass =
+    'flex min-w-0 max-w-[11rem] items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 sm:max-w-xs';
   return (
-    <div className="flex items-center justify-between gap-3 text-sm">
-      <div className="flex min-w-0 items-center gap-2">
-        <BuildingIcon className="hidden h-4 w-4 shrink-0 text-muted sm:block" />
-        <span data-testid="organisation-name" className="truncate font-medium text-plum-900">
-          {selected?.organisationName ?? (memberships.length > 1 ? 'No organisation selected' : '')}
-        </span>
-        {memberships.length > 1 && (
-          <Link
-            data-testid="switch-organisation"
-            href="/dashboard/organisation"
-            className="shrink-0 text-xs text-plum-700 underline underline-offset-2 hover:text-plum-900"
-          >
-            Switch organisation
-          </Link>
-        )}
-      </div>
-      <div className="flex shrink-0 items-center gap-3">
-        <span className="hidden text-muted md:inline">{user.email}</span>
+    <div className="flex items-center justify-end gap-2 text-sm sm:gap-3">
+      {/* The organisation pill opens the existing "Choose organisation" page when there is a choice. */}
+      {memberships.length > 1 ? (
         <Link
-          href="/dashboard/settings/account"
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-plum-100 text-xs font-semibold text-plum-800 hover:bg-lavender"
-          title="Account settings"
+          data-testid="switch-organisation"
+          href="/dashboard/organisation"
+          className={`${pillClass} hover:border-lavender hover:bg-plum-50`}
+          title="Switch organisation"
         >
-          <span aria-hidden="true">{initialsOf(name, user.email)}</span>
-          <span className="sr-only">Account settings</span>
+          {pill}
+          <ChevronDownIcon className="h-4 w-4 shrink-0 text-muted" />
+          <span className="sr-only">Switch organisation</span>
         </Link>
-        <form action={signOut}>
-          <button
-            type="submit"
-            className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-plum-900 hover:bg-plum-50"
-          >
-            Sign out
-          </button>
-        </form>
-      </div>
+      ) : (
+        orgName && <div className={pillClass}>{pill}</div>
+      )}
+      <Link
+        href="/dashboard/settings/account"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-lavender text-xs font-semibold text-plum-900 hover:bg-plum-100"
+        title={user.email ? `Account settings (${user.email})` : 'Account settings'}
+      >
+        <span aria-hidden="true">{initialsOf(name, user.email)}</span>
+        <span className="sr-only">Account settings</span>
+      </Link>
+      <form action={signOut}>
+        <button
+          type="submit"
+          className="rounded-md px-2 py-1.5 text-plum-800 underline-offset-2 hover:bg-plum-50 hover:underline"
+        >
+          Sign out
+        </button>
+      </form>
     </div>
   );
 }

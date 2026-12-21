@@ -43,7 +43,10 @@ async function step2Data(recordId: string) {
 test('notification references follow the market of each PIF', async ({ page }) => {
   test.setTimeout(180_000);
   await register(page);
-  await page.getByRole('link', { name: 'My Products' }).click();
+  await page
+    .getByRole('navigation', { name: 'Dashboard' })
+    .getByRole('link', { name: 'Products', exact: true })
+    .click();
   const np = page.getByTestId('new-product');
   await np.getByLabel('Product name').fill('Notify Balm');
   await np.getByRole('button', { name: 'Add product' }).click();

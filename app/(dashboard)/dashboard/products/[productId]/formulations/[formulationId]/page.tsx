@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ActionForm } from '@/components/forms/action-form';
-import { Button, Card, Field, Input, PageTitle, ReadOnlyNotice, Textarea } from '@/components/ui/form';
+import { Badge, Button, Card, Field, Input, PageTitle, ReadOnlyNotice, Textarea } from '@/components/ui/form';
+import { ProductThumbnail } from '@/components/ui/prototype-image';
 import { IngredientEditor } from '@/components/pif/ingredient-editor';
 import { userClient } from '@/lib/database/server';
 import { currentOrg } from '@/lib/pif/context';
@@ -41,10 +41,20 @@ export default async function FormulationPage({
   const productName = (f.products as unknown as { name: string } | null)?.name ?? '';
   return (
     <div className="flex max-w-6xl flex-col gap-6">
-      <Link href={`/dashboard/products/${productId}`} className="text-sm text-muted hover:underline">
-        ← {productName}
-      </Link>
-      <PageTitle description="Enter each ingredient as it appears on your formula sheet. Original values are kept as typed.">
+      <PageTitle
+        breadcrumbs={[
+          { label: 'Products', href: '/dashboard/products' },
+          { label: productName || 'Product', href: `/dashboard/products/${productId}` },
+          { label: `Formulation version ${f.version_no}` },
+        ]}
+        leading={<ProductThumbnail size="md" />}
+        meta={
+          <Badge tone={f.status === 'locked' ? 'neutral' : 'accent'}>
+            {f.status === 'locked' ? 'Locked' : 'Draft'}
+          </Badge>
+        }
+        description="Enter each ingredient as it appears on your formula sheet. Original values are kept as typed."
+      >
         Formulation version {f.version_no}
         {f.version_label ? ` — ${f.version_label}` : ''}
       </PageTitle>
@@ -54,7 +64,7 @@ export default async function FormulationPage({
           This version is locked because a generated PIF uses it. Create a new version to make changes.
         </p>
       )}
-      <Card title="Details">
+      <Card title="Version details">
         <ActionForm action={updateFormulationDetails} className="grid gap-3 sm:grid-cols-2">
           <input type="hidden" name="id" value={f.id} />
           <input type="hidden" name="revision" value={f.revision} />

@@ -4,11 +4,13 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { DashboardNav } from './nav';
 import { CloseIcon, MenuIcon } from '@/components/ui/icons';
+import { Emblem, Logo } from '@/components/ui/logo';
 
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * Responsive dashboard frame. From the lg breakpoint the plum sidebar is always visible. Below it,
+ * Responsive dashboard frame (references R4.1, R5): from the lg breakpoint the 240 px plum sidebar
+ * with the reverse logo is always visible. Below it,
  * the same navigation opens as a modal drawer from the menu button: focus moves into it, Tab is
  * kept inside, Escape or the close button closes it and focus returns to the menu button.
  * There is one navigation in the DOM at any time.
@@ -66,16 +68,16 @@ export function DashboardShell({ topBar, children }: { topBar: ReactNode; childr
         {...(open ? { role: 'dialog', 'aria-modal': true, 'aria-label': 'Navigation' } : {})}
         className={`${
           open ? 'fixed inset-y-0 left-0 z-40 flex shadow-xl' : 'hidden'
-        } w-72 max-w-[85vw] shrink-0 flex-col overflow-y-auto bg-plum-700 text-white lg:flex lg:w-64 lg:overflow-visible lg:shadow-none`}
+        } w-72 max-w-[85vw] shrink-0 flex-col overflow-y-auto bg-plum-700 text-white lg:flex lg:w-60 lg:overflow-visible lg:shadow-none`}
       >
-        <div className="flex flex-col gap-8 px-4 py-6 lg:sticky lg:top-0 lg:max-h-screen lg:overflow-y-auto">
-          <div className="flex items-center justify-between px-3">
+        <div className="flex flex-col gap-8 px-3 py-6 lg:sticky lg:top-0 lg:max-h-screen lg:overflow-y-auto">
+          <div className="flex items-center justify-between px-2">
             <Link
               href="/dashboard"
               onClick={() => open && close(false)}
-              className="font-serif text-2xl tracking-tight text-white focus-visible:outline-lavender"
+              className="rounded-sm focus-visible:outline-lavender"
             >
-              PIF Studio
+              <Logo tone="reverse" variant="compact" className="h-10 w-auto" priority />
             </Link>
             {open && (
               <button
@@ -92,7 +94,7 @@ export function DashboardShell({ topBar, children }: { topBar: ReactNode; childr
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-3 border-b border-line bg-ivory px-4 py-3 sm:px-6 lg:px-10">
+        <header className="flex min-h-16 items-center gap-3 border-b border-line bg-ivory px-4 py-3 sm:px-6 lg:px-10">
           <button
             ref={menuButton}
             type="button"
@@ -104,10 +106,12 @@ export function DashboardShell({ topBar, children }: { topBar: ReactNode; childr
             <MenuIcon />
             <span className="sr-only">Menu</span>
           </button>
-          <span className="hidden font-serif text-xl text-plum-900 sm:inline lg:hidden">PIF Studio</span>
+          <Link href="/dashboard" className="shrink-0 rounded-sm lg:hidden">
+            <Emblem className="h-8 w-auto" />
+          </Link>
           <div className="min-w-0 flex-1">{topBar}</div>
         </header>
-        <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-8 outline-none sm:px-6 lg:px-10 lg:py-10">
+        <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-6 outline-none sm:px-6 sm:py-8 lg:px-10">
           {children}
         </main>
       </div>

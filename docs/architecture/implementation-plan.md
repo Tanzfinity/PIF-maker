@@ -59,6 +59,8 @@ report in `docs/reviews/milestone-2-report.md`; awaiting owner review. Deferred 
 below, with reasons: billing country, customer type and VAT number on My Business (belong with
 checkout and tax, M4); the confidentiality and AI-exclusion switches in the UI (they only matter
 once AI processing exists, M3; the columns and grants are in place).
+(Batch 2B renamed the dashboard labels only: My Business is now Organisation, My Products is
+Products; the routes are unchanged. The milestone text below keeps the original labels.)
 
 - Dashboard overview (free vs subscription, balances).
 - My Business: organisation, billing country and type, VAT number, responsible persons.

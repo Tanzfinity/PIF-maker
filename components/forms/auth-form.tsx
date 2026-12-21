@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useState, type ReactNode } from 'react';
 import type { AuthState } from '@/app/(auth)/actions';
 import { buttonClass, controlClass } from '@/components/ui/form';
 
@@ -10,10 +10,13 @@ export function AuthForm({
   action,
   fields,
   submitLabel,
+  afterFields,
 }: {
   action: (state: AuthState, form: FormData) => Promise<AuthState>;
   fields: Field[];
   submitLabel: string;
+  /** Presentation only: content shown under the last field (for example a "Forgot password?" link). */
+  afterFields?: ReactNode;
 }) {
   // React resets the form after every action. Keep what the person typed in non-secret fields
   // (e-mail, business name) so a failed attempt does not clear them; passwords are always cleared.
@@ -42,6 +45,7 @@ export function AuthForm({
           />
         </label>
       ))}
+      {afterFields}
       {state?.error && (
         <p role="alert" className="text-sm text-red-700">
           {state.error}

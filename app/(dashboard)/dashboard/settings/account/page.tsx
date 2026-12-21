@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { ActionForm } from '@/components/forms/action-form';
 import { AuthForm } from '@/components/forms/auth-form';
 import { Button, Card, Field, Input, PageTitle } from '@/components/ui/form';
+import { TabLinks } from '@/components/ui/tabs';
 import { inRecoverySession } from '@/lib/auth/password-change';
 import { requireUser } from '@/lib/auth/session';
 import { userClient } from '@/lib/database/server';
@@ -34,6 +35,13 @@ export default async function AccountPage() {
       >
         Account
       </PageTitle>
+      <TabLinks
+        label="Settings sections"
+        items={[
+          { label: 'Organisation settings', href: '/dashboard/settings' },
+          { label: 'Your account', href: '/dashboard/settings/account', current: true },
+        ]}
+      />
 
       <Card title="Profile">
         <ActionForm action={updateProfile} testId="profile-form">

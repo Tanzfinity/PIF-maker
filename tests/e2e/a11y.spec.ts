@@ -96,14 +96,18 @@ test.describe('signed-in pages', () => {
 
     // The current section is marked for assistive technology.
     await page.goto('/dashboard/members');
-    await expect(page.getByRole('link', { name: 'Members', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(
+      page.getByRole('navigation', { name: 'Dashboard' }).getByRole('link', { name: 'Users', exact: true }),
+    ).toHaveAttribute('aria-current', 'page');
 
     // Small screen: one menu button opens the navigation as a modal drawer.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/dashboard');
     const menu = page.getByRole('button', { name: 'Menu' });
     await expect(menu).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByRole('link', { name: 'My Products' })).toBeHidden();
+    await expect(
+      page.getByRole('navigation', { name: 'Dashboard' }).getByRole('link', { name: 'Products', exact: true }),
+    ).toBeHidden();
     // Keyboard only: the skip link first, then the menu button.
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
@@ -129,7 +133,10 @@ test.describe('signed-in pages', () => {
 
     // Navigating from the drawer closes it.
     await menu.click();
-    await page.getByRole('link', { name: 'My Products' }).click();
+    await page
+      .getByRole('navigation', { name: 'Dashboard' })
+      .getByRole('link', { name: 'Products', exact: true })
+      .click();
     await expect(page).toHaveURL(/\/dashboard\/products$/);
     await expect(page.getByRole('dialog', { name: 'Navigation' })).toHaveCount(0);
   });

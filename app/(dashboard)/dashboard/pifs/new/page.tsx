@@ -29,7 +29,7 @@ export default async function CreatePifPage() {
           <p className="text-sm">
             Add a product first in{' '}
             <Link href="/dashboard/products" className="underline">
-              My Products
+              Products
             </Link>
             .
           </p>

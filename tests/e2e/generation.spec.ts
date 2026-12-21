@@ -112,7 +112,10 @@ test('final PIF: wizard → charge confirmation → generation → download → 
   await grantPack(orgId);
 
   // Business: Responsible Person.
-  await page.getByRole('link', { name: 'My Business' }).click();
+  await page
+    .getByRole('navigation', { name: 'Dashboard' })
+    .getByRole('link', { name: 'Organisation', exact: true })
+    .click();
   const rp = page.getByTestId('rp-new');
   await rp.getByLabel('Name').fill('Hedgerow & Thyme Botanicals Ltd (fictional)');
   await rp.getByLabel('Country').fill('GB');
@@ -121,7 +124,10 @@ test('final PIF: wizard → charge confirmation → generation → download → 
   await expect(page.getByText('Responsible Person added.')).toBeVisible();
 
   // Product and formulation, with special characters and a comma decimal kept as typed.
-  await page.getByRole('link', { name: 'My Products' }).click();
+  await page
+    .getByRole('navigation', { name: 'Dashboard' })
+    .getByRole('link', { name: 'Products', exact: true })
+    .click();
   const np = page.getByTestId('new-product');
   await np.getByLabel('Product name').fill('Calendula & Oat Restoring Night Balm');
   await np.getByLabel('Category').fill('Skin care — balm');

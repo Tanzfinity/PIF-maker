@@ -36,12 +36,16 @@ and focus transitions.
    empty state. Pricing shows the real D61/D64 catalogue (monthly tiers and packs; legacy plans
    never advertised).
 3. **Navigation.** No sections without a backing page (the mock-ups' Ingredients library,
-   Documents library, CPSR, Compliance, Approvals, Audit trail are not added). The seven customer
-   sections (CLAUDE.md §5) keep their labels and routes; Members is added under the organisation
-   group. They are grouped as Workspace / Organisation / Account to match the reference structure.
-4. **Imagery.** No stock photography, and the reference images are never embedded in the product.
-   Where the references use cosmetic photography, an in-house SVG botanical line illustration
-   (`components/ui/botanical.tsx`) is used, or nothing. Real photography needs owner-supplied,
+   Documents library, CPSR, Compliance, Approvals, Audit trail are not added). Batch 2B (owner
+   decision) renames the labels to match the references, with the route paths unchanged: Dashboard,
+   Create PIF, PIFs, Products | Organisation, Users, Billing & Credits | Settings (flat list, groups
+   separated by dividers; `components/dashboard/nav-items.ts`, unit-tested).
+4. **Imagery.** No stock photography, and the reference images are never published. Batch 2B
+   (owner decision) allows crops of the reference composites as **internal prototype imagery only**:
+   they live in `public/prototype-reference/` (git-ignored), render only when
+   `NEXT_PUBLIC_PROTOTYPE_REFERENCE_IMAGERY=1`, and each carries the visible label "Prototype
+   reference image" (`components/ui/prototype-image.tsx`; records in `docs/design/image-credits.md`).
+   With the flag off (the default) no photograph renders. Real photography needs owner-supplied,
    licensed assets.
 
 ## 3. Tokens (`app/globals.css`, Tailwind v4 `@theme`)
@@ -132,12 +136,14 @@ measured at their nearest sRGB hex (approximate).
   accent (lavender) for roles and open invitations.
 - **Tables:** small muted header, thin `line` dividers, no zebra striping; wide tables scroll inside
   a focusable, labelled region.
-- **Navigation:** dark plum sidebar with the serif "PIF Studio" wordmark, grouped items with icons,
-  active item = lavender tint plus a lavender left marker and `aria-current="page"`. Below 1024 px
+- **Navigation:** 240 px plum sidebar with the reverse compact logo (`components/ui/logo.tsx`, from
+  `public/brand/`), a flat list with icons in three groups separated by thin dividers, active item =
+  a filled lighter-plum pill and `aria-current="page"`. Below 1024 px
   the same navigation opens as a modal drawer (focus moved in and trapped, Escape closes, focus
   returns to the menu button). One navigation in the DOM.
-- **Top bar:** organisation name (and "Switch organisation" when there are several), e-mail,
-  initials avatar (links to the account page), sign out.
+- **Top bar:** right-aligned organisation pill (a link to "Choose organisation" when there are
+  several organisations), initials avatar (links to the account page; e-mail in its tooltip), and a
+  visible "Sign out" button. On small screens: menu button, emblem, then the same controls.
 - **Focus:** a 2 px `plum-600` outline on every focusable element (`lavender` on plum).
 - **Motion:** colour transitions only; disabled under `prefers-reduced-motion`.
 
@@ -219,3 +225,59 @@ preview user, one preview organisation and empty data. Screenshots of the real p
 after the first comparison: full-height sidebar, lining figures, card alignment on the overview,
 mobile top bar, botanical colour on plum. No fictional data ships: the harness and the screenshots
 are not part of the repository.
+
+## 10. Batch 2B: application screens (implementation brief approved, 2026-12-21; Batch 2B acceptance pending)
+
+The authenticated screens follow the reference proportions more closely. Presentation only: no
+route, query, action, permission check, database, billing, PDF or AI change.
+
+| Screen | References | Layout |
+|---|---|---|
+| Shell | R4.1, R5 | 240 px plum sidebar with logo; header pill, avatar, sign-out; drawer below 1024 px |
+| Dashboard | R5.1, R4.1, R1.1 | Welcome banner (`welcome-banner.tsx`), four stat cards, completeness ring + recent PIFs, subscription + generation history |
+| Products, PIFs | R4.2, R2.2 | Header with primary action; bordered data table (`DataTableCard`, flush `Table`); cards below 768 px |
+| Product | R1.3, R5.3 | Breadcrumb, anchor tabs (`tabs.tsx`), optional prototype photo, details, PIF status, formulations |
+| PIF workspace | R6, R2.4 | Three columns: sections with ticks, the step, completeness and versions; on small screens a step strip, the form, then completeness |
+| Review step | R2.8 | "Completeness check" with percentage, bar and icon list (approved wording only) |
+| Formulation | R2.5, R1.5 | "Ingredients (n)", Add / Import CSV at top right, bordered table with sticky row number and INCI columns |
+| Versions | R3.7, R2.9 | Version cards with status pill and Version / Created / Generated / Notes from stored fields |
+| Billing & Credits | R1.8, R3.8 | Anchor tabs, Current plan + Credits cards, plans, packs, payment and credit history tables |
+| Organisation, Users | R3.9, R1.9 | Organisation / Users route tabs; Users table with initials, role pill and the existing controls |
+| Settings | R3.9 | Organisation settings / Your account route tabs; existing cards |
+| Sign in, register, password | Owner decision (Centred Luxury, Option A) | One centred column on ivory: compact logo, white card, Responsible Person notice below; the same layout on every screen size |
+
+Authentication pages use the owner-approved Centred Luxury design (Option A), which replaced the
+earlier plum-panel split layout. The shared layout (`app/(auth)/layout.tsx`) is one centred column
+on a warm ivory (`ivory`) page: the approved compact PIF Studio logo (`components/ui/logo.tsx`,
+never redrawn) centred above a single white (`surface`) card. The card is at most 460 px wide on
+desktop and spans the width less 16 px margins on mobile, with a subtle `line` border, rounded
+corners and a light plum-tinted shadow. The short Responsible Person notice ("PIF Studio organises
+your documents. It does not replace your Responsible Person or a qualified safety assessor.") sits
+below the card. Fields and the full-width primary button use the existing design-system styles
+(`controlClass`, `buttonClass`); links are plum with a light underline, so they do not rely on colour
+alone. Sign-in ("Welcome back"), registration ("Create your account") and forgot password ("Reset
+your password") were redesigned in this style, each with a centred serif heading and a short
+supporting line; sign-in shows "Forgot password?" under the password field. The reset-password and
+email-confirmation pages inherit the shared layout (logo, card and notice); their own content was
+not redesigned and keeps its earlier left-aligned heading and button.
+
+Tab rows come in two kinds. Between routes (Organisation / Users, Settings) the page's own tab is
+marked current. Within one page (product, Billing & Credits) the tabs are section links and none is
+marked current, because nothing tracks which section is in view.
+
+While the prototype imagery flag is on, a visible notice above every dashboard page says that
+prototype reference images are shown; product thumbnails are too small to carry the label legibly
+and keep it as screen-reader text.
+
+Figures shown are only those the pages already read. The overall completeness percentage on the
+workspace is "required items present ÷ required items" from the deterministic checker that already
+drives the step ticks; it is not a safety or compliance figure. Lists do not show a per-record
+completeness bar, because no stored figure exists and computing one per row would need new queries.
+
+## 11. Logo
+
+The logo files in `public/brand/` and `components/ui/logo.tsx` come from the owner-approved master
+artwork. Batch 2B copied them byte-identical (verified by SHA-256) from the Batch 2A worktree,
+together with `app/icon.svg`, `app/favicon.ico` and `app/apple-icon.png`. Never redraw, recolour
+or re-letter the mark. The dashboard uses the reverse compact lockup in the sidebar and the emblem
+in the small-screen header.

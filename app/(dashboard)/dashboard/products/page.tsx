@@ -1,12 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ActionForm } from '@/components/forms/action-form';
-import { Button, Card, Field, Input, PageTitle, ReadOnlyNotice } from '@/components/ui/form';
+import { Badge, Button, Card, Field, Input, PageTitle, ReadOnlyNotice } from '@/components/ui/form';
+import { ButtonLink } from '@/components/ui/button-link';
+import { PlusIcon } from '@/components/ui/icons';
+import { ProductThumbnail } from '@/components/ui/prototype-image';
+import { DataTableCard, MobileCard, Table, Td, Th } from '@/components/ui/table';
 import { userClient } from '@/lib/database/server';
 import { currentOrg } from '@/lib/pif/context';
 import { createProduct } from '../_actions/products';
 
-export const metadata: Metadata = { title: 'My Products' };
+export const metadata: Metadata = { title: 'Products' };
 
 export default async function ProductsPage() {
   const { org, canEdit } = await currentOrg();
@@ -27,47 +31,105 @@ export default async function ProductsPage() {
     pif_records: { count: number }[];
   }[];
   return (
-    <div className="flex max-w-4xl flex-col gap-6">
-      <PageTitle description="Products, their formulation versions and ingredients.">My Products</PageTitle>
+    <div className="flex max-w-6xl flex-col gap-6">
+      <PageTitle
+        description="Manage your cosmetic products, their formulation versions and ingredients."
+        actions={
+          canEdit && (
+            <ButtonLink href="#add-product">
+              <PlusIcon className="h-4 w-4" />
+              Add product
+            </ButtonLink>
+          )
+        }
+      >
+        Products
+      </PageTitle>
       {!canEdit && <ReadOnlyNotice />}
-      <Card>
-        <table className="w-full text-sm" data-testid="products-table">
-          <thead className="text-left text-xs text-muted">
+      <DataTableCard className="hidden md:block">
+        <Table flush data-testid="products-table" label="Products">
+          <thead>
             <tr>
-              <th className="py-2">Product</th>
-              <th>Brand</th>
-              <th>Category</th>
-              <th>Formulations</th>
-              <th>PIFs</th>
+              <Th>Product</Th>
+              <Th>Brand</Th>
+              <Th>Category</Th>
+              <Th>Formulations</Th>
+              <Th>PIFs</Th>
             </tr>
           </thead>
           <tbody>
             {products.map((p) => (
-              <tr key={p.id} className="border-t border-line">
-                <td className="py-2">
-                  <Link href={`/dashboard/products/${p.id}`} className="font-medium underline-offset-2 hover:underline">
-                    {p.name}
-                  </Link>
-                  {p.archived_at && <span className="ml-2 text-xs text-muted">Archived</span>}
-                </td>
-                <td>{p.brand ?? '—'}</td>
-                <td>{p.category ?? '—'}</td>
-                <td>{p.product_formulations[0]?.count ?? 0}</td>
-                <td>{p.pif_records[0]?.count ?? 0}</td>
+              <tr key={p.id} className="hover:bg-ivory/50">
+                <Td className="align-middle">
+                  <div className="flex items-center gap-3">
+                    <ProductThumbnail />
+                    <div className="flex flex-col gap-0.5">
+                      <Link
+                        href={`/dashboard/products/${p.id}`}
+                        className="font-medium text-plum-900 underline-offset-2 hover:underline"
+                      >
+                        {p.name}
+                      </Link>
+                      {p.archived_at && (
+                        <span>
+                          <Badge>Archived</Badge>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </Td>
+                <Td className="align-middle">{p.brand ?? '—'}</Td>
+                <Td className="align-middle">{p.category ?? '—'}</Td>
+                <Td className="align-middle">{p.product_formulations[0]?.count ?? 0}</Td>
+                <Td className="align-middle">{p.pif_records[0]?.count ?? 0}</Td>
               </tr>
             ))}
             {products.length === 0 && (
               <tr>
-                <td colSpan={5} className="py-4 text-muted">
+                <td colSpan={5} className="px-5 py-6 text-muted">
                   No products yet.
                 </td>
               </tr>
             )}
           </tbody>
-        </table>
-      </Card>
+        </Table>
+      </DataTableCard>
+      {/* Small screens: the same rows as cards. */}
+      <ul className="flex flex-col gap-3 md:hidden" aria-label="Products">
+        {products.map((p) => (
+          <MobileCard key={p.id}>
+            <div className="flex items-center gap-3">
+              <ProductThumbnail />
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <Link href={`/dashboard/products/${p.id}`} className="font-medium text-plum-900 hover:underline">
+                  {p.name}
+                </Link>
+                <span className="text-xs text-muted">
+                  {[p.brand, p.category].filter(Boolean).join(' · ') || 'No brand or category'}
+                </span>
+              </div>
+            </div>
+            <dl className="grid grid-cols-2 gap-2 text-sm">
+              <div>
+                <dt className="text-xs text-muted">Formulations</dt>
+                <dd>{p.product_formulations[0]?.count ?? 0}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">PIFs</dt>
+                <dd>{p.pif_records[0]?.count ?? 0}</dd>
+              </div>
+            </dl>
+            {p.archived_at && (
+              <span>
+                <Badge>Archived</Badge>
+              </span>
+            )}
+          </MobileCard>
+        ))}
+        {products.length === 0 && <li className="text-sm text-muted">No products yet.</li>}
+      </ul>
       {canEdit && (
-        <Card title="Add a product">
+        <Card title="Add a product" className="scroll-mt-6" id="add-product">
           <ActionForm action={createProduct} className="grid gap-3 sm:grid-cols-2" testId="new-product">
             <Field label="Product name">
               <Input name="name" required maxLength={200} />
