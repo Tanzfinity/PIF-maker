@@ -62,7 +62,7 @@ generation job, job) and write an audit row that names the job id, its kind and 
 | `public.requeue_job(job, reason)` (before 3880: `(job, admin, reason)`) | `dead`, `cancelled` | Back to `queued` with a fresh attempt budget. For a `pif_generation` that the customer confirmed for a credit, and whose reservation was released, it re-holds **one** credit through the normal `hold_credit` rules (`INSUFFICIENT_CREDITS` if none is available; nothing changes then). | `job.requeued` |
 | `public.cancel_job(job, reason)` (before 3880: `(job, admin, reason)`) | `queued`, `retry_scheduled` | Ends the job through the dead-letter path, which releases a held reservation and marks the generation or export failed. A running job cannot be cancelled; wait for it or for its lease to expire. | `job.cancelled` |
 
-**Since migration 3880 (N10-1; implemented locally, not accepted):** the administrator is not an
+**Since migration 3880 (N10-1; accepted in the implementation baseline, not applied to any hosted database):** the administrator is not an
 argument. The call must come from a signed-in platform administrator through the Data API, with a
 live `aal2` session verified with the administrator's **pinned** TOTP factor; otherwise `42501
 FORBIDDEN: platform admin required`. The service-role key cannot call these operations. Each call

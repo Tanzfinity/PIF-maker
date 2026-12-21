@@ -311,8 +311,10 @@ there is no reservation and only the document row is written. In one transaction
 - writes a `pif_generation` ledger row;
 - stores the render metadata (template, renderer, pages, duration) and audits `pif.generated`.
 
-If this transaction fails, the uploaded file is an orphan and the storage sweeper removes it. A
-customer is never charged for a PDF they can't see.
+If this transaction fails, the uploaded file is an orphan. *Correction (2026-12-21, Batch 2C-0):*
+an earlier version said "the storage sweeper removes it". No code deletes it: the integrity sweep
+only reports orphans and never deletes (`lib/documents/integrity.ts`), and deletion and retention
+are open (D18, D38). A customer is never charged for a PDF they can't see.
 
 Stage 4.4 (migration 2700) guards:
 

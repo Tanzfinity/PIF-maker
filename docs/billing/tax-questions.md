@@ -5,8 +5,14 @@ is answered and the owner approves the change. Nothing in the system assumes an 
 
 ## What the system does today
 
-- Prices are fixed, **tax-inclusive list prices**: £2.00 per month, £18.00 per year, and packs at
-  £1.29 / £6.45 / £12.90 / £32.25. Stripe Prices use `tax_behavior: inclusive`.
+- Prices are fixed, **tax-inclusive list prices**. *Updated 2026-12-21 (Batch 2C-0; this list
+  previously showed only the £2 / £18 plans):* the catalogue offered for new sales in Stripe test
+  mode (D64-A, approved for test-mode implementation only; live prices need the owner's
+  re-approval) is Starter £5.00 (5 credits), Basic £7.00 (10), Professional £10.00 (20) and
+  Business £14.00 (40) per month, monthly billing only (annual deferred, D64-B). The legacy plans
+  £2.00 per month and £18.00 per year are retired from new sales and still honoured for existing
+  subscribers (D61). Packs £1.29 / £6.45 / £12.90 / £32.25 (D64-C). Stripe Prices use
+  `tax_behavior: inclusive`.
 - No VAT is calculated or shown, and Stripe Tax is not enabled. Tax ID collection in Checkout is
   off.
 - Every payment records the billing country, the IP country, the customer type
@@ -22,7 +28,7 @@ Answer each one in writing; the answer decides the configuration shown.
 
 | # | Question | Why it matters | What the answer changes |
 |---|---|---|---|
-| T1 | Is the business VAT-registered in the UK, must it register (turnover threshold), and should it register voluntarily? | Decides whether UK VAT is charged at all, and whether the £2 / £18 prices include 20% VAT | `TAX_MODE`, Stripe Tax registration, wording on prices and receipts |
+| T1 | Is the business VAT-registered in the UK, must it register (turnover threshold), and should it register voluntarily? | Decides whether UK VAT is charged at all, and whether the list prices (the D64-A tiers and the legacy £2 / £18 plans) include 20% VAT | `TAX_MODE`, Stripe Tax registration, wording on prices and receipts |
 | T2 | Is a PIF Studio subscription, and a credit pack, an "electronically supplied service" for UK and EU VAT? Are credits vouchers (single- or multi-purpose)? | Decides the place of supply, and whether VAT is due when a pack is bought or when a credit is used | Tax code on each Stripe product; tax point |
 | T3 | EU consumers: must VAT be charged from the first sale (the €10,000 threshold applies only to EU-established suppliers)? Is non-Union OSS registration required, and from when? | Selling to EU consumers may require EU VAT at the customer's local rate from the first euro | Stripe Tax EU registration; prices may stay inclusive (smaller margin) or vary by country |
 | T4 | UK and EU business customers: does the reverse charge apply, which evidence of business status is needed (a valid VAT number?), and does a business pay the inclusive list price or a net price? | B2B treatment differs from B2C | Checkout tax-ID collection, VAT number validation, invoice text |
@@ -36,7 +42,8 @@ Answer each one in writing; the answer decides the configuration shown.
 ## Also for the accountant (no decision yet)
 
 - **Stripe fees.** At about 20p + 1.5% for UK cards, the £1.29 pack loses about 17% and the
-  £2 monthly plan about 11.5% to fees (Stripe estimates to confirm). Pricing is unchanged; this
+  legacy £2 monthly plan about 11.5% to fees; the £5 Starter tier about 5.5%, or about 6% with
+  Stripe Billing's recurring-volume fee (Stripe estimates to confirm). Pricing is unchanged; this
   is information only.
 - **Refunds and disputes.** How refunds (D6) and lost disputes (D8) adjust VAT already
   accounted for, once VAT is charged.
