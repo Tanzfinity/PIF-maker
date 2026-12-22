@@ -2,7 +2,7 @@
 
 AI-assisted cosmetics Product Information File (PIF) preparation and storage for Great Britain, Northern Ireland and the EU.
 
-**Status:** Milestones 1–3 accepted. Milestone 4 (subscriptions, credits, Stripe) implemented in **Stripe test mode only** and awaiting owner review (2026-12-15). No live payments. AI processing is disabled; only an in-process mock provider has run, on synthetic documents. Final PDF generation is switched off. Not deployed.
+**Status (2026-12-22):** in development; not deployed and **not production-ready**. Milestones 1–5 are accepted, with later stages recorded in `CLAUDE.md` §20. Subscriptions and credits run in **Stripe test mode only**; there are no live payments. AI processing is disabled; only an in-process mock provider has run, on synthetic documents. Final PDF generation is switched off.
 
 ## Local development
 

@@ -226,7 +226,7 @@ after the first comparison: full-height sidebar, lining figures, card alignment 
 mobile top bar, botanical colour on plum. No fictional data ships: the harness and the screenshots
 are not part of the repository.
 
-## 10. Batch 2B: application screens (implementation brief approved, 2026-12-21; Batch 2B acceptance pending)
+## 10. Batch 2B: application screens (implementation brief approved, 2026-12-21; accepted by the owner, 2026-12-21)
 
 The authenticated screens follow the reference proportions more closely. Presentation only: no
 route, query, action, permission check, database, billing, PDF or AI change.

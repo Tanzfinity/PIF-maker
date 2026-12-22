@@ -1,6 +1,47 @@
 # Repository protection settings (D19)
 
-## Current status (re-checked 2026-12-21, Batch 2C-0; read-only)
+## Current status (checked 2026-12-22; read-only)
+
+Checked through the GitHub REST API; nothing was changed. `main` was at
+`e5459c0962188599e882f8cde15b1247ec9878ef`.
+
+| Setting | Result on 2026-12-22 | Status |
+|---|---|---|
+| Visibility | **private** (`private: true`) | Verified |
+| Default branch | `claude/trusting-newton-z6kose`, at `0cbccae`; **not** `main` | Verified |
+| `main` | exists; created 2026-12-21 at `fe51451`; contains Batches 2, 2B, 2C-0 and 2C-0d | Verified |
+| Branch protection on `main` and on the default branch | none (HTTP 404, "Branch not protected") | Verified |
+| Repository rulesets | none | Verified |
+| Dependabot alerts | disabled | Verified |
+| Secret scanning, push protection, Dependabot security updates | `security_and_analysis` is `null`: not visible to this token | **NOT VERIFIED** |
+| GitHub plan of the account | not visible to this token | **NOT VERIFIED** |
+
+- **D85 is carried out.** The API returned public at 12:45 UTC and private at 20:39 UTC on
+  2026-12-21; the exact time of the change is NOT VERIFIED. Copies made while the repository was
+  public are outside our control and cannot be excluded.
+- **D86 is not implemented.** `main` exists, but it is neither the default branch nor protected.
+- **Private does not mean protected.** Making a repository private does not by itself turn on
+  any of the controls above.
+
+**What each control needs on this repository.** It is a private repository owned by a personal
+account, not by an organisation. Source: GitHub's published documentation, read on 2026-12-22.
+This says what the documentation offers, not what is available or enabled here.
+
+| Control | Documented availability for a private, user-owned repository | On this repository |
+|---|---|---|
+| Branch protection and rulesets | Not on GitHub Free; included in GitHub Pro (push rulesets are not) | None configured (verified); availability on the current plan **NOT VERIFIED** |
+| Secret scanning (repository) | **Not included in GitHub Pro.** For user-owned private repositories the documentation lists it only for GitHub Enterprise accounts; organisation-owned private repositories need GitHub Secret Protection on Team or Enterprise Cloud | **NOT VERIFIED** |
+| Push protection (repository) | **Not included in GitHub Pro.** Needs GitHub Secret Protection, which is offered to Team and Enterprise customers | **NOT VERIFIED** |
+| Push protection for users (account setting) | Free, but covers pushes to **public** repositories only, so it does not protect this one | **NOT VERIFIED** |
+| Dependabot alerts | Available on every plan, for user-owned repositories too | Disabled (verified) |
+
+- The owner approved GitHub Pro in principle, for branch protection and subject to confirming the
+  current price. It would not provide secret scanning or push protection.
+- **Correction to the older records below:** they describe push protection for users as a free
+  alternative and secret scanning as a paid product for private repositories. For this private,
+  user-owned repository the table above replaces both statements.
+
+## Record of 2026-12-21 (Batch 2C-0; kept for the record, superseded by the table above)
 
 Checked through the GitHub REST API (repository-scoped calls only; nothing was changed):
 
@@ -16,8 +57,8 @@ Checked through the GitHub REST API (repository-scoped calls only; nothing was c
 images in `docs/design/references/*.png`, whose publication rights are unknown, are published;
 so are the threat model, the open security findings and the administrator recovery procedure.
 
-**Owner decisions (register D85, D86; 2026-12-21). Not carried out; each needs a separately
-authorised action:**
+**Owner decisions (register D85, D86; 2026-12-21). At that time not carried out; each needed a
+separately authorised action:**
 
 1. **D85: make the repository private** (urgent). Do not publish or redistribute the reference
    images; do not delete them or rewrite history (a rewrite needs its own assessment and explicit

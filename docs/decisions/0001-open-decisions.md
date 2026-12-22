@@ -87,7 +87,7 @@ This is a status review only (`docs/reviews/milestone-6-assessment.md`). **No de
 | D15 | Professionally prepared, signed sample CPSR fixture | Reg, Com, Owner | Open. Synthetic fixture used | Golden PIF realism |
 | D16 | Staging Supabase project, Vercel Pro, Sentry EU (paid) | Tech, Com, Owner | Open. Nothing created | Hosted testing, the staging drill, D36 data |
 | D18 | Deletion and retention process | Priv, Legal, Owner | Open. Requests recorded; nothing deleted | Launch |
-| D19 | Repository protection | Tech, Com, Owner | Open. **Verified 2026-12-15:** branch protection needs a paid GitHub plan for this private repository; Dependabot alerts disabled; default branch is the development branch. **Re-checked 2026-12-21 (Batch 2C-0):** the repository is now **public** (`private: false`); default branch still `claude/trusting-newton-z6kose` at `0cbccae`; no branch protection; secret scanning and push protection disabled. Target state decided in D85 and D86 (`docs/security/repository-protection.md`) | Production deploy |
+| D19 | Repository protection | Tech, Com, Owner | Open. **Verified 2026-12-15:** branch protection needs a paid GitHub plan for this private repository; Dependabot alerts disabled; default branch is the development branch. **Re-checked 2026-12-21 (Batch 2C-0):** the repository is now **public** (`private: false`); default branch still `claude/trusting-newton-z6kose` at `0cbccae`; no branch protection; secret scanning and push protection disabled. **Re-checked 2026-12-22:** the repository is **private**; `main` exists but is neither the default branch nor protected; no rulesets; Dependabot alerts disabled; secret scanning and push protection not visible to the token (NOT VERIFIED). Target state decided in D85 and D86 (`docs/security/repository-protection.md`) | Production deploy |
 | D24 | Whether a CPSR may ever be sent to AI | Priv, Owner | Open. Currently never; recommendation: stay never | AI activation |
 
 **New decisions raised by the Milestone 6 assessment**
@@ -736,6 +736,10 @@ Source: the Batch 2C production-readiness assessment (`docs/reviews/batch-2c-pro
 | D87 | Upload kill switch and unscannable files | **Approved** (design) | A dedicated upload feature switch, seeded **off**; unscannable files are rejected with a clear user-facing message; an unscanned file is never promoted into customer-accessible storage. Future implementation (migration and code) with the hosted scanner (D4) |
 | D88 | Launch scope | **Approved** | No paid production launch before D37 is resolved and the PIF templates and regulatory profiles have had professional review (D13). Authorises no activation of PDF generation, AI or live payments |
 
+**Status update for D85 and D86 (2026-12-22).** The table above records the decisions as made on 2026-12-21.
+- **D85: carried out.** The repository is private. It was public at 12:45 UTC and private at 20:39 UTC on 2026-12-21 (GitHub API readings); the exact time of the change is NOT VERIFIED. Copies made while it was public are outside our control and cannot be excluded. The reference images stay in the history and must not be published.
+- **D86: target state not implemented.** Only the first step is done: `main` was created on 2026-12-21 at `fe51451` and is the integration branch. It is not the default branch and has no protection or rulesets. The owner approved GitHub Pro in principle, subject to confirming the current price. Whether it has been bought is NOT VERIFIED. GitHub Pro would make branch protection and rulesets available; it does not include secret scanning or push protection (`docs/security/repository-protection.md`). The protection and the default-branch change each need separate authorisation.
+
 **Migrations 3880 and 3890 (owner confirmation, 2026-12-21).** Both are accepted as part of the accepted Batch 2 baseline (`0cbccae`) and are contained unchanged in the accepted Batch 2B baseline (`fe51451`). This acceptance concerns the implementation baseline and its local and CI verification. It does **not** establish that either migration has been applied, verified or tested on a hosted Supabase database; AV-4 and every hosted check stay outstanding. N10 stays open. Earlier statements that 3880 or 3890 are "not accepted" are superseded; dated history entries keep their original wording.
 
 **Administrator-granted credits (owner-confirmed requirement, 2026-12-21; no register ID assigned).** Part of the Platform Admin Console scope (blueprint §3A.1):
@@ -749,3 +753,37 @@ Source: the Batch 2C production-readiness assessment (`docs/reviews/batch-2c-pro
 **Still open (no ID assigned):** the spending priority between promotional, subscription and purchased credits. It is not decided. `signup_credits` stays **off**; only final PDF generation for a new major version consumes a credit once generation is authorised.
 
 Unchanged by these decisions: D4, D12, D13, D16, D18, D19, D30, D31, D36, D37, D42, D45, D46, D47, D64-A re-approval, T1–T10, A1–A8, OD-2b and R-D4b (migration 3900 reserved, not authorised), X-D0–X-D13, F-13, F-14, R5, U-3, U-4, U-6. Stage 7.4b remains **NOT ACCEPTED**. Switches stay **off**. PIF Studio is **not production-ready**.
+
+### Integration into `main` (2026-12-21 to 2026-12-22)
+
+The owner approved integration by pull request with merge commits only: no squash and no rebase, so every accepted commit keeps its SHA. This decision was labelled "G-2" in the Batch 2C briefs. It is not gate G-2 of the Stage 7.4b specification, which concerns Stripe schedules. No register ID is assigned.
+
+| PR | Scope | Source commit | Merge commit on `main` | Merged (UTC) | CI on the pull request | CI on `main` |
+|---|---|---|---|---|---|---|
+| 8 | Deterministic settlement in the lock-order race test (1 test file) | `40801490a1f0ae46b38ee5cb93d6de42841f0a90` | `99722210ba466102d281ebb882898180b38c9fd9` | 2026-12-22 02:31 | 50951161894 | 50954731212 |
+| 9 | Batch 2C-0d: Next.js 16.5.3 (`package.json`, `package-lock.json`) | `6282ba95482771b496755474a9f6870606cc566e` | `439c2b9545f6842b587dde900955926f59d2aa33` | 2026-12-22 03:17 | 50958848600 | 50961678321 |
+| 10 | Batch 2C-0: decisions and documentation (12 Markdown files) | `9896c626f1cd23bcf67fef596438ca02e57dec1c` | `bb4d5539b02c9ac952b642cd462d8ce8d675d4c5` | 2026-12-22 11:17 | 51033398827 | 51043762886 |
+| 11 | Batch 2 acceptance record (CLAUDE.md and this register) | `a46c4abda7dcc539d789805f1a33206e6731f73b`, which contains the original record `89bef5bd8cde92d1ff00be78d111d8a34b01cf47` | `e5459c0962188599e882f8cde15b1247ec9878ef` | 2026-12-22 12:21 | 51051773736 | 51056195688 |
+
+- All eight runs passed on the first attempt: unit 598, database 774, E2E 51, o1-migration 35.
+- **Failed run kept on record:** the first CI run on `main` (50923082256, commit `fe51451`) failed on both attempts in the lock-order race test. The investigation attributes this to a timing assumption in the test (reproduced locally; the CI jobs themselves could not be inspected). Pull request 8 corrected the test only.
+- **Batch 2B** (`fe51451`, accepted 2026-12-21, CI run 50797731908) is the commit at which `main` was created. **Batch 2** (`0cbccae`) is its parent.
+- **Batch 2C-0:** accepted by the owner on 2026-12-21 as a documentation and governance milestone only. Its roadmap CI criterion was met on 2026-12-22 (run 51033398827).
+- **Batch 2C-0d:** accepted by the owner on 2026-12-21 (commit CI run 50916822748). Pull request 8 was authorised for merging; no separate acceptance is recorded.
+- **Pull request 7** (Dependabot) is open and unmerged; closing it needs separate authorisation.
+
+**Next.js advisories after 16.5.3 (status 2026-12-22).** The vendor's release page for v16.5.2 lists the eight advisories below as fixed in that version (identifiers read there on 2026-12-22). That is a vendor statement, not our verification.
+
+| Advisory | Status |
+|---|---|
+| GHSA-4f2j-f7g9-g3gf, GHSA-rq6j-fh97-5944, GHSA-88fg-wmqf-r2vf, GHSA-8887-pcm3-cj28, GHSA-v7pf-f7p7-pj9g, GHSA-v3w4-h9c5-whmh | Fixed code present in the installed package (code inspection only) |
+| GHSA-7v27-pfr2-q832 | **NOT VERIFIED** |
+| GHSA-ccxq-p9j9-rxm5 | **NOT VERIFIED** |
+
+Hosted verification of GHSA-4f2j-f7g9-g3gf, GHSA-ccxq-p9j9-rxm5 and GHSA-v7pf-f7p7-pj9g (condition C-6 of the Batch 2C-0d review) is **outstanding**, because no hosted environment exists. A clean `npm audit` or a green CI run does not change any of these statuses.
+
+**R-1, job-recovery isolation (open; no register ID).** Neither lease reaper isolates errors per job, so one expired job that raises an error rolls back the whole recovery pass for every organisation, and in `claim_jobs` the claim too (`docs/operations/jobs.md` §1). Two cases must be kept apart:
+- **Genuine `LOT_DRIFT` (`PL001`): approved behaviour, not part of R-1.** It is an integrity incident, and the shared stop is accepted under D-R3-3, Option A. D-R3-3 and its incident procedure are unchanged.
+- **Every other error: R-1, open.** Examples are a missing balance row (`NOT_FOUND`) and a malformed payload (an identifier that is not a valid UUID). D-R3-3 does not cover these, and no decision accepts the shared stop for them.
+
+Any correction of R-1 needs its own specification and owner approval, and must keep the `LOT_DRIFT` stop unless the owner changes D-R3-3. R-1 is not R-01 (backups).

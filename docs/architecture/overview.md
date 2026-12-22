@@ -111,8 +111,8 @@ mid-way can therefore be re-claimed safely.
 as an `AbortSignal` through the renderer and the export builder; the runner reports
 `DEADLINE_EXCEEDED` (retryable) while the lease is still valid. Every lease fits inside the route's
 `maxDuration` (60 s). A function killed by the platform simply
-never completes. Its lease expires, and the next claim retries it, or marks it dead once
-`max_attempts` is reached.
+never completes. Its lease expires, and the next successful recovery pass makes it due again, or
+marks it dead once `max_attempts` is reached (when a pass fails: see Liveness below).
 
 ### Vercel worker implementation (ADR 0003)
 
@@ -172,8 +172,8 @@ lifetime. The dispatcher therefore never holds a connection open waiting for the
    `pg_net` calling the same endpoint is the documented alternative if the frequency must change
    without a redeploy.
 4. *Planned, not built:* an on-view nudge (a page showing an overdue job triggers a dispatch).
-   Recovery does not need it: the next ordinary dispatch reaps expired leases inline, and the
-   tick is the backstop.
+   Recovery is designed not to need it: the next ordinary dispatch reaps expired leases inline,
+   and the tick is the backstop (when a pass fails: see Liveness below).
 
 **Locking:** `claim_jobs` uses `FOR UPDATE SKIP LOCKED` and sets a lease. `complete_job` and
 `fail_job` act only if the lease token matches, so two invocations can never both own or finish a
@@ -192,7 +192,12 @@ kinds keep job-only locking.
 
 **Liveness (Stage 4.3, migration 2600):** before claiming, `claim_jobs` reaps at most 10 expired
 leases (skip-locked, oldest first, flag `inline_reap`) and makes them due at once, so a job whose
-worker died is recovered by the next ordinary dispatch; the cron reaper remains the backstop.
+worker died is normally recovered by the next ordinary dispatch; the cron reaper is the backstop.
+Errors are not isolated per job in either reaper: one expired job that raises an error rolls back
+the whole recovery pass, for every organisation, and in `claim_jobs` the claim too. For a genuine
+`LOT_DRIFT` this shared stop is **approved behaviour** (D-R3-3, Option A: an integrity incident).
+For any other error, such as a missing balance row or a malformed payload, it is the **known
+limitation R-1, open**; D-R3-3 does not cover it (`docs/operations/jobs.md` §1).
 Each cron maintenance step is isolated and never skips the drain. The runner logs (ids and codes
 only) when `complete_job`, `fail_job` or `claim_jobs` fail, and sends at most one follow-up
 dispatch when a retry it scheduled becomes due inside its budget. `job_queue_health()` (service

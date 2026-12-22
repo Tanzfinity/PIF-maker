@@ -13,13 +13,35 @@ Background: `docs/architecture/overview.md` ("Background jobs"), the decisions D
 | Trigger | What it does |
 |---|---|
 | Dispatch after enqueue | `dispatchWorker()` calls `/api/jobs/run` once (generation, uploads, dashboard actions). |
-| Every claim | `claim_jobs` first reaps up to 10 expired leases (flag `inline_reap`), so any drain recovers abandoned work. |
+| Every claim | `claim_jobs` first tries to reap up to 10 expired leases (flag `inline_reap`), so an ordinary drain normally recovers abandoned work without the cron. See 'When a recovery pass fails' below. |
 | Cron tick (`*/5`, `/api/cron/tick`) | Reaps leases, sweeps expired reservations, plans the daily billing and integrity jobs, re-queues uploads waiting for a scanner, drains, and reads queue health. |
 
-Recovery therefore does not depend on a customer coming back. A stale worker that wakes after its
-lease expired cannot commit: completion and `commit_generation` check the lease token and expiry (`STALE_LEASE`,
+Recovery is therefore designed not to depend on a customer coming back. A stale worker that wakes
+after its lease expired cannot commit: completion and `commit_generation` check the lease token and expiry (`STALE_LEASE`,
 `LEASE_EXPIRED`), so a job is
 never recovered twice.
+
+**When a recovery pass fails.** A recovery pass is one database transaction, and neither reaper
+(`claim_jobs` inline, `reap_expired_leases` from the tick) isolates errors per job:
+
+- If one expired job raises an error, the whole pass is rolled back. The other expired jobs in it,
+  of every organisation, stay `running`, and any credits they hold stay held.
+- In `claim_jobs` the claim fails as well, so the drain ends without taking new work.
+- Expired jobs are taken oldest first, so a later pass can meet the same job and fail again. If
+  the cause persists, recovery can stay blocked until the cause is removed.
+- A job that is only locked by another transaction is different: it is skipped, and a later
+  successful pass takes it.
+
+The effect is the same for every error, but its status depends on the cause:
+
+| Cause | Status | What to do |
+|---|---|---|
+| Genuine `LOT_DRIFT` (`PL001`) | **Approved behaviour** (D-R3-3, Option A): an integrity incident that may stop batch processing for every organisation. Not a defect and not part of R-1 | Incident procedure in `docs/operations/credit-lots.md` |
+| Any other error, for example a missing balance row (`NOT_FOUND`) or a malformed payload (an identifier that is not a valid UUID) | **Known limitation R-1, open.** Not covered by D-R3-3 | Do not edit job or credit rows by hand; report to the owner |
+
+R-1 was reproduced locally with an injected fault (a missing balance row). No automated test
+covers isolation between jobs, and the cron tick has never run on a hosted environment. No
+correction of R-1 is authorised.
 
 ## 2. Queue health
 
@@ -29,7 +51,7 @@ warning code for each non-empty section:
 | Section | Warning | Meaning | First action |
 |---|---|---|---|
 | `oldest_due` older than 600 s | `QUEUE_BACKLOG` | Due work is not being drained. | Check that the cron tick runs and that `/api/jobs/run` answers; drain once by calling the tick. |
-| `running_past_lease` | `LEASE_OVERDUE` | A lease expired and nothing has reaped it yet. | The next claim or tick reaps it; if it persists, check the tick. |
+| `running_past_lease` | `LEASE_OVERDUE` | A lease expired and nothing has reaped it yet. | The next successful claim or tick reaps it. If it persists, check that the tick runs, then look in the logs for `claim_failed` and for `tick_step_failed` with step `reaped`: one job may be blocking every pass. For `PL001` (`LOT_DRIFT`) follow the incident procedure in `docs/operations/credit-lots.md`; for any other error see R-1 in §1. Do not edit job or credit rows by hand. |
 | `dead_24h` | `JOBS_DEAD_24H` | Jobs that used up their attempts or failed permanently. | Read the error code; see §4. `INVALID_PAYLOAD` on a `pif_generation` job with no generation record means code enqueued it wrongly: fix the code; do not requeue. |
 | `held_reservations_over_30m` | `RESERVATIONS_HELD_30M` | A credit reservation is held longer than expected. | If its job is queued or running, wait (D56 refuses release); otherwise the reservation sweep releases it. |
 | `awaiting_scan_over_review` | `SCAN_REVIEW_DUE` | An upload has waited more than `SCAN_REVIEW_DAYS` (7) for a scanner (D57). | Check the scanner; the file stays in quarantine and the customer sees "waiting for a malware scan". |
@@ -152,8 +174,9 @@ credits page is the customer's record.
    too). Check the subscription and schedule in the Stripe Dashboard (**test mode**), resolve the
    7.4a change as in §5a, then close the request:
    `select public.resolve_stalled_plan_change('<request>', '<note>');` as a signed-in platform
-   administrator with a pinned `aal2` session. Since migration 3880 (N10-1, implemented locally and
-   not accepted) the administrator comes from the verified session; before it the id was supplied
+   administrator with a pinned `aal2` session. Since migration 3880 (N10-1, accepted in the
+   implementation baseline; not applied to any hosted database) the administrator comes from the
+   verified session; before it the id was supplied
    by the caller and MFA was not checked in the database (N10, production blocker).
 2. **Dead release job.** New plan changes for that subscription stay refused until the release is
    confirmed. Check the schedule in Stripe; Stripe releases it at the following renewal, and the

@@ -6,6 +6,13 @@ Phase 1: independent assessment (read-only). Prepared 2026-12-21.
 - it records the owner's decisions D79–D88, the confirmation that migrations 3880 and 3890 are accepted in the implementation baseline, and the new requirement for administrator-granted credits (§3A.1);
 - it adds a status for each risk (§4.1) and updates §5, §7, §9 and §10 to match.
 
+**Revision 3 (2026-12-22; documentation only).** It updates facts that changed after Revision 2 and corrects errors:
+- the repository is private and `main` exists (§1 item 11, §4.1, §5, §7, §9, §10); the original finding and risk rows R-10 and R-20 keep their Revision 1 wording;
+- Batch 2C-0 is accepted and integrated, and stages 2C-0b, 2C-0c and 2C-0d are added to §7;
+- the cost totals are recalculated from the items in §8; no price was re-checked;
+- the migration 3890 row in §2 no longer says that the register calls it "not accepted";
+- **errata, code references:** the refusal of a scanner on Vercel is at `lib/config.ts:182` (not 249-255), the production refusal of the mock AI provider is at `lib/config.ts:173` (not 240-246), and the report-only CSP header is at `proxy.ts:21,48` (not 22,49). "§3A" and "§3A.1" mean the headings "A." and "A.1" in section 3. The findings are unchanged.
+
 The evidence, findings and risk IDs R-01 to R-27 are unchanged. Where Revision 1 recommended something the owner has now decided, the text says so. The wording "I" refers to the assessor of Revision 1. The decisions are recorded in `docs/decisions/0001-open-decisions.md` ("Batch 2C-0 owner decisions"). **No decision here authorises implementation**: each stage needs its own authorisation.
 
 Baseline: `Tanzfinity/PIF-maker`, branch `batch-2b-app-ui`, commit `fe5145123b2715eb91491df187ce3c3b721a0278`, CI run 50797731908. Inspected read-only in the existing worktree `/home/user/pif-batch2b`, which is clean at that commit. Nothing in the repository, GitHub, Supabase, Vercel or Stripe was changed. No infrastructure was started. No hosted system (Supabase, Vercel, Stripe dashboard) was inspected: I have no access, and none was requested.
@@ -84,15 +91,16 @@ However, **every one of these controls has been verified only on local disposabl
     - The six owner-supplied reference composites in `docs/design/references/*.png` are therefore published. `docs/design/image-credits.md:15-17` says the crops taken from them have unknown origin and rights and are "not for publication".
     - The whole threat model, the open findings and the admin recovery procedure are public.
     - The default branch has no branch protection.
+    - *Update 2026-12-22:* the repository is now **private** (D85 carried out on 2026-12-21). Copies made while it was public cannot be excluded. The default branch and `main` still have no protection.
 
 **Overall:**
 
 - **Realistic path:** 10 implementation stages after a documentation-only decision-closure stage.
 - **Delivery estimate:** about 10–16 weeks of supervised Claude Code work. This depends heavily on how quickly the owner supplies decisions and legal, company and accountant inputs.
-- **Recurring infrastructure:** about **£75–£115 per month** minimum, or **£150–£200 per month** with point-in-time recovery, plus Stripe transaction fees (section 8).
-- **One-off professional costs dominate:** legal, accountant, regulatory template review and penetration test, roughly £4,000–£12,000.
+- **Recurring infrastructure (estimates; VAT excluded; current provider prices not re-checked):** about **£62–£115 per month** minimum, or **£146–£207 per month** with point-in-time recovery, or **£146–£228** if Sentry is added as well, plus Stripe transaction fees (section 8).
+- **One-off professional costs dominate:** legal, accountant, regulatory template review and penetration test, roughly £4,300–£15,000 (section 8).
 
-**Owner decisions recorded in 2C-0 (Revision 2):** D79–D88 (§5); migrations 3880 and 3890 accepted in the implementation baseline, with no hosted verification. **Urgent separate action:** make the repository private (D85), which needs its own authorisation.
+**Owner decisions recorded in 2C-0 (Revision 2):** D79–D88 (§5); migrations 3880 and 3890 accepted in the implementation baseline, with no hosted verification. *Update 2026-12-22:* the repository is private (D85 carried out).
 
 **Recommended first implementation stage:** **2C-1, the hosted staging environment.** It needs owner approval of paid accounts. Most remaining verifications (AV-4, hosted Auth, hosted cron, serverless Chromium, scanner, email) cannot be done without it.
 
@@ -115,7 +123,7 @@ It should be preceded by **2C-0, decision closure and documentation reconciliati
 | PDF engine: two-pass Chromium, PDF/A-2b + PDF/UA-1 post-processing, veraPDF in CI, export ZIP with byte-identical originals | **VERIFIED locally/CI**; **cannot run on Vercel** (no serverless Chromium); switch `pdf_generation` off | `lib/pdf/*`, `docs/architecture/pdf-engine.md` |
 | AI core: gate default off, consent scopes, CPSR exclusion triggers, per-organisation cost ceiling, mock provider | **VERIFIED with mock**; OpenAI adapter **never called**; activation checklist items 1–8 "not started" | `lib/ai/*`, `docs/security/ai-data-processing.md` §9 |
 | Platform admin identity: 5 `authenticated`-only wrappers, aal2 + pinned TOTP + live `auth.sessions`, `admin.privileged_call` audit, append-only `platform_admin_changes` | **VERIFIED locally** with real Auth/TOTP (N10-1 accepted) | Migration 3880 |
-| Service-role least privilege (M-1), audit-row protection (M-2), M-3, L-1 page gate | **VERIFIED in CI**, included in the accepted Batch 2 and 2B baselines; **register still says "not accepted"** (see R-21) | Migration 3890 |
+| Service-role least privilege (M-1), audit-row protection (M-2), M-3, L-1 page gate | **VERIFIED in CI**, included in the accepted Batch 2 and 2B baselines; the register records it as accepted in the implementation baseline (corrected in 2C-0); **no hosted verification** | Migration 3890 |
 | Admin Console UI, admin roles, read audit, document-access grant | **DOC-ONLY** design (`milestone-6-implementation-plan.md` §3) | No `app/**/admin` |
 | Invitations | **Database functions only** (service-role-only, caller-supplied actor). Acceptance works through the service client. **No create or revoke UI, no e-mail** | Migrations 0200/2100; `members/page.tsx:224-228` |
 | Transactional e-mail | Jobs and templates exist; transport `none` (default) or `mailpit` (refused on Vercel) | `lib/email/transport.ts` |
@@ -792,7 +800,7 @@ The status levels are:
 | R-07 | 3 Documented | D47 **open** | Monitoring and alerts |
 | R-08 | 2 Decision recorded (inputs outstanding) | D82 recorded as outstanding; D30 **open** | Owner inputs; legal texts |
 | R-09 | 3 Documented | D18 **open** | Retention policy; deletion |
-| R-10 | 2 Decision recorded | D85 approved (make private) | Visibility change (separately authorised); GitHub plan decision |
+| R-10 | 4 Implemented (in part): repository private, verified 2026-12-22 | D85 carried out | Copies made while public cannot be excluded; image rights unknown; images stay in the history |
 | R-11 | 3 Documented | None | Enforcement after staging verification |
 | R-12 | 3 Documented | D12 **open** | CAPTCHA; firewall |
 | R-13 | 3 Documented | None | Configuration guard (2C-8) |
@@ -802,8 +810,8 @@ The status levels are:
 | R-17 | 2 Decision recorded | D79 approved | Wrappers, migration, tests |
 | R-18 | 5 Tested (in part) | Migration 3890 (M-1 table writes) accepted in the implementation baseline | Hosted verification; service-role read and function powers remain; key-rotation runbook |
 | R-19 | 3 Documented | None (AI off) | Before any AI activation only |
-| R-20 | 2 Decision recorded | D86 approved | Branch creation and protection (separately authorised) |
-| R-21 | 4 Implemented (in part): stale statements corrected in 2C-0, uncommitted | 3880/3890 status confirmed | Owner acceptance of 2C-0. Not edited in 2C-0: the `soak.yml` comment ("private repository"), because it is CI configuration; `.env.example` (`ALLOW_LIVE_PAYMENTS`), because it is configuration; dated history entries and historical reports, kept as point-in-time records |
+| R-20 | 2 Decision recorded; first step done (`main` created 2026-12-21) | D86 approved | `main` as default branch; branch protection (GitHub plan decision; separately authorised) |
+| R-21 | 4 Implemented (in part): stale statements corrected in 2C-0 (accepted 2026-12-21, on `main` since 2026-12-22) and in Revision 3 | 3880/3890 status confirmed | Not edited in 2C-0: the `soak.yml` comment ("private repository"), because it is CI configuration; `.env.example` (`ALLOW_LIVE_PAYMENTS`), because it is configuration; dated history entries and historical reports, kept as point-in-time records |
 | R-22 | 3 Documented | None | Pin Actions and images |
 | R-23 | 3 Documented | S4-05, S4-06 **open** | Hosted verification |
 | R-24 | 3 Documented | D-R3-5 **open** | Runbook; alert |
@@ -835,8 +843,8 @@ The status levels are:
 | D82 | Recorded as owner-supplied inputs, all outstanding |
 | D83 | Approved |
 | D84 | Approved. Structural pin for `templates.ts` only; full manual differential before acceptance |
-| D85 | Approved: make the repository private. Separately authorised action. GitHub Pro is needed for D86 on a private repository |
-| D86 | Approved as the target state |
+| D85 | Approved: make the repository private. **Carried out 2026-12-21.** GitHub Pro is needed for D86 on a private repository |
+| D86 | Approved as the target state. **Not implemented:** `main` exists, but it is neither the default branch nor protected |
 | D87 | Approved as the design |
 | D88 | Approved |
 
@@ -926,8 +934,11 @@ Each stage is separately authorised, ends with a report, CI on its own commit, a
 
 | Stage | Scope | Depends on | Acceptance criteria and verification |
 |---|---|---|---|
-| **2C-0 Decision closure and doc reconciliation** (docs only, no infrastructure) | Record D79–D88. Fix stale statuses (R-21). Update `repository-protection.md`. Correct `credit-engine.md` (orphan sweeper), `overview.md` (page cap), `tax-questions.md`. Write production checklists (this document). **Revision 2:** done in the working tree, uncommitted, awaiting owner review. The `soak.yml` comment and the `ALLOW_LIVE_PAYMENTS` entry in `.env.example` are configuration and were left for a stage that may change configuration. | Owner decisions | Docs consistent; CI green on the commit, once a commit is authorised. No code or configuration change. |
-| **2C-0a Repository privacy (urgent, separate authorisation)** | Make the repository private (D85). Decide GitHub Pro for D86 branch protection. No history rewrite. | D85; plan decision | Visibility verified `private` through the API. Reference images no longer publicly served. Existing clones and caches are outside control (recorded). |
+| **2C-0 Decision closure and doc reconciliation** (docs only, no infrastructure) | Record D79–D88. Fix stale statuses (R-21). Update `repository-protection.md`. Correct `credit-engine.md` (orphan sweeper), `overview.md` (page cap), `tax-questions.md`. Write production checklists (this document). **Done:** accepted by the owner 2026-12-21 (`9896c62`); on `main` since 2026-12-22. The `soak.yml` comment and the `ALLOW_LIVE_PAYMENTS` entry in `.env.example` are configuration and were left for a stage that may change configuration. | Owner decisions | Docs consistent; CI green on the commit (met 2026-12-22, run 51033398827). No code or configuration change. |
+| **2C-0a Repository privacy** | Make the repository private (D85). Decide GitHub Pro for D86 branch protection. No history rewrite. **Visibility done 2026-12-21**, followed by a read-only assessment. GitHub Pro is approved in principle; its purchase is not verified. | D85; plan decision | Visibility verified `private` through the API (met). Reference images no longer publicly served (met). Existing clones and caches are outside control (recorded). |
+| **2C-0b External exposure and repository housekeeping** (read-only) | Investigate forks, clones and copies from the public period, the unexpected remote branch and pull request 7. **Reported to the owner 2026-12-21; report not stored in the repository; no acceptance recorded.** | 2C-0a | Findings reported. Copies outside GitHub cannot be excluded. Any clean-up needs separate authorisation. |
+| **2C-0c External archive verification** (read-only) | Check public archives and search indexes. **Reported to the owner 2026-12-21; report not stored in the repository; no acceptance recorded.** The main archives could not be reached. | 2C-0b | Partly met: a search-engine entry for the landing page was confirmed. The exposure question stays open. |
+| **2C-0d Next.js 16.5.3 security update** | `next` and `eslint-config-next` 16.5.1 → 16.5.3 only. **Done:** accepted by the owner 2026-12-21 (`6282ba9`); on `main` since 2026-12-22. | 2C-0 baseline `fe51451` | CI green (met, run 50958848600). GHSA-7v27-pfr2-q832 and GHSA-ccxq-p9j9-rxm5 NOT VERIFIED; hosted verification outstanding, to be done in or after 2C-1. |
 | **2C-1 Hosted staging environment** | Vercel Pro project (Preview = staging, protected). Supabase staging project (`eu-central-1`). Apply migrations by CLI from the accepted commit. Hosted Auth checklist (D51). AV-4 and Supabase-schema audit. Hosted cron run. Branch protection and `main` (D86). Pin CI Actions and images. Secrets per environment. | 2C-0; D16, D86 | Staging deploys from protected `main`. All migrations applied with no differences. Cron observed for 24 h. AV-4 report. Switches verified **off** on staging. |
 | **2C-2 Admin Console foundations** | Admin route group (404 gate). Roles (migration). Read wrappers with `admin.read` audit. Admin/member exclusivity trigger. Health, Organisations, Audit viewer (read-only). Complete N10 items (clock skew, recovery codes, wrapper rate limits, session timebox). | 2C-1; D45 | Cross-organisation and non-admin refusal tests (database, E2E). AV-4 on staging. Audit rows for every read. N10 closure report. |
 | **2C-3 Admin operations and invitations** | Write modules via wrappers (credits with fresh MFA, jobs, billing review, organisation suspension). **Administrator-granted credits: individual grants and campaigns with preview and confirmation (§3A.1).** Document-access grant. Invitation wrappers (D79; migration number chosen in the stage, never 3900). Member e-mail visibility (D80). Upload switch migration if it is combined (D87). | 2C-2; D79, D80; credit spending-priority decision before campaigns go live | Two-person or consent grant tested. Grant and campaign tests per §3A.1 (idempotency, duplicate execution, preview mismatch, isolation, compensating correction, ledger and lot invariants). Invitation create, revoke and accept as `authenticated` only. N8 closed. Rate limits tested. Old service-role path revoked. |
@@ -969,9 +980,15 @@ Prices are from my knowledge of published plans and **have not been checked live
 | CAPTCHA (Turnstile) | **Mandatory** before public sign-up | £0 |
 | Domain (annual ≈ £10–15) | **Mandatory** | ~£1 |
 | Support mailbox (Workspace or M365, 1 user) | **Mandatory** (contact duty) | ~£6–9 |
-| GitHub (public: free; private: Free plan, but secret scanning and push protection need paid security features) | — | £0 (paid security optional) |
-| **Total, minimum mandatory (no PITR)** | | **≈ £65–115 per month** |
-| **Total, recommended (with PITR, Sentry, paid e-mail)** | | **≈ £150–200 per month** |
+| GitHub (private repository; GitHub Pro for branch protection, D86) | Conditional (D86) | Price not confirmed; **not included in the totals**. GitHub Pro does not include secret scanning or push protection; for this user-owned private repository their availability is NOT VERIFIED (`docs/security/repository-protection.md`) |
+| **Total 1: mandatory, no PITR** (e-mail £0–16) | | **≈ £62–115 per month** (£744–1,380 per year) |
+| **Total 2: Total 1 plus PITR and the compute it needs** | | **≈ £146–207 per month** |
+| **Total 3: Total 2 plus Sentry (£0–21)** | | **≈ £146–228 per month** |
+| *Total 3 if the paid e-mail and Sentry plans are both bought (£16 + £21)* | | *≈ £183–228 per month* |
+
+*Recalculated 2026-12-22 (Revision 3) from the items above. Revision 2 showed £65–115 and £150–200, and £75–115 in section 1. The ICO fee (about £52 per year, or £4 per month) is not included. VAT is excluded, and current provider prices were not re-checked.*
+
+*Hypothetical scenario without a scanner: Total 1 would be about £52–75 per month. It applies only if the D87 upload switch is implemented and verified disabled. D87 is an approved design, not an implemented control, so this figure must not be used as the current minimum.*
 
 **Transaction costs (Stripe).**
 - No monthly fee.
@@ -991,8 +1008,9 @@ Prices are from my knowledge of published plans and **have not been checked live
 | Accountant: VAT/OSS, revenue recognition (T1–T10, A1–A8) | £300–£1,500 |
 | Regulatory professional review of templates and profiles (D13) | £1,000–£4,000 |
 | Penetration test (D46), small web application | £2,000–£6,000 |
-| ICO data protection fee (tier 1, annual) | ~£52 |
-| **Total one-off** | **≈ £4,000–£15,000** |
+| **Total one-off** | **≈ £4,300–£15,000** |
+
+Recurring yearly: ICO data protection fee (tier 1), about £52 per year. It is not a one-off cost.
 
 ---
 
@@ -1003,7 +1021,8 @@ Every item must be ticked with evidence. "Verified" means demonstrated on stagin
 **Governance**
 - [ ] Owner decisions recorded: D79–D88 (IDs approved), D4, D12, D13, D16, D18, D19, D30, D31, D36, D37, D42, D45, D46, D47, D64-A, T1–T10, Stage 7.4b, F-14 and OD-2b handling.
 - [ ] Documentation consistent with code (2C-0); this checklist signed by the owner.
-- [ ] Repository made private (D85, decided; action separately authorised); reference images not republished; protected `main` at `fe51451` (D86, decided); GitHub plan for private branch protection decided.
+- [x] Repository made private (D85; verified 2026-12-22).
+- [ ] Reference images not republished; `main` protected and made the default branch (D86; `main` exists since 2026-12-21); GitHub plan for private branch protection confirmed.
 
 **Infrastructure**
 - [ ] Vercel Pro production and preview environments; deployment protection on preview.
@@ -1050,6 +1069,11 @@ Every item must be ticked with evidence. "Verified" means demonstrated on stagin
 ---
 
 ## 10. Recommended next milestone
+
+**Revision 3 (2026-12-22).** Items 1 and 2 of Revision 2 below are done: the repository is private, and 2C-0 is accepted and on `main`. Next, each with its own authorisation:
+1. Complete D86: confirm the GitHub plan and price, protect `main`, and make it the default branch.
+2. Decide the open R-1 finding (job-recovery isolation for errors other than a genuine `LOT_DRIFT`; `docs/operations/jobs.md` §1).
+3. **2C-1 (hosted staging)** stays the first implementation stage. It needs D16 and is not authorised.
 
 **Revision 2 (after 2C-0):**
 1. **Urgent:** a separately authorised action to make the repository private (D85, stage 2C-0a). With it, decide on GitHub Pro, so that D86 branch protection is available on a private repository.
