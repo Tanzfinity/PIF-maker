@@ -1,7 +1,8 @@
 # Platform administrator recovery and factor pinning (N10-1, OQ-2)
 
-**Status:** migration 3880 is implemented and tested on a disposable local stack only. It is **not
-accepted** and **not applied** to any hosted database. AV-4 (hosted access to `auth.*`) has not
+**Status:** migration 3880 is accepted as part of the accepted Batch 2 baseline (`0cbccae`) and is
+contained in the accepted Batch 2B baseline (`fe51451`) (owner confirmation, 2026-12-21). It is
+tested on disposable local stacks and in CI only and is **not applied** to any hosted database. AV-4 (hosted access to `auth.*`) has not
 been run. Specification: `docs/reviews/n10-1-platform-admin-identity-specification.md` §8.
 
 Every step below that changes the registry needs the **database owner credential**. There is no

@@ -178,6 +178,14 @@ failed or dead generation and export jobs with retry; integrity failures; AI usa
 storage consumption; billing review flags (duplicate subscriptions, reconciliation differences);
 data requests and account closures; application errors.
 
+*Added 2026-12-21 (Batch 2C-0; owner-confirmed requirement, not implemented):* administrator-granted
+credits, for one organisation or as a promotional campaign for several, with optional expiry, a
+mandatory preview and explicit confirmation for campaigns, ledger-only accounting with compensating
+corrections, and per-organisation campaign results. Architecture, roles, document-access controls
+and staging: `docs/reviews/batch-2c-production-readiness-blueprint.md` §3A and §7; decisions D79–D88
+in the register. The spending priority between promotional, subscription and purchased credits is
+an open owner decision.
+
 ## Milestone 7 — Commercial launch
 
 Marketing and pricing pages (two customer routes; a clear "what's free" list), onboarding, emails,

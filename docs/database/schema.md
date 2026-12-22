@@ -235,7 +235,8 @@ use 60-second signed URLs issued after a SHA-256 re-check.
   `app.revoke_platform_admin`, `app.pin_platform_admin_factor`, `app.unpin_platform_admin_factor`,
   `app.platform_admin_reason`, `app.sha256_hex`, triggers `app.platform_admin_pin_check` and
   `app.platform_admin_history`. Table count 44 in the permission matrix.
-- Batch 1 (migration 3890; implemented locally, not yet verified, not accepted):
+- Batch 1 (migration 3890; accepted as part of the accepted Batch 2 baseline `0cbccae`, contained in
+  `fe51451`; verified locally and in CI only, not applied to any hosted database):
   `public.platform_admin_session_status()` (no argument, SECURITY DEFINER, `authenticated` only,
   read-only; true when the caller's live session is a pinned-factor platform-admin `aal2` session).
   `service_role` keeps SELECT and loses INSERT, UPDATE and DELETE on every `public` table (also for

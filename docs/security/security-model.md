@@ -67,11 +67,13 @@ the missing filter was fixed in Stage 1).
   `tests/integration/db/n10-session-status.test.ts`). There is no admin
   console yet (a later stage); TOTP enrolment is enabled in the local Auth configuration and must be
   enabled on the hosted project.
-- The admin console (planned, Batch 3, not authorised) is to use the service client for reads,
-  and every admin view of customer documents is to write an audit entry. Since Batch 1 the service
+- The admin console (planned, not authorised) is to read through `authenticated` admin read
+  functions that check the live admin session and audit every read, not through the service
+  client (proposed in `docs/reviews/batch-2c-production-readiness-blueprint.md` §3A; D45 open).
+  Every admin view of customer documents is to write an audit entry. Since Batch 1 the service
   client cannot write tables directly.
 - Credit adjustments and job requeue or cancel require a reason and are audited.
-- **N10-1 (migration 3880; implemented locally, not accepted, not applied to any hosted database).**
+- **N10-1 (migration 3880; accepted as part of the accepted Batch 2 baseline `0cbccae` and contained in the accepted Batch 2B baseline `fe51451` (owner confirmation, 2026-12-21); not applied to any hosted database).**
   The five privileged database operations (`admin_adjust_credits`, `cancel_job`, `requeue_job`,
   `resolve_subscription_change`, `resolve_stalled_plan_change`) take no administrator argument.
   They are `authenticated`-only wrappers that call `app.require_platform_admin_session()`, which
@@ -92,8 +94,9 @@ the missing filter was fixed in Stage 1).
   tables (open finding M-1), could insert forged audit rows (M-2) and could execute
   `app.is_platform_admin` (M-3), and the application's page gate did not check the pinned factor
   (L-1).
-- **Batch 1 (migration 3890; implemented locally, not yet verified on a database, not accepted, not
-  applied to any hosted database).** Least privilege for `service_role` and the page gate:
+- **Batch 1 (migration 3890; accepted as part of the accepted Batch 2 baseline `0cbccae` and
+  contained in the accepted Batch 2B baseline `fe51451` (owner confirmation, 2026-12-21); verified
+  locally and in CI only; not applied to any hosted database).** Least privilege for `service_role` and the page gate:
   - *M-1:* `service_role` loses INSERT, UPDATE and DELETE on every table and view in `public` and
     keeps SELECT (except `platform_admin_changes`, closed since 3880). The default privileges of
     `postgres` (schema `public` and global) no longer give these rights to later tables; the
@@ -390,7 +393,7 @@ claimed.
 | No account enumeration | Same answer for new and existing addresses at registration (including Supabase's `user_already_exists` and, since the closure review, its `over_email_send_rate_limit` resend refusal for unconfirmed addresses) and for unknown and known addresses at reset; sign-in says "Incorrect email or password." | e2e |
 | Throttling | Sign-in 10 per account per 15 min; registration and reset 5 per account per hour; per address `RATE_LIMIT_AUTH_PER_IP` per 15 min; password change 5 per user per hour | e2e (sign-in; registration since the closure review), DB `rate-limit.test.ts` |
 | Cookies | Supabase session cookies and `pif_org`: HttpOnly, Secure (outside `next dev`), SameSite=Lax, path `/`. No browser code reads the session (uploads use a session-less client with the one-time token) | e2e |
-| Platform admin MFA | `requirePlatformAdmin` refuses anything below `aal2` (§1). **Not yet reachable:** no admin route, action or MFA enrolment UI exists, and the database admin functions checked `is_platform_admin` only, not `aal`, until N10-1 (migration 3880, implemented locally and not accepted), which checks the live session, a pinned factor and `aal2` in the database (§1). Every future admin entry point must call `requirePlatformAdmin` (Admin Console milestone) | DB `auth-security.test.ts` (decision function only) |
+| Platform admin MFA | `requirePlatformAdmin` refuses anything below `aal2` (§1). **Not yet reachable:** no admin route, action or MFA enrolment UI exists, and the database admin functions checked `is_platform_admin` only, not `aal`, until N10-1 (migration 3880, accepted in the implementation baseline, not applied to any hosted database), which checks the live session, a pinned factor and `aal2` in the database (§1). Every future admin entry point must call `requirePlatformAdmin` (Admin Console milestone) | DB `auth-security.test.ts` (decision function only) |
 | CAPTCHA | Hook only (`lib/security/captcha.ts`, `CAPTCHA_PROVIDER=off`); nothing is sent anywhere | unit |
 | CSP | Per-request nonce, `script-src 'self' 'nonce-…' 'strict-dynamic'`, sent as `Content-Security-Policy-Report-Only` with `report-uri`/`report-to` → `/api/csp-report` (size-limited, rate-limited, logs only directive and origin+path) | e2e, unit |
 | Upload size | Stored size (Storage metadata) must equal the declared size at completion; the scan job checks again; mismatches are rejected, audited and the real size recorded | storage `storage.test.ts` |

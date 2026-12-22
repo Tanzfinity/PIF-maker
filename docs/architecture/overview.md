@@ -249,8 +249,8 @@ process", and it needs a new ADR and the owner's approval.
 
 ```
 upload intent → signed upload URL → bucket `quarantine/{org}/{doc}`
-  → job document_scan (malware + magic-byte MIME + size + page cap)
-  → clean: copy to `documents/{org}/{doc}`, status 'available'   | infected/invalid: 'rejected', delete, audit
+  → job document_scan (malware + magic-byte MIME + size; a page cap is NOT implemented)
+  → clean: copy to `documents/{org}/{doc}`, status 'available'   | infected/invalid: 'rejected', audit (bytes kept; no deletion yet, D18)
   → (optional, budget-checked) job document_extraction → document_extractions 'proposed'
   → user confirms/edits → 'confirmed' → values written to pif_sections / ingredients with provenance
 ```
