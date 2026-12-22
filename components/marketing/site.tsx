@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Logo } from '@/components/ui/logo';
 import type { ReactNode } from 'react';
 import { buttonClass } from '@/components/ui/form';
 import { MenuIcon } from '@/components/ui/icons';
@@ -12,22 +13,50 @@ const NAV = [
   { label: 'FAQ', href: '/faq' },
 ];
 
-const FOOTER = [
-  { label: 'About', href: '/about' },
-  { label: 'Contact', href: '/contact' },
-  { label: 'Terms', href: '/terms' },
-  { label: 'Privacy', href: '/privacy' },
-  { label: 'Cookies', href: '/cookies' },
-  { label: 'Regulatory disclaimer', href: '/regulatory-disclaimer' },
+const FOOTER_GROUPS = [
+  {
+    title: 'Product',
+    links: [
+      { label: 'How it works', href: '/how-it-works' },
+      { label: 'Features', href: '/features' },
+      { label: 'Pricing', href: '/pricing' },
+      { label: 'FAQ', href: '/faq' },
+    ],
+  },
+  {
+    title: 'Markets',
+    links: [
+      { label: 'UK Cosmetics PIF', href: '/uk-cosmetics-pif' },
+      { label: 'EU Cosmetics PIF', href: '/eu-cosmetics-pif' },
+    ],
+  },
+  {
+    title: 'Company',
+    links: [
+      { label: 'About', href: '/about' },
+      { label: 'Contact', href: '/contact' },
+      { label: 'Sign in', href: '/sign-in' },
+      { label: 'Register', href: '/register' },
+    ],
+  },
+  {
+    title: 'Legal',
+    links: [
+      { label: 'Terms', href: '/terms' },
+      { label: 'Privacy', href: '/privacy' },
+      { label: 'Cookies', href: '/cookies' },
+      { label: 'Regulatory disclaimer', href: '/regulatory-disclaimer' },
+    ],
+  },
 ];
 
 /** Public site header. The small-screen menu is a native disclosure (keyboard and screen-reader ready). */
 export function SiteHeader() {
   return (
     <header className="border-b border-line bg-ivory">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-6 py-4">
-        <Link href="/" className="font-serif text-2xl tracking-tight text-plum-900">
-          PIF Studio
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-6 px-6 py-4">
+        <Link href="/" className="shrink-0 rounded-sm">
+          <Logo priority className="h-11 w-auto sm:h-12" />
         </Link>
         <nav aria-label="Main" className="hidden lg:block">
           <ul className="flex items-center gap-6 text-sm">
@@ -75,30 +104,42 @@ export function SiteHeader() {
 
 export function SiteFooter() {
   return (
-    <footer className="mt-auto border-t border-line bg-plum-700 text-white">
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-10">
-        <div className="flex flex-wrap items-start justify-between gap-6">
-          <p className="font-serif text-2xl">PIF Studio</p>
-          <nav aria-label="Footer">
-            <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-              {FOOTER.map((f) => (
-                <li key={f.href}>
-                  <Link
-                    href={f.href}
-                    className="text-white/80 hover:text-white hover:underline focus-visible:outline-lavender"
-                  >
-                    {f.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+    <footer className="mt-auto bg-plum-900 text-white">
+      <div className="mx-auto flex max-w-7xl flex-col gap-12 px-6 py-14 sm:py-16">
+        <div className="grid gap-10 lg:grid-cols-[1.3fr_3fr]">
+          <div className="flex flex-col gap-3">
+            <Logo tone="reverse" variant="full" className="h-auto w-64 sm:w-72" />
+            <p className="max-w-xs text-sm text-white/75">
+              Product Information File documentation for Great Britain, Northern Ireland and the European Union.
+            </p>
+          </div>
+          <nav aria-label="Footer" className="grid grid-cols-2 gap-8 sm:grid-cols-4">
+            {FOOTER_GROUPS.map((g) => (
+              <div key={g.title} className="flex flex-col gap-3">
+                <h2 className="font-sans text-xs font-medium tracking-[0.16em] text-lavender uppercase">{g.title}</h2>
+                <ul className="flex flex-col gap-2 text-sm">
+                  {g.links.map((f) => (
+                    <li key={f.href}>
+                      <Link
+                        href={f.href}
+                        className="text-white/80 hover:text-white hover:underline focus-visible:outline-lavender"
+                      >
+                        {f.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </nav>
         </div>
-        <p className="max-w-3xl text-xs text-white/80">
-          PIF Studio helps you prepare and organise Product Information File documentation. It does not replace your
-          Responsible Person or a qualified safety assessor, and it does not decide whether a product is safe or meets
-          the law.
-        </p>
+        <div className="border-t border-white/15 pt-6">
+          <p className="max-w-3xl text-xs leading-relaxed text-white/75">
+            PIF Studio helps you prepare and organise Product Information File documentation. It does not replace your
+            Responsible Person or a qualified safety assessor, and it does not decide whether a product is safe or meets
+            the law.
+          </p>
+        </div>
       </div>
     </footer>
   );
@@ -115,12 +156,24 @@ export function DraftBanner() {
 }
 
 /** Page intro for public pages: serif title and lead paragraph. */
-export function PageIntro({ eyebrow, title, lead }: { eyebrow?: string; title: string; lead?: ReactNode }) {
+export function PageIntro({
+  eyebrow,
+  title,
+  lead,
+  id,
+}: {
+  eyebrow?: string;
+  title: string;
+  lead?: ReactNode;
+  id?: string;
+}) {
   return (
-    <div className="flex max-w-3xl flex-col gap-4">
-      {eyebrow && <p className="text-xs font-medium tracking-[0.14em] text-plum-700 uppercase">{eyebrow}</p>}
-      <h1 className="text-4xl leading-tight sm:text-5xl">{title}</h1>
-      {lead && <p className="text-lg text-muted">{lead}</p>}
+    <div className="motion-rise flex max-w-3xl flex-col gap-4">
+      {eyebrow && <p className="text-xs font-medium tracking-[0.16em] text-plum-700 uppercase">{eyebrow}</p>}
+      <h1 id={id} className="text-4xl leading-[1.1] sm:text-[3.4rem]">
+        {title}
+      </h1>
+      {lead && <p className="text-lg leading-relaxed text-muted">{lead}</p>}
     </div>
   );
 }

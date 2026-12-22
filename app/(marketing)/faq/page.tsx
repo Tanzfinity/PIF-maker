@@ -15,15 +15,15 @@ const FAQ: [string, string][] = [
   ],
   [
     'What uses a credit?',
-    'Only generating the final PDF of a new major version of a PIF. Drafts, saving incomplete records, editing, uploads, completeness checks, draft previews, downloads and corrections of mistakes are free.',
+    'Only generating the final PDF of a new major version of a PIF. Drafts, saving incomplete records, editing, uploads, completeness checks, draft previews, downloads and corrections of mistakes are free. Final PDF generation is not yet switched on.',
   ],
   [
     'Can I use PIF Studio without a subscription?',
-    'Yes. A free account can create product drafts, store documents and access saved documents, and can buy credit packs to generate PIFs without subscribing.',
+    'Yes. A free account can create product records and drafts, upload and store documents, run completeness checks and download what you have saved. Free accounts do not receive monthly credits. Subscriptions and credit packs cannot be bought yet, and final PDF generation is not yet switched on.',
   ],
   [
     'What happens to my documents if I cancel?',
-    'Your documents stay accessible after a subscription ends, and previously generated documents can be downloaded without charge. Purchased credits remain available.',
+    'Subscriptions cannot be bought yet. Once they can, your documents stay accessible after a subscription ends, previously generated documents can be downloaded without charge, and purchased credits remain available.',
   ],
   [
     'Which markets are supported?',

@@ -17,13 +17,13 @@ const STEPS = [
   ['Claims and declarations', 'Your product claims and their evidence, animal testing information and declarations.'],
   [
     'Review and generate',
-    'See what is still missing, review a draft preview, then generate the final PDF when you are ready.',
+    'See what is still missing and review a draft preview. Final PDF generation is not yet switched on.',
   ],
 ] as const;
 
 export default function HowItWorksPage() {
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-12 px-6 py-16">
+    <div className="mx-auto flex max-w-7xl flex-col gap-12 px-6 py-16 sm:py-20">
       <PageIntro
         eyebrow="How it works"
         title="Seven steps from product to PIF"
@@ -31,7 +31,7 @@ export default function HowItWorksPage() {
       />
       <ol className="grid gap-4 lg:grid-cols-2">
         {STEPS.map(([title, text], i) => (
-          <li key={title} className="flex gap-4 rounded-lg border border-line bg-surface p-6">
+          <li key={title} className="flex gap-4 rounded-xl border border-line bg-surface p-6 sm:p-7">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-lavender-100 font-serif text-lg text-plum-800">
               {i + 1}
             </span>

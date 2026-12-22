@@ -6,7 +6,8 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { advertisedPricing } from '@/lib/marketing/pricing';
+import { advertisedPricing, perCreditMinor } from '@/lib/marketing/pricing';
+import { formatGBP } from '@/lib/payments/pricing';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const sql = (rel: string) => readFileSync(path.join(root, rel), 'utf8');
@@ -58,5 +59,16 @@ describe('advertised pricing', () => {
     expect(keys).not.toContain('plan_monthly');
     expect(keys).not.toContain('plan_annual');
     expect([...plans, ...packs].some((p) => p.interval === 'year')).toBe(false);
+  });
+
+  it('derives the per-credit figures of the plan cards from the same entries (Batch 2A, Q4)', () => {
+    expect(plans.map((p) => [p.name, formatGBP(perCreditMinor(p))])).toEqual([
+      ['Starter', '£1.00'],
+      ['Basic', '£0.70'],
+      ['Professional', '£0.50'],
+      ['Business', '£0.35'],
+    ]);
+    for (const p of packs) expect(formatGBP(perCreditMinor(p)), p.key).toBe('£1.29');
+    expect(() => perCreditMinor({ amountMinor: 500, credits: 0 })).toThrow();
   });
 });

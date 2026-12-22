@@ -219,3 +219,67 @@ preview user, one preview organisation and empty data. Screenshots of the real p
 after the first comparison: full-height sidebar, lining figures, card alignment on the overview,
 mobile top bar, botanical colour on plum. No fictional data ships: the harness and the screenshots
 are not part of the repository.
+
+## 10. Public website (Batch 2A)
+
+- The homepage follows a fixed order: split hero, problem, product, five steps, alternating
+  capability rows with genuine product screens, audiences, pricing preview, FAQ preview with native
+  `<details>`, final call to action, grouped footer. Shared pieces are in
+  `components/marketing/{sections,media,pricing}.tsx`.
+- Product screens are real screenshots with synthetic data and always carry a visible "Example
+  data" label. Photographs come only from the sources recorded in `docs/design/image-credits.md`.
+- Motion is CSS only (`app/globals.css`, `motion-*` classes). It runs only under
+  `prefers-reduced-motion: no-preference`, moves content (transform, clip-path on photographs)
+  without fading text, and scroll reveals need `animation-timeline` support. Without motion, all
+  content is shown as is.
+- Pricing cards show only values from the central pricing configuration, plus the per-credit figure
+  (`perCreditMinor`, owner decision Q4). No plan is highlighted and nothing has a buy button. The
+  approved test-price notice is shown wherever prices are listed.
+- The whole marketing route group is `noindex, nofollow` while the site is a draft (owner decision
+  Q2); the authentication and dashboard routes are not affected.
+
+## 11. Logo (owner-approved master artwork, 2026-12-21)
+
+The owner supplied the definitive logo sheet on 2026-12-21; it is kept unchanged at
+`docs/design/brand/approved-logo-master-sheet.png` (1536×1024 PNG, SHA-256
+`005b4fe1…921a4fb18`). No original vector files existed in the repository, so the individual assets
+were **recreated from that artwork**, not redrawn:
+
+- The emblem (P and leaf) was traced from the sheet's large lockup with `potrace` (open source,
+  run locally; not an application dependency) after 8× upscaling. P and leaf are the two separate
+  shapes of the artwork, separated by its own ivory gap. The wordmark "PIF Studio" and the tagline
+  "PRODUCT INFORMATION FILE MANAGEMENT" were traced the same way (6× and 8×). No letter was set in a
+  font or redrawn.
+- Layout of the horizontal logo (emblem, divider, wordmark, tagline) follows the sheet's "Primary
+  logo (horizontal)" card, measured in sheet pixels.
+- Colours are sampled from the artwork: wordmark, tagline and divider `#4A0E33`; P gradient
+  `#7D4570` → `#4E1339`; leaf two-tone gradient `#AA7EA5`/`#BE95B9` | `#CDA8C9`/`#DFC5DC`. The
+  rendered artwork is a deeper wine than the palette swatch Aubergine `#593A59`; the artwork's own
+  colour was kept. Gradients approximate the artwork's soft shading with linear gradients.
+- No ™ or other mark is part of any file.
+
+| File (`public/brand/`) | Use | viewBox / size |
+|---|---|---|
+| `pif-studio-logo-horizontal.svg` | Primary horizontal logo on light backgrounds | 486×136 |
+| `pif-studio-logo-horizontal-reverse.svg` | Reverse (ivory P and text, light leaf) on plum | 486×136 |
+| `pif-studio-logo-horizontal-mono.svg` | Single colour (print, documents) | 486×136 |
+| `pif-studio-logo-compact.svg` | Horizontal logo without the tagline, for small sizes (header) | 452×136 |
+| `pif-studio-logo-compact-reverse.svg` | The same, reverse (dashboard sidebar, auth panel) | 452×136 |
+| `pif-studio-emblem.svg` | Standalone emblem, transparent | 817×1008 |
+| `pif-studio-emblem-reverse.svg` | Emblem for dark backgrounds | 817×1008 |
+| `pif-studio-emblem-mono.svg` | Emblem, single colour | 817×1008 |
+| `pif-studio-app-icon.svg` | Aubergine app icon (rounded square) | 512×512 |
+| `pif-studio-favicon.svg` | Lavender favicon (rounded square) | 512×512 |
+
+Browser identity (Next.js file conventions): `app/icon.svg` (copy of the favicon SVG),
+`app/favicon.ico` (16, 32 and 48 px, rendered from the favicon SVG; replaces the previous default
+icon) and `app/apple-icon.png` (180×180, rendered from the app icon).
+
+Placement (`components/ui/logo.tsx`, the only component that references these files):
+public header, compact logo; public footer, full reverse logo; sign-in and registration panel,
+compact reverse logo (compact colour logo on small screens); dashboard sidebar, compact reverse
+logo on plum; dashboard top bar below the `lg` breakpoint, the emblem.
+
+The tagline is omitted (compact variant) where it would render below about 3 px: the sheet's
+primary card shows it at 6 % of the logo's height. This is the only departure from the sheet's
+lockup and is reversible in `components/ui/logo.tsx`.

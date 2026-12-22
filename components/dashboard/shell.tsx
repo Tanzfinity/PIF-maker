@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { DashboardNav } from './nav';
 import { CloseIcon, MenuIcon } from '@/components/ui/icons';
+import { Emblem, Logo } from '@/components/ui/logo';
 
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -73,9 +74,9 @@ export function DashboardShell({ topBar, children }: { topBar: ReactNode; childr
             <Link
               href="/dashboard"
               onClick={() => open && close(false)}
-              className="font-serif text-2xl tracking-tight text-white focus-visible:outline-lavender"
+              className="rounded-sm focus-visible:outline-lavender"
             >
-              PIF Studio
+              <Logo tone="reverse" className="h-12 w-auto" />
             </Link>
             {open && (
               <button
@@ -104,7 +105,7 @@ export function DashboardShell({ topBar, children }: { topBar: ReactNode; childr
             <MenuIcon />
             <span className="sr-only">Menu</span>
           </button>
-          <span className="hidden font-serif text-xl text-plum-900 sm:inline lg:hidden">PIF Studio</span>
+          <Emblem className="h-8 w-auto shrink-0 lg:hidden" />
           <div className="min-w-0 flex-1">{topBar}</div>
         </header>
         <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-8 outline-none sm:px-6 lg:px-10 lg:py-10">

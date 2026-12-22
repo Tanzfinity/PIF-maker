@@ -43,7 +43,7 @@ const FEATURES: { title: string; text: string; note?: string }[] = [
 
 export default function FeaturesPage() {
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-12 px-6 py-16">
+    <div className="mx-auto flex max-w-7xl flex-col gap-12 px-6 py-16 sm:py-20">
       <PageIntro
         eyebrow="Features"
         title="Everything for your PIF documentation, in one place"
@@ -51,7 +51,7 @@ export default function FeaturesPage() {
       />
       <ul className="grid gap-4 sm:grid-cols-2">
         {FEATURES.map((f) => (
-          <li key={f.title} className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-6">
+          <li key={f.title} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-6 sm:p-7">
             <h2 className="text-xl">{f.title}</h2>
             <p className="text-sm text-muted">{f.text}</p>
             {f.note && <p className="text-xs font-medium text-plum-800">{f.note}</p>}

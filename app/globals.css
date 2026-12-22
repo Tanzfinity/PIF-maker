@@ -75,3 +75,59 @@
     }
   }
 }
+
+/*
+ * Marketing motion (Batch 2A). CSS only, no animation library and no client JavaScript.
+ * - Content is visible by default: every animation is opt-in under prefers-reduced-motion:
+ *   no-preference, and scroll reveals only run where animation-timeline is supported.
+ * - Text animations move content (transform) without fading it, so nothing depends on motion to be
+ *   read and contrast is never reduced, even mid-animation.
+ */
+@keyframes pif-rise {
+  from {
+    transform: translateY(14px);
+  }
+}
+
+@keyframes pif-unveil {
+  from {
+    clip-path: inset(0 0 100% 0 round 0.5rem);
+  }
+}
+
+@keyframes pif-settle {
+  from {
+    transform: translateY(28px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .motion-rise {
+    animation: pif-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .motion-unveil {
+    animation: pif-unveil 0.9s cubic-bezier(0.6, 0, 0.2, 1) 0.15s both;
+  }
+  .motion-delay-1 {
+    animation-delay: 0.08s;
+  }
+  .motion-delay-2 {
+    animation-delay: 0.16s;
+  }
+  .motion-delay-3 {
+    animation-delay: 0.24s;
+  }
+
+  @supports (animation-timeline: view()) {
+    .motion-scroll {
+      animation: pif-settle linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+  }
+}
+
+/* Transparent photographic cut-outs (Batch 2A): a soft, low shadow so the object rests on the ivory page. */
+.cutout-shadow {
+  filter: drop-shadow(0 18px 22px rgb(46 35 48 / 0.1)) drop-shadow(0 3px 5px rgb(46 35 48 / 0.06));
+}

@@ -30,3 +30,13 @@ export function advertisedPricing(env: Record<string, string | undefined> = proc
     packs: pick(ADVERTISED_PACK_KEYS),
   };
 }
+
+/**
+ * Price of one included credit for a subscription plan, in minor units, derived from the plan's
+ * own price and credits (Batch 2A, owner decision Q4). Rounded to the nearest penny; the D64-A
+ * tiers divide exactly (500/5, 700/10, 1000/20, 1400/40).
+ */
+export function perCreditMinor(entry: Pick<PriceEntry, 'amountMinor' | 'credits'>): number {
+  if (!Number.isInteger(entry.credits) || entry.credits <= 0) throw new Error('A plan must include credits');
+  return Math.round(entry.amountMinor / entry.credits);
+}
