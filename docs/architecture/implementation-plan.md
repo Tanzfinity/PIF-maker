@@ -1,14 +1,17 @@
 # Implementation plan
 
-Status: **approved direction** (ADR 0002, ADR 0003, 2026-12-15). Application development has
-**not** started and waits for the owner's explicit approval. Each milestone ends with the CLAUDE.md
+Status: **approved direction** (ADR 0002, ADR 0003, 2026-12-15). *Update 2026-12-22:* the status
+lines in this plan are dated records of when they were written ("not started", "awaiting owner
+review") and are not the current status. Milestones 1 to 5 have since been accepted. The current
+status is in CLAUDE.md §20 and the register; the production roadmap is in
+`docs/reviews/batch-2c-production-readiness-blueprint.md` §7. Each milestone ends with the CLAUDE.md
 §18 quality gate and a written risk report. Nothing is deployed to production without explicit
 approval.
 
 ## Milestone 0 — Architecture (complete)
 
-ADR 0001 (open questions), ADR 0002 and ADR 0003 (approved decisions). **Waiting for the owner's
-go-ahead to start Milestone 1.**
+ADR 0001 (open questions), ADR 0002 and ADR 0003 (approved decisions). Milestone 1 was approved on
+2026-12-15.
 
 ## Milestone 1 — Foundation (database-heavy, minimal UI)
 
