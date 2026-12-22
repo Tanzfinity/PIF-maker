@@ -717,6 +717,7 @@ Accountant questions AX-1 to AX-7 are added alongside A1–A8. Production use st
   - the public pricing page before live prices are re-approved (recommended: preview only, not indexed, prominent test-price notice);
   - owner-supplied contact and company details;
   - free-plan wording while `signup_credits`, D37 and live payments are off.
+- **Batch 2 ACCEPTED by the owner (2026-12-20); B2-L1 CLOSED.** Accepted baseline `0cbccae280b90b6df2e19ec6abfe1b53241f7be7`; CI run 50695307871 passed in full (unit 569/569, database 774/774 including the 18 B2-L1 member and profile tests, E2E 51/51, o1-migration 35/35). The failed run 50693585435 (one E2E expectation of the default not-found text, corrected test-only in `0cbccae`) stays on record. The open decisions above are not changed by this acceptance.
 
 ### Batch 2C-0 owner decisions (2026-12-21)
 
