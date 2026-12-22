@@ -325,11 +325,53 @@ describe('D56: a reservation in use is never released', { timeout: 60_000 }, () 
   });
 });
 
+const SETTLE_LIMIT_MS = 5_000;
+const SETTLE_POLL_MS = 10;
+
+/**
+ * Reaps until the job is terminal, for at most SETTLE_LIMIT_MS. A single reap is not enough: it skips
+ * a job whose locks another lane's uncommitted reaper holds (skip locked, by design). A job that is
+ * still not terminal at the limit is returned as it is, with diagnostics, and fails the test.
+ */
+async function settle(jobId: string) {
+  const started = Date.now();
+  for (let reaps = 1; ; reaps++) {
+    await sql(`select public.reap_expired_leases()`);
+    const st = await one<{ status: string; docs: number }>(
+      `select j.status::text as status,
+              (select count(*)::int from public.pif_documents d
+                where d.pif_version_id = gj.pif_version_id and d.kind = 'generated_pif') as docs
+         from public.jobs j join public.generation_jobs gj on gj.job_id = j.id where j.id = $1`,
+      [jobId],
+    );
+    if (st.status === 'succeeded' || st.status === 'dead') return { st, reaps, detail: '' };
+    const waitedMs = Date.now() - started;
+    if (waitedMs >= SETTLE_LIMIT_MS) {
+      const state = await one(
+        `select j.id as job_id, j.status::text as status, j.attempts, j.max_attempts, j.locked_by, j.locked_until,
+                j.lease_token is not null as has_lease, j.last_error_code, clock_timestamp() as checked_at,
+                gj.status::text as generation, r.status::text as reservation, b.purchased_held
+           from public.jobs j
+           join public.generation_jobs gj on gj.job_id = j.id
+           left join public.credit_reservations r on r.id = gj.reservation_id
+           left join public.credit_balances b on b.organisation_id = j.organisation_id
+          where j.id = $1`,
+        [jobId],
+      );
+      const detail = ` after ${waitedMs} ms and ${reaps} reaps: ${JSON.stringify(state)}`;
+      console.error(`[4.4] job ${jobId} did not settle${detail}`);
+      return { st, reaps, detail };
+    }
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_POLL_MS));
+  }
+}
+
 describe('200 concurrent reap/fail/commit races (condition 3)', { timeout: 300_000 }, () => {
   it('never deadlocks, never duplicates a document and never charges wrongly', async () => {
     const LANES = 10;
     const PER_LANE = 20;
     const outcomes = { committed: 0, failedFirst: 0, errors: [] as string[] };
+    let settledLater = 0; // races whose job needed more than one reap to settle
     const orgs: string[] = [];
     let setup: Promise<unknown> = Promise.resolve();
     const started = Date.now();
@@ -371,23 +413,17 @@ describe('200 concurrent reap/fail/commit races (condition 3)', { timeout: 300_0
             `update public.jobs set locked_until = app.now() - interval '1 second' where id = $1 and status = 'running'`,
             [g.jobId],
           );
-          await sql(`select public.reap_expired_leases()`);
-          const st = await one<{ status: string; docs: number }>(
-            `select j.status::text as status,
-                    (select count(*)::int from public.pif_documents d
-                      where d.pif_version_id = gj.pif_version_id and d.kind = 'generated_pif') as docs
-               from public.jobs j join public.generation_jobs gj on gj.job_id = j.id where j.id = $1`,
-            [g.jobId],
-          );
+          const { st, reaps, detail } = await settle(g.jobId);
+          if (reaps > 1) settledLater++;
           if (st.status === 'succeeded' && st.docs === 1) outcomes.committed++;
           else if (st.status === 'dead' && st.docs === 0) outcomes.failedFirst++;
-          else outcomes.errors.push(`unexpected end state ${JSON.stringify(st)}`);
+          else outcomes.errors.push(`unexpected end state ${JSON.stringify(st)} for job ${g.jobId}${detail}`);
         }
       }),
     );
     const ms = Date.now() - started;
     console.info(
-      `[4.4] ${LANES * PER_LANE} races in ${ms} ms: ${JSON.stringify({ ...outcomes, errors: outcomes.errors.length })}`,
+      `[4.4] ${LANES * PER_LANE} races in ${ms} ms: ${JSON.stringify({ ...outcomes, errors: outcomes.errors.length, settledLater })}`,
     );
     expect(outcomes.errors).toEqual([]);
     expect(outcomes.committed + outcomes.failedFirst).toBe(LANES * PER_LANE);
