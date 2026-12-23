@@ -7,12 +7,18 @@
 -- * It deletes the failure records. Export app.job_recovery_failures first if they are needed.
 -- * Jobs already ended (RECOVERY_FAILED) stay dead. The restored sweep still returns their held credits.
 --
--- Guard: refuses unless the transaction states that this is a development database:
---   select set_config('pif.allow_pre_3920_rollback', 'development', true);
+-- Guard: refuses unless the session or transaction states that this is a development database:
+--   set pif.allow_pre_3920_rollback = 'development';
+-- It is a statement by the person running this file: nothing here can detect what the database is used for.
 --
--- Apply before the rollbacks of earlier migrations (newest first). One transaction.
+-- The guard and the whole rollback are ONE statement, on purpose. psql -f continues with the next statement after
+-- an error (unless ON_ERROR_STOP is set), so a guard in a statement of its own does not stop the rest. Keep it so:
+-- never add a statement outside this block. A refusal, or any later error, changes nothing, in every client.
+-- psql -f still exits with code 0 after an error: read its output, or set ON_ERROR_STOP.
+--
+-- Apply before the rollbacks of earlier migrations (newest first).
 
-do $$
+do $rollback$
 begin
   if to_regclass('app.job_recovery_failures') is null then
     raise exception 'M3920_ROLLBACK: migration 20261223003920 is not applied';
@@ -21,7 +27,8 @@ begin
     raise exception 'M3920_ROLLBACK_REFUSED: this rollback re-opens R-1 and deletes the recovery failure records. '
       'In a development database only, set pif.allow_pre_3920_rollback to development in this transaction.';
   end if;
-end $$;
+
+-- Not indented: the definitions below are those of migrations 2700 and 2800, word for word.
 
 create or replace function public.reap_expired_leases()
 returns integer
@@ -164,3 +171,5 @@ drop function app.dead_letter_unrecoverable(uuid, text);
 drop function app.recovery_target_owned(public.jobs);
 drop function app.recovery_error_action(text);
 drop table app.job_recovery_failures;
+
+end $rollback$;

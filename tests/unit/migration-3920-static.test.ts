@@ -76,6 +76,14 @@ describe('migration 3920 (static)', () => {
     expect(functions(R)).toEqual(REPLACED);
   });
 
+  it('the guard and the whole rollback are one statement, so a refusal leaves nothing to continue with', () => {
+    // One DO block and nothing else outside a comment; the guard comes before every change.
+    expect(code(R).trim()).toMatch(/^do \$rollback\$\nbegin\n[\s\S]*\nend \$rollback\$;$/);
+    expect(R.match(/\$rollback\$/g)).toHaveLength(2);
+    expect(code(R)).not.toMatch(/^\s*(?:begin|commit|rollback)\s*;|^\s*\\/im); // no transaction control, no psql command
+    expect(code(R).indexOf('M3920_ROLLBACK_REFUSED')).toBeLessThan(code(R).search(/create or replace|\bdrop /));
+  });
+
   it('migration number 3900 stays unused (reserved for OD-2b)', () => {
     expect(readdirSync('supabase/migrations').filter((f) => f.slice(8, 14) === '003900')).toEqual([]);
   });
