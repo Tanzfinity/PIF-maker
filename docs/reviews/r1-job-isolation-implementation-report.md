@@ -3,7 +3,8 @@
 - **Status:** implemented on branch `work/r1-job-isolation`, 23 December 2026. Not merged. Awaiting the owner's review.
 - **Specification:** [r1-job-isolation-specification.md](r1-job-isolation-specification.md), approved, unchanged. SHA-256
   `42f571e4e8b27a914ec02286aacf346ec22b938729f0e6d4945896d0817996fe` (checked by a unit test).
-- **Decisions:** Q1 to Q5 and Option A, in [r1-job-isolation-owner-decisions.md](r1-job-isolation-owner-decisions.md).
+- **Decisions:** Q1 to Q5, Option A, and the exception to the 25 % timing criterion for two recovery operations, in
+  [r1-job-isolation-owner-decisions.md](r1-job-isolation-owner-decisions.md).
 - **Baseline:** `main` at `369300003317df3f94ebf5c821873752d2d06260`.
 - All tests ran locally on synthetic data. No hosted migration, deployment, live Stripe or AI was used.
 
@@ -113,10 +114,46 @@ cause; they do not change the recovery functions. Evidence: `docs/reviews/eviden
 | Scheduled recovery of 10 expired generations | +2.63 to +3.89 ms | +36.19 to +55.63 % | **25 % exceeded in every run**; 5 ms met |
 | Sweep of 10 expired reservations | +0.04 to +0.93 ms | +0.33 to +9.03 % | Met in every run |
 
-Recovery therefore costs about 0.3 to 0.4 ms more per expired job. An ordinary claim is not slower. **Acceptance criterion 9
-of the specification (timing limits) is not met for a pass that recovers ten expired jobs.** It needs an owner decision:
-accept this cost, or authorise a change to the recovery functions. One more run on the corrected code also failed the 25 %
-limit; its full output was not kept.
+Recovery therefore costs about 0.3 to 0.4 ms more per expired job. An ordinary claim is not slower. One more run on the
+corrected code also failed the 25 % limit; its full output was not kept.
+
+**Measured against the criterion** (acceptance criterion 9 of the specification, timing limits). For a pass that recovers
+ten expired jobs, claim-triggered or scheduled, the 25 % limit is **not met**. The separate 5 ms limit is met: the largest
+increase in the six runs is +3.89 ms.
+
+**Owner decision (23 December 2026).** The owner waives the 25 % limit for these two operations only, on the committed
+migration 3920. The 5 ms limit stays mandatory for them, and every other timing criterion is unchanged. This is an approved
+exception, not a pass. Its exact scope is in the
+[owner decisions](r1-job-isolation-owner-decisions.md).
+
+**Combined-query trial, not adopted.** The owner authorised a local trial that joined the job read and the ownership check
+in one query inside `app.recover_expired_job`. It ran in a throwaway copy, on synthetic data. Nothing from it is in this
+branch, and its raw output is not in the repository.
+
+*Tests.* A first attempt stopped at 49 of 51 R-1 tests: the two payload-change tests paused recovery through
+`app.recovery_target_owned`, which the query no longer called. In the copy only, their pause point was moved to the start of
+`app.lock_job_ordered`, and a static check was changed to allow the payload read in the query. The two tests passed five
+times out of five on the committed code and failed five times out of five without the payload check after the lock. The trial
+then passed all 51 tests.
+
+*Timing.* Two databases per version, three runs, 2400 samples per version and operation:
+
+| Operation, ten expired jobs | Version | p50 | p95 | Added at p95 | Change at p95 |
+|---|---|---:|---:|---:|---:|
+| Claim-triggered | 3910 | 7.16 ms | 9.99 ms | | |
+| | 3920, committed | 8.72 ms | 12.50 ms | +2.52 ms | +25.2 % |
+| | Trial | 8.34 ms | 11.81 ms | +1.82 ms | +18.2 % |
+| Scheduled | 3910 | 4.99 ms | 7.18 ms | | |
+| | 3920, committed | 6.80 ms | 9.84 ms | +2.66 ms | +37.0 % |
+| | Trial | 6.29 ms | 8.95 ms | +1.77 ms | +24.6 % |
+
+The unmodified benchmark was also run three times on the trial. It passed twice. The third run exceeded 25 % for both
+operations (claim +25.9 %, scheduled +30.9 %). The 5 ms limit was met in every run.
+
+*Recommendation.* Do not adopt it: it saves less than 1 ms for ten jobs, does not meet the 25 % limit reliably, keeps
+the ownership rule in two places, and on small tables read the whole `generation_jobs` table for each job.
+
+*Owner decision.* Not adopted. The committed implementation remains the authorised implementation.
 
 The 22 credit-operation measurements of D-R3-4 (400 cycles, and 8 sessions of 50) are all within both limits. The largest
 increase at p95 is +1.31 ms (+9.94 %, concurrent release). R-1 does not change these functions. Balances and
@@ -132,6 +169,8 @@ lots reconciled with no difference afterwards.
 
 ## 5. Limitations
 
+- Recovery of ten expired jobs exceeds the 25 % limit. The owner accepted this for two operations only (§3). Any later change
+  of the recovery functions must be measured again.
 - A faulty release that raises a job-level error for many healthy jobs could still end them, at most ten per claim. They
   stay recorded; the recovery for each kind is in the runbook (§1).
 - A customer whose job was isolated sees "in progress" until the reservation expires, normally about 30 minutes.

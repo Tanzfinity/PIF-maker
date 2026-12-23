@@ -75,3 +75,39 @@ specification file is not altered. Q1 to Q5 and Option A stand.
 runbook therefore states the narrowest rule: only generation jobs, only with the owner's written approval for one named
 job, only by the database owner credential. The same approval applies to closing the request that an isolated data export
 leaves open. A wider standing permission would need a new owner decision.
+
+---
+
+## Owner decision, 23 December 2026: exception to the 25 % timing criterion
+
+The owner accepts the measured recovery timing of the committed migration 3920 as a **narrowly scoped, owner-approved
+exception**. It is **not evidence that the original 25 % criterion passed**: it did not pass for the two operations below.
+
+**The criterion.** Section 12.3 of the specification uses the D-R3-4 limits: at p95, no more than 25 % and no more than
+5 ms above migration 3910.
+
+| Operation | 25 % relative limit at p95 | 5 ms absolute limit at p95 |
+|---|---|---|
+| Claim-triggered recovery of ten expired jobs | **Waived by this decision** | Mandatory; must be met |
+| Scheduled recovery of ten expired jobs | **Waived by this decision** | Mandatory; must be met |
+| Every other R-1 timing | Unchanged; must be met | Unchanged; must be met |
+
+**Scope and conditions**
+
+1. The exception applies only to the committed migration 3920 implementation. It does not apply to the combined-query trial
+   or to any later change of the recovery functions.
+2. All other R-1 performance criteria stay unchanged.
+3. The combined-query trial is **not adopted**. The committed implementation remains the authorised one.
+4. The approved specification and its SHA-256 stay unchanged. This record holds the exception.
+5. All seven R-1 protections remain mandatory:
+   1. ownership is validated before any lock or modification;
+   2. the organisation and the job link are both compared;
+   3. the payload is checked again after the lock;
+   4. each job has its own subtransaction;
+   5. `PL001` and database-wide faults stop the whole pass with the original error intact;
+   6. the lock order is unchanged;
+   7. cross-organisation isolation, credit integrity and all other R-1 guarantees stay intact.
+
+The measurements and the trial are in section 3 of the
+[implementation report](r1-job-isolation-implementation-report.md). This decision does not authorise a merge, a hosted
+migration or a deployment.
