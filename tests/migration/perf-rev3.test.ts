@@ -23,6 +23,7 @@ import {
   closeHarness,
   createDb,
   dropDb,
+  filesAfterBase,
   migration3100,
   MIGRATION_3100,
   readRepo,
@@ -60,6 +61,13 @@ const M3800 = '20261217003800_plan_changes.sql';
  * and thresholds unchanged.
  */
 const O1_FILES = ['20261218003850_invoice_read_context.sql', '20261218003860_invoice_write_classification.sql'];
+/**
+ * M7_PERF_R1=1 (R-1, job recovery isolation): the twin has every migration up to 3910, the measured
+ * database also 3920. Workload, rounds and thresholds unchanged. Since migration 3880 the credit
+ * adjustment needs a signed-in administrator, so its unchanged body is timed as the database owner.
+ */
+const withR1 = process.env.M7_PERF_R1 === '1';
+const M3920 = '20261223003920_job_recovery_isolation.sql';
 async function stage73cFiles(): Promise<Record<string, string>> {
   const files = await stage72Files();
   for (const f of STAGE_73C) files[f] = await readRepo(`supabase/migrations/${f}`);
@@ -100,7 +108,13 @@ async function purchasedCycle(db: Db, s: Samples, record: boolean) {
   await db.svc('link_payment_charge', [g.payment_id, pi, ch]);
   const adminUser = await db.platformAdmin();
   await timed(s, 'admin_adjustment', record, () =>
-    db.svc('admin_adjust_credits', [u.orgId, adminUser, 1, 'M7 perf', `adj_m7_${randomUUID()}`]),
+    withR1
+      ? db.sql(`select app.admin_adjust_credits_impl($1, $2, 1, 'M7 perf', $3)`, [
+          u.orgId,
+          adminUser,
+          `adj_m7_${randomUUID()}`,
+        ])
+      : db.svc('admin_adjust_credits', [u.orgId, adminUser, 1, 'M7 perf', `adj_m7_${randomUUID()}`]),
   );
   for (const outcome of ['success', 'fatal'] as const) {
     const args = [...(await db.prepareGeneration(u)), `gen_m7_perf_${randomUUID()}`];
@@ -239,15 +253,17 @@ describe('Revision 3 performance (D-R3-4)', () => {
 
   afterAll(async () => {
     await saveEvidence(
-      withO1
-        ? 'perf-7.4b-o1-vs-7.4a'
-        : with74b
-          ? 'perf-7.4b-vs-7.4a'
-          : with74a
-            ? 'perf-7.4a-vs-7.3c'
-            : with72
-              ? 'perf-7.2-vs-7.1'
-              : 'perf-rev3',
+      withR1
+        ? 'perf-r1-3920-vs-3910'
+        : withO1
+          ? 'perf-7.4b-o1-vs-7.4a'
+          : with74b
+            ? 'perf-7.4b-vs-7.4a'
+            : with74a
+              ? 'perf-7.4a-vs-7.3c'
+              : with72
+                ? 'perf-7.2-vs-7.1'
+                : 'perf-rev3',
       report,
     );
     if (!keep) {
@@ -263,7 +279,12 @@ describe('Revision 3 performance (D-R3-4)', () => {
     for (const db of [twin, rev3]) await db.setGenerationEnabled(true);
     // M7_WITH_72=1 measures the Stage 7.2 schema (3100 + 3200 + 3300, switches off) against the accepted
     // Stage 7.1 baseline: the twin then gets 3100 (identical to commit 879d8d8), not 3000.
-    if (with74b) {
+    if (withR1) {
+      const { [M3920]: _measured, ...before } = await filesAfterBase();
+      expect(_measured).toBeDefined();
+      const t = await applyWithCli(twin, before);
+      expect(t.code).toBe(0);
+    } else if (with74b) {
       const t = await applyWithCli(twin, {
         ...(await stage73cFiles()),
         [M3700]: await readRepo(`supabase/migrations/${M3700}`),
@@ -278,22 +299,24 @@ describe('Revision 3 performance (D-R3-4)', () => {
     }
     const r = await applyWithCli(
       rev3,
-      with74b
-        ? {
-            ...(await stage73cFiles()),
-            [M3700]: await readRepo(`supabase/migrations/${M3700}`),
-            [M3800]: await readRepo(`supabase/migrations/${M3800}`),
-            ...(withO1
-              ? Object.fromEntries(
-                  await Promise.all(O1_FILES.map(async (f) => [f, await readRepo(`supabase/migrations/${f}`)])),
-                )
-              : {}),
-          }
-        : with74a
-          ? { ...(await stage73cFiles()), [M3700]: await readRepo(`supabase/migrations/${M3700}`) }
-          : with72
-            ? await stage72Files()
-            : { [MIGRATION_3100]: await migration3100() },
+      withR1
+        ? await filesAfterBase()
+        : with74b
+          ? {
+              ...(await stage73cFiles()),
+              [M3700]: await readRepo(`supabase/migrations/${M3700}`),
+              [M3800]: await readRepo(`supabase/migrations/${M3800}`),
+              ...(withO1
+                ? Object.fromEntries(
+                    await Promise.all(O1_FILES.map(async (f) => [f, await readRepo(`supabase/migrations/${f}`)])),
+                  )
+                : {}),
+            }
+          : with74a
+            ? { ...(await stage73cFiles()), [M3700]: await readRepo(`supabase/migrations/${M3700}`) }
+            : with72
+              ? await stage72Files()
+              : { [MIGRATION_3100]: await migration3100() },
     );
     expect(r.code).toBe(0);
 

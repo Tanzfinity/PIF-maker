@@ -349,6 +349,8 @@ describe('migration 2800: privileges and rollback', () => {
     try {
       await c.query('begin');
       // Rollbacks apply newest first.
+      await c.query(`select set_config('pif.allow_pre_3920_rollback', 'development', true)`);
+      await c.query(readFileSync('supabase/rollback/20261223003920_job_recovery_isolation.down.sql', 'utf8'));
       await c.query(readFileSync('supabase/rollback/20261216002900_billing_fanout_lanes.down.sql', 'utf8'));
       await c.query(down);
       expect(
