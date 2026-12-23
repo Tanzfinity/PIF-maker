@@ -1,12 +1,16 @@
 # R-1 job isolation: implementation report
 
-- **Status:** implemented on branch `work/r1-job-isolation`, 23 December 2026. Not merged. Awaiting the owner's review.
+- **Status:** implemented on branch `work/r1-job-isolation` and merged into `main` on 23 December 2026 with the owner's
+  authorisation: [pull request 15](https://github.com/Tanzfinity/PIF-maker/pull/15), merge commit
+  `14535ca0d26ce4527aa7d4010a2f9861137c7db5`, accepted branch head `14dac3c66cd0b28dfc21391acd202c86eaa36f18`. Not deployed;
+  migration 3920 has not been applied to a hosted database.
 - **Specification:** [r1-job-isolation-specification.md](r1-job-isolation-specification.md), approved, unchanged. SHA-256
   `42f571e4e8b27a914ec02286aacf346ec22b938729f0e6d4945896d0817996fe` (checked by a unit test).
 - **Decisions:** Q1 to Q5, Option A, and the exception to the 25 % timing criterion for two recovery operations, in
   [r1-job-isolation-owner-decisions.md](r1-job-isolation-owner-decisions.md).
 - **Baseline:** `main` at `369300003317df3f94ebf5c821873752d2d06260`.
-- All tests ran locally on synthetic data. No hosted migration, deployment, live Stripe or AI was used.
+- The results in §2 and §3 were recorded during implementation, from local runs. The final results are in §7. All data was
+  synthetic. No hosted migration, deployment, live Stripe or AI was used.
 
 ## 1. What changed
 
@@ -17,7 +21,7 @@
 | Ownership check (Option A) | Before any existing recovery function runs, the record named by the payload must belong to the job. After the job is locked, its kind, organisation and payload are compared again |
 | Failure record | New table `app.job_recovery_failures`: ids, kind, stage, code, count and times. No role has access to it |
 | Health report | New section `recovery_failures` (at most 50, held credits first) and warning `RECOVERY_FAILURES` |
-| Rollback | Development only. Restores the 2700 and 2800 definitions and removes the new objects |
+| Rollback | Development only. Restores the 2700 and 2800 definitions and removes the new objects. Its guard was corrected before the merge (§7) |
 
 Not changed: `lock_job_ordered`, `fail_job_internal`, `on_job_dead`, `claim_jobs`, the job runner, every credit function,
 row-level security, prices, credit rules and switches. Migration number 3900 stays unused.
@@ -73,7 +77,8 @@ No test was removed, skipped or weakened.
 
 ## 3. Results
 
-All runs were local, on 23 December 2026, on the code of this branch.
+All runs were local, on 23 December 2026, on the code of this branch at that time. They are kept as recorded; the final
+results on the merged code are in §7.
 
 | Check | Result |
 |---|---|
@@ -188,3 +193,33 @@ lots reconciled with no difference afterwards.
 2. **Payload trust elsewhere:** `requeue_job`, `cancel_job`, `claim_jobs` and a worker's own failure report still find the
    record from the payload without an ownership check. No code path that writes such a payload is known. The payload must be
    corrected before a requeue, with the owner's approval (runbook §1).
+
+## 7. Final state at the merge
+
+**Rollback guard corrected** (`14dac3c`, authorised by the owner, 23 December 2026). The final review found that the guard
+could be bypassed: it was a statement of its own, and `psql -f` continues with the next statement after an error, so it
+printed the refusal and then ran the rollback. The guard and the whole rollback are now one statement. A refusal, or any
+later error, changes nothing, in every client. The rollback's own SQL and migration 3920 are unchanged.
+
+Twelve tests were added: ten run the file with the real `psql` program, one checks the text of the file, and one compares the
+schema. Seven of the ten, and the text check, fail on the earlier file.
+
+**Final results on `14dac3c`:**
+
+| Check | Result | Verified by |
+|---|---|---|
+| Unit tests | 612 of 612 passed | CI and a local run |
+| Database, storage, PDF, concurrency, ordering and rollback tests | 808 of 808 passed, 61 of them new for R-1 | CI and a local run |
+| Browser (E2E) tests, Chromium only | 52 of 52 passed | CI |
+| `o1-migration` tests | 35 of 35 passed | CI |
+| Lint, formatting, types | No errors. One lint warning that was there before | CI and a local run |
+| Dependency audit and production build | Passed, 0 vulnerabilities | CI |
+| Schema after the rollback, against a database never migrated past 3910 | Byte-identical | **Local run only** (`tests/migration/rollback-3920.test.ts`) |
+
+CI runs: 51442154671 (push) and 51442161604 (pull request), both on `14dac3c`; 51455287799 on the merge commit, passed. The timing
+in §3 was not measured again: migration 3920 has not changed since.
+
+**Remaining limits of the rollback:** the guard relies on a setting made by the person running the file and cannot detect a
+production database. After a refusal, `psql -f` still exits with code 0 unless `ON_ERROR_STOP` is set. The rollbacks of
+earlier migrations are unchanged: that of 3910 can still be bypassed in the same way, and that of 2700 can still run while
+3920 is applied and removes the isolation.
