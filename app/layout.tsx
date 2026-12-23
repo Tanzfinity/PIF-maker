@@ -16,6 +16,8 @@ const playfair = Playfair_Display({
 export const metadata: Metadata = {
   title: { default: 'PIF Studio', template: '%s · PIF Studio' },
   description: 'Prepare and organise cosmetic Product Information File documentation for GB, NI and EU.',
+  // D81: no page may be indexed before public launch. A page that sets its own robots replaces this.
+  robots: { index: false, follow: false },
 };
 
 /**
