@@ -158,7 +158,7 @@ measured at their nearest sRGB hex (approximate).
 | Dashboard shell | `app/(dashboard)/dashboard/layout.tsx`, `components/dashboard/{shell,nav,account}.tsx` | Rebuilt (responsive) |
 | Overview | `app/(dashboard)/dashboard/page.tsx`, `components/dashboard/credit-summary.tsx` | Rebuilt (representative page) |
 | Members, account | `app/(dashboard)/dashboard/members/page.tsx`, `.../settings/account/page.tsx` | New |
-| Other dashboard pages (products, wizard, versions, preview, assistant, credits, business, settings, organisation, invitations) and their components (`components/pif/*`, `components/ai/*`, `components/billing/*`) | — | Token re-map only; layout unchanged |
+| Other dashboard pages (products, wizard, versions, preview, assistant (since removed), credits, business, settings, organisation, invitations) and their components (`components/pif/*`, `components/ai/*`, `components/billing/*`) | — | Token re-map only; layout unchanged |
 | Draft preview page | `app/(dashboard)/dashboard/pifs/[recordId]/preview/page.tsx` | Token re-map; inherits serif headings |
 | Billing and plan-change e-mails | `lib/email/templates.ts` | **Unchanged** (assessment §8) |
 | Supabase Auth e-mails | `supabase/templates/{confirmation,recovery}.html` | **Unchanged** (plain, no palette) |

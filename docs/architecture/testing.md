@@ -6,7 +6,7 @@ non-local connection string.
 
 | Layer | Where | What it proves |
 |---|---|---|
-| Unit (`npm run test:unit`) | `tests/unit/` | Materiality rules v1 (normalisation, hashes, spelling rule, change items, declarations), pricing and tax records, the AI gate, config validation, job signing, customer error wording |
+| Unit (`npm run test:unit`) | `tests/unit/` | Materiality rules v1 (normalisation, hashes, spelling rule, change items, declarations), pricing and tax records, the AI prohibition, config validation, job signing, customer error wording |
 | Database (`npm run test:db`) | `tests/integration/db/` | RLS and organisation isolation for every organisation-scoped table, roles, anonymous denial, service-only functions, immutability (ledger, versions, documents, history, audit), credit allocation (monthly, annual 60/12), entitlements (invoice paid / failed / refunded), purchases, refunds, adjustments, reconciliation, the charging decision (identical, minor, revert, corrections, material), failures, retries, dead jobs, leases, concurrency |
 | Generation switch (`generation-gate.test.ts`) | `tests/integration/db/` | Generation off by default: nothing created or charged; re-render and requeue refused; foreign or unscanned documents rejected |
 | Auth policy (`auth-policy.test.ts`) | `tests/integration/db/` | The Auth API itself rejects passwords under 12 characters |
@@ -15,8 +15,9 @@ non-local connection string.
 | Documents (`documents.test.ts`, M2) | `tests/integration/db/` | Upload intents, type and size limits, quota, scan outcomes, CPSR declaration and replacement, rejected replacements, deletion requests and `RETAINED`, audited downloads and integrity failures, data export and closure requests, retention policies |
 | Storage (`tests/integration/storage/`, M2) | local Storage API and ClamAV | Promotion and byte-identical download, one-time upload URLs, EICAR rejected, type mismatch rejected, no scanner keeps files quarantined, signed CPSR bytes kept, the D20 guard (blocks overwrite, move and referenced delete even with the service key; normal operations still work), replacement keeps the original, tamper detection at download and export, export contents and authorisation |
 | Completeness and wording (`completeness.test.ts`, `status-wording.test.ts`, M2) | `tests/unit/` | Presence-only checker; "supplied" impossible without a declared CPSR; unknown rules never pass. The assertion detector on labelled examples, all fixed status, CPSR, error and rule-guidance texts, and the text of every page and component |
-| AI unit tests (M3) | `tests/unit/ai-*.test.ts` | Strict output schemas (no extra keys, every key required, no verdict fields, CPSR never eligible); quote verification, unit parsing and flags; prompt delimiters and injection detection; the stateless OpenAI request (`store: false`, no tools or files, errors without body) with a fake `fetch`; content-free logs; cost arithmetic; deterministic consistency checks; the regulatory corpus (over 200 sentences, ≥ 99 % blocked, ≤ 5 % false positives); AI configuration rules |
-| AI integration (`tests/integration/storage/ai.test.ts`, M3) | local Storage API, scanner and SQL | Platform gate, consent, withdrawal (including mid-run), outdated notice, admin-only consent; exclusion, confidential scope, CPSR never sent, quarantine, integrity, unreadable files; organisation isolation (non-member, cross-organisation document, viewer, cache); injection and manipulated-model fixtures; source traceability and human confirmation (replace, stale, reject, edit, supersede, ingredients); budgets, cost ceiling, hourly rate, concurrency, input size, no content in logs. Uses synthetic PDFs (`tests/fixtures/ai`) and scripted mock answers |
+| AI policy (`ai-gate.test.ts`, `config.test.ts`) | `tests/unit/` | Every document refused; every formulation category and field protected, also when pasted elsewhere; ordinary text not protected because of its origin; known detection limits; no product code outside `lib/ai` imports the pipeline or a provider; no assistant route; start-up refused with AI on in development, preview and production |
+| AI retained code (M3) | `tests/unit/ai-*.test.ts` | The disconnected pipeline's parts: strict schemas, quote verification, injection detection, the stateless request with a fake `fetch`, content-free logs, cost arithmetic, consistency checks and the regulatory corpus |
+| AI prohibition (`tests/integration/storage/ai.test.ts`) | local Supabase | Every uploadable document kind × every task × mock and live adapter (fake transport), with earlier consents: refused, no provider call, no read. The database refuses runs, results, extractions, evidence, cache reuse, AI jobs, consent and acceptance by itself. Accepted values and history intact; rejection and withdrawal work; migration 3910 rollback guarded and repeatable. Synthetic data only |
 | Billing (`billing.test.ts`, M4) | `tests/integration/db/` | The real webhook handlers, checkout and reconciliation code against the local database with an in-memory Stripe that signs events with real signatures: verification, packs, subscriptions, renewal, failure, annual, cancellation, refunds, disputes, out-of-order events, reconciliation, checkout creation and roles, price checks, privileges (`docs/billing/stripe.md` §8) |
 | Stripe contract (`tests/integration/stripe/`, M4) | stripe-mock | Every Stripe API call the application makes is accepted by Stripe's official mock, which validates requests against the OpenAPI specification |
 | PDF engine unit (`pdf.test.ts`, M5) | `tests/unit/` | HTML escaping (no markup or script injection), every section, CPSR referenced by package path and SHA-256, the selected market only, no safety or compliance assertion in fixed text or the rendered sample, concentrations as entered, claim categories, document order, safe package paths, package build, determinism, CSV-injection safety, missing originals refused, tampering detected |
@@ -63,7 +64,7 @@ Local setup:
 ```bash
 npm ci
 npx supabase start
-LOCAL_AI_MOCK=true ./scripts/local-env.sh   # AI on with the in-process mock (as in CI)
+./scripts/local-env.sh
 npm run lint && npm run format && npm run typecheck && npm test && npm run build && npm run test:e2e
 ```
 
@@ -116,7 +117,7 @@ fails if there are any (S4-04).
 
 ## Model evaluation (D26, not part of CI)
 
-`tests/eval/model-eval.test.ts` scores providers on the synthetic documents in
+`tests/eval/model-eval.test.ts` scores the in-process mock on the synthetic documents in
 `tests/fixtures/ai/eval` (regenerate with `node tests/fixtures/ai/eval/generate.mjs`) using the
 production prompts, schemas and verification. The `eval` project exists only when `AI_EVAL` is set:
 
@@ -124,9 +125,8 @@ production prompts, schemas and verification. The `eval` project exists only whe
 AI_EVAL=1 AI_EVAL_OUT=/tmp/eval.json npx vitest run --project eval   # in-process mock, no network
 ```
 
-A live comparison is refused unless `AI_EVAL_LIVE_APPROVED=true`, `OPENAI_API_KEY` and at least
-three models with prices (`AI_EVAL_MODELS`) are set, and it needs the owner's approval first
-(`docs/reviews/pre-milestone-4-decisions.md` §3).
+Live providers are blocked: the file has no live branch (ADR 0003, Amendment 1 to §3), and a unit
+test checks that it imports only the mock.
 
 ## Stripe test mode (M4, not part of CI)
 

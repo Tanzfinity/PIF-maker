@@ -26,7 +26,7 @@ Status: **approved direction** (ADR 0002–0004, 2026-12-15).
 | Buy credit packs (1 / 5 / 10 / 25 at £1.29 / £6.45 / £12.90 / £32.25) | ✓ | ✓ |
 | Generate PIFs | with purchased credits only | allowance first, then purchased |
 | Download previously generated PIFs | ✓ free | ✓ free |
-| AI assistance | free-tier fair-use budget | subscriber fair-use budget |
+| AI assistance | not available | not available |
 
 An organisation is **subscribed** when it has a subscription with `status = 'active'` (or
 `trialing`, if trials are ever enabled) and `paid_through > now()`. Every other organisation is a
@@ -111,7 +111,7 @@ repairs anything automatically.** Corrections go through `admin_adjust_credits` 
 | Save incomplete PIF records (wizard, autosave) | Free |
 | Upload supporting documents and CPSRs | Free |
 | Run completeness checks | Free |
-| AI-assisted preparation | Included, within fair-use limits per tier (`ai-data-processing.md` §8) |
+| AI-assisted preparation | Not available (ADR 0003, Amendment 1 to §3). No credit rule depends on it |
 | **Draft preview** of a PIF (watermarked "DRAFT PREVIEW", not stored, not a version) | Free (rate-limited) |
 | **Generate a final PIF PDF** for a new major version | **1 credit** |
 | Download any existing PIF or document | Free, no subscription needed |
@@ -505,5 +505,4 @@ test runner covers SQL, TypeScript-to-SQL contracts and concurrency (see `docs/a
 
 These are estimates to confirm with Stripe and an accountant. If £2.00 is VAT-inclusive and VAT
 applies, about £0.33 is VAT. UK card fees on £2 are roughly 20p + 1.5%. Margin per subscriber is
-therefore thin before AI, storage and hosting costs, and the cost monitoring in the AI Core
-matters.
+therefore thin before storage and hosting costs. There is no AI cost.

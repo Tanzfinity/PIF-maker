@@ -8,9 +8,9 @@ Stage 4. Items marked *planned* do not exist yet. The job queue's operating proc
 
 One Next.js 16 application on **Vercel (commercial/Pro plan)** and one **Supabase project in
 Frankfurt (`eu-central-1`)**: Postgres, Auth and Storage. The external services are Stripe,
-OpenAI, Resend, Sentry and a malware-scanning provider (to be chosen). *Planned:* Resend and Sentry
+Resend, Sentry and a malware-scanning provider (to be chosen). No AI provider is connected (§6). *Planned:* Resend and Sentry
 are not integrated yet (e-mail goes only to a local test mailbox; errors go to the function log;
-paid alerting is open, D47), and real AI calls stay disabled. Long-running work runs
+paid alerting is open, D47). Long-running work runs
 through a **Postgres job queue** (§4), so there is no separate queue vendor.
 
 ```
@@ -19,7 +19,6 @@ Browser ──► Next.js on Vercel (functions pinned to fra1)
              ├─ Route handlers  /api/stripe/webhook, /api/jobs/run, /api/cron/tick
              └─ lib/* domain services ──► Supabase Postgres eu-central-1 (RLS + SECURITY DEFINER fns, job queue)
                                       ──► Supabase Storage eu-central-1 (private buckets, signed URLs)
-                                      ──► OpenAI (extraction only, no tools)
                                       ──► Stripe (Checkout, Billing, Portal, Tax — tax off until confirmed)
                                       ──► Resend (email) · Sentry (errors)   [planned]
 ```
@@ -41,10 +40,10 @@ Browser ──► Next.js on Vercel (functions pinned to fra1)
 | `lib/payments` | `pricing.ts` (list prices), `tax.ts` (tax parameters, kept separate), Checkout, webhook dispatch, Stripe sync, reconciliation |
 | `lib/jobs` | Queue client (`enqueue`, `dispatch`), worker loop, handler registry, retry policy |
 | `lib/regulatory` | Versioned GB/NI/EU profiles, deterministic rule evaluator, document-status derivation |
-| `lib/ai` | Engines A–F; shared `callStructured()` with zod schemas, budgets, cache and cost metering |
+| `lib/ai` | AI input policy (everything refused, §6) and the disconnected Milestone 3 pipeline |
 | `lib/pdf` | HTML templates → Chromium PDF; original documents embedded as byte-identical **file attachments** (never page-merged when signed, never for CPSRs); PIF package (zip + manifest); hashing; status watermarks |
 | `lib/storage` | Path builders (`{org_id}/…`), upload intents, quarantine promotion, signed URLs |
-| `lib/validation` | zod schemas shared by forms, actions and AI outputs |
+| `lib/validation` | zod schemas shared by forms and actions |
 | `lib/security` | Rate limiting, audit writer, safe error mapping |
 
 ## 3. Request patterns
@@ -256,8 +255,6 @@ process", and it needs a new ADR and the owner's approval.
 upload intent → signed upload URL → bucket `quarantine/{org}/{doc}`
   → job document_scan (malware + magic-byte MIME + size; a page cap is NOT implemented)
   → clean: copy to `documents/{org}/{doc}`, status 'available'   | infected/invalid: 'rejected', audit (bytes kept; no deletion yet, D18)
-  → (optional, budget-checked) job document_extraction → document_extractions 'proposed'
-  → user confirms/edits → 'confirmed' → values written to pif_sections / ingredients with provenance
 ```
 
 **Originals are never modified.**
@@ -268,7 +265,7 @@ upload intent → signed upload URL → bucket `quarantine/{org}/{doc}`
   uploads with `upsert`. A replacement is a new object and a new row. (The service role can
   technically overwrite, so this rule is enforced in `lib/storage` and its tests from Milestone 2.)
 - PDF digital signatures are detected and recorded at upload (`regulatory-risks.md` §4a).
-- Processing (text extraction, AI, previews) only ever **reads** the original or a derived copy.
+- Processing (scanning, previews, export) only ever **reads** the original or a derived copy.
 
 Generated PDFs go to `generated/{org}/{pif_record}/{major}.{minor}/{rendition}.pdf` with a SHA-256
 hash and are never overwritten.
@@ -290,37 +287,23 @@ Signed documents and all CPSRs are never page-merged, because merging would rewr
 break the signature. The original CPSR is also downloadable on its own from the library via a
 signed URL.
 
-## 6. AI Core
+## 6. AI
 
-- **Privacy gates first:** no call happens unless the platform gate is open, the organisation's
-  consent covers the data scope, and the document is not AI-excluded
-  (`docs/security/ai-data-processing.md`). All calls are stateless (`store: false`, no Files API).
-- `callStructured({ engine, schema, input, orgId })`: (1) checks the organisation's budget
-  (free-tier and subscriber fair-use limits are config), (2) checks the cache on
-  `sha256(input) + engine + prompt_version + model`, (3) calls OpenAI Structured Outputs,
-  (4) validates with zod again, (5) records tokens and cost in `ai_usage_events`.
-- Text extraction runs locally first. Vision is used only for scanned pages, with a per-document
-  cap. A cheap model is the default; a stronger model gets one escalation on low confidence. Model
-  names are config.
-- Prompt-injection posture: document text is passed as delimited data, the model has **no tools**,
-  output is schema-constrained, nothing returned is executed or used for authorisation, and every
-  value needs human confirmation. Each value carries `source_document_id`, `page`, `quote`,
-  `confidence`, `original_value` and `original_unit`.
-- The Completeness Checker (E) is **deterministic code**; AI may only explain results. The
-  Drafting Assistant (D) may draft descriptive text from confirmed facts, labelled "AI draft —
-  review required". It never produces CPSR content.
+- **Prohibited** for customer documents, anything extracted from them, and protected formulation
+  information, whatever the consent, provider or environment (ADR 0003, Amendment 1 to §3). No field
+  is approved for AI, so the product has no AI feature.
+- Enforced in configuration, application code and the database
+  (`docs/security/ai-data-processing.md` §1). The Milestone 3 pipeline is kept but disconnected
+  (`ai-core.md`).
+- Completeness checks, materiality, credits and regulatory rules are **deterministic code** and never
+  depended on AI.
 - **Regulatory language control** is context-aware, not a word ban (`regulatory-risks.md` §4).
-  AI output schemas have no field that can hold a product status verdict. Drafted free text passes
-  a claim-assertion check that blocks unsupported statements that *this product* is safe,
-  compliant, approved or certified, while allowing explanations of regulatory requirements and
-  attributed quotes from the customer's own documents.
 
 ## 7. Configuration
 
 `lib/config.ts` validates all env at boot with zod. The build fails on any missing value. Groups:
 pricing (amounts and Stripe price IDs), tax (`TAX_*`, default off), plan allowance
-(`CREDITS_PER_PERIOD = 5`), AI (`AI_EXTERNAL_PROCESSING_ENABLED` default false, models, budgets,
-limits), materiality rules version, free-revision rate limit, storage quotas, jobs (timeouts per
+(`CREDITS_PER_PERIOD = 5`), AI (`AI_EXTERNAL_PROCESSING_ENABLED`, refused if true; the other AI settings have no effect), materiality rules version, free-revision rate limit, storage quotas, jobs (timeouts per
 kind, max attempts, backoff base, `JOBS_TICK_SCHEDULE` default `*/5 * * * *`; validated against
 route `maxDuration`) and regions. `credit_products` rows are synced from the
 pricing config by a seed script, giving a historical catalogue.

@@ -1,17 +1,26 @@
 # AI Core (Milestone 3): architecture and data flow
 
-Status: **implemented in development and CI only** (2026-12-15). AI processing is **off** by default
-everywhere. No real customer data has been sent to any AI service. The live provider cannot be
-switched on without the owner's approval (D11). Privacy rules: `docs/security/ai-data-processing.md`.
-Decisions taken provisionally for this milestone (P1–P9) and the new open decisions D24–D26:
-`docs/reviews/milestone-3-decision-assessment.md`.
+Status: **disconnected** (ADR 0003,
+[Amendment 1 to §3](../decisions/0003-generation-charging-privacy-and-preservation.md#amendment-1-to-3)).
+AI processing of customer documents and formulation information is prohibited, and no field is
+approved. Current rules and controls: `docs/security/ai-data-processing.md` §1.
 
-The assistant helps a customer **prepare** documentation. It proposes values with their source; a
-person reviews and confirms every value before it becomes part of the record. It never assesses
-safety, never writes or changes a CPSR, and never decides whether a product or PIF meets legal
-requirements.
+**What exists today**
 
-## 1. What it does
+| Part | State |
+|---|---|
+| `lib/ai/policy.ts` | Active. The input rules; every input is refused today |
+| `lib/ai/run.ts` | Kept, refuses at step 0 (`AI_PROHIBITED`). Nothing calls it |
+| `lib/ai/providers/*`, `prompt.ts`, `tasks.ts`, `verify.ts`, `language.ts`, `text.ts`, `cost.ts` | Kept for the synthetic evaluation and unit tests. No route from the application |
+| `lib/ai/consistency.ts`, `explanations.ts` | Deterministic, not AI. Unused since the assistant page was removed |
+| `lib/ai/server.ts`, `messages.ts`, the assistant page, the consent form and all AI actions except withdrawal | Removed |
+| Migration `20261223003910_ai_processing_prohibited.sql` | Database refusals; overrides the behaviour of migrations 1500 and 1600 described below |
+
+**Everything below is the Milestone 3 design as built on 2026-12-15**, kept as a technical reference
+for the retained code and stored data. Where it says that something is processed, consented to or
+accepted, that is no longer possible.
+
+## 1. What it did
 
 | Function | Engine | How |
 |---|---|---|
@@ -132,7 +141,7 @@ OpenAI adapter is covered by unit tests with a fake `fetch` only; it has never b
 
 ## 7. Safeguards added before Milestone 4 (migration `20261215001600_ai_safeguards.sql`)
 
-**CPSR exclusion (D24, decided).** Besides the pipeline check, database triggers refuse any job
+**CPSR exclusion (D24, since superseded: migration 3910 extends it to every document).** Besides the pipeline check, database triggers refuse any job
 other than `document_scan`, `pif_generation` and `data_export` that names a CPSR or generated PIF,
 any run or cache hit, extraction or suggestion that uses one, and any change to a document's kind.
 They apply to every role, including the service role.

@@ -21,7 +21,7 @@ reference.
 | Section | Source | Rule severity |
 |---|---|---|
 | (a) Product description allowing clear attribution | Step 1 plus formulation version | blocking |
-| (b) CPSR (Annex I Part A + Part B) | **Uploaded** professional CPSR (step 5) | blocking if missing or not declared signed. A warning if the CPSR's product or formula reference looks mismatched (AI-assisted, human-confirmed). |
+| (b) CPSR (Annex I Part A + Part B) | **Uploaded** professional CPSR (step 5) | blocking if missing or not declared signed. The CPSR is never read by AI. |
 | (c) Manufacturing method and GMP statement | Step 4 plus evidence | blocking |
 | (d) Proof of claimed effects, where justified | Step 6 plus evidence | warning per unsupported claim |
 | (e) Animal testing data | Step 6 declaration | blocking |
@@ -68,6 +68,9 @@ safe, compliant, approved or certified**.
 | Implied verdict | "Everything checks out — you're ready to sell." | ✗ |
 
 ### Controls
+
+PIF Studio has no AI feature (ADR 0003, Amendment 1 to §3). Controls 1, 3 and 5 therefore apply to
+retained, disconnected code, and would be conditions for any future AI text. Controls 2 and 4 apply today.
 
 1. **Structural (primary).** AI output schemas have **no field** for a product safety or
    compliance verdict. Status is set only by the deterministic state machine (§3) using fixed
@@ -124,8 +127,8 @@ safe, compliant, approved or certified**.
    PIF Studio; not a certificate or a safety or compliance determination; the Responsible Person
    remains responsible.
 3. **No certificate or badge output** exists anywhere.
-4. **AI-derived values** are labelled in the UI and audit trail (supports EU AI Act transparency
-   expectations).
+4. **AI-derived values:** none can be created. Any accepted before Amendment 1 keep their history in
+   `ai_suggestions` and the audit log.
 
 ### Draft profiles and rules seeded in Milestone 2 (D13)
 
@@ -149,7 +152,7 @@ Uploaded professional CPSRs, and in fact all uploaded originals, are **immutable
 | Source information | `original_filename`, `uploaded_by`, `source_type` (`safety_assessor`, `manufacturer`, `supplier`, `laboratory`, `customer`, `other`), `source_name` (for example the assessor or lab), `source_reference` (report number), CPSR declaration fields |
 | Original digital signature | At upload, a **read-only** parser detects PDF signature fields and records `signature_present`, `signature_info` (signer certificate subject, signing time, covered byte range, whether the signature covers the whole file) and `signature_integrity` (`not_signed`, `intact`, `broken`, `unknown`). This is a technical integrity check, not legal validation of the signer. The file is never re-saved, so the original signature stays exactly as received. |
 
-**Processing never modifies a CPSR.** Malware scanning, text extraction for AI, thumbnails and
+**Processing never modifies a CPSR.** Malware scanning and
 previews read the original or work on a derived temporary copy. Derived copies are never stored as
 the original or exported in its place.
 
@@ -170,12 +173,12 @@ the original or exported in its place.
 |---|---|---|---|---|
 | R1 | The PDF is treated as proof of compliance | High | High | §3 status model, §4 rules, onboarding acknowledgement, Regulatory Disclaimer page, marketing copy review, professional indemnity insurance |
 | R2 | Templates or rules are wrong or outdated | Med | High | Only `approved` profiles in production; versioning; review cadence; changelog |
-| R3 | An AI extraction error reaches the PIF | Med | High | Provenance, confidence, mandatory confirmation, diff view, deterministic sanity checks |
+| R3 | An AI extraction error reaches the PIF | Low | High | No AI extraction exists, and no stored suggestion can be accepted (ADR 0003, Amendment 1 to §3) |
 | R4 | Handmade sellers skip the safety assessor | High | High | Blocking CPSR rule, separate CPSR banner, guidance on Article 10 |
 | R5 | GB/NI confusion | Med | Med | Separate profiles, RP-location rule, market-specific guidance |
 | R6 | 10-year retention neglected | Med | Med | Free storage after cancellation; deletion warns and forces an export |
 | R7 | Consumer-law exposure (subscriptions, digital credits) | Med | Med | §6 |
-| R8 | Trade secrets sent to an AI processor | Med | High | `security-model.md` §6, opt-in, DPA |
+| R8 | Trade secrets sent to an AI processor | Low | High | Prohibited and refused in configuration, code and database (`ai-data-processing.md` §1) |
 
 ## 6. Consumer, commercial and tax law items for professional review before launch
 

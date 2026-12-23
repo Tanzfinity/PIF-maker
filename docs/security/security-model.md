@@ -51,7 +51,7 @@ the missing filter was fixed in Stage 1).
 | Capability | viewer | editor | admin | owner |
 |---|:-:|:-:|:-:|:-:|
 | Read products, PIFs, documents, balances, history | ✓ | ✓ | ✓ | ✓ |
-| Edit products and wizard, upload, confirm AI extractions | | ✓ | ✓ | ✓ |
+| Edit products and wizard, upload | | ✓ | ✓ | ✓ |
 | Generate a PIF (spends a credit) | | ✓ | ✓ | ✓ |
 | Buy credits, manage subscription, billing and tax details, business profile | | | ✓ | ✓ |
 | Manage members and invitations (later UI) | | | ✓ | ✓ (only owners manage owners) |
@@ -158,15 +158,15 @@ the missing filter was fixed in Stage 1).
 | Stale worker overwriting results | Lease tokens on `complete_job` / `fail_job` |
 | Service-role key leak | `server-only` module, lint ban, never `NEXT_PUBLIC_*`, env scoped per environment. Since Batch 1 (3890) a leaked key cannot write public tables directly, forge or delete audit rows, or call the privileged operations; it can still read every public table, call the server's SECURITY DEFINER functions (including the billing functions that record webhook outcomes and grant credits) and use the Auth admin API (key custody stays essential). A key rotation runbook is **not yet written** (pre-launch item). |
 | Malicious uploads | Quarantine bucket, 25 MB cap, magic-byte MIME check, allow-list (PDF, PNG, JPEG, DOCX, XLSX, CSV), malware scan before promotion, page cap, downloads as `attachment` only |
-| Prompt injection | No tools, data-delimited input, schema-constrained output, human confirmation, output escaped, red-team fixtures |
-| Confidential formulations leaving the platform | Platform AI gate (default off), per-organisation consent per scope, per-document AI exclusion (default on for confidential documents), stateless calls, no content in logs (`ai-data-processing.md`) |
+| Prompt injection | Not reachable: no customer content is sent to a model. The disconnected pipeline keeps its safeguards and fixtures |
+| Confidential formulations leaving the platform | AI processing of documents and formulation information is prohibited and refused in configuration, code and database, for every provider and environment (`ai-data-processing.md` §1). No content in logs |
 | Tampering with original documents or evidence | Bytes and hash immutable (trigger), no customer storage access at all (no `storage.objects` policies) and the server never upserts (replacement = new object and row), re-hash on promotion, download and export, and a daily integrity sweep that re-hashes a rotating batch (§11), PDF signatures recorded and never re-saved |
 | Unsupported safety or compliance claims in output | Structural schema controls plus a context-aware claim-assertion check (`regulatory-risks.md` §4) |
 | XSS | React escaping, no raw HTML from users. Enforced CSP baseline (`frame-ancestors`, `base-uri`, `form-action`, `object-src`). Nonce CSP **report-only** (§7); not yet enforced. PDF templates escape everything; Chromium renders with JS disabled and network blocked. |
 | SSRF via PDF rendering | Renderer loads only inline HTML and local assets; all network requests are blocked |
 | CSRF | Server Action Origin check; other routes POST-only with Origin or signature checks; SameSite=Lax cookies |
 | SQL injection | Query builder and parameterised RPCs only; `search_path = ''` in functions |
-| Abuse and brute force | Supabase Auth limits; `consume_rate_limit` per account and per address on sign-in, registration and password reset, and on AI, upload, checkout, preview, download, completeness refresh and export. CAPTCHA is prepared but **not active** (D12). AI budgets per tier |
+| Abuse and brute force | Supabase Auth limits; `consume_rate_limit` per account and per address on sign-in, registration and password reset, and on upload, checkout, preview, download, completeness refresh and export. CAPTCHA is prepared but **not active** (D12). |
 | Account takeover | E-mail confirmation before sign-in, single-use expiring links, other sessions signed out after a password reset, HttpOnly/Secure/SameSite=Lax session cookies, `aal2` for platform admins. Leaked-password protection is a hosted Supabase setting (not available locally; to confirm before launch) |
 | Information leakage | Generic errors with a correlation ID. Sentry with PII scrubbing and no document contents. |
 | Data loss | Never-overwrite storage (implemented). Planned, not yet in place: Supabase PITR, weekly logical backup to separate EU storage, restore drill before launch (Milestone 6 recovery assessment) |
@@ -191,8 +191,8 @@ token bucket is a possible later refinement and not needed for the current value
 
 - PIF Studio is the **controller** for account, billing and usage data, and a **processor** for
   the contents of customer documents. A DPA forms part of the Terms.
-- Formulations are trade secrets. AI processing is off by default, disclosed, and opted into per
-  scope before first use (`ai-data-processing.md` §5).
+- Formulations are trade secrets. They, and all customer documents, are never processed by AI
+  (`ai-data-processing.md` §1).
 - Data subject rights: self-serve export (zip plus JSON), deletion-request flow
   (`schema.md` §10), and correction through the UI.
 - Cookies: only strictly necessary cookies by default; analytics after consent.
@@ -211,7 +211,7 @@ before launch.
 | Supabase | All application data, files, auth | **Frankfurt, `eu-central-1`** (on AWS) | Supabase's support staff and sub-processors may be outside the UK/EEA. DPA plus SCCs / UK IDTA or Addendum. |
 | Vercel | Requests, rendered pages, function execution, logs | Functions **`fra1` (Frankfurt)**; CDN edge global | US company. Build infrastructure, logs and the dashboard may be outside the EU. DPA, SCCs / UK Addendum, DPF where certified. Keep document content out of logs. |
 | Stripe | Payment, billing identity, tax IDs, addresses | Stripe UK/EU entity (to confirm for the account) | Processes in the US as well. Partly an independent controller for payment data. |
-| OpenAI | Document text and images sent for extraction, **only** when the platform gate is open, the organisation has consented to the scope, and the document is not AI-excluded | US unless EU data residency is granted | Trade-secret content. DPA, no training, stateless calls (`store: false`), apply for zero-data-retention and EU residency, SCCs / UK Addendum or DPF, transfer risk assessment. Full design in `ai-data-processing.md`. |
+| AI provider | **None. No customer data** | — | Not a sub-processor: customer documents and formulation information are never sent (ADR 0003, Amendment 1 to §3). |
 | Resend | Recipient email, email content | Choose an EU sending region if offered | US company. DPA, SCCs. Keep email content minimal (no document data). |
 | Sentry | Error events | Choose the **EU data region** | PII scrubbing; no document contents |
 | Malware scanning provider | Uploaded files | EU region required as a selection criterion | To be chosen (open decision) |
@@ -221,27 +221,21 @@ before launch.
 ## 7. Secrets
 
 `.env.example` lists names only. Secrets live in Vercel env per environment. There is a rotation
-runbook for the Stripe keys and webhook secret, the OpenAI key, Supabase keys, the job-runner HMAC
+runbook for the Stripe keys and webhook secret, Supabase keys, the job-runner HMAC
 secret and `CRON_SECRET`. GitHub secret scanning, push protection and branch protection must be enabled and confirmed by the repository owner (open decision D19). What could and could not be verified is recorded in `repository-protection.md`.
 
-## 8. Milestone 3: AI (development and CI only)
+## 8. AI (prohibited)
 
-- AI processing stays off by default; the live provider needs owner approval (D11). Only the
-  in-process mock provider has run, on synthetic documents.
-- AI actions use the **explicitly selected organisation** (single membership, or a validated
-  selection cookie) and refuse a mismatching organisation id in the form (D23, P1).
-- Every run is re-authorised in SQL (`ai_authorise`): role, organisation, document state,
-  exclusion, CPSR ban, consent scope and notice version. Consent is re-checked under a row lock
-  before results are stored.
-- Uploaded text is untrusted: random delimiters, injection detection (flags and confidence caps),
-  strict output schemas, quote verification against the original text, a field whitelist and
-  human confirmation. A model cannot write to any record.
-- Customers cannot write `ai_suggestions`, `document_extractions` or `ai_usage_events`.
-- Logs and audit entries carry codes and numbers only. Provider errors keep only the HTTP status.
-- Budgets (monthly runs, monthly cost ceiling, hourly rate) are enforced in SQL before any
-  provider call; the cache is organisation-scoped.
-
-Evidence: `docs/reviews/milestone-3-report.md`.
+- ADR 0003, Amendment 1 to §3: no customer document or protected formulation information is
+  processed by AI. The controls by layer are in `ai-data-processing.md` §1.
+- The database half (migration 3910) holds for the service role too, so neither a leaked service key
+  nor a coding mistake in the application can start a recorded run, store a result or accept a
+  suggestion. It cannot stop someone who holds both a service key and a provider key from sending data
+  outside the application; key custody and the absence of any provider key protect against that.
+- Its rollback is for development databases only, behind `pif.allow_pre_3910_rollback = 'development'`.
+- Customers cannot write `ai_suggestions`, `document_extractions` or `ai_usage_events`, and since 3910
+  cannot change `pif_documents.ai_excluded`.
+- Milestone 3 history: `docs/reviews/milestone-3-report.md`.
 
 ## 8a. Milestone 4: billing (Stripe test mode only)
 

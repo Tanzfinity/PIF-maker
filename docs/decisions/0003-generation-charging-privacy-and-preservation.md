@@ -5,6 +5,8 @@
 - **Decided by:** product owner, final adjustments before Milestone 1
 - **Builds on:** [ADR 0002](0002-approved-architecture-decisions.md). Resolves D1, D2 and D14 of
   [0001](0001-open-decisions.md).
+- **Amended by:** [Amendment 1 to §3](#amendment-1-to-3) at the end of this record. It replaces the
+  policy in §3; the original text below is kept unchanged.
 
 ## Decisions
 
@@ -132,3 +134,82 @@ There are now 31 tables (adds `organisation_ai_consents`). New columns on `pif_d
 signature, confidentiality, AI exclusion, upload time, rendition. `pif_versions` is reworked as
 described in §1. `request_generation` and `request_rerender` replace `reserve_generation_credit`.
 Storage overwrite is denied in the `documents` and `generated` buckets.
+
+---
+
+## Amendment 1 to §3
+
+**AI privacy and confidential formulations: prohibition of AI processing of customer documents and
+protected formulation information**
+
+| | |
+|---|---|
+| **Policy** | Decided by the product owner, who authorised its implementation |
+| **Implementation** | Migration 3910, `lib/ai/policy.ts` and the changes in `docs/security/ai-data-processing.md` §9 |
+| **Formal adoption date** | *Not yet recorded. To be entered by the owner when this amendment is formally adopted.* |
+| **Effect on §3** | Replaces its policy. §3 stays above, unchanged, as the record of what was decided on 2026-12-15 |
+
+### A. Owner policy
+
+1. **Customer documents.** No customer document of any type, and nothing extracted from one, may be
+   sent to or processed by any AI provider. This includes CPSRs, formula sheets, supplier
+   specifications, safety data sheets, certificates, test reports, evidence, generated PIFs and any
+   type added later.
+2. **Protected formulation information.** The following may never be sent to or processed by any AI
+   provider: ingredient names, INCI names, CAS numbers, concentrations, functions, trade names,
+   ingredient suppliers, formula versions, formulation notes and any other formulation-related free
+   text.
+3. **Protection follows the content, not the field.** Formulation information pasted or typed into
+   an ordinary field stays protected. Other text copied from a document is not protected solely
+   because of where it came from. Manufacturing methods and processing instructions are not
+   automatically protected, unless they contain protected formulation information.
+4. **Consent does not change this.** Neither a consent given earlier nor a new one permits it.
+5. **All providers and environments.** The rule applies to mock and live providers, and to
+   development, preview and production.
+6. **No field is approved.** No customer field is currently approved for AI processing, and no
+   customer-facing AI assistant is offered.
+7. **Existing suggestions.** No stored AI suggestion may be newly accepted. Values accepted earlier
+   stay in the customer's record, and their history is kept. No customer information is silently
+   altered or deleted.
+8. **Wording.** PIF Studio does not claim to be AI-powered or AI-assisted until an approved feature
+   exists. AI may stay in internal planning as a future possibility.
+
+### B. Conditions for any future AI feature
+
+Each needs to be met before any field is opened, and the last is a separate owner decision:
+
+1. the exact fields and purpose are defined, and none is in A.1 or A.2;
+2. the text is checked for protected formulation information first, and refused if any is detected.
+   The customer may remove the detail and submit again;
+3. detection is described as a safeguard that can miss things, never as infallible;
+4. a privacy and security assessment is done, including the open items in D11;
+5. customer wording and a new consent are reviewed. Consents given before this amendment do not
+   carry over;
+6. the owner approves the feature, separately from this amendment.
+
+### C. Technical detail (may change without amending the policy)
+
+- **Synthetic evaluation.** The in-process mock may process the synthetic fixtures in
+  `tests/fixtures/ai/eval`, in the isolated `eval` test project only. Live providers are blocked
+  there. This is not customer data and has no route from the application.
+- **Database.** Migration 3910 makes every document ineligible, refuses authorisation, runs, stored
+  results, new consent, AI jobs and acceptance, and changes no existing row.
+- **Server.** The pipeline refuses before it looks up or reads a document. No action or page calls
+  it, and start-up is refused if the AI switch is on or a live provider is chosen.
+- **Detection.** `lib/ai/policy.ts` compares text with the product's recorded formulation values and
+  with general patterns (CAS numbers, concentrations, ingredient-list markers). It has no caller
+  in the application today, because no field is approved.
+- **Stored AI data.** Extractions, suggestions, consents and usage events from before this amendment
+  are kept. Their review and retention belong to D18. Nothing is deleted without an approved
+  migration and retention plan.
+
+### D. Effect on other records
+
+| Record | Effect |
+|---|---|
+| §3 above: per-scope consent, per-document opt-in, "stateless calls" as sufficient safeguards | Superseded by A.1–A.6 |
+| D24 (may a CPSR ever be sent to AI?) | Closed as superseded: the answer is no, and it now covers every document type |
+| P7 and P8 (Milestone 3: eligible kinds and formats) | Superseded: no kind or format is eligible |
+| P9 (disclosure text), D25 (budgets), D26 (model and prices) | Dormant: relevant only to a future feature under B |
+| D11 (provider agreements and transfers) | Stays open as a condition for a future feature. Completing it does not permit A.1 or A.2 |
+| D18 (retention) | Extended to stored AI data |

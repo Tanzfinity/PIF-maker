@@ -157,7 +157,7 @@ Version 1 supports **Latin, Greek and Cyrillic** text. No other writing system i
     notes);
   - formulations and ingredients, including CSV import, checked by row and column;
   - the business name, the Responsible Person, and manufacturer and supplier details;
-  - document source and reference, the CPSR assessor name and accepted AI suggestions.
+  - document source and reference, and the CPSR assessor name.
   Pasted text goes through the same checks.
 - **What the user sees:** a field-level message naming the field and the character, e.g.
   "INCI name: contains a character that cannot be printed in a PIF: “字” (U+5B57). Version 1
