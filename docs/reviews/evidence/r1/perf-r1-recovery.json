@@ -1,0 +1,107 @@
+{
+  "rounds": 4,
+  "samples": 110,
+  "warmup": 10,
+  "rows": [
+    {
+      "op": "claim, nothing to recover",
+      "samples": [400, 400],
+      "p50": {
+        "before": 3.42,
+        "after": 3.45
+      },
+      "p95": {
+        "before": 5.74,
+        "after": 5.68
+      },
+      "p99": {
+        "before": 8.05,
+        "after": 7.7
+      },
+      "p95_added_ms": -0.06,
+      "p95_change_pct": -0.97,
+      "within_25pct": true,
+      "within_5ms": true
+    },
+    {
+      "op": "claim, nothing to recover, 8 sessions",
+      "samples": [3200, 3200],
+      "p50": {
+        "before": 5.46,
+        "after": 5.46
+      },
+      "p95": {
+        "before": 9.45,
+        "after": 9.32
+      },
+      "p99": {
+        "before": 12.4,
+        "after": 11.68
+      },
+      "p95_added_ms": -0.13,
+      "p95_change_pct": -1.41,
+      "within_25pct": true,
+      "within_5ms": true
+    },
+    {
+      "op": "claim, recovering 10 expired generations",
+      "samples": [400, 400],
+      "p50": {
+        "before": 7.88,
+        "after": 9.52
+      },
+      "p95": {
+        "before": 12.32,
+        "after": 14.16
+      },
+      "p99": {
+        "before": 17.8,
+        "after": 16.41
+      },
+      "p95_added_ms": 1.85,
+      "p95_change_pct": 14.99,
+      "within_25pct": true,
+      "within_5ms": true
+    },
+    {
+      "op": "scheduled recovery of 10 expired generations",
+      "samples": [400, 400],
+      "p50": {
+        "before": 6.27,
+        "after": 7.36
+      },
+      "p95": {
+        "before": 9.18,
+        "after": 10.78
+      },
+      "p99": {
+        "before": 11.37,
+        "after": 13.13
+      },
+      "p95_added_ms": 1.59,
+      "p95_change_pct": 17.34,
+      "within_25pct": true,
+      "within_5ms": true
+    },
+    {
+      "op": "sweep of 10 expired reservations",
+      "samples": [400, 400],
+      "p50": {
+        "before": 7.43,
+        "after": 7.32
+      },
+      "p95": {
+        "before": 12.31,
+        "after": 11.77
+      },
+      "p99": {
+        "before": 13.23,
+        "after": 14.2
+      },
+      "p95_added_ms": -0.54,
+      "p95_change_pct": -4.42,
+      "within_25pct": true,
+      "within_5ms": true
+    }
+  ]
+}

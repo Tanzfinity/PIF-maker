@@ -93,6 +93,25 @@ describe('cron tick isolation (Stage 4.3)', () => {
         awaiting_scan_over_review: [{ document_id: 'd', reason: 'scanner_error', waiting_days: 8 }],
       }),
     ).toEqual(['QUEUE_BACKLOG', 'LEASE_OVERDUE', 'JOBS_DEAD_24H', 'RESERVATIONS_HELD_30M', 'SCAN_REVIEW_DUE']);
+    // R-1: absent on a database before migration 3920 (above), empty when nothing failed, else one code.
+    expect(healthWarnings({ ...emptyHealth, recovery_failures: [] })).toEqual([]);
+    expect(
+      healthWarnings({
+        ...emptyHealth,
+        recovery_failures: [
+          {
+            subject_type: 'job',
+            subject_id: 'j',
+            kind: 'x',
+            stage: 'lease_recovery',
+            code: '22P02',
+            occurrences: 1,
+            first_seen_at: 'now',
+            last_seen_at: 'now',
+          },
+        ],
+      }),
+    ).toEqual(['RECOVERY_FAILURES']);
   });
 });
 

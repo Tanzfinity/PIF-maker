@@ -49,6 +49,16 @@ export async function stage72Files(): Promise<Record<string, string>> {
   };
 }
 
+/** Every repository migration after 3000, as applyWithCli files (R-1 performance). */
+export async function filesAfterBase(): Promise<Record<string, string>> {
+  const names = (await readdir(path.join(ROOT, 'supabase', 'migrations'))).filter(
+    (f) => f.endsWith('.sql') && f.slice(0, 14) > BASE_VERSION,
+  );
+  return Object.fromEntries(
+    await Promise.all(names.sort().map(async (f) => [f, await readRepo(`supabase/migrations/${f}`)])),
+  );
+}
+
 const adminPostgres = new Pool({ connectionString: ADMIN_URL('postgres'), max: 2 });
 
 export async function closeHarness() {

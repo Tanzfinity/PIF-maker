@@ -500,6 +500,8 @@ describe('migration 2700: privileges and rollback', () => {
       // this test database is disposable and the transaction is rolled back.
       await c.query(`select set_config('pif.allow_pre_n10_rollback', 'development', true)`);
       // Rollbacks apply newest first.
+      await c.query(`select set_config('pif.allow_pre_3920_rollback', 'development', true)`);
+      await c.query(readFileSync('supabase/rollback/20261223003920_job_recovery_isolation.down.sql', 'utf8'));
       await c.query(readFileSync('supabase/rollback/20261216002900_billing_fanout_lanes.down.sql', 'utf8'));
       await c.query(down);
       expect((await c.query(`select 1 from pg_proc where proname = 'lock_job_ordered'`)).rowCount).toBe(0);

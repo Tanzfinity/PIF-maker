@@ -22,11 +22,25 @@ import { pool } from '../integration/db/helpers';
 type Q = <T = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<T[]>;
 const viaPool: Q = async (text, params = []) => (await pool.query(text, params)).rows;
 
-export async function jobInvariantViolations(
-  orgIds: string[],
-  opts: { q?: Q; storage?: SupabaseClient } = {},
-): Promise<string[]> {
+type InvariantOptions = {
+  q?: Q;
+  storage?: SupabaseClient;
+  /**
+   * Allows one temporary state, and only where it is recorded: a job ended by recovery isolation whose
+   * credit is held until the next sweep. Off by default, so every check after a sweep is strict.
+   */
+  beforeSweep?: boolean;
+};
+
+export async function jobInvariantViolations(orgIds: string[], opts: InvariantOptions = {}): Promise<string[]> {
   const q = opts.q ?? viaPool;
+  // R-1 (migration 3920): recovery ended this job and recorded it, and its credit is still held.
+  const isolatedHeld = opts.beforeSweep
+    ? `exists (select 1 from app.job_recovery_failures f join public.credit_reservations h on h.id = g.reservation_id
+                where f.subject_type = 'job' and f.subject_id = j.id and j.status = 'dead'
+                  and j.last_error_code = 'RECOVERY_FAILED' and h.status = 'held'
+                  and g.status in ('queued', 'running'))`
+    : 'false';
   const out: string[] = [];
   const add = (label: string, rows: unknown[]) => {
     for (const r of rows) out.push(`${label}: ${JSON.stringify(r)}`);
@@ -65,7 +79,7 @@ export async function jobInvariantViolations(
          from public.generation_jobs g
          join public.credit_reservations r on r.id = g.reservation_id
          join public.jobs j on j.id = g.job_id
-        where g.organisation_id = any($1)
+        where g.organisation_id = any($1) and not ${isolatedHeld}
           and ((r.status = 'held' and j.status in ('succeeded', 'dead', 'cancelled'))
             or (r.status = 'consumed' and g.status <> 'succeeded')
             or (g.status = 'succeeded' and r.status <> 'consumed')
@@ -96,7 +110,7 @@ export async function jobInvariantViolations(
     await q(
       `select g.id, g.status as generation, j.status as job
          from public.generation_jobs g join public.jobs j on j.id = g.job_id
-        where g.organisation_id = any($1)
+        where g.organisation_id = any($1) and not ${isolatedHeld}
           and not ((j.status = 'succeeded' and g.status = 'succeeded')
                 or (j.status = 'dead' and g.status in ('dead', 'failed'))
                 or (j.status = 'cancelled' and g.status = 'cancelled')
@@ -193,7 +207,7 @@ export async function jobInvariantViolations(
   return out;
 }
 
-export async function assertJobInvariants(orgIds: string[], opts: { q?: Q; storage?: SupabaseClient } = {}) {
+export async function assertJobInvariants(orgIds: string[], opts: InvariantOptions = {}) {
   const v = await jobInvariantViolations(orgIds, opts);
   if (v.length) throw new Error(`job invariants violated:\n${v.join('\n')}`);
 }

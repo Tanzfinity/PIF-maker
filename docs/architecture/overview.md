@@ -192,11 +192,11 @@ kinds keep job-only locking.
 **Liveness (Stage 4.3, migration 2600):** before claiming, `claim_jobs` reaps at most 10 expired
 leases (skip-locked, oldest first, flag `inline_reap`) and makes them due at once, so a job whose
 worker died is normally recovered by the next ordinary dispatch; the cron reaper is the backstop.
-Errors are not isolated per job in either reaper: one expired job that raises an error rolls back
-the whole recovery pass, for every organisation, and in `claim_jobs` the claim too. For a genuine
-`LOT_DRIFT` this shared stop is **approved behaviour** (D-R3-3, Option A: an integrity incident).
-For any other error, such as a missing balance row or a malformed payload, it is the **known
-limitation R-1, open**; D-R3-3 does not cover it (`docs/operations/jobs.md` §1).
+Since migration 3920 (R-1) each expired job, and each reservation in the sweep, is handled in its own
+subtransaction: an error in its own data ends and records that job only (`app.job_recovery_failures`),
+and its held credit stays held until the sweep returns it. Before any change, recovery checks that the
+record named by the payload belongs to the job. A genuine `LOT_DRIFT` still stops the whole pass
+(D-R3-3, Option A), and so does any database-wide fault (`docs/operations/jobs.md` §1).
 Each cron maintenance step is isolated and never skips the drain. The runner logs (ids and codes
 only) when `complete_job`, `fail_job` or `claim_jobs` fail, and sends at most one follow-up
 dispatch when a retry it scheduled becomes due inside its budget. `job_queue_health()` (service

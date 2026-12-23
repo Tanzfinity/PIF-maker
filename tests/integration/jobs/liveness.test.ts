@@ -266,6 +266,14 @@ describe('job_queue_health (service role only, read-only)', () => {
       'reason',
       'waiting_days',
       'age_seconds',
+      // R-1 (migration 3920): recovery failures, by id, codes, counts and times only.
+      'recovery_failures',
+      'subject_type',
+      'subject_id',
+      'stage',
+      'occurrences',
+      'first_seen_at',
+      'last_seen_at',
     ]);
     expect([...keys].filter((x) => !allowed.has(x))).toEqual([]);
     await sql(`update public.jobs set status = 'cancelled', lease_token = null, locked_until = null where id = $1`, [
@@ -296,6 +304,8 @@ describe('job_queue_health (service role only, read-only)', () => {
       // The 2700 rollback refuses on an N10 database unless told this is a disposable database.
       await c.query(`select set_config('pif.allow_pre_n10_rollback', 'development', true)`);
       // Rollbacks apply newest first: undo the later migrations that change these functions.
+      await c.query(`select set_config('pif.allow_pre_3920_rollback', 'development', true)`);
+      await c.query(readFileSync('supabase/rollback/20261223003920_job_recovery_isolation.down.sql', 'utf8'));
       await c.query(readFileSync('supabase/rollback/20261216002900_billing_fanout_lanes.down.sql', 'utf8'));
       await c.query(readFileSync('supabase/rollback/20261216002800_job_kinds_recovery.down.sql', 'utf8'));
       await c.query(readFileSync('supabase/rollback/20261216002700_lock_order.down.sql', 'utf8'));
