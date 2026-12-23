@@ -254,6 +254,11 @@ use 60-second signed URLs issued after a SHA-256 re-check.
   recent_days)` returns a global batch in three tiers (`flagged`, `recent`, `rotation`; the first two
   capped at half the batch); `integrity_sweep_stats` (document counts and storage usage per bucket);
   `record_integrity_sweep(..., p_metrics)` stores the run metrics in the audit row.
+- Job recovery isolation, R-1 (migration 3920; internal, executable by no role): `app.recovery_error_action`
+  (stop, isolate or skip, a closed list), `app.recovery_target_owned` (the record named by the payload belongs to the
+  job), `app.recover_expired_job` (one job in its own subtransaction) and `app.dead_letter_unrecoverable` (ends and
+  records one job; never writes a credit row). `reap_expired_leases`, `app.reap_expired_leases_bounded`,
+  `sweep_expired_reservations` and `job_queue_health` keep their signatures and permissions.
 - AI, since migration 3910 (`20261223003910_ai_processing_prohibited.sql`; ADR 0003, Amendment 1 to §3): `ai_authorise`
   always answers `AI_PROHIBITED`, `store_ai_result` therefore stores nothing, `ai_processing_allowed` is always null, and
   `begin_ai_run`, `record_ai_consent` and acceptance through `decide_ai_suggestion` raise `AI_PROCESSING_PROHIBITED`.
@@ -327,6 +332,7 @@ Ingredients are written only through `save_formulation_ingredients`.
 | `app.feature_flags` | Owner-only platform switches. `pdf_generation = false`: final PDF generation is built (Milestone 5) but stays off until the owner switches it on (D37) (`request_generation`, `request_rerender` and generation requeues refuse with `GENERATION_UNAVAILABLE`). |
 | `app.feature_flags.storage_object_guard` | On by default. Enables the D20 guard trigger on `storage.objects` (`docs/reviews/d20-storage-trigger-assessment.md`). |
 | `app.email_deliveries` | Stage 4.5 (migration 2800). One row per billing e-mail delivery key (`email:<template>:<object>`): `sending` before the transport call, `accepted` (with the audit row) right after it, attempts, `possible_duplicate`, transport message id. Reached only through `begin_email_delivery` and `mark_email_accepted` (service role); no role has table privileges. Holds no addresses or content. |
+| `app.job_recovery_failures` | R-1 (migration 3920). One row per job that recovery ended, or reservation that the sweep could not release: type, id, organisation, kind, stage, SQLSTATE (or `JT001`: the named record is not the job's), count, first and last time. No messages, payloads, file names or customer content. RLS on without policies; no role has table privileges; shown only through `job_queue_health` (service role). |
 | `app.completeness_checks` | Time and result of the last completeness check per record (generation eligibility, ADR 0005). |
 | `app.storage_used_bytes(org)` | Sum of stored uploads excluding generated PIFs (quota check). |
 | `app.*_impl` functions | Internal implementations behind the gated public functions; executable by no role. |

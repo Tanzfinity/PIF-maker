@@ -1,0 +1,632 @@
+{
+  "config": {
+    "rounds": 3,
+    "cycles_single": 400,
+    "warmup_cycles": 10,
+    "sessions_concurrent": 8,
+    "cycles_per_session": 50
+  },
+  "order": [
+    "round 1 single twin",
+    "round 1 single rev3",
+    "round 1 concurrent twin",
+    "round 1 concurrent rev3",
+    "round 2 single rev3",
+    "round 2 single twin",
+    "round 2 concurrent rev3",
+    "round 2 concurrent twin",
+    "round 3 single twin",
+    "round 3 single rev3",
+    "round 3 concurrent twin",
+    "round 3 concurrent rev3"
+  ],
+  "single": {
+    "pass": true,
+    "operations": {
+      "admin_adjustment": {
+        "samples_before": 1170,
+        "samples_after": 1170,
+        "p50": {
+          "before": 2.13,
+          "after": 2.09,
+          "diff_ms": -0.04,
+          "change_pct": -2.02
+        },
+        "p95": {
+          "before": 3.26,
+          "after": 3.42,
+          "diff_ms": 0.16,
+          "change_pct": 4.89
+        },
+        "p99": {
+          "before": 4.31,
+          "after": 4.69,
+          "diff_ms": 0.37,
+          "change_pct": 8.66
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "allocation": {
+        "samples_before": 1170,
+        "samples_after": 1170,
+        "p50": {
+          "before": 6.5,
+          "after": 6.8,
+          "diff_ms": 0.29,
+          "change_pct": 4.51
+        },
+        "p95": {
+          "before": 9.42,
+          "after": 9.5,
+          "diff_ms": 0.08,
+          "change_pct": 0.86
+        },
+        "p99": {
+          "before": 11.11,
+          "after": 11.1,
+          "diff_ms": -0.01,
+          "change_pct": -0.08
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "commit": {
+        "samples_before": 1170,
+        "samples_after": 1170,
+        "p50": {
+          "before": 6.65,
+          "after": 6.43,
+          "diff_ms": -0.22,
+          "change_pct": -3.34
+        },
+        "p95": {
+          "before": 9.67,
+          "after": 9.17,
+          "diff_ms": -0.5,
+          "change_pct": -5.14
+        },
+        "p99": {
+          "before": 12.38,
+          "after": 10.94,
+          "diff_ms": -1.44,
+          "change_pct": -11.62
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "dispute_hold": {
+        "samples_before": 1170,
+        "samples_after": 1170,
+        "p50": {
+          "before": 4.66,
+          "after": 4.56,
+          "diff_ms": -0.1,
+          "change_pct": -2.08
+        },
+        "p95": {
+          "before": 7.32,
+          "after": 6.92,
+          "diff_ms": -0.4,
+          "change_pct": -5.4
+        },
+        "p99": {
+          "before": 8.76,
+          "after": 8.81,
+          "diff_ms": 0.05,
+          "change_pct": 0.59
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "dispute_release": {
+        "samples_before": 1170,
+        "samples_after": 1170,
+        "p50": {
+          "before": 4.45,
+          "after": 4.3,
+          "diff_ms": -0.15,
+          "change_pct": -3.41
+        },
+        "p95": {
+          "before": 7.09,
+          "after": 6.87,
+          "diff_ms": -0.21,
+          "change_pct": -3
+        },
+        "p99": {
+          "before": 8.69,
+          "after": 8.48,
+          "diff_ms": -0.2,
+          "change_pct": -2.35
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "expiry": {
+        "samples_before": 1170,
+        "samples_after": 1170,
+        "p50": {
+          "before": 4.46,
+          "after": 4.62,
+          "diff_ms": 0.16,
+          "change_pct": 3.58
+        },
+        "p95": {
+          "before": 7.09,
+          "after": 6.62,
+          "diff_ms": -0.47,
+          "change_pct": -6.66
+        },
+        "p99": {
+          "before": 8.5,
+          "after": 8.03,
+          "diff_ms": -0.47,
+          "change_pct": -5.58
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "grant": {
+        "samples_before": 1170,
+        "samples_after": 1170,
+        "p50": {
+          "before": 4.26,
+          "after": 4.13,
+          "diff_ms": -0.13,
+          "change_pct": -2.95
+        },
+        "p95": {
+          "before": 6.76,
+          "after": 6.52,
+          "diff_ms": -0.24,
+          "change_pct": -3.57
+        },
+        "p99": {
+          "before": 8.35,
+          "after": 7.82,
+          "diff_ms": -0.53,
+          "change_pct": -6.32
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "purchased_hold": {
+        "samples_before": 2340,
+        "samples_after": 2340,
+        "p50": {
+          "before": 8.19,
+          "after": 7.87,
+          "diff_ms": -0.31,
+          "change_pct": -3.81
+        },
+        "p95": {
+          "before": 11.52,
+          "after": 11.27,
+          "diff_ms": -0.24,
+          "change_pct": -2.12
+        },
+        "p99": {
+          "before": 13.47,
+          "after": 13.13,
+          "diff_ms": -0.34,
+          "change_pct": -2.56
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "refund": {
+        "samples_before": 1170,
+        "samples_after": 1170,
+        "p50": {
+          "before": 3.58,
+          "after": 3.43,
+          "diff_ms": -0.15,
+          "change_pct": -4.17
+        },
+        "p95": {
+          "before": 5.88,
+          "after": 5.84,
+          "diff_ms": -0.04,
+          "change_pct": -0.73
+        },
+        "p99": {
+          "before": 7.39,
+          "after": 7.41,
+          "diff_ms": 0.02,
+          "change_pct": 0.31
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "release": {
+        "samples_before": 1170,
+        "samples_after": 1170,
+        "p50": {
+          "before": 4.48,
+          "after": 4.24,
+          "diff_ms": -0.24,
+          "change_pct": -5.26
+        },
+        "p95": {
+          "before": 7.28,
+          "after": 6.88,
+          "diff_ms": -0.4,
+          "change_pct": -5.47
+        },
+        "p99": {
+          "before": 8.78,
+          "after": 8.35,
+          "diff_ms": -0.42,
+          "change_pct": -4.82
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "subscription_hold": {
+        "samples_before": 1170,
+        "samples_after": 1170,
+        "p50": {
+          "before": 8.81,
+          "after": 8.99,
+          "diff_ms": 0.18,
+          "change_pct": 2.04
+        },
+        "p95": {
+          "before": 12.24,
+          "after": 12,
+          "diff_ms": -0.24,
+          "change_pct": -1.94
+        },
+        "p99": {
+          "before": 14.36,
+          "after": 14.1,
+          "diff_ms": -0.26,
+          "change_pct": -1.8
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      }
+    }
+  },
+  "concurrent": {
+    "pass": true,
+    "operations": {
+      "admin_adjustment": {
+        "samples_before": 960,
+        "samples_after": 960,
+        "p50": {
+          "before": 3.42,
+          "after": 3.42,
+          "diff_ms": 0,
+          "change_pct": -0.05
+        },
+        "p95": {
+          "before": 7.47,
+          "after": 7.32,
+          "diff_ms": -0.15,
+          "change_pct": -1.97
+        },
+        "p99": {
+          "before": 9.79,
+          "after": 10.24,
+          "diff_ms": 0.44,
+          "change_pct": 4.54
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "allocation": {
+        "samples_before": 960,
+        "samples_after": 960,
+        "p50": {
+          "before": 11.04,
+          "after": 10.58,
+          "diff_ms": -0.45,
+          "change_pct": -4.09
+        },
+        "p95": {
+          "before": 21.14,
+          "after": 18.89,
+          "diff_ms": -2.25,
+          "change_pct": -10.66
+        },
+        "p99": {
+          "before": 31.06,
+          "after": 23.2,
+          "diff_ms": -7.86,
+          "change_pct": -25.3
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "commit": {
+        "samples_before": 960,
+        "samples_after": 960,
+        "p50": {
+          "before": 10.54,
+          "after": 11.01,
+          "diff_ms": 0.47,
+          "change_pct": 4.44
+        },
+        "p95": {
+          "before": 18.56,
+          "after": 19.57,
+          "diff_ms": 1,
+          "change_pct": 5.4
+        },
+        "p99": {
+          "before": 24.44,
+          "after": 25.64,
+          "diff_ms": 1.2,
+          "change_pct": 4.9
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "dispute_hold": {
+        "samples_before": 960,
+        "samples_after": 960,
+        "p50": {
+          "before": 7.8,
+          "after": 7.61,
+          "diff_ms": -0.2,
+          "change_pct": -2.51
+        },
+        "p95": {
+          "before": 14.46,
+          "after": 14.04,
+          "diff_ms": -0.43,
+          "change_pct": -2.95
+        },
+        "p99": {
+          "before": 20.1,
+          "after": 18.17,
+          "diff_ms": -1.92,
+          "change_pct": -9.57
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "dispute_release": {
+        "samples_before": 960,
+        "samples_after": 960,
+        "p50": {
+          "before": 7.31,
+          "after": 7.34,
+          "diff_ms": 0.03,
+          "change_pct": 0.47
+        },
+        "p95": {
+          "before": 13.71,
+          "after": 13.81,
+          "diff_ms": 0.1,
+          "change_pct": 0.74
+        },
+        "p99": {
+          "before": 17.04,
+          "after": 17.17,
+          "diff_ms": 0.13,
+          "change_pct": 0.73
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "expiry": {
+        "samples_before": 960,
+        "samples_after": 960,
+        "p50": {
+          "before": 7.5,
+          "after": 6.84,
+          "diff_ms": -0.66,
+          "change_pct": -8.76
+        },
+        "p95": {
+          "before": 12.84,
+          "after": 13.09,
+          "diff_ms": 0.25,
+          "change_pct": 1.95
+        },
+        "p99": {
+          "before": 16.18,
+          "after": 17.01,
+          "diff_ms": 0.83,
+          "change_pct": 5.12
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "grant": {
+        "samples_before": 960,
+        "samples_after": 960,
+        "p50": {
+          "before": 7.07,
+          "after": 7.08,
+          "diff_ms": 0.01,
+          "change_pct": 0.09
+        },
+        "p95": {
+          "before": 13.58,
+          "after": 13.35,
+          "diff_ms": -0.23,
+          "change_pct": -1.69
+        },
+        "p99": {
+          "before": 17.16,
+          "after": 18.36,
+          "diff_ms": 1.2,
+          "change_pct": 7.01
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "purchased_hold": {
+        "samples_before": 1920,
+        "samples_after": 1920,
+        "p50": {
+          "before": 12.71,
+          "after": 12.97,
+          "diff_ms": 0.27,
+          "change_pct": 2.09
+        },
+        "p95": {
+          "before": 22.34,
+          "after": 23.15,
+          "diff_ms": 0.81,
+          "change_pct": 3.62
+        },
+        "p99": {
+          "before": 29.29,
+          "after": 29.94,
+          "diff_ms": 0.65,
+          "change_pct": 2.22
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "refund": {
+        "samples_before": 960,
+        "samples_after": 960,
+        "p50": {
+          "before": 6.18,
+          "after": 6.31,
+          "diff_ms": 0.13,
+          "change_pct": 2.17
+        },
+        "p95": {
+          "before": 12,
+          "after": 12.02,
+          "diff_ms": 0.02,
+          "change_pct": 0.18
+        },
+        "p99": {
+          "before": 15.32,
+          "after": 15.22,
+          "diff_ms": -0.09,
+          "change_pct": -0.6
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "release": {
+        "samples_before": 960,
+        "samples_after": 960,
+        "p50": {
+          "before": 7.15,
+          "after": 7.56,
+          "diff_ms": 0.41,
+          "change_pct": 5.7
+        },
+        "p95": {
+          "before": 13.19,
+          "after": 14.5,
+          "diff_ms": 1.31,
+          "change_pct": 9.94
+        },
+        "p99": {
+          "before": 17.62,
+          "after": 18.82,
+          "diff_ms": 1.2,
+          "change_pct": 6.78
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      },
+      "subscription_hold": {
+        "samples_before": 960,
+        "samples_after": 960,
+        "p50": {
+          "before": 14.38,
+          "after": 13.26,
+          "diff_ms": -1.12,
+          "change_pct": -7.79
+        },
+        "p95": {
+          "before": 26,
+          "after": 22.55,
+          "diff_ms": -3.45,
+          "change_pct": -13.28
+        },
+        "p99": {
+          "before": 33.59,
+          "after": 28.95,
+          "diff_ms": -4.64,
+          "change_pct": -13.81
+        },
+        "verdict": {
+          "relative_le_25pct": true,
+          "added_le_5ms": true,
+          "pass": true
+        }
+      }
+    }
+  },
+  "rev3_reconciliation_after": {
+    "balances": [],
+    "lots": []
+  },
+  "trigger_function_stats": []
+}

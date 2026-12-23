@@ -93,10 +93,17 @@ missing object.
 | B7 webhook storm, 50 events × 10 deliveries | `tests/integration/db/billing.test.ts` | CI |
 | B9 recovery through ordinary dispatch, no cron | `tests/integration/jobs/liveness.test.ts` | CI |
 | B10 hanging print, Chromium killed, `/tmp` full | `tests/integration/chaos/deadline.test.ts` | CI |
+| R-1 recovery isolation: T1 to T21 of the specification and the ownership checks (Option A) | `tests/integration/jobs/recovery-isolation.test.ts`, `tests/unit/migration-3920-static.test.ts` | CI |
 | B1 30-minute soak with random retryable faults | `tests/soak/b1-soak.test.ts` | manual |
 | B8 generation storm, 100 organisations × 5 requests | `tests/soak/b8-generation-storm.test.ts` | manual |
 | B11 export at the size cap | `tests/soak/b11-export-cap.test.ts` | manual |
 | B12 billing at 5,000 organisations | `tests/soak/b12-billing-scale.test.ts` | manual |
+
+`assertJobInvariants(orgs, { beforeSweep: true })` allows one temporary state, and only for a job recorded in
+`app.job_recovery_failures`: its credit is still held and its generation still open. Every check after a sweep uses
+the strict default. R-1 timing is manual: `M7_MIGRATION=1 npx vitest run --project migration
+tests/migration/perf-r1-recovery.test.ts` (claim, recovery, sweep) and, with `M7_PERF_R1=1`, `perf-rev3.test.ts`
+(the credit operations), after `scripts/m7-template.sh`.
 
 The manual scenarios form the `soak` Vitest project, which only runs with `SOAK=1`
 (`SOAK=1 npx vitest run --project soak tests/soak/<file>`). In GitHub they run only from the

@@ -21,27 +21,46 @@ after its lease expired cannot commit: completion and `commit_generation` check 
 `LEASE_EXPIRED`), so a job is
 never recovered twice.
 
-**When a recovery pass fails.** A recovery pass is one database transaction, and neither reaper
-(`claim_jobs` inline, `reap_expired_leases` from the tick) isolates errors per job:
+**When one job cannot be recovered (R-1, migration 3920).** Each expired job, and each expired
+reservation in the sweep, is handled on its own. What happens depends on the error:
 
-- If one expired job raises an error, the whole pass is rolled back. The other expired jobs in it,
-  of every organisation, stay `running`, and any credits they hold stay held.
-- In `claim_jobs` the claim fails as well, so the drain ends without taking new work.
-- Expired jobs are taken oldest first, so a later pass can meet the same job and fail again. If
-  the cause persists, recovery can stay blocked until the cause is removed.
-- A job that is only locked by another transaction is different: it is skipped, and a later
-  successful pass takes it.
-
-The effect is the same for every error, but its status depends on the cause:
-
-| Cause | Status | What to do |
+| Cause | Effect | What to do |
 |---|---|---|
-| Genuine `LOT_DRIFT` (`PL001`) | **Approved behaviour** (D-R3-3, Option A): an integrity incident that may stop batch processing for every organisation. Not a defect and not part of R-1 | Incident procedure in `docs/operations/credit-lots.md` |
-| Any other error, for example a missing balance row (`NOT_FOUND`) or a malformed payload (an identifier that is not a valid UUID) | **Known limitation R-1, open.** Not covered by D-R3-3 | Do not edit job or credit rows by hand; report to the owner |
+| Genuine `LOT_DRIFT` (`PL001`) | **Approved behaviour** (D-R3-3, Option A): the whole pass, and in `claim_jobs` the claim, stops for every organisation, and nothing is changed | Incident procedure in `docs/operations/credit-lots.md` |
+| Database-wide faults (missing function, permission, disk, timeout) and any unknown error | The whole pass stops and no job is ended | Fix the cause; the next pass continues |
+| Lock conflicts | The job is skipped, without using an attempt | Nothing; a later pass takes it |
+| The job's own data: an unreadable id, a missing balance row, another refused credit release, or a named record that does not belong to the job | Only that job is ended (`dead`, `RECOVERY_FAILED`) and recorded in `app.job_recovery_failures`. The others continue | The procedure below |
 
-R-1 was reproduced locally with an injected fault (a missing balance row). No automated test
-covers isolation between jobs, and the cron tick has never run on a hosted environment. No
-correction of R-1 is authorised.
+Before recovery changes anything, it checks that the generation, PDF export or data request named by the
+payload belongs to the job (owner decision, Option A of 23 December 2026). If it does not, the record is not
+touched and the job is recorded with the code `JT001`.
+
+**A held credit stays held.** The generation stays open, so the customer sees it as in progress and cannot
+repeat it without a credit. The sweep returns the credit once, after the reservation expires (normally about
+30 minutes), and closes the generation. If the sweep cannot return it, the reservation is recorded and tried
+again on every sweep.
+
+**Procedure for `RECOVERY_FAILURES`:**
+
+1. Read the entry in the health report: type, id, kind, code, count and times. It holds no messages or content.
+2. Find the cause. `22P02` is an unreadable id; `JT001` a missing record or one that is not this job's; `P0002` a
+   missing row, such as the credit balance; `P0001` a refused credit operation. Do not change credit rows by hand;
+   report those to the owner.
+3. For a job, compare its payload with the real link (`generation_jobs.job_id` or `pif_exports.job_id`) and its
+   organisation. **Correct the payload before any requeue.** `requeue_job`, `cancel_job`, `claim_jobs` and a worker's
+   own failure report still find the record from the payload and do not make the ownership check.
+4. Requeue with `requeue_job` (§4), or leave the job ended.
+
+Do not call `release_reservation` by hand for such a job: it returns the credit but does not close the generation,
+which then stays "in progress". Let the sweep return the credit; it closes the generation too. The same can remain if
+a generation is not linked to the credit held for its version (`reservation_id` empty). No current code path creates
+that state; report it.
+
+A data export with an unreadable or foreign id leaves its request open, because that table has no link to the
+job. The organisation cannot request another export until staff correct it.
+
+Not covered by R-1 (deferred, owner decision Q5): `claim_jobs` ends a *queued* generation job with an unreadable
+id as `INVALID_PAYLOAD`, but leaves a generation without a held credit open.
 
 ## 2. Queue health
 
@@ -51,10 +70,11 @@ warning code for each non-empty section:
 | Section | Warning | Meaning | First action |
 |---|---|---|---|
 | `oldest_due` older than 600 s | `QUEUE_BACKLOG` | Due work is not being drained. | Check that the cron tick runs and that `/api/jobs/run` answers; drain once by calling the tick. |
-| `running_past_lease` | `LEASE_OVERDUE` | A lease expired and nothing has reaped it yet. | The next successful claim or tick reaps it. If it persists, check that the tick runs, then look in the logs for `claim_failed` and for `tick_step_failed` with step `reaped`: one job may be blocking every pass. For `PL001` (`LOT_DRIFT`) follow the incident procedure in `docs/operations/credit-lots.md`; for any other error see R-1 in §1. Do not edit job or credit rows by hand. |
+| `running_past_lease` | `LEASE_OVERDUE` | A lease expired and nothing has reaped it yet. | The next successful claim or tick reaps it. If it persists, check that the tick runs, then look in the logs for `claim_failed` and for `tick_step_failed` with step `reaped`: `PL001` (`LOT_DRIFT`) or a database-wide fault may be stopping every pass (§1). For `PL001` follow the incident procedure in `docs/operations/credit-lots.md`. Do not edit job or credit rows by hand. |
 | `dead_24h` | `JOBS_DEAD_24H` | Jobs that used up their attempts or failed permanently. | Read the error code; see §4. `INVALID_PAYLOAD` on a `pif_generation` job with no generation record means code enqueued it wrongly: fix the code; do not requeue. |
 | `held_reservations_over_30m` | `RESERVATIONS_HELD_30M` | A credit reservation is held longer than expected. | If its job is queued or running, wait (D56 refuses release); otherwise the reservation sweep releases it. |
 | `awaiting_scan_over_review` | `SCAN_REVIEW_DUE` | An upload has waited more than `SCAN_REVIEW_DAYS` (7) for a scanner (D57). | Check the scanner; the file stays in quarantine and the customer sees "waiting for a malware scan". |
+| `recovery_failures` | `RECOVERY_FAILURES` | Credits that the sweep could not return (first, however old, while held) and jobs that recovery ended in the last 24 hours. At most 50 entries. | The procedure in §1. |
 | `retried_24h` | none | Retry counts per kind and code, for trends. | None. |
 
 ## 3. Switches (rollback without a migration)

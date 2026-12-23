@@ -782,8 +782,10 @@ The owner approved integration by pull request with merge commits only: no squas
 
 Hosted verification of GHSA-4f2j-f7g9-g3gf, GHSA-ccxq-p9j9-rxm5 and GHSA-v7pf-f7p7-pj9g (condition C-6 of the Batch 2C-0d review) is **outstanding**, because no hosted environment exists. A clean `npm audit` or a green CI run does not change any of these statuses.
 
-**R-1, job-recovery isolation (open; no register ID).** Neither lease reaper isolates errors per job, so one expired job that raises an error rolls back the whole recovery pass for every organisation, and in `claim_jobs` the claim too (`docs/operations/jobs.md` §1). Two cases must be kept apart:
-- **Genuine `LOT_DRIFT` (`PL001`): approved behaviour, not part of R-1.** It is an integrity incident, and the shared stop is accepted under D-R3-3, Option A. D-R3-3 and its incident procedure are unchanged.
-- **Every other error: R-1, open.** Examples are a missing balance row (`NOT_FOUND`) and a malformed payload (an identifier that is not a valid UUID). D-R3-3 does not cover these, and no decision accepts the shared stop for them.
+**R-1, job-recovery isolation (no register ID; specification approved 23 December 2026; implemented on a branch, not merged, awaiting owner review).** Before migration 3920, one expired job that raised an error rolled back the whole recovery pass for every organisation, and in `claim_jobs` the claim too. Now only that job is ended and recorded.
+- **Approved by the owner:** the specification and decisions Q1 to Q5, and Option A (recovery first checks that the record named by a job belongs to it). Record: `docs/reviews/r1-job-isolation-owner-decisions.md`. Implementation and results: `docs/reviews/r1-job-isolation-implementation-report.md`.
+- **Unchanged:** a genuine `LOT_DRIFT` (`PL001`) still stops the whole pass. D-R3-3 and its incident procedure stand; Q1 only allows the recovery and sweep functions to be changed around it.
+- **Deferred (Q5):** `claim_jobs` ends a queued generation job with an unreadable id, but leaves a generation without a held credit open.
+- **Recorded separately, not part of R-1:** `requeue_job`, `cancel_job`, `claim_jobs` and a worker's own failure report still find the record from the payload without an ownership check. No code path that writes such a payload is known. Any change needs its own authorisation.
 
-Any correction of R-1 needs its own specification and owner approval, and must keep the `LOT_DRIFT` stop unless the owner changes D-R3-3. R-1 is not R-01 (backups).
+R-1 is not R-01 (backups).
