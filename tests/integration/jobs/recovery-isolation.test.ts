@@ -680,6 +680,71 @@ describe('faults that are not the job’s', { timeout: 60_000 }, () => {
     await isolated(bad.jobId, '22P02');
   });
 
+  it('a sweep failure that cannot be recorded does not stop the sweep; PL001 and database faults still do', async () => {
+    const held = async (label: string, expiredAt: string) => {
+      const g = await generation(await newUser(label));
+      await sql(`update public.jobs set status = 'dead', dead_at = app.now() where id = $1`, [g.jobId]);
+      const r = await reservationOf(g);
+      await sql(`update public.credit_reservations set expires_at = $2 where id = $1`, [r.id, expiredAt]);
+      return { ...g, reservation: r.id };
+    };
+    // A comes first in the pass, and its release fails. B is another organisation, and sound.
+    const a = await held('R1 unrecorded A', '1990-01-01');
+    const b = await held('R1 unrecorded B', '1991-01-01');
+    const repair = await removeBalance(a.u.orgId);
+    undo.push(repair);
+    const [beforeA, beforeB] = [await orgState(a.u.orgId), await orgState(b.u.orgId)];
+    await inTx(async (c) => {
+      const notices: string[] = [];
+      const listen = (n: { message?: string }) => notices.push(n.message ?? '');
+      c.on('notice', listen);
+      const recordingFails = (code: string) =>
+        c.query(
+          `create or replace function app.r1_fail() returns trigger language plpgsql as $f$
+           begin raise exception '${SECRET}' using errcode = '${code}', detail = 'r1 detail', hint = 'r1 hint'; end; $f$`,
+        );
+      await recordingFails('23514');
+      await c.query(
+        `create trigger r1_fail before insert on app.job_recovery_failures for each row execute function app.r1_fail()`,
+      );
+      for (const code of ['23514', '40P01', '40001', '55P03']) {
+        await recordingFails(code);
+        notices.length = 0;
+        await c.query('savepoint call');
+        expect((await c.query(`select public.sweep_expired_reservations() as n`)).rows[0].n, code).toBe(1);
+        expect(await orgState(a.u.orgId, c), code).toEqual(beforeA);
+        const r = await c.query(`select status::text from public.credit_reservations where id = $1`, [b.reservation]);
+        expect(r.rows[0].status, code).toBe('released');
+        const f = await c.query(`select 1 from app.job_recovery_failures where subject_id = $1`, [a.reservation]);
+        expect(f.rowCount, code).toBe(0);
+        // Refused data is reported by id and code only. A lock conflict is silent, as elsewhere.
+        expect(notices, code).toEqual(code === '23514' ? [expect.stringContaining(a.reservation)] : []);
+        expect(notices.join()).not.toContain(SECRET);
+        await c.query('rollback to savepoint call');
+      }
+      for (const code of ['PL001', '53100', '42501', '57014', 'XX000']) {
+        await recordingFails(code);
+        await c.query('savepoint call');
+        expect(await pgError(c.query(`select public.sweep_expired_reservations()`)), code).toMatchObject({
+          code,
+          message: SECRET,
+          detail: 'r1 detail',
+          hint: 'r1 hint',
+        });
+        await c.query('rollback to savepoint call');
+        expect(await orgState(b.u.orgId, c), code).toEqual(beforeB);
+      }
+      c.off('notice', listen);
+    });
+    // Without the fault: B gets its credit back and A is recorded; A's credit returns once the cause is corrected.
+    expect(await sweep()).toBe(1);
+    expect(await failures(a.reservation)).toEqual([expect.objectContaining({ sqlstate: 'P0002', occurrences: 1 })]);
+    undo.length = 0;
+    await repair();
+    expect(await sweep()).toBe(1);
+    await assertJobInvariants([a.u.orgId, b.u.orgId]);
+  });
+
   it('the error rules are a closed list', async () => {
     const action = async (s: string | null) =>
       (await one<{ a: string }>(`select app.recovery_error_action($1) as a`, [s])).a;
@@ -793,6 +858,89 @@ describe('T19, Option A: the record named by a job must belong to it', { timeout
       await isolated(wrong, 'JT001');
     }
   });
+
+  // The job link matches here, so only the organisation comparison can refuse the record.
+  for (const kind of ['generation', 'PDF export'])
+    for (const last of [true, false])
+      it(`${kind}, ${last ? 'last attempt' : 'attempts left'}: a record linked to the job but of another organisation is not touched`, async () => {
+        const a = await newUser('R1 organisation only A');
+        const b = await make[kind]('R1 organisation only B');
+        await expire(b.jobId, { last });
+        await sql(`update public.jobs set organisation_id = $2 where id = $1`, [b.jobId, a.orgId]);
+        const link = await one(
+          `select t.job_id = j.id as linked, t.organisation_id = j.organisation_id as same_organisation
+             from ${recordStatus[kind]} t, public.jobs j where t.id = $1 and j.id = $2`,
+          [b.targetId, b.jobId],
+        );
+        expect(link).toEqual({ linked: true, same_organisation: false });
+        const before = await orgState(b.u.orgId);
+        const healthy = await healthyJob((await newUser('R1 organisation only C')).orgId, kindName(), 'expired');
+        await reap();
+        expect(await orgState(b.u.orgId)).toEqual(before);
+        await isolated(b.jobId, 'JT001');
+        expect((await failures(b.jobId))[0].organisation_id).toBe(a.orgId);
+        expect((await job(healthy)).status).toBe('retry_scheduled');
+      });
+
+  // Another session changes and commits the payload after the ownership check and before the job is locked.
+  for (const kind of ['generation', 'PDF export'])
+    it(`${kind}: a payload changed during recovery is detected; the record it now names is not touched`, async () => {
+      const a = await make[kind]('R1 changed payload A');
+      const b = await make[kind]('R1 changed payload B');
+      const healthy = await healthyJob((await newUser('R1 changed payload C')).orgId, kindName(), 'expired');
+      await expire(a.jobId);
+      const before = await orgState(b.u.orgId);
+      const gate = Math.floor(Math.random() * 2 ** 31);
+      const other = await pool.connect();
+      try {
+        await other.query(`select pg_advisory_lock($1)`, [gate]);
+        await inTx(async (c) => {
+          await c.query(`alter function app.recovery_target_owned(public.jobs) rename to r1_owned`);
+          await c.query(
+            `create function app.recovery_target_owned(j public.jobs) returns boolean
+             language plpgsql security definer set search_path = '' as $f$
+             declare v boolean := app.r1_owned(j);
+             begin perform pg_catalog.pg_advisory_xact_lock(${gate}); return v; end; $f$`,
+          );
+          const { pid } = (await c.query(`select pg_backend_pid() as pid`)).rows[0];
+          const pass = c.query(`select public.reap_expired_leases() as n`);
+          pass.catch(() => {}); // awaited below
+          await expect
+            .poll(
+              async () =>
+                (
+                  await one<{ w: boolean }>(
+                    `select exists (select 1 from pg_locks where pid = $1 and locktype = 'advisory' and not granted) as w`,
+                    [pid],
+                  )
+                ).w,
+              { timeout: 10_000 },
+            )
+            .toBe(true);
+          await setPayload(a.jobId, { [a.key]: b.targetId });
+          await other.query(`select pg_advisory_unlock($1)`, [gate]);
+          expect((await pass).rows[0].n).toBe(1); // the healthy job only
+          expect(await orgState(b.u.orgId, c)).toEqual(before);
+          const left = await c.query(
+            `select id, status::text, attempts from public.jobs where id = any($1) order by status::text`,
+            [[a.jobId, healthy]],
+          );
+          expect(left.rows).toEqual([
+            { id: healthy, status: 'retry_scheduled', attempts: 1 },
+            { id: a.jobId, status: 'running', attempts: 3 },
+          ]);
+          const f = await c.query(`select 1 from app.job_recovery_failures where subject_id = $1`, [a.jobId]);
+          expect(f.rowCount).toBe(0);
+        });
+      } finally {
+        await other.query(`select pg_advisory_unlock_all()`);
+        other.release();
+      }
+      // The next pass checks the changed payload from the start, and refuses it.
+      await reap();
+      await isolated(a.jobId, 'JT001');
+      expect(await orgState(b.u.orgId)).toEqual(before);
+    });
 
   it('data export: a data request of another kind is not touched', async () => {
     const u = await newUser('R1 closure');

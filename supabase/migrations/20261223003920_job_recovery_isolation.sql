@@ -82,8 +82,11 @@ revoke all on function app.recovery_target_owned(public.jobs) from public, anon,
 -- ---------------------------------------------------------------------------
 -- Ends one job that recovery cannot process, and records it
 -- ---------------------------------------------------------------------------
--- Finds related rows by their link to the job, never by the payload. Never waits for a lock. Never touches a
--- balance, reservation, allowance, lot or ledger row. Returns false when the job is left for the next pass.
+-- Finds related rows by their link to the job, never by the payload. Never touches a balance, reservation,
+-- allowance, lot or ledger row. Returns false when the job is left for the next pass.
+-- Locks: a generation job, job or export that is busy is never waited for (skip locked). Saving the failure
+-- record can wait: for the organisation's row (foreign key check) while another transaction holds it for update,
+-- or for the same failure record while another pass writes it. The caller's lock and statement timeouts apply.
 create function app.dead_letter_unrecoverable(p_job uuid, p_sqlstate text) returns boolean
 language plpgsql security definer set search_path = ''
 as $$
@@ -245,7 +248,8 @@ begin
      order by cr.expires_at, cr.id
   loop
     begin -- subtransaction: this reservation only
-      -- Loops over many organisations: never wait while holding locks; a busy one is swept next run.
+      -- Loops over many organisations: a busy balance or generation job is not waited for, but swept next run.
+      -- Writes with a foreign key (ledger, failure record) can still wait for a locked organisation row.
       perform 1 from public.credit_balances where organisation_id = r.organisation_id for update skip locked;
       if not found then
         if not exists (select 1 from public.credit_balances where organisation_id = r.organisation_id) then
@@ -271,11 +275,22 @@ begin
         when 'stop' then raise; -- PL001 and database-wide faults stop the whole sweep
         when 'isolate' then
           -- The credit stays held. It is tried again on every sweep, so it recovers once the cause is corrected.
-          insert into app.job_recovery_failures (subject_type, subject_id, organisation_id, stage, sqlstate)
-          values ('reservation', r.id, r.organisation_id, 'reservation_sweep', v_state)
-          on conflict (subject_type, subject_id) do update
-             set sqlstate = excluded.sqlstate, occurrences = app.job_recovery_failures.occurrences + 1,
-                 last_seen_at = excluded.last_seen_at;
+          begin -- subtransaction: a record that cannot be saved must not stop the sweep of the others
+            insert into app.job_recovery_failures (subject_type, subject_id, organisation_id, stage, sqlstate)
+            values ('reservation', r.id, r.organisation_id, 'reservation_sweep', v_state)
+            on conflict (subject_type, subject_id) do update
+               set sqlstate = excluded.sqlstate, occurrences = app.job_recovery_failures.occurrences + 1,
+                   last_seen_at = excluded.last_seen_at;
+          exception when others then
+            get stacked diagnostics v_state = returned_sqlstate;
+            case app.recovery_error_action(v_state)
+              when 'stop' then raise; -- the same rules: PL001 and database-wide faults stop the whole sweep
+              when 'isolate' then
+                -- Identifier and code only: the message can repeat a stored value.
+                raise warning 'reservation sweep: failure of % could not be recorded (error code %)', r.id, v_state;
+              else null;
+            end case;
+          end;
         else null;
       end case;
     end;
