@@ -178,17 +178,25 @@ beforeAll(async () => {
     [A.orgId, recordId, `${A.orgId}/${randomUUID()}.pdf`, hash('cpsr-bytes')],
   );
   await pool.query(`update public.pif_records set cpsr_status = 'uploaded_declared_signed' where id = $1`, [recordId]);
-  // AI output may never be stored against a CPSR (D24), so the extraction uses a supplier specification.
+  // An extraction from before ADR 0003 Amendment 1 to §3 (new ones are refused by the guards).
   const spec = await one<{ id: string }>(
     `insert into public.pif_documents (organisation_id, pif_record_id, kind, storage_bucket, storage_path, original_filename, mime_type, size_bytes, sha256, status)
      values ($1, $2, 'supplier_spec', 'documents', $3, 'spec.pdf', 'application/pdf', 100, $4, 'available') returning id`,
     [A.orgId, recordId, `${A.orgId}/${randomUUID()}.pdf`, hash('spec-bytes')],
   );
-  await pool.query(
-    `insert into public.document_extractions (organisation_id, document_id, engine, model, prompt_version, input_sha256, output)
-     values ($1, $2, 'document_extraction', 'test-model', 'v1', $3, '{}')`,
-    [A.orgId, spec.id, hash('in')],
-  );
+  const legacy = await pool.connect();
+  try {
+    await legacy.query('begin');
+    await legacy.query('set local session_replication_role = replica');
+    await legacy.query(
+      `insert into public.document_extractions (organisation_id, document_id, engine, model, prompt_version, input_sha256, output)
+       values ($1, $2, 'document_extraction', 'test-model', 'v1', $3, '{}')`,
+      [A.orgId, spec.id, hash('in')],
+    );
+    await legacy.query('commit');
+  } finally {
+    legacy.release();
+  }
   const r = await requestGen(A, recordId, 'c1', 'm1', { docs: [doc.id] });
   const pdfId = await runGeneration(r.generation_job_id as string);
   await svc('request_pif_export', [A.orgId, A.userId, pdfId]);
@@ -200,7 +208,12 @@ beforeAll(async () => {
     `insert into public.organisation_invitations (organisation_id, email, role, token_hash, expires_at) values ($1, 'x@example.test', 'editor', $2, now() + interval '7 days')`,
     [A.orgId, hash(randomUUID())],
   );
-  await svc('record_ai_consent', [A.orgId, A.userId, 'general_documents', 'ai-notice-v1']);
+  // A consent from before ADR 0003 Amendment 1 to §3 (new ones are refused).
+  await pool.query(
+    `insert into public.organisation_ai_consents (organisation_id, scope, disclosure_version, accepted_by)
+     values ($1, 'general_documents', 'ai-notice-v1', $2)`,
+    [A.orgId, A.userId],
+  );
   await pool.query(
     `insert into public.ai_suggestions (organisation_id, pif_record_id, engine, target, target_step, target_field, label, proposed)
      values ($1, $2, 'document_extraction', 'section_field', 1, 'brand', 'Brand', '"Fixture brand"')`,

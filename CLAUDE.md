@@ -1,7 +1,7 @@
 # PIF STUDIO — MASTER CLAUDE CODE PROJECT INSTRUCTIONS
 
 **Project:** PIF Studio
-**Product category:** AI-powered cosmetics documentation SaaS
+**Product category:** Cosmetics documentation SaaS
 **Target markets:** Great Britain, Northern Ireland and European Union
 **Business model:** Monthly and annual subscriptions + additional PIF credits
 **Development approach:** Secure, modular, scalable SaaS
@@ -25,7 +25,7 @@ Act as principal software architect, senior full-stack developer, AI engineer, d
 
 ## 2. Product vision
 
-A simple, affordable AI-assisted cosmetics documentation platform. Customers can: create a free account; create product records; enter ingredient and formulation data; upload supplier documents and evidence; use AI to extract and organise information; prepare structured PIF documentation; review missing information; purchase a subscription; generate professional PDFs using credits; store and manage PIF files online; download existing documents without extra charge; buy extra PIF generation credits.
+A simple, affordable cosmetics documentation platform. Customers can: create a free account; create product records; enter ingredient and formulation data; upload supplier documents and evidence; prepare structured PIF documentation; review missing information; purchase a subscription; generate professional PDFs using credits; store and manage PIF files online; download existing documents without extra charge; buy extra PIF generation credits.
 
 Audience: independent cosmetics businesses, handmade producers, skincare brands, manufacturers and private-label businesses.
 
@@ -53,6 +53,8 @@ Audience: independent cosmetics businesses, handmade producers, skincare brands,
 
 **Legacy monthly subscription — £2.00/month:** 5 PIF generation credits every billing month; free cloud storage; product management; formulation records; AI-assisted preparation (fair use); completeness checks; PDF downloads of previously generated PIFs; document history; dashboard.
 
+> The legacy descriptions mention AI-assisted preparation. No AI feature is available (ADR 0003, Amendment 1 to §3); do not advertise it.
+
 **Legacy annual subscription — £18.00/year:** 5 credits every monthly allowance period (60 over 12 months, distributed monthly — never 60 up front); all monthly features; free storage; additional credit purchases.
 
 **Additional credits (one-time; unchanged, D64-C):**
@@ -78,7 +80,7 @@ Two completely separate balances.
 
 Free customers have no allowance and use purchased credits only.
 
-**C. Consumption priority.** 1) check entitlement; 2) subscription credit first; 3) else purchased credit; 4) else offer credit purchase; 5) never deduct before generation is successfully committed; 6) prevent concurrent double consumption. On failure: restore reserved credit, record the failure, allow retry without charging again. Use transactions and idempotency. Never trust frontend balances. **Charging (ADR 0003):** the only chargeable event is generating the final PIF PDF for a **new major version** (1 credit). Free: drafts, saving incomplete records, editing, uploads (including CPSRs), completeness checks, draft previews, downloads, technical-error corrections and re-renders, and **minor revisions**. AI help is included within fair-use limits. Material vs minor is decided by the deterministic, versioned materiality rules (`docs/billing/credit-engine.md` §5.2). Material means product identity, ingredients and concentrations, manufacturer or site, RP legal identity, or claim categories. Document changes are always minor. **Corrections** of spelling and data-entry errors in material fields are free (automatic spelling rule or a declaration with a reason, ADR 0004). Only actual product or regulatory-identity changes cost a credit, after an itemised review and explicit confirmation. Never charge for ordinary document management. Credit rules are deterministic and server-side, never AI.
+**C. Consumption priority.** 1) check entitlement; 2) subscription credit first; 3) else purchased credit; 4) else offer credit purchase; 5) never deduct before generation is successfully committed; 6) prevent concurrent double consumption. On failure: restore reserved credit, record the failure, allow retry without charging again. Use transactions and idempotency. Never trust frontend balances. **Charging (ADR 0003):** the only chargeable event is generating the final PIF PDF for a **new major version** (1 credit). Free: drafts, saving incomplete records, editing, uploads (including CPSRs), completeness checks, draft previews, downloads, technical-error corrections and re-renders, and **minor revisions**. No AI feature is available (§7). Material vs minor is decided by the deterministic, versioned materiality rules (`docs/billing/credit-engine.md` §5.2). Material means product identity, ingredients and concentrations, manufacturer or site, RP legal identity, or claim categories. Document changes are always minor. **Corrections** of spelling and data-entry errors in material fields are free (automatic spelling rule or a declaration with a reason, ADR 0004). Only actual product or regulatory-identity changes cost a credit, after an itemised review and explicit confirmation. Never charge for ordinary document management. Credit rules are deterministic and server-side, never AI.
 
 **D. Immutable ledger** recording organisation, user, type, source, quantity, balance before/after, Stripe reference, related PIF generation, timestamp, idempotency key. Types: subscription allocation, purchased allocation, PIF generation, reservation, release, refund, administrative adjustment. Users can never edit balances.
 
@@ -97,7 +99,7 @@ Free customers have no allowance and use purchased credits only.
 6. Claims and Declarations — claims, evidence, animal testing, declarations.
 7. Review and Generate — completeness, missing-document warnings, extracted-data review, preview, credit availability, payment/credit consumption, generate PDF.
 
-Supports save and resume, autosave, progress indicators, validation messages, secure uploads, human confirmation of AI-extracted data.
+Supports save and resume, autosave, progress indicators, validation messages, secure uploads.
 
 ## 6. Regulatory architecture
 
@@ -110,6 +112,10 @@ CPSR has Part A (safety information) and Part B (safety assessment). The assessm
 **Original documents (ADR 0003):** uploaded CPSRs and all originals are immutable: exact bytes, SHA-256, server upload date, source, and digital-signature metadata. Never modify, re-save or page-merge a CPSR or any signed PDF. Exports provide originals byte-identical (PIF package plus embedded attachments). Never issue a compliance certificate. The application prepares and organises documentation; it does not replace a Responsible Person, safety assessor or authority. Support the customer's obligation to keep the PIF accessible at the Responsible Person address; include the 10-year retention requirement in guidance. All regulatory templates and rules need qualified professional review before commercial launch.
 
 ## 7. AI architecture
+
+**Current policy (ADR 0003, Amendment 1 to §3): no customer document of any type, nothing extracted from one, and no protected formulation information (ingredient, INCI and trade names, CAS numbers, concentrations, functions, ingredient suppliers, formula versions, formulation notes and other formulation-related free text) may be sent to or processed by any AI provider, mock or live, in any environment, whatever consent exists.** Protection follows the content, not the field. No customer field is approved, there is no customer-facing AI, and stored suggestions cannot be accepted. Never add a route from the application to `lib/ai/run.ts` or a provider. Do not describe PIF Studio as AI-powered or AI-assisted. A future feature needs the amendment's conditions and separate owner approval. Controls: `docs/security/ai-data-processing.md` §1.
+
+> The rest of this section is the original brief, kept for the record. It is **superseded** wherever it conflicts with the policy above.
 
 Modular AI Core: A) Document Extraction, B) Ingredient Extraction, C) Product Information Assistant, D) Document Drafting Assistant, E) PIF Completeness Checker, F) Document Classification. Use the OpenAI API.
 
@@ -365,3 +371,4 @@ Work incrementally; inspect before modifying; don't rewrite working systems; kee
   - **The repository is private** (D85 carried out; verified 2026-12-22). **D86 is not implemented:** `main` is neither the default branch nor protected.
   - **R-1 is open** for job-recovery errors other than a genuine `LOT_DRIFT`, for example a missing balance row or a malformed payload: one such job can block recovery of the others (`docs/operations/jobs.md` §1). The shared stop on a genuine `LOT_DRIFT` is approved behaviour (D-R3-3, Option A), not part of R-1; D-R3-3 is unchanged.
   - Nothing is deployed. Switches stay **off**; Stage 2C-1 is not authorised; PIF Studio is **not production-ready**.
+- 2026-12-23: **AI processing prohibited and disconnected** (ADR 0003, Amendment 1 to §3; owner policy; formal adoption date to be recorded by the owner). Migration 3910 (guarded development rollback; 3900 stays reserved for OD-2b) makes every customer document ineligible and refuses AI runs, stored results, new consent, `ai_*` jobs and acceptance of stored suggestions, without changing any row (limits: `docs/security/ai-data-processing.md` §1). Pending suggestions can be rejected in the database only; no customer screen does so (D18). Assistant page, consent form, exclusion switch and provider wiring removed; the configuration is rejected on first use with AI on, in every environment (the server still starts; signing in, the dashboard and jobs fail); live evaluation blocked. D24 closed as superseded; D18 extended to stored AI data. Not merged; no hosted migration, deployment, live AI or live Stripe; credit rules, D37 and all switches unchanged. PIF Studio is **not production-ready**.

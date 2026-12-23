@@ -6,8 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { findAiAssertions } from '@/lib/ai/language';
 import { RULE_EXPLANATIONS, EXPLANATION_STATUS, LEGAL_BASIS } from '@/lib/ai/explanations';
-import { AI_DISCLOSURE_POINTS, AI_SCOPE_TEXT } from '@/lib/ai/disclosure';
-import { AI_MESSAGES } from '@/lib/ai/messages';
+import { AI_SCOPE_TITLES } from '@/lib/ai/disclosure';
 import {
   ALLOW as ALLOW_BASE,
   ALLOW_EXTENDED,
@@ -49,14 +48,12 @@ describe('AI regulatory wording corpus', () => {
 });
 
 describe('fixed AI-related wording asserts no status', () => {
-  it('explanations, disclosure text and assistant messages pass the detector', () => {
+  it('explanations and consent titles pass the detector', () => {
     const texts = [
       ...Object.values(RULE_EXPLANATIONS),
       EXPLANATION_STATUS,
       ...Object.values(LEGAL_BASIS),
-      ...AI_DISCLOSURE_POINTS,
-      ...Object.values(AI_SCOPE_TEXT).flatMap((s) => [s.title, s.body]),
-      ...Object.values(AI_MESSAGES),
+      ...Object.values(AI_SCOPE_TITLES),
     ];
     for (const t of texts) expect(findAiAssertions(t), t).toEqual([]);
   });

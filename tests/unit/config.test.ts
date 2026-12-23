@@ -27,37 +27,27 @@ describe('server configuration', () => {
     ).toBe(false);
   });
 
-  it('defaults to the mock AI provider with no live provider approved', () => {
-    const env = serverEnvSchema.parse(valid);
-    expect(env.AI_PROVIDER).toBe('mock');
-    expect(env.AI_LIVE_PROVIDER_APPROVED).toBe(false);
-  });
-
-  it('refuses the live AI provider without owner approval, a key and a model', () => {
-    const live = { ...valid, AI_EXTERNAL_PROCESSING_ENABLED: 'true', AI_PROVIDER: 'openai' };
-    expect(serverEnvSchema.safeParse(live).success).toBe(false);
-    expect(serverEnvSchema.safeParse({ ...live, OPENAI_API_KEY: 'sk-test', AI_MODEL_STANDARD: 'm' }).success).toBe(
-      false,
-    );
-    expect(
-      serverEnvSchema.safeParse({ ...live, AI_LIVE_PROVIDER_APPROVED: 'true', AI_MODEL_STANDARD: 'm' }).success,
-    ).toBe(false);
-    expect(
-      serverEnvSchema.safeParse({
-        ...live,
-        AI_LIVE_PROVIDER_APPROVED: 'true',
+  it('refuses to open AI in every environment, for the mock and the live provider', () => {
+    const attempts = [
+      { AI_EXTERNAL_PROCESSING_ENABLED: 'true' },
+      { AI_EXTERNAL_PROCESSING_ENABLED: 'true', AI_PROVIDER: 'mock' },
+      { AI_PROVIDER: 'openai' },
+      {
+        AI_EXTERNAL_PROCESSING_ENABLED: 'true',
+        AI_PROVIDER: 'openai',
+        AI_LIVE_PROVIDER_APPROVED: 'true', // the switch of the earlier policy: no effect
         OPENAI_API_KEY: 'sk-test',
         AI_MODEL_STANDARD: 'm',
-      }).success,
-    ).toBe(true);
-  });
-
-  it('refuses the mock provider with AI enabled in a Vercel production environment', () => {
-    const mock = { ...valid, AI_EXTERNAL_PROCESSING_ENABLED: 'true' };
-    expect(serverEnvSchema.safeParse(mock).success).toBe(true);
-    vi.stubEnv('VERCEL_ENV', 'production');
+      },
+    ];
     try {
-      expect(serverEnvSchema.safeParse(mock).success).toBe(false);
+      for (const target of [undefined, 'development', 'preview', 'production']) {
+        vi.stubEnv('VERCEL_ENV', target);
+        expect(serverEnvSchema.safeParse(valid).success, String(target)).toBe(true);
+        for (const a of attempts) {
+          expect(serverEnvSchema.safeParse({ ...valid, ...a }).success, `${target} ${JSON.stringify(a)}`).toBe(false);
+        }
+      }
     } finally {
       vi.unstubAllEnvs();
     }

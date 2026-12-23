@@ -79,6 +79,10 @@ All free; no credit paths are touched.
 
 ## Milestone 3 — AI Core
 
+**Superseded in part (ADR 0003, Amendment 1 to §3):** AI processing of customer documents and
+formulation information is prohibited, and the assistant built here has been removed. The plan below
+is kept as history.
+
 - AI consent disclosure and withdrawal UI.
 - `callStructured` with the privacy gates, `store: false`, budgets, cache and metering.
 - Engines A–F, the confirm UI and attributed quotations.
@@ -193,8 +197,9 @@ an open owner decision.
 
 Marketing and pricing pages (two customer routes; a clear "what's free" list), onboarding, emails,
 legal documents for review, SEO, consent-gated analytics, final data-transfer and AI
-processing register, and a production runbook. Requires the Platform Admin Console above. Tax collection and the production AI gate open
-**only** with professional confirmation and owner approval. **Production deploy only with explicit
+processing register, and a production runbook. Requires the Platform Admin Console above. Tax collection opens
+**only** with professional confirmation and owner approval. There is no AI gate to open: any future AI
+feature needs the conditions in ADR 0003, Amendment 1 to §3. **Production deploy only with explicit
 approval.**
 
 ## Later release

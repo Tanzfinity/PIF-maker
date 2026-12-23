@@ -1,8 +1,8 @@
 # PIF Studio
 
-AI-assisted cosmetics Product Information File (PIF) preparation and storage for Great Britain, Northern Ireland and the EU.
+Cosmetics Product Information File (PIF) preparation and storage for Great Britain, Northern Ireland and the EU.
 
-**Status (2026-12-22):** in development; not deployed and **not production-ready**. Milestones 1–5 are accepted, with later stages recorded in `CLAUDE.md` §20. Subscriptions and credits run in **Stripe test mode only**; there are no live payments. AI processing is disabled; only an in-process mock provider has run, on synthetic documents. Final PDF generation is switched off.
+**Status (2026-12-22):** in development; not deployed and **not production-ready**. Milestones 1–5 are accepted, with later stages recorded in `CLAUDE.md` §20. Subscriptions and credits run in **Stripe test mode only**; there are no live payments. There is no AI feature: AI processing of customer documents and formulation information is prohibited (ADR 0003, Amendment 1 to §3). Final PDF generation is switched off.
 
 ## Local development
 
@@ -12,7 +12,6 @@ Requires Node 22 and Docker. Everything runs against a local Supabase stack; no 
 npm ci
 npx supabase start          # applies supabase/migrations and supabase/seed.sql
 ./scripts/local-env.sh      # writes .env.local with local keys and random secrets (AI off)
-# LOCAL_AI_MOCK=true ./scripts/local-env.sh   # AI on with the in-process mock provider (synthetic data only)
 docker run -d --name pif-clamav -p 127.0.0.1:3310:3310 clamav/clamav:stable   # local scanner (dev/CI only)
 docker run -d --name pif-stripe-mock -p 127.0.0.1:12111:12111 stripe/stripe-mock:latest   # Stripe API mock (tests)
 npm run dev
