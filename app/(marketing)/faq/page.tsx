@@ -31,7 +31,7 @@ const FAQ: [string, string][] = [
   ],
   [
     'Is my data sent to an AI service?',
-    'Not today: the assistant is not switched on for real documents. When it is, it will only process documents for organisations that have given consent, and you can exclude individual documents.',
+    'No. PIF Studio has no AI features at present. Your documents and formulation information are not sent to any AI service.',
   ],
 ];
 

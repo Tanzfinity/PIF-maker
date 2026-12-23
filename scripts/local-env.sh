@@ -11,10 +11,8 @@ SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY
 APP_URL=http://localhost:3000
 JOBS_SIGNING_SECRET=$(openssl rand -hex 32)
 CRON_SECRET=$(openssl rand -hex 32)
-# AI stays off unless LOCAL_AI_MOCK=true: then the IN-PROCESS mock provider is used with synthetic
-# test documents (development and CI only; nothing leaves the machine; refused on Vercel production).
-AI_EXTERNAL_PROCESSING_ENABLED=${LOCAL_AI_MOCK:-false}
-AI_PROVIDER=mock
+# AI is prohibited in every environment (ADR 0003, Amendment 1 to §3); start-up refuses `true`.
+AI_EXTERNAL_PROCESSING_ENABLED=false
 TAX_MODE=off
 # Per-address auth throttling is generous locally: every test request comes from 127.0.0.1.
 RATE_LIMIT_AUTH_PER_IP=1000

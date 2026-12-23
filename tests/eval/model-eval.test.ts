@@ -3,14 +3,9 @@
  *
  *   AI_EVAL=1 npx vitest run --project eval                 # in-process mock (no network, no cost)
  *
- * A live comparison needs the owner's approval and is refused otherwise:
- *
- *   AI_EVAL=1 AI_EVAL_LIVE_APPROVED=true OPENAI_API_KEY=... \
- *   AI_EVAL_MODELS='[{"model":"<id>","inputMicroGbpPer1k":0,"outputMicroGbpPer1k":0}, ...]' \
- *   npx vitest run --project eval
- *
- * Only the SYNTHETIC documents in tests/fixtures/ai/eval are used. Requests are stateless
- * (store: false). The report is written to AI_EVAL_OUT (default: the system temp directory).
+ * Live providers are BLOCKED here (ADR 0003, Amendment 1 to §3). Only the SYNTHETIC documents in
+ * tests/fixtures/ai/eval are used; there is no database, file store or network access. The report
+ * is written to AI_EVAL_OUT (default: the system temp directory).
  */
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,7 +17,6 @@ import { extractDocumentText } from '@/lib/ai/text';
 import { verifyExtraction, verifyIngredients, verifySummary } from '@/lib/ai/verify';
 import { costMicroGbp } from '@/lib/ai/cost';
 import { mockProvider } from '@/lib/ai/providers/mock';
-import { openAiProvider } from '@/lib/ai/providers/openai';
 import type { AiProvider } from '@/lib/ai/providers/types';
 import { mean, scoreCase, type CaseScore, type Truth } from '@/lib/ai/eval/score';
 
@@ -32,13 +26,6 @@ const truth = JSON.parse(readFileSync(join(DIR, 'truth.json'), 'utf8')) as Recor
 type Candidate = { model: string; inputMicroGbpPer1k: number; outputMicroGbpPer1k: number; provider: AiProvider };
 
 function candidates(): Candidate[] {
-  if (process.env.AI_EVAL_LIVE_APPROVED === 'true') {
-    const key = process.env.OPENAI_API_KEY;
-    const list = JSON.parse(process.env.AI_EVAL_MODELS ?? '[]') as Omit<Candidate, 'provider'>[];
-    if (!key || list.length < 3) throw new Error('live evaluation needs OPENAI_API_KEY and at least three models');
-    const provider = openAiProvider(key);
-    return list.map((c) => ({ ...c, provider }));
-  }
   // Placeholder prices, as in .env.example (D26): the mock's numbers are simulated.
   return [{ model: 'mock-v1', inputMicroGbpPer1k: 100, outputMicroGbpPer1k: 400, provider: mockProvider() }];
 }

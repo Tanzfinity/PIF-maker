@@ -31,11 +31,6 @@ const FEATURES: { title: string; text: string; note?: string }[] = [
     text: 'Earlier versions are never overwritten. Download previously generated documents at no extra charge.',
   },
   {
-    title: 'AI-assisted preparation',
-    text: 'Help extracting and organising information from your documents, always shown for your confirmation and never used to decide safety or legal questions.',
-    note: 'Not yet switched on. It only runs with your organisation’s consent.',
-  },
-  {
     title: 'Teams',
     text: 'Owner, admin, editor and viewer roles for the people who work on your documentation.',
   },

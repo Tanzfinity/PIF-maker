@@ -551,7 +551,6 @@ test.describe('content security policy (report-only)', () => {
       `${pif}/7`,
       `${pif}/versions`,
       `${pif}/preview`,
-      `${pif}/assistant`,
     ];
     const seen = new Set<string>();
     const measured: string[] = [];

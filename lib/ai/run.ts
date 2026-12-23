@@ -1,7 +1,10 @@
 /**
- * The AI pipeline (docs/architecture/ai-core.md). One call = one task on one document, for one
- * explicitly selected organisation and actor. Order matters:
+ * The document AI pipeline of Milestone 3 (docs/architecture/ai-core.md). DISCONNECTED: ADR 0003,
+ * Amendment 1 to §3 prohibits AI processing of every customer document, so step 0 refuses every
+ * call before a document is looked up or read, and nothing in the application calls it. The
+ * database refuses independently (migration 3910). The later steps are kept as reference only.
  *
+ *  0. AI input policy (policy.ts)                             -> AI_PROHIBITED
  *  1. platform switch (AI_EXTERNAL_PROCESSING_ENABLED)        -> AI_DISABLED
  *  2. document belongs to the organisation and suits the task -> NOT_FOUND / DOCUMENT_INELIGIBLE
  *  3. database authorisation: role, consent for the scope and current disclosure version,
@@ -33,6 +36,7 @@ import {
   type VerifyStats,
 } from './verify';
 import type { AiScope } from './gate';
+import { decideAiInput } from './policy';
 
 export type AiLimits = {
   runs_per_month_free: number;
@@ -69,6 +73,7 @@ export type RunRequest = {
 };
 
 export type AiErrorCode =
+  | 'AI_PROHIBITED'
   | 'AI_DISABLED'
   | 'NOT_FOUND'
   | 'DOCUMENT_INELIGIBLE'
@@ -106,6 +111,7 @@ type DocRow = {
 };
 
 const AUTH_REASONS: Record<string, AiErrorCode> = {
+  AI_PROHIBITED: 'AI_PROHIBITED',
   NO_CONSENT: 'NO_CONSENT',
   CONSENT_OUTDATED: 'CONSENT_OUTDATED',
   SCOPE_MISMATCH: 'SCOPE_MISMATCH',
@@ -127,7 +133,7 @@ export async function runAiTask(deps: AiDeps, req: RunRequest): Promise<RunResul
   const event = async (
     outcome: string,
     scope: AiScope | null,
-    extra: { consent?: string; cacheHit?: boolean } = {},
+    extra: { consent?: string; cacheHit?: boolean; document?: string | null } = {},
   ) => {
     const { data, error } = await db.rpc('record_ai_event', {
       p_org: req.organisationId,
@@ -135,8 +141,8 @@ export async function runAiTask(deps: AiDeps, req: RunRequest): Promise<RunResul
       p_engine: task.id,
       p_scope: scope,
       p_outcome: outcome,
-      p_document: req.documentId,
-      p_record: req.recordId,
+      p_document: extra.document === undefined ? req.documentId : extra.document,
+      p_record: extra.document === undefined ? req.recordId : null,
       p_consent: extra.consent ?? null,
       p_cache_hit: extra.cacheHit ?? false,
     });
@@ -150,6 +156,14 @@ export async function runAiTask(deps: AiDeps, req: RunRequest): Promise<RunResul
   };
 
   try {
+    // 0. AI input policy: refused before the document is looked up, so neither its id nor the
+    // record's is verified, and neither is written to the event.
+    if (!decideAiInput({ source: 'document' }).allowed) {
+      await event('refused_ai_prohibited', null, { document: null });
+      aiLog('refused', { task: task.id, code: 'AI_PROHIBITED' });
+      return { ok: false, code: 'AI_PROHIBITED' };
+    }
+
     // 1. Platform switch.
     if (!settings.platformEnabled) return await refuse('AI_DISABLED', null);
 

@@ -53,8 +53,8 @@ jobs:
       - run: npm ci
       - name: Start local Supabase (migrations + seed, local only)
         run: npx supabase start -x realtime,imgproxy,edge-runtime,logflare,vector,supavisor,studio,postgres-meta
-      - name: Write local environment (AI via the in-process mock provider only)
-        run: LOCAL_AI_MOCK=true ./scripts/local-env.sh
+      - name: Write local environment (AI off)
+        run: ./scripts/local-env.sh
       - name: Wait for ClamAV
         run: |
           for i in $(seq 1 90); do

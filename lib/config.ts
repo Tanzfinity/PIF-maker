@@ -43,15 +43,12 @@ export const serverEnvSchema = z
     FREE_GENERATIONS_PER_RECORD_PER_DAY: int(10, 1, 1000),
     RESERVATION_MINUTES: int(30, 5, 24 * 60),
 
-    // AI privacy gate (ADR 0003). Off unless explicitly enabled.
+    // AI is prohibited for customer documents and formulation information, and no field is approved
+    // for it (ADR 0003, Amendment 1 to §3). Start-up is refused if either setting tries to open it,
+    // in every environment and for every provider. The remaining AI settings are kept for a
+    // possible future feature and have no effect.
     AI_EXTERNAL_PROCESSING_ENABLED: bool,
-    OPENAI_API_KEY: z.string().optional(),
-    // M3. `mock` answers from deterministic code on this server and sends nothing anywhere; it is
-    // for development and CI with synthetic documents only. `openai` is the live provider and is
-    // refused unless the owner has approved activation (D11) by setting AI_LIVE_PROVIDER_APPROVED.
     AI_PROVIDER: z.enum(['mock', 'openai']).default('mock'),
-    AI_LIVE_PROVIDER_APPROVED: bool,
-    // Model names and prices are not chosen yet (D26); required only by the live provider.
     AI_MODEL_STANDARD: z.string().max(100).optional(),
     AI_PRICE_INPUT_MICRO_GBP_PER_1K: int(100, 0, 1_000_000),
     AI_PRICE_OUTPUT_MICRO_GBP_PER_1K: int(400, 0, 1_000_000),
@@ -154,27 +151,18 @@ export const serverEnvSchema = z
         message: 'a single job must fit inside the drain budget',
       });
     }
-    if (env.AI_PROVIDER === 'openai') {
-      if (!env.AI_LIVE_PROVIDER_APPROVED) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['AI_PROVIDER'],
-          message: 'the live AI provider needs owner approval (AI_LIVE_PROVIDER_APPROVED, D11)',
-        });
-      }
-      if (!env.OPENAI_API_KEY) {
-        ctx.addIssue({ code: 'custom', path: ['OPENAI_API_KEY'], message: 'required by the live AI provider' });
-      }
-      if (!env.AI_MODEL_STANDARD) {
-        ctx.addIssue({ code: 'custom', path: ['AI_MODEL_STANDARD'], message: 'required by the live AI provider' });
-      }
+    if (env.AI_EXTERNAL_PROCESSING_ENABLED) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AI_EXTERNAL_PROCESSING_ENABLED'],
+        message: 'AI processing is prohibited in every environment (ADR 0003, Amendment 1 to §3)',
+      });
     }
-    // The mock provider produces simulated output: never in production.
-    if (env.AI_PROVIDER === 'mock' && env.AI_EXTERNAL_PROCESSING_ENABLED && process.env.VERCEL_ENV === 'production') {
+    if (env.AI_PROVIDER !== 'mock') {
       ctx.addIssue({
         code: 'custom',
         path: ['AI_PROVIDER'],
-        message: 'the mock AI provider is for development and CI only',
+        message: 'the live AI provider is disconnected (ADR 0003, Amendment 1 to §3)',
       });
     }
     // D4: hosted uploads stay quarantined until a hosted scanner is selected, configured and

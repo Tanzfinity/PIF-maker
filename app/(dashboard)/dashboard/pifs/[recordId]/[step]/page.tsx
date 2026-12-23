@@ -319,11 +319,6 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
 
         {/* Centre: the step itself. */}
         <div className="flex min-w-0 flex-col gap-5">
-          <p className="text-sm">
-            <Link className="text-plum-700 underline underline-offset-2" href={`/dashboard/pifs/${recordId}/assistant`}>
-              Assistant (optional): read your documents and propose values for review
-            </Link>
-          </p>
           {!canEdit && <ReadOnlyNotice />}
 
           {step <= 6 && (

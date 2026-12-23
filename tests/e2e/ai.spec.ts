@@ -1,7 +1,7 @@
 /**
- * Milestone 3 assistant flow. Runs ONLY with the in-process mock provider and synthetic fixture
- * documents (tests/fixtures/ai): no data leaves the machine and no paid service is called.
- * CI writes .env.local with AI_EXTERNAL_PROCESSING_ENABLED=true and AI_PROVIDER=mock.
+ * ADR 0003, Amendment 1 to §3, in the browser: there is no AI route, link, control or consent form
+ * for customers; a consent given before the amendment can be withdrawn; and a value accepted
+ * before it is still in the record. Synthetic data only.
  */
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -29,10 +29,8 @@ async function register(page: Page) {
   return rows[0].organisation_id as string;
 }
 
-test('assistant: consent, source-backed suggestions, human confirmation, exclusion and withdrawal', async ({
-  page,
-}) => {
-  test.setTimeout(180_000);
+test('no AI feature is reachable; earlier consent can be withdrawn; accepted values stay', async ({ page }) => {
+  test.setTimeout(120_000);
   const orgId = await register(page);
 
   await page
@@ -48,7 +46,6 @@ test('assistant: consent, source-backed suggestions, human confirmation, exclusi
   await expect(page).toHaveURL(/\/dashboard\/pifs\/[0-9a-f-]{36}\/1$/);
   const recordId = /pifs\/([0-9a-f-]{36})\//.exec(page.url())![1];
 
-  // Upload a synthetic supplier specification in step 3; it is scanned before it is available.
   await page.goto(`/dashboard/pifs/${recordId}/3`);
   const spec = page.getByTestId('documents-supplier_spec');
   await spec.getByLabel('Upload: file').setInputFiles({
@@ -59,79 +56,75 @@ test('assistant: consent, source-backed suggestions, human confirmation, exclusi
   await spec.getByRole('button', { name: 'Upload', exact: true }).click();
   await expect(spec.getByTestId('document-status')).toHaveText(/^Available/, { timeout: 60_000 });
 
-  // Without the organisation's agreement nothing is processed.
-  await page.goto(`/dashboard/pifs/${recordId}/assistant`);
-  const doc = page.getByTestId('ai-doc-supplier-spec.pdf');
-  await expect(doc).toContainText('Assistant may read');
-  await doc.getByRole('button', { name: 'Extract document information' }).click();
-  await expect(page.getByText('Your organisation has not agreed to AI processing')).toBeVisible();
-  expect(
-    (await db.query(`select count(*)::int as n from ai_suggestions where organisation_id = $1`, [orgId])).rows[0].n,
-  ).toBe(0);
+  // No AI control anywhere in the wizard, and the former assistant address does not exist.
+  for (const step of [1, 2, 3, 4, 5, 6, 7]) {
+    await page.goto(`/dashboard/pifs/${recordId}/${step}`);
+    await expect(page.locator('main')).not.toContainText(/assistant|\bAI\b/i);
+    await expect(page.locator('a[href*="assistant"]')).toHaveCount(0);
+  }
+  const res = await page.goto(`/dashboard/pifs/${recordId}/assistant`);
+  expect(res?.status()).toBe(404);
 
-  // An owner agrees for general documents only.
+  // Without an earlier consent, settings say nothing about AI and offer no way to agree.
   await page.goto('/dashboard/settings');
-  const general = page.getByTestId('consent-general_documents');
-  await general.getByRole('checkbox').check();
-  await general.getByRole('button', { name: 'Agree' }).click();
-  await expect(general.getByText(/^Agreed /)).toBeVisible();
-  await expect(page.getByTestId('consent-formulation_data').getByText('Not agreed')).toBeVisible();
+  await expect(page.locator('main')).not.toContainText(/assistant|\bAI\b/i);
+  await expect(page.getByRole('button', { name: 'Agree' })).toHaveCount(0);
 
-  await page.goto(`/dashboard/pifs/${recordId}/assistant`);
-  await page
-    .getByTestId('ai-doc-supplier-spec.pdf')
-    .getByRole('button', { name: 'Extract document information' })
-    .click();
-  await expect(page.getByText(/suggestions? ready for your review/)).toBeVisible();
-
-  // Each suggestion shows its source document, page and quote.
-  const manufacturer = page.getByTestId('suggestion').filter({ hasText: 'Manufacturer name' });
-  await expect(manufacturer).toContainText('Source: supplier-spec.pdf, page 2');
-  await expect(manufacturer).toContainText('Manufacturer: Example Manufacturing Ltd');
-
-  // A value that differs from what the customer typed is never overwritten without confirmation.
-  const name = page.getByTestId('suggestion').filter({ hasText: 'Product name' });
-  await expect(name).toContainText('Your record currently says: Rose Face Cream');
-  await name.getByRole('button', { name: 'Accept' }).click();
-  await expect(name.getByText('This field already has a value.', { exact: false })).toBeVisible();
-
-  // Accepting an empty field writes the confirmed value into the record.
-  await manufacturer.getByRole('button', { name: 'Accept' }).click();
-  await expect(page.getByTestId('accepted')).toContainText(
-    'Manufacturer name: AI-assisted, confirmed by your organisation',
+  // State from before the amendment: an active consent and an accepted value.
+  await db.query(
+    `insert into organisation_ai_consents (organisation_id, scope, disclosure_version, accepted_by)
+     select $1, 'general_documents', 'ai-disclosure-v1-draft', user_id from organisation_members where organisation_id = $1`,
+    [orgId],
   );
+  await db.query(
+    `update pif_sections set data = data || '{"manufacturer_name": "Example Manufacturing Ltd"}'
+      where pif_record_id = $1 and step = 2`,
+    [recordId],
+  );
+  await page.goto('/dashboard/settings');
+  await expect(page.getByTestId('ai-consent-status')).toContainText('AI processing is not available');
+  await expect(page.getByRole('button', { name: 'Agree' })).toHaveCount(0);
+  await page.getByTestId('consent-general_documents').getByRole('button', { name: 'Withdraw' }).click();
+  await expect(page.getByTestId('consent-general_documents')).toHaveCount(0);
+  expect(
+    (
+      await db.query(
+        `select count(*)::int as n from organisation_ai_consents where organisation_id = $1 and withdrawn_at is not null`,
+        [orgId],
+      )
+    ).rows[0].n,
+  ).toBe(1);
   await page.goto(`/dashboard/pifs/${recordId}/2`);
   await expect(page.getByTestId('step-form-2').getByLabel('Manufacturer', { exact: true })).toHaveValue(
     'Example Manufacturing Ltd',
   );
-  await page.goto(`/dashboard/pifs/${recordId}/1`);
-  await expect(page.getByTestId('step-form-1').getByLabel('Product name')).toHaveValue('Rose Face Cream');
 
-  // Excluding the document removes the assistant actions for it.
-  await page.goto(`/dashboard/pifs/${recordId}/assistant`);
-  const d2 = page.getByTestId('ai-doc-supplier-spec.pdf');
-  await d2.getByRole('button', { name: 'Exclude from AI processing' }).click();
-  await expect(d2).toContainText('Excluded from AI');
-  await expect(d2.getByRole('button', { name: 'Extract document information' })).toHaveCount(0);
-  await d2.getByRole('button', { name: 'Allow the assistant to read this document' }).click();
-  await expect(d2).toContainText('Assistant may read');
-
-  // Withdrawal takes effect at once.
-  await page.goto('/dashboard/settings');
-  await page.getByTestId('consent-general_documents').getByRole('button', { name: 'Withdraw' }).click();
-  await expect(page.getByTestId('consent-general_documents').getByText('Not agreed')).toBeVisible();
-  await page.goto(`/dashboard/pifs/${recordId}/assistant`);
-  await page
-    .getByTestId('ai-doc-supplier-spec.pdf')
-    .getByRole('button', { name: 'Extract document information' })
-    .click();
-  await expect(page.getByText('Your organisation has not agreed to AI processing')).toBeVisible();
-
-  // Usage is recorded without content; the mock provider is never an external service.
+  // Uploading and using the product processed nothing with AI.
   const { rows } = await db.query(
-    `select provider, outcome from ai_usage_events where organisation_id = $1 order by created_at`,
+    `select (select count(*)::int from document_extractions where organisation_id = $1) as extractions,
+            (select count(*)::int from ai_suggestions where organisation_id = $1) as suggestions,
+            (select count(*)::int from ai_usage_events where organisation_id = $1) as events`,
     [orgId],
   );
-  expect(rows.map((r) => r.outcome)).toEqual(['refused_no_consent', 'ok', 'refused_no_consent']);
-  expect(rows.every((r) => r.provider === 'mock' || r.provider === null)).toBe(true);
+  expect(rows[0]).toEqual({ extractions: 0, suggestions: 0, events: 0 });
+});
+
+test('public pages advertise no AI feature', async ({ page }) => {
+  for (const path of [
+    '/',
+    '/features',
+    '/how-it-works',
+    '/pricing',
+    '/about',
+    '/register',
+    '/uk-cosmetics-pif',
+    '/eu-cosmetics-pif',
+  ]) {
+    const res = await page.goto(path);
+    expect(res?.status(), path).toBe(200);
+    await expect(page.locator('body'), path).not.toContainText(/\bAI\b|AI-assisted|AI-powered|assistant/i);
+  }
+  await page.goto('/faq');
+  await page.getByText('Is my data sent to an AI service?').click();
+  await expect(page.getByText('PIF Studio has no AI features at present.', { exact: false })).toBeVisible();
 });

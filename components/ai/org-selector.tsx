@@ -9,8 +9,7 @@ export function OrgSelector({ memberships, selected }: { memberships: Membership
   return (
     <Card title="Working organisation">
       <p className="mb-3 text-sm text-muted">
-        You belong to several organisations. Everything you do, including the assistant, acts for the organisation you
-        choose here, with that organisation’s own consent and allowance.
+        You belong to several organisations. Everything you do acts for the organisation you choose here.
         {selected ? ` Currently: ${selected.organisationName}.` : ' No organisation is selected yet.'}
       </p>
       <ActionForm action={selectOrganisation} className="flex flex-wrap items-end gap-2" testId="org-selector">
