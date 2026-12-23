@@ -17,3 +17,40 @@ Q1 to Q5 are labels of the specification, not register IDs.
 | Q5 | Exclude the rare free-generation case: `claim_jobs` ends a generation job with an unreadable id but leaves a free generation open. Deferred, not fixed in R-1 |
 
 Migration number 3920 is approved for R-1. Number 3900 stays reserved for OD-2b.
+
+---
+
+## Additional decision, 23 December 2026: Option A, ownership check before recovery
+
+Approved by the owner on 23 December 2026, after the specification was compared with the merged code. It is an
+**approved clarification and an additional implementation constraint**. It does not change Q1 to Q5, and it does not
+authorise any change to the approved specification file, whose SHA-256 stays the one above.
+
+**The contradiction.** Section 6 of the specification says that the payload is never trusted to find another row, and
+test T19 requires that a payload naming another organisation's generation or export changes nothing there. Section 3
+isolates a job only when an error is raised. The existing functions, which R-1 must not change (`lock_job_ordered`,
+`fail_job_internal`, `on_job_dead`), find the record **from the payload**, and this case raises no error.
+
+**The observed mutation**, reproduced on a disposable local database with synthetic data at `3693000`. An expired job of
+organisation A named a record of organisation B:
+
+| Case | Effect on organisation B |
+|---|---|
+| Generation, A's last attempt | B's generation ended and its held credit released, while B's own job was still queued |
+| Generation, A has attempts left | B's running generation set back to queued |
+| PDF export, A's last attempt | B's export marked failed, while its job was still queued |
+
+**The approved rule.** Before any existing recovery operation can act, the new recovery function checks that the record
+named by the payload belongs to the job. The identities compared come from the stored job and the stored record, never
+from the payload.
+
+| Job kind | Required |
+|---|---|
+| Generation (`pif_generation`) | The generation exists, has the job's organisation, and its `job_id` is this job |
+| PDF export (`pif_export`) | The export exists, has the job's organisation, and its `job_id` is this job |
+| Data export (`data_export`) | The request exists, is a data export, and has the job's organisation. The table has no job link |
+
+**If the check fails:** only the offending job is ended and recorded, with the approved R-1 mechanism. The other
+organisation's records, jobs, credits and ledger are not touched. The pass continues, and `PL001` still stops it.
+
+Section 3 of the specification ("jobs are not inspected in advance") is therefore read with this one exception.
