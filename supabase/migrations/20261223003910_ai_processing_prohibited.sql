@@ -6,8 +6,10 @@
 --   1. every customer document is ineligible for AI (before: only CPSRs and generated PIFs);
 --   2. no AI run can be authorised or started, and no result can be stored;
 --   3. no new AI consent can be recorded (withdrawal stays available);
---   4. a stored AI suggestion can no longer be accepted (rejecting it stays available);
---   5. a job may name a customer document only if its kind is a known non-AI kind;
+--   4. a stored AI suggestion can no longer be accepted (the database function can still reject
+--      one, but no customer screen or action calls it: see D18);
+--   5. job kinds starting with `ai_` are refused, and a job of another kind may name a customer
+--      document in `document_id` or `document_ids` only if it is a known non-AI kind;
 --   6. new documents are marked AI-excluded, and customers can no longer switch that off.
 --
 -- What does NOT change: no row is updated or deleted. Accepted values in products, sections and
@@ -29,8 +31,11 @@ $$;
 comment on function app.ai_document_ineligible(uuid) is
   'ADR 0003 Amendment 1 to §3: no customer document may be processed by AI, whatever its kind.';
 
--- Jobs: only these non-AI kinds may name a document. Every other kind, including any AI job kind,
--- is refused when its payload names one, and AI kinds are refused altogether.
+-- Jobs. Kinds starting with `ai_` are refused altogether. Of the other kinds, only the
+-- three below may name a document; the rest are refused if the payload has a document in its
+-- top-level `document_id` (text) or `document_ids` (array), which is all app.job_document_ids reads.
+-- A document under another key or nested deeper is NOT recognised. This is a safeguard on known
+-- payload shapes, not proof that no job can refer to a document. The application has no AI handler.
 create or replace function app.guard_job_documents() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -99,7 +104,7 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- 4. Stored suggestions: reject only
+-- 4. Stored suggestions: reject only (in the database; no customer screen or action calls this)
 -- ---------------------------------------------------------------------------
 create or replace function public.decide_ai_suggestion(
   p_org uuid, p_actor uuid, p_suggestion uuid, p_accept boolean, p_replace_existing boolean default false,

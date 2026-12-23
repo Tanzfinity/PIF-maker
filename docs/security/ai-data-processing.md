@@ -18,11 +18,24 @@ formulation-related free text. It is protected wherever it is written.
 
 | Layer | What refuses |
 |---|---|
-| Configuration (`lib/config.ts`) | Start-up fails if `AI_EXTERNAL_PROCESSING_ENABLED` is true or `AI_PROVIDER` is not `mock`, in every environment |
+| Configuration (`lib/config.ts`) | The configuration is rejected if `AI_EXTERNAL_PROCESSING_ENABLED` is true or `AI_PROVIDER` is not `mock`, in every environment. It is checked when it is first read, **not when the server starts**: signing in, the dashboard, jobs and everything else that reads it then fail with an error, while the server starts and public pages, including the sign-in form, still load. No code uses either setting to run AI |
 | Application | No assistant page or link, no action that runs AI, gives consent, lifts an exclusion or accepts a suggestion. The code that connected the pipeline to a provider is removed |
 | Pipeline (`lib/ai/run.ts`) | First step asks `lib/ai/policy.ts` and returns `AI_PROHIBITED` before any document lookup or read |
-| Database (migration 3910) | `ai_authorise` and `store_ai_result` always refuse; `begin_ai_run` and `record_ai_consent` raise `AI_PROCESSING_PROHIBITED`; triggers refuse extractions, suggestions, provider calls and cache reuse for any document, AI jobs, and any acceptance. This holds for the service role too |
+| Database (migration 3910) | `ai_authorise` and `store_ai_result` always refuse; `begin_ai_run` and `record_ai_consent` raise `AI_PROCESSING_PROHIBITED`; triggers refuse an extraction, a suggestion, a provider call or a cache reuse that names a document, any change to `accepted`, and the jobs described below. This holds for the service role too |
 | Tests | `tests/unit/ai-gate.test.ts` fails if product code outside `lib/ai` imports the pipeline or a provider |
+
+What the database half does **not** guarantee:
+
+- **Jobs.** The guard refuses a job kind that starts with `ai_`, and refuses any other kind except
+  `document_scan`, `pif_generation` and `data_export` if its payload names a document in the
+  top-level keys `document_id` or `document_ids`. It does not recognise a document under another
+  key or nested deeper, or an AI job with another kind of name. Such a job still does nothing: the
+  application has no handler for it, and only the service role can create jobs.
+- **Usage records.** `record_ai_event` accepts, from the service role only, a row that names no
+  document with any outcome or marked as a cache hit. Such a row could be misleading, but it holds
+  metadata only and processes nothing.
+- **Rows without a document.** Direct writes by the service role to the AI tables are stopped by
+  migration 3890, which removed its table access, not by 3910.
 
 The product works fully without AI: wizard, uploads, completeness checks (deterministic), generation
 and downloads.
@@ -147,8 +160,10 @@ value. The value itself would stay. No deletion may run before this is resolved.
 
 ## 8. AI usage records
 
-- `ai_usage_events` holds metadata only: engine, outcome, tokens, cost and links. New rows can only
-  record a refusal; a refusal by the policy names no document.
+- `ai_usage_events` holds metadata only: engine, outcome, tokens, cost and links. The
+  retained pipeline can record only a refusal, which names no document, and nothing in the
+  application calls it. The database refuses a provider call or cache hit that names a document;
+  see §1 for what it does not check.
 - There is no AI spend. Budgets and price settings (D25, D26) are dormant, and no administrator
   dashboard for AI exists.
 - Evaluation (`AI_EVAL=1 npx vitest run --project eval`) uses the in-process mock and synthetic
@@ -162,6 +177,7 @@ value. The value itself would stay. No deletion may run before this is resolved.
 | Assistant page, wizard link, consent form, exclusion switch, provider wiring (`lib/ai/server.ts`) | Removed |
 | Withdrawal of an earlier consent (Settings) | Available |
 | Accepted values, suggestions, extractions, consents, usage events | Kept unchanged. Accepted values remain visible and editable in the wizard; the separate list of accepted suggestions went with the assistant page |
+| Rejecting a stored suggestion that is still pending | Possible in the database only (`decide_ai_suggestion`). **Customers cannot do it**: no page or action shows pending suggestions or calls the function. What customers should see is undecided (D18) |
 | Stored AI data in a hosted database | **Not checked.** To be reviewed with the retention plan (D18) |
 | Migration 3910 on a hosted database | **Not applied** |
 | Milestone 3 history | `docs/reviews/milestone-3-report.md`, unchanged |

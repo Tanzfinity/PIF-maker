@@ -44,9 +44,10 @@ export const serverEnvSchema = z
     RESERVATION_MINUTES: int(30, 5, 24 * 60),
 
     // AI is prohibited for customer documents and formulation information, and no field is approved
-    // for it (ADR 0003, Amendment 1 to §3). Start-up is refused if either setting tries to open it,
-    // in every environment and for every provider. The remaining AI settings are kept for a
-    // possible future feature and have no effect.
+    // for it (ADR 0003, Amendment 1 to §3). If either setting tries to open it, serverEnv() throws,
+    // in every environment and for every provider. That happens on first use, not when the server
+    // starts: see docs/security/ai-data-processing.md §1. No code uses these settings to run AI. The
+    // remaining AI settings are kept for a possible future feature and have no effect.
     AI_EXTERNAL_PROCESSING_ENABLED: bool,
     AI_PROVIDER: z.enum(['mock', 'openai']).default('mock'),
     AI_MODEL_STANDARD: z.string().max(100).optional(),

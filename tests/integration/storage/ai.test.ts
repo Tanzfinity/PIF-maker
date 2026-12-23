@@ -363,6 +363,91 @@ describe('the database refuses independently of the application', () => {
     await pool.query(`update public.jobs set status = 'cancelled' where id = $1`, [scan]);
   });
 
+  it('an existing job cannot be edited to name a document or to become an AI job', async () => {
+    const state = (id: string) => one(`select kind, payload from public.jobs where id = $1`, [id]);
+    const setPayload = (id: string, payload: object) =>
+      errorOf(pool.query(`update public.jobs set payload = $2 where id = $1`, [id, JSON.stringify(payload)]));
+    const old = (kind: string, payload: object) =>
+      beforeAmendment(
+        async (c) =>
+          (
+            await c.query(
+              `insert into public.jobs (kind, organisation_id, payload, idempotency_key, status)
+               values ($1, $2, $3, $4, 'cancelled') returning id`,
+              [kind, A.orgId, JSON.stringify(payload), `t-${randomUUID()}`],
+            )
+          ).rows[0].id as string,
+      );
+
+    // An AI job from before the amendment: no document can be added, by id or in a list.
+    const aiJob = await old('ai_document_extraction', {});
+    const other = await old('some_future_kind', { note: 'x' });
+    for (const doc of [spec, await addDoc(A.orgId, rec.recordId, 'cpsr')]) {
+      for (const payload of [{ document_id: doc }, { document_ids: [doc] }]) {
+        expect(await setPayload(aiJob, payload)).toMatch(PROHIBITED);
+        expect(await setPayload(other, payload)).toMatch(INELIGIBLE);
+      }
+    }
+    expect(await state(aiJob)).toEqual({ kind: 'ai_document_extraction', payload: {} });
+    expect(await state(other)).toEqual({ kind: 'some_future_kind', payload: { note: 'x' } });
+
+    // Nor can a malware scan, which may name a document, be turned into another kind of job.
+    const scan = await old('document_scan', { document_id: spec });
+    const setKind = (kind: string) =>
+      errorOf(pool.query(`update public.jobs set kind = $2 where id = $1`, [scan, kind]));
+    expect(await setKind('ai_document_extraction')).toMatch(PROHIBITED);
+    expect(await setKind('some_future_kind')).toMatch(INELIGIBLE);
+    expect(await state(scan)).toEqual({ kind: 'document_scan', payload: { document_id: spec } });
+  });
+
+  it('a document cannot be reclassified after upload, by the server or by a customer', async () => {
+    const cpsr = await addDoc(A.orgId, rec.recordId, 'cpsr');
+    for (const [id, kind, to] of [
+      [spec, 'supplier_spec', 'cpsr'],
+      [cpsr, 'cpsr', 'other'],
+    ]) {
+      const change = `update public.pif_documents set kind = $2 where id = $1`;
+      expect(await errorOf(pool.query(change, [id, to]))).toMatch(/IMMUTABLE/);
+      expect(await errorOf(asUser(A.userId, (c) => c.query(change, [id, to])))).toMatch(/permission denied/);
+      expect(await one(`select kind from public.pif_documents where id = $1`, [id])).toEqual({ kind });
+    }
+  });
+
+  it('only owners and admins can withdraw an earlier consent', async () => {
+    const consent = () =>
+      one<{ withdrawn_at: string | null; withdrawn_by: string | null }>(
+        `select withdrawn_at, withdrawn_by from public.organisation_ai_consents
+          where organisation_id = $1 and scope = 'general_documents' order by accepted_at desc limit 1`,
+        [A.orgId],
+      );
+    const withdraw = (u: TestUser) => svc('withdraw_ai_consent', [A.orgId, u.userId, 'general_documents']);
+    const editor = await createUser('AI editor');
+    await addMember(A.orgId, editor.userId, 'editor');
+    expect(await consent()).toEqual({ withdrawn_at: null, withdrawn_by: null });
+    // A viewer, an editor and another organisation's owner.
+    for (const u of [viewer, editor, B]) expect(await errorOf(withdraw(u))).toMatch(/FORBIDDEN/);
+    expect(await consent()).toEqual({ withdrawn_at: null, withdrawn_by: null });
+    // Not directly either: neither on the table nor by calling the function.
+    expect(
+      await errorOf(
+        asUser(viewer.userId, (c) =>
+          c.query(`update public.organisation_ai_consents set withdrawn_at = now() where organisation_id = $1`, [
+            A.orgId,
+          ]),
+        ),
+      ),
+    ).toMatch(/permission denied/);
+    expect(
+      await errorOf(
+        asUser(viewer.userId, (c) =>
+          c.query(`select public.withdraw_ai_consent($1, $2, 'general_documents')`, [A.orgId, A.userId]),
+        ),
+      ),
+    ).toMatch(/permission denied/);
+    expect(await withdraw(A)).toBe(true);
+    expect(await consent()).toEqual({ withdrawn_at: expect.anything(), withdrawn_by: A.userId });
+  });
+
   it('no new consent can be recorded; an earlier one can be withdrawn', async () => {
     expect(await errorOf(svc('record_ai_consent', [A.orgId, A.userId, 'general_documents', NOTICE]))).toMatch(
       PROHIBITED,
@@ -487,35 +572,163 @@ describe('suggestions stored before the amendment', () => {
       evidence_state: 'current',
     });
   });
+
+  it('evidence is marked as replaced once the new upload is available; the accepted value stays', async () => {
+    const accepted = await oldSuggestion({ status: 'accepted', value: 'Face care' });
+    const pending = await oldSuggestion({ value: 'Face care' });
+    const states = () =>
+      sql<{ status: string; evidence_state: string }>(
+        `select status, evidence_state from public.ai_suggestions where id = any($1) order by status::text`,
+        [[accepted.id, pending.id]],
+      );
+    const expectStates = async (evidence_state: string) =>
+      expect(await states()).toEqual([
+        { status: 'accepted', evidence_state },
+        { status: 'proposed', evidence_state },
+      ]);
+
+    const newer = await one<{ id: string }>(
+      `insert into public.pif_documents (organisation_id, pif_record_id, kind, storage_bucket, storage_path,
+         original_filename, mime_type, size_bytes, sha256, status, supersedes_id)
+       values ($1, $2, 'supplier_spec', 'documents', $3, 'newer.pdf', 'application/pdf', 10, $4, 'quarantined', $5)
+       returning id`,
+      [A.orgId, rec.recordId, `${A.orgId}/${randomUUID()}.pdf`, 'd'.repeat(64), spec],
+    );
+    await expectStates('current'); // still waiting for its malware scan
+    await pool.query(`update public.pif_documents set status = 'available' where id = $1`, [newer.id]);
+    await expectStates('source_replaced');
+  });
 });
 
 describe('migration 3910 rollback', () => {
   const down = readFileSync('supabase/rollback/20261223003910_ai_processing_prohibited.down.sql', 'utf8');
   const up = readFileSync('supabase/migrations/20261223003910_ai_processing_prohibited.sql', 'utf8');
+  const allow = `select set_config('pif.allow_pre_3910_rollback', 'development', true)`;
 
-  it('is refused without the development acknowledgement; with it, the migration can be applied again', async () => {
+  /** What 3910 replaces: the migration that last defined it before, and its permissions then. */
+  const OWNER_ONLY = '{postgres=X/postgres}';
+  const SERVICE = '{postgres=X/postgres,service_role=X/postgres}';
+  const ORIGINALS = [
+    ['app.ai_document_ineligible', '20261215001600_ai_safeguards.sql', OWNER_ONLY],
+    ['app.guard_job_documents', '20261215001600_ai_safeguards.sql', OWNER_ONLY],
+    ['public.ai_authorise', '20261215001500_ai_core.sql', SERVICE],
+    ['public.begin_ai_run', '20261215001600_ai_safeguards.sql', SERVICE],
+    ['public.ai_processing_allowed', '20261215000700_jobs_generation.sql', SERVICE],
+    ['public.record_ai_consent', '20261215001500_ai_core.sql', SERVICE],
+    ['public.decide_ai_suggestion', '20261215001500_ai_core.sql', SERVICE],
+  ] as const;
+  const NAMES = ORIGINALS.map(([name]) => name);
+
+  /** The original statement, cut from the (immutable) migration that wrote it. */
+  function originalSource(name: string, file: string) {
+    const text = readFileSync(`supabase/migrations/${file}`, 'utf8');
+    const parts = text.split(`create or replace function ${name}(`);
+    expect(parts, `${name} is defined once in ${file}`).toHaveLength(2);
+    const end = parts[1].indexOf('\n$$;');
+    expect(end).toBeGreaterThan(0);
+    return `create or replace function ${name}(${parts[1].slice(0, end)}\n$$;`;
+  }
+
+  type Fn = { name: string; def: string; owner: string; acl: string | null; comment: string | null };
+  const functions = async (c: PoolClient) =>
+    (
+      await c.query<Fn>(
+        `select p.pronamespace::regnamespace || '.' || p.proname as name, pg_get_functiondef(p.oid) as def,
+                p.proowner::regrole::text as owner, p.proacl::text as acl, obj_description(p.oid, 'pg_proc') as comment
+           from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app'::regnamespace) and p.prokind = 'f'
+          order by p.oid::regprocedure::text`,
+      )
+    ).rows;
+  const replaced = async (c: PoolClient) =>
+    Object.fromEntries((await functions(c)).filter((f) => NAMES.includes(f.name as never)).map((f) => [f.name, f]));
+  /** Triggers, table and column permissions, defaults and comments of the public schema. */
+  const tables = async (c: PoolClient) =>
+    (
+      await c.query<{ item: string; state: string }>(
+        `select t.tgrelid::regclass || ' trigger ' || t.tgname as item, pg_get_triggerdef(t.oid) || t.tgenabled::text as state
+           from pg_trigger t join pg_class c on c.oid = t.tgrelid
+          where c.relnamespace = 'public'::regnamespace and not t.tgisinternal
+         union all
+         select a.attrelid::regclass || '.' || a.attname,
+                concat_ws(' | ', coalesce(pg_get_expr(d.adbin, d.adrelid), 'no default'), coalesce(a.attacl::text, 'no grant'),
+                          coalesce(col_description(a.attrelid, a.attnum), 'no comment'))
+           from pg_attribute a join pg_class c on c.oid = a.attrelid
+           left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+          where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped
+         union all
+         select c.oid::regclass || ' table', coalesce(c.relacl::text, 'no grant') from pg_class c
+          where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
+         order by 1`,
+      )
+    ).rows;
+
+  /** Everything here is rolled back: the local database stays at 3910. */
+  async function inTransaction(fn: (c: PoolClient) => Promise<void>) {
     const c = await pool.connect();
-    const state = async () =>
-      (
-        await c.query(
-          `select md5(string_agg(pg_get_functiondef(p.oid) || coalesce(p.proacl::text, ''), '' order by p.oid::regprocedure::text)) as h
-             from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app'::regnamespace) and p.prokind = 'f'`,
-        )
-      ).rows[0].h as string;
     try {
       await c.query('begin');
-      const applied = await state();
-      await c.query('savepoint s');
-      expect(await errorOf(c.query(down))).toMatch(/M3910_ROLLBACK_REFUSED/);
-      await c.query('rollback to savepoint s');
-      await c.query(`select set_config('pif.allow_pre_3910_rollback', 'development', true)`);
-      await c.query(down);
-      expect(await state()).not.toBe(applied);
-      await c.query(up);
-      expect(await state()).toBe(applied);
+      await fn(c);
     } finally {
       await c.query('rollback');
       c.release();
     }
-  });
+  }
+
+  it('is refused without the development acknowledgement, and then changes nothing', () =>
+    inTransaction(async (c) => {
+      const before = [await functions(c), await tables(c)];
+      await c.query('savepoint s');
+      expect(await errorOf(c.query(down))).toMatch(/M3910_ROLLBACK_REFUSED/);
+      await c.query('rollback to savepoint s');
+      await c.query(`select set_config('pif.allow_pre_3910_rollback', 'production', true)`);
+      await c.query('savepoint s');
+      expect(await errorOf(c.query(down))).toMatch(/M3910_ROLLBACK_REFUSED/);
+      await c.query('rollback to savepoint s');
+      expect([await functions(c), await tables(c)]).toEqual(before);
+    }));
+
+  it('restores the original functions exactly: definition, owner, permissions and comment', () =>
+    inTransaction(async (c) => {
+      const applied = await replaced(c);
+      expect(Object.keys(applied).sort()).toEqual([...NAMES].sort());
+      await c.query(allow);
+      await c.query(down);
+      const restored = await replaced(c);
+      for (const [name, , acl] of ORIGINALS) {
+        expect(restored[name].def, name).not.toBe(applied[name].def);
+        expect(restored[name], name).toMatchObject({ owner: 'postgres', acl, comment: null });
+      }
+      // The database's own rendering of the original statements is the reference.
+      for (const [name, file] of ORIGINALS) await c.query(originalSource(name, file));
+      expect(await replaced(c)).toEqual(restored);
+    }));
+
+  it('restores the trigger set and column settings, touches nothing else, and can be applied again', () =>
+    inTransaction(async (c) => {
+      const appliedFunctions = await functions(c);
+      const appliedTables = await tables(c);
+      await c.query(allow);
+      await c.query(down);
+
+      const others = (rows: Fn[]) =>
+        rows.filter((f) => !NAMES.includes(f.name as never) && f.name !== 'app.guard_suggestion_acceptance');
+      const rolledBack = await functions(c);
+      expect(others(rolledBack)).toEqual(others(appliedFunctions));
+      expect(rolledBack.some((f) => f.name === 'app.guard_suggestion_acceptance')).toBe(false);
+
+      const after = await tables(c);
+      const key = (r: { item: string; state: string }) => `${r.item} => ${r.state}`;
+      const [was, is] = [new Set(appliedTables.map(key)), new Set(after.map(key))];
+      expect(after.map(key).filter((k) => !was.has(k))).toEqual([
+        'pif_documents.ai_excluded => false | {authenticated=w/postgres} | no comment',
+      ]);
+      const gone = appliedTables.map(key).filter((k) => !is.has(k));
+      expect(gone).toHaveLength(2);
+      expect(gone[0]).toMatch(/^ai_suggestions trigger ai_suggestions_guard_acceptance => /);
+      expect(gone[1]).toMatch(/^pif_documents\.ai_excluded => true \| no grant \| Historical/);
+
+      await c.query(up);
+      expect(await functions(c)).toEqual(appliedFunctions);
+      expect(await tables(c)).toEqual(appliedTables);
+    }));
 });

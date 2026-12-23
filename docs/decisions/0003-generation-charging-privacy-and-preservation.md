@@ -6,7 +6,8 @@
 - **Builds on:** [ADR 0002](0002-approved-architecture-decisions.md). Resolves D1, D2 and D14 of
   [0001](0001-open-decisions.md).
 - **Amended by:** [Amendment 1 to §3](#amendment-1-to-3) at the end of this record. It replaces the
-  policy in §3; the original text below is kept unchanged.
+  policy in §3 and supersedes the sentence on AI assistance in §1; the original text below is kept
+  unchanged.
 
 ## Decisions
 
@@ -193,9 +194,13 @@ Each needs to be met before any field is opened, and the last is a separate owne
   `tests/fixtures/ai/eval`, in the isolated `eval` test project only. Live providers are blocked
   there. This is not customer data and has no route from the application.
 - **Database.** Migration 3910 makes every document ineligible, refuses authorisation, runs, stored
-  results, new consent, AI jobs and acceptance, and changes no existing row.
+  results, new consent, `ai_*` jobs and acceptance, and changes no existing row. The exact limits of
+  its job and usage-record checks are in `docs/security/ai-data-processing.md` §1. A pending
+  suggestion can be rejected in the database, but no customer screen or action does so (D18).
 - **Server.** The pipeline refuses before it looks up or reads a document. No action or page calls
-  it, and start-up is refused if the AI switch is on or a live provider is chosen.
+  it. If the AI switch is on or a live provider is chosen, the server configuration is rejected when
+  it is first read: signing in, the dashboard and jobs fail. The server itself still starts, and
+  public pages still load.
 - **Detection.** `lib/ai/policy.ts` compares text with the product's recorded formulation values and
   with general patterns (CAS numbers, concentrations, ingredient-list markers). It has no caller
   in the application today, because no field is approved.
@@ -207,9 +212,10 @@ Each needs to be met before any field is opened, and the last is a separate owne
 
 | Record | Effect |
 |---|---|
+| §1 above, the sentence "AI assistance is included within fair-use limits." | Superseded: no AI assistance is offered. The sentence stays above as history. The rest of §1, including every charging rule, is unchanged |
 | §3 above: per-scope consent, per-document opt-in, "stateless calls" as sufficient safeguards | Superseded by A.1–A.6 |
 | D24 (may a CPSR ever be sent to AI?) | Closed as superseded: the answer is no, and it now covers every document type |
 | P7 and P8 (Milestone 3: eligible kinds and formats) | Superseded: no kind or format is eligible |
 | P9 (disclosure text), D25 (budgets), D26 (model and prices) | Dormant: relevant only to a future feature under B |
 | D11 (provider agreements and transfers) | Stays open as a condition for a future feature. Completing it does not permit A.1 or A.2 |
-| D18 (retention) | Extended to stored AI data |
+| D18 (retention) | Extended to stored AI data, and to what customers should see of it, including pending suggestions they cannot reject today |

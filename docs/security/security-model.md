@@ -229,9 +229,11 @@ secret and `CRON_SECRET`. GitHub secret scanning, push protection and branch pro
 - ADR 0003, Amendment 1 to §3: no customer document or protected formulation information is
   processed by AI. The controls by layer are in `ai-data-processing.md` §1.
 - The database half (migration 3910) holds for the service role too, so neither a leaked service key
-  nor a coding mistake in the application can start a recorded run, store a result or accept a
-  suggestion. It cannot stop someone who holds both a service key and a provider key from sending data
-  outside the application; key custody and the absence of any provider key protect against that.
+  nor a coding mistake in the application can start a run through `begin_ai_run`, store a
+  result or accept a suggestion. The limits of its job and usage-record checks are listed in
+  `ai-data-processing.md` §1. It cannot stop someone who holds both a service key and a provider key
+  from sending data outside the application; key custody and the absence of any provider key protect
+  against that.
 - Its rollback is for development databases only, behind `pif.allow_pre_3910_rollback = 'development'`.
 - Customers cannot write `ai_suggestions`, `document_extractions` or `ai_usage_events`, and since 3910
   cannot change `pif_documents.ai_excluded`.

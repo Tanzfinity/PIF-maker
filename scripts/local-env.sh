@@ -11,7 +11,7 @@ SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY
 APP_URL=http://localhost:3000
 JOBS_SIGNING_SECRET=$(openssl rand -hex 32)
 CRON_SECRET=$(openssl rand -hex 32)
-# AI is prohibited in every environment (ADR 0003, Amendment 1 to §3); start-up refuses `true`.
+# AI is prohibited in every environment (ADR 0003, Amendment 1 to §3); lib/config.ts rejects "true" on first use.
 AI_EXTERNAL_PROCESSING_ENABLED=false
 TAX_MODE=off
 # Per-address auth throttling is generous locally: every test request comes from 127.0.0.1.
