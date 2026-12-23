@@ -31,9 +31,11 @@ What the database half does **not** guarantee:
   top-level keys `document_id` or `document_ids`. It does not recognise a document under another
   key or nested deeper, or an AI job with another kind of name. Such a job still does nothing: the
   application has no handler for it, and only the service role can create jobs.
-- **Usage records.** `record_ai_event` accepts, from the service role only, a row that names no
-  document with any outcome or marked as a cache hit. Such a row could be misleading, but it holds
-  metadata only and processes nothing.
+- **Usage records.** `record_ai_event` accepts, from the service role only, a row with any outcome,
+  whether or not it names a document. A row that names a document is refused only if it is marked as
+  a provider call or a cache hit; `record_ai_event` cannot mark a provider call at all. Such a row
+  could be misleading, for example by looking like a completed run on a document, but it holds
+  metadata only: it processes no customer content and reaches no provider.
 - **Rows without a document.** Direct writes by the service role to the AI tables are stopped by
   migration 3890, which removed its table access, not by 3910.
 
