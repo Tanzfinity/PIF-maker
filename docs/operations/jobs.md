@@ -13,7 +13,7 @@ Background: `docs/architecture/overview.md` ("Background jobs"), the decisions D
 | Trigger | What it does |
 |---|---|
 | Dispatch after enqueue | `dispatchWorker()` calls `/api/jobs/run` once (generation, uploads, dashboard actions). |
-| Every claim | `claim_jobs` first tries to reap up to 10 expired leases (flag `inline_reap`), so an ordinary drain normally recovers abandoned work without the cron. See 'When a recovery pass fails' below. |
+| Every claim | `claim_jobs` first tries to reap up to 10 expired leases (flag `inline_reap`), so an ordinary drain normally recovers abandoned work without the cron. See 'When one job cannot be recovered' below. |
 | Cron tick (`*/5`, `/api/cron/tick`) | Reaps leases, sweeps expired reservations, plans the daily billing and integrity jobs, re-queues uploads waiting for a scanner, drains, and reads queue health. |
 
 Recovery is therefore designed not to depend on a customer coming back. A stale worker that wakes
@@ -47,17 +47,42 @@ again on every sweep.
    missing row, such as the credit balance; `P0001` a refused credit operation. Do not change credit rows by hand;
    report those to the owner.
 3. For a job, compare its payload with the real link (`generation_jobs.job_id` or `pif_exports.job_id`) and its
-   organisation. **Correct the payload before any requeue.** `requeue_job`, `cancel_job`, `claim_jobs` and a worker's
-   own failure report still find the record from the payload and do not make the ownership check.
-4. Requeue with `requeue_job` (§4), or leave the job ended.
+   organisation. Never requeue it with a damaged payload: `requeue_job`, `cancel_job`, `claim_jobs` and a worker's own
+   failure report still find the record from the payload and do not make the ownership check.
+4. Then, by kind:
+
+| Kind | What to do |
+|---|---|
+| PDF export (`pif_export`) | **Do not requeue or correct it.** The export is already marked failed, so a requeued job ends without building a package. The customer requests the export again |
+| Data export (`data_export`) | **Do not requeue or correct it.** The customer requests the export again, but only after the old request is closed (below) |
+| Generation (`pif_generation`) | Leave the job ended. The sweep returns a held credit and closes the generation; the customer can then generate again. **Requeue is not available while final PDF generation is switched off** (`pdf_generation`, D37): `requeue_job` refuses with `GENERATION_UNAVAILABLE`. Once it is on, a requeue is possible only after the payload is corrected (below) |
+| Any other kind | Leave the job ended and report it to the owner |
+
+**Closing the request of an isolated data export.** `data_requests` has no link to the job, so isolation leaves the
+request open, and a new one is refused with `ALREADY_REQUESTED`. The job's `idempotency_key` is
+`data_export:<request id>`. Check that this request has the job's organisation, the kind `data_export` and the status
+`received` or `processing`: the function does not check these, and would also overwrite a completed request. Then call
+`record_export_result(<request id>, false, null, null, null, 'RECOVERY_FAILED', null)`. It marks the request failed and
+writes an audit row. This is a service operation, not a customer or administrator action, and needs the owner's
+approval for that request.
+
+**Correcting a damaged payload.** Generation jobs only, and only to requeue one:
+
+- **Who:** nobody has a standing permission. The owner approves each correction in writing, for one named job. No
+  application role, platform administrator or staff function can change a payload; only the database owner credential can.
+- **What:** only `payload` of that one job, while it is `dead` with `RECOVERY_FAILED`. The new value is
+  `{"generation_job_id": "<id>"}`, where the id comes from the `generation_jobs` row whose `job_id` is this job and whose
+  organisation is the job's. If there is not exactly one such row, do not correct the job.
+- **How:** in one transaction, check these conditions, update exactly one row, read it back, then commit. Do not change
+  any other column or table, and never a credit row.
+- **Record:** the job id, the new generation id, the reason, the owner's approval and the date, in the incident record.
+  Do not copy the old payload; it can hold customer text.
+- **Then:** an administrator requeues it with `requeue_job` and the incident reference.
 
 Do not call `release_reservation` by hand for such a job: it returns the credit but does not close the generation,
 which then stays "in progress". Let the sweep return the credit; it closes the generation too. The same can remain if
 a generation is not linked to the credit held for its version (`reservation_id` empty). No current code path creates
 that state; report it.
-
-A data export with an unreadable or foreign id leaves its request open, because that table has no link to the
-job. The organisation cannot request another export until staff correct it.
 
 Not covered by R-1 (deferred, owner decision Q5): `claim_jobs` ends a *queued* generation job with an unreadable
 id as `INVALID_PAYLOAD`, but leaves a generation without a held credit open.
@@ -126,9 +151,9 @@ Expected outcomes:
 
 | Situation | Action | Outcome |
 |---|---|---|
-| Generation dead on `DEADLINE_EXCEEDED` or `STORAGE_FAILED` after an outage | `requeue_job` with the incident reference | The PDF is produced once; one credit is consumed at commit. |
+| Generation dead on `DEADLINE_EXCEEDED` or `STORAGE_FAILED` after an outage | `requeue_job` with the incident reference (refused with `GENERATION_UNAVAILABLE` while final PDF generation is switched off, D37) | The PDF is produced once; one credit is consumed at commit. |
 | Generation dead and the customer has no credit left | `requeue_job` | `INSUFFICIENT_CREDITS`; the job stays dead; the customer can buy credits and generate again. |
-| Export or data export dead | `requeue_job` | A new package is built from the originals; no original changes. |
+| PDF export or data export dead | Do not requeue | The export or request is already closed as failed, so a requeued job builds nothing. The customer requests it again, and a new package is built from the unchanged originals. A data export ended by recovery (`RECOVERY_FAILED`) needs its request closed first (§1). |
 | Scan dead on scanner errors | Nothing | The daily rescan queues it again with a fresh budget (D57); after 7 days it shows in queue health. |
 | A queued job that must not run (e.g. created by mistake) | `cancel_job` | Ends as cancelled; a held credit is released. |
 

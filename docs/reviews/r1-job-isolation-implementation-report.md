@@ -12,7 +12,7 @@
 | Part | Change |
 |---|---|
 | Recovery (`reap_expired_leases`, `app.reap_expired_leases_bounded`) | Each expired job is recovered in its own subtransaction. An error in the job's own data ends and records that job only |
-| Sweep (`sweep_expired_reservations`) | Each reservation is swept in its own subtransaction. A failed one stays held, is recorded, and is tried again on every sweep |
+| Sweep (`sweep_expired_reservations`) | Each reservation is swept in its own subtransaction. A failed one stays held, is recorded, and is tried again on every sweep. If the record itself cannot be saved, the sweep still continues; `PL001` and database-wide faults stop it |
 | Ownership check (Option A) | Before any existing recovery function runs, the record named by the payload must belong to the job. After the job is locked, its kind, organisation and payload are compared again |
 | Failure record | New table `app.job_recovery_failures`: ids, kind, stage, code, count and times. No role has access to it |
 | Health report | New section `recovery_failures` (at most 50, held credits first) and warning `RECOVERY_FAILURES` |
@@ -48,6 +48,17 @@ expired job of organisation A named a record of organisation B:
 - a job naming its own record was recovered as before; missing records, empty payloads, and records of another job or
   another kind in the same organisation were refused.
 
+**Corrections after the final independent review** (authorised by the owner, 23 December 2026). Seven tests were added:
+
+| Tests | Defect they protect against | Proof that they detect it |
+|---|---|---|
+| Payload changed during recovery, by another session between the check and the lock (generation, PDF export) | Recovery ends the record that the changed payload names | Both fail when the second comparison is removed |
+| Record linked to the job but of another organisation (generation, PDF export; last attempt, attempts left) | Only the job link is compared, not the organisation | The two of a kind fail when its organisation comparison is removed |
+| Sweep failure that cannot be recorded | One failed insert stopped the sweep for every organisation | Failed on the migration before its correction |
+
+The last test also checks that `PL001` and four database-wide faults stop the sweep with their code, message, detail and
+hint, and that nothing changes.
+
 **Existing tests changed**
 
 | File | Change | Reason |
@@ -66,14 +77,14 @@ All runs were local, on 23 December 2026, on the code of this branch.
 | Check | Result |
 |---|---|
 | Unit tests | 611 of 611 passed |
-| Database, storage, PDF, concurrency, ordering and rollback tests | 791 of 791 passed, 44 of them new for R-1 |
+| Database, storage, PDF, concurrency, ordering and rollback tests | 798 of 798 passed, 51 of them new for R-1 |
 | Browser (E2E) tests, Chromium only | 52 of 52 passed |
 | `o1-migration` tests | 35 of 35 passed |
 | Lint, formatting, types | No errors. One lint warning that was there before |
 | Dependency audit | 0 vulnerabilities |
 | Production build, no fault injection in it | Passed |
 
-The unit, database, build and browser results come from one run after a database reset, as in CI. Three earlier database runs
+The results above are from the final run, after the corrections and a database reset. Three earlier database runs
 had failures, none caused by R-1. Two were stopped early because the local setup was incomplete: the malware scanner was not
 running and the browser paths were not set. The third (790 of 791) ran on a database with 220 old held credits left by
 repeated runs, while the health report lists only the 50 oldest, so one existing test did not find its own entry.
@@ -88,8 +99,24 @@ repeated runs, while the health report lists only the 50 oldest, so one existing
 | Scheduled recovery of 10 expired generations | 400 | 9.18 ms | 10.78 ms | +1.59 ms | +17.34 % |
 | Sweep of 10 expired reservations | 400 | 12.31 ms | 11.77 ms | -0.54 ms | -4.42 % |
 
-All five are within both limits. Recovering ten expired jobs costs about 1.6 to 1.9 ms more, for the ownership checks and the
-subtransactions. The sweep was timed without its final commit.
+All five were within both limits in this run. The sweep was timed without its final commit.
+
+**This result was not reproduced for recovery.** The test was repeated after the corrections: three times on the commit
+first reviewed (`18cebff`) and three times on the corrected code. All six runs show the same, so the corrections are not the
+cause; they do not change the recovery functions. Evidence: `docs/reviews/evidence/r1/perf-r1-recovery-repeat.json`.
+
+| Operation (p95, six runs) | Added | Change | Limits (5 ms and 25 %) |
+|---|---:|---:|---|
+| Claim, nothing to recover | -0.16 to +0.27 ms | -3.66 to +6.92 % | Met in every run |
+| Claim, nothing to recover, 8 sessions | -0.57 to +0.40 ms | -6.09 to +4.84 % | Met in every run |
+| Claim, recovering 10 expired generations | +2.82 to +3.68 ms | +28.47 to +35.16 % | **25 % exceeded in every run**; 5 ms met |
+| Scheduled recovery of 10 expired generations | +2.63 to +3.89 ms | +36.19 to +55.63 % | **25 % exceeded in every run**; 5 ms met |
+| Sweep of 10 expired reservations | +0.04 to +0.93 ms | +0.33 to +9.03 % | Met in every run |
+
+Recovery therefore costs about 0.3 to 0.4 ms more per expired job. An ordinary claim is not slower. **Acceptance criterion 9
+of the specification (timing limits) is not met for a pass that recovers ten expired jobs.** It needs an owner decision:
+accept this cost, or authorise a change to the recovery functions. One more run on the corrected code also failed the 25 %
+limit; its full output was not kept.
 
 The 22 credit-operation measurements of D-R3-4 (400 cycles, and 8 sessions of 50) are all within both limits. The largest
 increase at p95 is +1.31 ms (+9.94 %, concurrent release). R-1 does not change these functions. Balances and
@@ -106,10 +133,11 @@ lots reconciled with no difference afterwards.
 ## 5. Limitations
 
 - A faulty release that raises a job-level error for many healthy jobs could still end them, at most ten per claim. They
-  stay recorded and can be requeued.
+  stay recorded; the recovery for each kind is in the runbook (§1).
 - A customer whose job was isolated sees "in progress" until the reservation expires, normally about 30 minutes.
-- A data export with an unreadable or foreign id leaves its request open, because that table has no job link. The
-  organisation cannot request another until staff correct it.
+- An isolated data export leaves its request open, because that table has no job link. The organisation cannot request
+  another until staff close the request (runbook §1).
+- Saving a failure record can wait for a locked organisation row or for another pass that writes the same record.
 - If staff release a reservation by hand, the generation is not closed (existing behaviour). The runbook says to let the
   sweep do it.
 - The behaviour is unproven on a hosted environment; none exists.
@@ -119,5 +147,5 @@ lots reconciled with no difference afterwards.
 1. **Q5:** `claim_jobs` ends a queued generation job with an unreadable id, but leaves a generation without a held credit
    open.
 2. **Payload trust elsewhere:** `requeue_job`, `cancel_job`, `claim_jobs` and a worker's own failure report still find the
-   record from the payload without an ownership check. No code path that writes such a payload is known. Staff must correct
-   the payload before a requeue.
+   record from the payload without an ownership check. No code path that writes such a payload is known. The payload must be
+   corrected before a requeue, with the owner's approval (runbook §1).

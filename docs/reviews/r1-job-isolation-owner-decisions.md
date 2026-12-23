@@ -54,3 +54,24 @@ from the payload.
 organisation's records, jobs, credits and ledger are not touched. The pass continues, and `PL001` still stops it.
 
 Section 3 of the specification ("jobs are not inspected in advance") is therefore read with this one exception.
+
+---
+
+## Clarification, 23 December 2026: corrections after the final independent review
+
+The owner authorised five corrections on the existing branch, with pull request 15 staying a draft. The approved
+specification file is not altered. Q1 to Q5 and Option A stand.
+
+1. **Staff runbook.** Customers request a PDF or data export again after its job is isolated; staff requeue is not the
+   recovery for exports. "Staff may requeue it after correcting the cause" (Q3) is therefore read as applying to
+   generation jobs, and only while production PDF generation is available.
+2. **Regression test:** a payload changed during recovery is detected and cannot affect another generation.
+3. **Regression tests:** the organisation comparison of Option A is enforced on its own, for generations and PDF exports.
+4. **Migration 3920:** if the record of a failed reservation cannot be saved, the sweep continues with the others.
+   `PL001` and database-wide faults still stop the whole sweep.
+5. **Migration comment:** lock waits are described as they are.
+
+**Authority for correcting a payload.** No earlier decision gives staff this power, and no application role has it. The
+runbook therefore states the narrowest rule: only generation jobs, only with the owner's written approval for one named
+job, only by the database owner credential. The same approval applies to closing the request that an isolated data export
+leaves open. A wider standing permission would need a new owner decision.
