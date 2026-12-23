@@ -62,8 +62,10 @@ test('no AI feature is reachable; earlier consent can be withdrawn; accepted val
     await expect(page.locator('main')).not.toContainText(/assistant|\bAI\b/i);
     await expect(page.locator('a[href*="assistant"]')).toHaveCount(0);
   }
-  const res = await page.goto(`/dashboard/pifs/${recordId}/assistant`);
-  expect(res?.status()).toBe(404);
+  // Pages stream, so a not-found arrives as the not-found page rather than a 404 status (pif.spec.ts).
+  await page.goto(`/dashboard/pifs/${recordId}/assistant`);
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await expect(page.locator('body')).not.toContainText(/supplier-spec|extract|suggestion/i);
 
   // Without an earlier consent, settings say nothing about AI and offer no way to agree.
   await page.goto('/dashboard/settings');
