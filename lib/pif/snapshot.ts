@@ -95,6 +95,10 @@ export function currentDocuments(docs: DocumentRow[]): DocumentRow[] {
   return active.filter((d) => !superseded.has(d.id));
 }
 
+/** Originals withheld after a failed integrity check, whether or not another file is used instead (WP2). */
+export const withheldDocuments = (docs: DocumentRow[]): DocumentRow[] =>
+  docs.filter((d) => d.status === 'integrity_failed' && !d.deletion_requested_at);
+
 function kindRank(kind: string) {
   const i = (DOCUMENT_KIND_ORDER as readonly string[]).indexOf(kind);
   return i === -1 ? DOCUMENT_KIND_ORDER.length : i;

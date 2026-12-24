@@ -7,10 +7,13 @@
  * duplicates and charges.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { readAll } from '@/lib/database/read-all';
 
 export type AttemptState =
   'running' | 'completed' | 'cancelled' | 'integrity' | 'document_changed' | 'technical' | 'unknown';
 export type CopyState = 'running' | 'failed' | 'failed_document';
+/** Whether a generated PDF of the version can be downloaded now (pif_documents.status). */
+export type FileState = 'available' | 'unavailable' | 'unknown';
 export type CreditOutcome = 'none' | 'returned' | 'not_returned' | 'unknown';
 
 export type VersionRow = {
@@ -36,11 +39,19 @@ export type VersionView = VersionRow & {
   /** The latest new copy of a generated version, while it runs or after it failed. */
   copy: CopyState | null;
   credit: CreditOutcome;
+  /** Being generated is not the same as downloadable: a stored PDF can be withheld later. */
+  file: FileState;
   /** When the active attempt was requested. */
   activeSince: string | null;
+  /** When the latest attempt or new copy was requested. */
+  attemptedAt: string | null;
 };
-/** Versions in page order (highest number first); `latest` is the one most recently attempted. */
-export type Attempts = { versions: VersionView[]; latest: VersionView | undefined };
+/**
+ * Versions in page order (highest number first); `latest` is the one most recently attempted.
+ * Not `complete`: some versions are missing, so `latest` is not known and nothing is concluded from
+ * a version that is not in the list.
+ */
+export type Attempts = { versions: VersionView[]; latest: VersionView | undefined; complete: boolean };
 
 /**
  * Every error code that can end a generation: lib/pdf, the job runner, and the codes set in the
@@ -76,7 +87,7 @@ export function versionState(
   jobs: JobRow[],
 ): { state: AttemptState; copy: CopyState | null; job: JobRow | undefined } {
   const attempts = jobs.filter((j) => j.kind === 'version');
-  // A succeeded attempt set generated_at in the same transaction; it may have been read a moment later.
+  // A succeeded attempt set generated_at in the same transaction.
   if (version.generated_at || attempts.some((j) => j.status === 'succeeded')) {
     const job = jobs.find((j) => j.kind === 'rerender');
     if (!job || job.status === 'succeeded') return { state: 'completed', copy: null, job: undefined };
@@ -112,63 +123,108 @@ export function creditOutcome(
   return lost.has(job.reservation_id) ? 'not_returned' : 'returned';
 }
 
-/** All versions of a record with their state, or null when they could not be read. */
-export async function loadAttempts(db: SupabaseClient, orgId: string, recordId: string): Promise<Attempts | null> {
-  const v = await db
-    .from('pif_versions')
-    .select('id, major_no, minor_no, charge_type, generated_at, created_at')
-    .eq('organisation_id', orgId)
-    .eq('pif_record_id', recordId)
-    .order('major_no', { ascending: false })
-    .order('minor_no', { ascending: false });
-  if (v.error) return null;
-  const rows = v.data as VersionRow[];
-  if (!rows.length) return { versions: [], latest: undefined };
-  const j = await db
-    .from('generation_jobs')
-    .select(
-      'id, pif_version_id, kind, status, error_code, reservation_id, created_at, pif_versions!inner(pif_record_id)',
-    )
-    .eq('organisation_id', orgId)
-    .eq('pif_versions.pif_record_id', recordId)
-    .order('created_at', { ascending: false });
-  if (j.error) return null;
-  const jobs = j.data as unknown as JobRow[];
-  const states = rows.map((row) => ({
-    row,
-    ...versionState(
-      row,
-      jobs.filter((x) => x.pif_version_id === row.id),
+const JOB = 'id, pif_version_id, kind, status, error_code, reservation_id, created_at';
+type AttemptRow = VersionRow & {
+  attempt: JobRow[];
+  active: JobRow[];
+  copy: JobRow[];
+  available: { id: string }[];
+};
+/** Few enough IDs for one request address. */
+const CHUNK = 100;
+
+/** Reservation status, and the reservations with an expiry entry; null for facts that could not be read. */
+async function creditFacts(db: SupabaseClient, orgId: string, ids: string[]) {
+  const chunks = Array.from({ length: Math.ceil(ids.length / CHUNK) }, (_, n) => ids.slice(n * CHUNK, (n + 1) * CHUNK));
+  const [r, l] = await Promise.all([
+    Promise.all(
+      chunks.map((c) => db.from('credit_reservations').select('id, status').eq('organisation_id', orgId).in('id', c)),
     ),
+    Promise.all(
+      chunks.map((c) =>
+        db
+          .from('credit_transactions')
+          .select('reservation_id')
+          .eq('organisation_id', orgId)
+          .in('type', ['subscription_expiry', 'grant_expiry'])
+          .in('reservation_id', c),
+      ),
+    ),
+  ]);
+  return {
+    reservations: r.some((x) => x.error)
+      ? null
+      : new Map(r.flatMap((x) => (x.data ?? []).map((y) => [y.id as string, y.status as string] as const))),
+    lost: l.some((x) => x.error)
+      ? null
+      : new Set(l.flatMap((x) => (x.data ?? []).map((y) => y.reservation_id as string))),
+  };
+}
+
+/**
+ * All versions of a record with their state, or null when they could not be read. Each version
+ * brings its own latest attempt, active attempt, latest new copy and available PDF, in one
+ * statement: no number of attempts can push out those of an older version.
+ */
+export async function loadAttempts(db: SupabaseClient, orgId: string, recordId: string): Promise<Attempts | null> {
+  const list = await readAll<AttemptRow>((from, to) => {
+    let q = db
+      .from('pif_versions')
+      .select(
+        `id, major_no, minor_no, charge_type, generated_at, created_at,
+         attempt:generation_jobs(${JOB}), active:generation_jobs(${JOB}), copy:generation_jobs(${JOB}),
+         available:pif_documents(id)`,
+        { count: 'exact' },
+      )
+      .eq('organisation_id', orgId)
+      .eq('pif_record_id', recordId)
+      .eq('attempt.kind', 'version')
+      .eq('active.kind', 'version')
+      .in('active.status', ['queued', 'running'])
+      .eq('copy.kind', 'rerender')
+      .eq('available.kind', 'generated_pif')
+      .eq('available.status', 'available')
+      .limit(1, { referencedTable: 'available' });
+    for (const jobs of ['attempt', 'active', 'copy'])
+      q = q
+        .order('created_at', { ascending: false, referencedTable: jobs })
+        .order('id', { ascending: false, referencedTable: jobs })
+        .limit(1, { referencedTable: jobs });
+    // The foreign key already ties these rows to the version's organisation; stated here as well.
+    for (const own of ['attempt', 'active', 'copy', 'available']) q = q.eq(`${own}.organisation_id`, orgId);
+    return q.order('major_no', { ascending: false }).order('minor_no', { ascending: false }).range(from, to);
+  });
+  if (!list) return null;
+  const states = list.rows.map(({ attempt, active, copy, available, ...row }) => ({
+    row,
+    attempt: attempt[0],
+    copied: copy[0],
+    file: (available.length ? 'available' : 'unavailable') as FileState,
+    ...versionState(row, [...attempt, ...active, ...copy]),
   }));
 
   const held = states.flatMap(({ state, job }) => (state !== 'completed' && job?.reservation_id) || []);
-  let reservations: Map<string, string> | null = new Map();
-  let lost: Set<string> | null = new Set();
-  if (held.length) {
-    const [r, l] = await Promise.all([
-      db.from('credit_reservations').select('id, status').eq('organisation_id', orgId).in('id', held),
-      db
-        .from('credit_transactions')
-        .select('reservation_id')
-        .eq('organisation_id', orgId)
-        .in('type', ['subscription_expiry', 'grant_expiry'])
-        .in('reservation_id', held),
-    ]);
-    reservations = r.error ? null : new Map(r.data.map((x) => [x.id as string, x.status as string]));
-    lost = l.error ? null : new Set(l.data.map((x) => x.reservation_id as string));
-  }
+  const { reservations, lost } = await creditFacts(db, orgId, held);
 
-  const versions = states.map(({ row, state, copy, job }): VersionView => ({
+  const versions = states.map(({ row, attempt, copied, file, state, copy, job }): VersionView => ({
     ...row,
     label: `${row.major_no}.${row.minor_no}`,
     state,
     copy,
+    file,
     credit: state === 'completed' ? 'none' : creditOutcome(row.charge_type, job, reservations, lost),
     activeSince: job && isActive(job) ? job.created_at : null,
+    attemptedAt: (copied ?? attempt)?.created_at ?? null,
   }));
-  const newest = jobs.find((x) => x.kind === 'version')?.pif_version_id;
-  return { versions, latest: versions.find((x) => x.id === newest) };
+  const newest = states.reduce<JobRow | undefined>(
+    (a, { attempt: b }) => (b && (!a || Date.parse(b.created_at) > Date.parse(a.created_at)) ? b : a),
+    undefined,
+  );
+  return {
+    versions,
+    latest: list.complete ? versions.find((x) => x.id === newest?.pif_version_id) : undefined,
+    complete: list.complete,
+  };
 }
 
 const LONG_MS = 5 * 60_000;
@@ -188,19 +244,30 @@ export const CREDIT_TEXT: Record<CreditOutcome, string> = {
     'We cannot confirm here what happened to the credit for this attempt. Your credit balance shows what is available now.',
 };
 
-export function attemptText({ label, state, credit }: Pick<VersionView, 'label' | 'state' | 'credit'>): string {
+const COMPLETED_TEXT: Record<FileState, (label: string) => string> = {
+  available: (v) => `Version ${v} has been generated. You can download it below.`,
+  unavailable: (v) => `Version ${v} has been generated, but its PDF cannot be downloaded at the moment.`,
+  unknown: (v) => `Version ${v} has been generated. We could not check whether its PDF can be downloaded.`,
+};
+
+export function attemptText({
+  label,
+  state,
+  credit,
+  file,
+}: Pick<VersionView, 'label' | 'state' | 'credit' | 'file'>): string {
   const c = CREDIT_TEXT[credit];
   switch (state) {
     case 'running':
       return `Version ${label} is being generated.`;
     case 'completed':
-      return `Version ${label} has been generated. You can download it below.`;
+      return COMPLETED_TEXT[file](label);
     case 'cancelled':
       return `Generation of version ${label} was cancelled before a PDF was produced. Your PIF and documents are unchanged. ${c}`;
     case 'integrity':
       return `Version ${label} was not generated. A stored document no longer matches the file you uploaded, so we stopped and withheld that document. ${c} Open the documents of this PIF and upload the original file again.`;
     case 'document_changed':
-      return `Version ${label} was not generated, because a document it refers to was changed, replaced or withdrawn. ${c} Check the documents, then review the PIF again.`;
+      return `Version ${label} was not generated, because a document it refers to was not available or could not be verified. ${c} Check the documents, then review the PIF again.`;
     case 'technical':
       return `Version ${label} was not generated because of a technical problem on our side. Your PIF and documents are unchanged. ${c}`;
     case 'unknown':
@@ -208,18 +275,60 @@ export function attemptText({ label, state, credit }: Pick<VersionView, 'label' 
   }
 }
 
-export const COPY_TEXT: Record<CopyState, (label: string) => string> = {
-  running: (v) => `A new copy of version ${v} is being prepared. No credit is used.`,
-  failed: (v) =>
-    `The new copy of version ${v} could not be made. Existing copies are unchanged. No credit was used. You can request a new copy again.`,
-  failed_document: (v) =>
-    `The new copy of version ${v} could not be made, because a stored document did not pass its check. Existing copies are unchanged. No credit was used.`,
+const EXISTING_COPIES: Record<FileState, string> = {
+  available: 'Existing copies are unchanged.',
+  unavailable: 'No copy can be downloaded at the moment.',
+  unknown: 'We could not check whether an existing copy can be downloaded.',
 };
+export function copyText({ copy, label, file }: Pick<VersionView, 'label' | 'file'> & { copy: CopyState }): string {
+  switch (copy) {
+    case 'running':
+      return `A new copy of version ${label} is being prepared. No credit is used.`;
+    case 'failed':
+      return `The new copy of version ${label} could not be made. ${EXISTING_COPIES[file]} No credit was used. You can request a new copy again.`;
+    case 'failed_document':
+      return `The new copy of version ${label} could not be made, because a stored document did not pass its check. ${EXISTING_COPIES[file]} No credit was used.`;
+  }
+}
+
+/** Keys and texts for the refresh notice (refresh-state.ts): one per version, one per new copy. */
+export const attemptKey = (v: Pick<VersionView, 'id' | 'copy'>) => (v.copy === 'running' ? `${v.id}:copy` : v.id);
+export function resultTexts(versions: VersionView[]): Record<string, string> {
+  // An attempt that has just ended is among the most recent ones.
+  const recent = [...versions]
+    .sort((a, b) => Date.parse(b.attemptedAt ?? b.created_at) - Date.parse(a.attemptedAt ?? a.created_at))
+    .slice(0, 50);
+  return Object.fromEntries(
+    recent.flatMap((v) => [
+      [v.id, attemptText(v)],
+      [
+        `${v.id}:copy`,
+        v.copy
+          ? copyText({ ...v, copy: v.copy })
+          : v.file === 'available'
+            ? `The new copy of version ${v.label} is ready. You can download it below.`
+            : attemptText(v),
+      ],
+    ]),
+  );
+}
 
 export const GENERATION_TEXT = {
   long: (v: string) =>
     `Version ${v} is taking longer than usual. You can leave this page and check again later. The result will be shown here.`,
   unreadable: 'We could not load the versions of this PIF. Nothing has been lost. Please try again.',
+  incomplete:
+    'We could not load the full history of this PIF, so some versions or their status may be missing here. Nothing has been deleted. Please try again.',
+  filesUnreadable:
+    'We could not load the complete list of generated PDFs, so some copies may be missing here. Nothing has been deleted. Please try again.',
+  exportsUnreadable:
+    'We could not load the details of the export packages. PDFs that are available can still be downloaded. Please try again later for the packages.',
+  unlisted: 'The status of these versions could not be loaded. Copies that are available can still be downloaded.',
+  newCopy: 'You can request a new copy of this version. It does not use a credit.',
+  withheld: (files: string[]) =>
+    `${files.length === 1 ? 'A stored document no longer matches the file you uploaded, so it is' : 'Stored documents no longer match the files you uploaded, so they are'} withheld and not used for a new PIF: ${files.map((f) => `“${f}”`).join(', ')}.`,
+  withheldNext:
+    'Open the documents of this PIF to check which documents are used now, and upload the original file again if it is still needed.',
   reviewStep: 'Open the review step to see whether you can try again.',
   viewer: 'An owner, administrator or editor can check whether it can be tried again.',
   retryCredit: (v: string) =>
@@ -227,5 +336,7 @@ export const GENERATION_TEXT = {
   retryFree: (v: string) => `Version ${v} has not been generated yet. Trying again does not use a credit.`,
   confirmRetry: (v: string) =>
     `I confirm that generating version ${v} uses 1 PIF credit. The credit is only used if the PDF is generated successfully.`,
+  sameContent: 'The PIF as it is now has the same content as that version, so there is nothing new to generate.',
+  notDownloadable: 'Its PDF cannot be downloaded at the moment.',
   alreadyGenerated: (v: string) => `This content was already generated as version ${v}. No credit is used.`,
 };

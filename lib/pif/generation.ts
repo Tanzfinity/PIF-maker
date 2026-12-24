@@ -36,7 +36,8 @@ import {
 import { chargeBlock, type ChargeBlock } from './charge-guard';
 import { loadAttempts, type Attempts, type VersionView } from './generation-status';
 import { recomputeCompleteness } from './records';
-import { buildSnapshot, snapshotCpsr, type FinalSnapshot } from './snapshot';
+import { buildSnapshot, snapshotCpsr, withheldDocuments, type FinalSnapshot } from './snapshot';
+import { STEP_DOCUMENTS } from './steps';
 import { snapshotTextIssues, type TextIssue } from './text-check';
 
 export type GenerationOutcome = 'identical' | 'free_minor_revision' | 'free_correction' | 'credit';
@@ -60,6 +61,8 @@ export type GenerationPlan = {
    * remains, the record is not eligible and confirmGeneration refuses (UNSUPPORTED_TEXT).
    */
   textIssues: TextIssue[];
+  /** WP2: originals withheld now after a failed integrity check, and the step they belong to. */
+  withheld: { filename: string; step: number }[];
   /** WP2: earlier attempts of this PIF; null when they could not be read. */
   attempts: Attempts | null;
   /** The version that already holds exactly this content, generated or not. */
@@ -119,6 +122,10 @@ export async function buildGenerationInput(
     problems,
     textIssues,
     documentationStatus: completeness.documentationStatus,
+    withheld: withheldDocuments(completeness.bundle.documents).map((d) => ({
+      filename: d.original_filename,
+      step: Number(Object.entries(STEP_DOCUMENTS).find(([, kinds]) => kinds.some((k) => k.kind === d.kind))?.[0] ?? 5),
+    })),
   };
 }
 
@@ -166,6 +173,7 @@ export async function planGeneration(orgId: string, recordId: string, declaratio
     documentCount: b.snapshot.documents.length,
     cpsrFilename: snapshotCpsr(b.snapshot)?.filename ?? null,
     textIssues: b.textIssues,
+    withheld: b.withheld,
     attempts,
     existing: attempts?.versions.find((v) => v.id === p.existing_version_id) ?? null,
     chargeBlock: p.block,
@@ -177,6 +185,9 @@ export async function planGeneration(orgId: string, recordId: string, declaratio
 function sentRequestError(e: unknown): never {
   throw e instanceof CreditError && e.code === 'UNEXPECTED' ? new CreditError('OUTCOME_UNKNOWN') : e;
 }
+
+/** The request is accepted: whatever happens to the wake-up call, it is not reported as a failure. */
+const wakeWorker = () => dispatchWorker().catch(() => false);
 
 export async function confirmGeneration(
   orgId: string,
@@ -205,7 +216,12 @@ export async function confirmGeneration(
     confirmCharge: input.confirmCharge,
     idempotencyKey: input.idempotencyKey,
   }).catch(sentRequestError);
-  if (result.generation_job_id) await dispatchWorker();
+  // An empty or unrecognised answer proves nothing: the request may have been accepted. Only content
+  // that is already generated is answered without a job.
+  if (!result?.version_id || (!result.generation_job_id && result.outcome !== 'identical')) {
+    throw new CreditError('OUTCOME_UNKNOWN');
+  }
+  if (result.generation_job_id) await wakeWorker();
   return result;
 }
 
@@ -220,8 +236,10 @@ export async function rerenderVersion(orgId: string, versionId: string) {
     p_free_daily_limit: serverEnv().FREE_GENERATIONS_PER_RECORD_PER_DAY,
   });
   if (error) sentRequestError(toCreditError(error.message));
-  await dispatchWorker();
-  return data as { generation_job_id: string };
+  const result = data as { generation_job_id: string } | null;
+  if (!result?.generation_job_id) throw new CreditError('OUTCOME_UNKNOWN');
+  await wakeWorker();
+  return result;
 }
 
 /** Requests the export package for a generated PIF rendition (free; built in the background). */

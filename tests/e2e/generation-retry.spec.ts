@@ -1,6 +1,6 @@
 /**
  * WP2 generation retry and honest status in the browser (docs/specifications/reliable-autosave-and-
- * generation-retry-specification.md §9.2: P1, P2, P5 to P7, P9 to P11, P14, P18). Production build,
+ * generation-retry-specification.md §9.2, §15: P1, P2, P5 to P11, P14, P18, P19, P21). Production build,
  * local stack, fictional data.
  *
  * An attempt that must fail is never offered to the real worker: a trigger in the LOCAL test
@@ -400,6 +400,75 @@ test('content that would be charged a second time by mistake is not offered', as
   expect(await credits()).toEqual([3, 0]);
 });
 
+test('P8: a free revision that failed is tried again without a credit', async () => {
+  // Version 3.0 is generated; only the description changes.
+  await describeAs('Third description.');
+  await open(page, '7');
+  await page.getByRole('button', { name: 'Generate PIF (no credit)' }).click();
+  await expect(page).toHaveURL(/\/versions/);
+  await failAttempt();
+  await open(page, '7');
+  await expect(page.getByTestId('generation-attempt')).toContainText(
+    'Version 3.1 was not generated because of a technical problem on our side.',
+  );
+  await expect(page.getByTestId('generation-attempt')).toContainText('No credit was used.');
+  await expect(page.getByTestId('generation-outcome')).toHaveText(
+    'Version 3.1 has not been generated yet. Trying again does not use a credit.',
+  );
+  await expect(page.getByTestId('confirm-charge')).toHaveCount(0);
+  await retryForm(page).getByRole('button', { name: 'Try again (no credit)' }).click();
+  await expect(page).toHaveURL(/\/versions/);
+  expect(await credits()).toEqual([3, 0]);
+  await letWorkerRun();
+  await expect(page.getByTestId('renditions-3.1').getByText('PIF v3.1 — copy 1')).toBeVisible({ timeout: 45_000 });
+  expect(await credits()).toEqual([3, 0]);
+  expect(await versionLabels()).toEqual(['1.0', '2.0', '3.0', '3.1']);
+});
+
+test('P5: after a document problem the same content is not offered again, although the PIF is complete', async () => {
+  await describeAs('Fourth description.');
+  await open(page, '7');
+  await page.getByRole('button', { name: 'Generate PIF (no credit)' }).click();
+  await expect(page).toHaveURL(/\/versions/);
+  await failAttempt('DOCUMENT_CHANGED');
+  await open(page, '7');
+  await expect(page.getByTestId('generation-attempt')).toContainText('was not available or could not be verified');
+  await expect(page.getByTestId('generation-blocked')).toHaveCount(0); // the PIF itself is eligible
+  await expect(retryForm(page)).toHaveCount(0);
+  await expect(page.getByTestId('generate-form')).toHaveCount(0);
+});
+
+test('P19: the page stops updating, resumes when asked, and announces the version that ended', async () => {
+  await page.clock.install();
+  await open(page, 'versions');
+  // Version 3.1 is the latest generated one; the new copy is of version 1.0.
+  const { id } = await one<{ id: string }>(`select id from pif_versions where pif_record_id = $1 and major_no = 1`, [
+    recordId,
+  ]);
+  await page.getByTestId(`rerender-${id}`).getByRole('button').click();
+  const notice = page.getByTestId('generation-refresh');
+  const again = page.getByRole('button', { name: 'Check again' });
+  await expect(notice).toHaveText('This page updates by itself.');
+  await expect(again).toHaveCount(0);
+  await page.clock.runFor(121_000);
+  await expect(notice).toHaveText('This page has stopped updating by itself.');
+
+  // Stopped: a result does not appear by itself any more.
+  await failAttempt();
+  await page.clock.runFor(30_000);
+  await expect(notice).toHaveText('This page has stopped updating by itself.');
+  await again.click();
+  await expect(notice).toHaveText(/^The new copy of version 1\.0 could not be made\./);
+  await expect(again).toHaveCount(0);
+
+  // A new attempt starts a new period, without the old message or the old result.
+  await page.getByTestId(`rerender-${id}`).getByRole('button').click();
+  await expect(notice).toHaveText('This page updates by itself.');
+  await failAttempt();
+  await page.clock.runFor(5_000);
+  await expect(notice).toHaveText(/^The new copy of version 1\.0 could not be made\./);
+});
+
 test('a withheld CPSR is explained, kept, and can be uploaded and declared again', async () => {
   await db.query(
     `update pif_sections set data = data || '{"name": "Rosehip Cleansing Bar (fictional)"}' where pif_record_id = $1 and step = 1`,
@@ -451,4 +520,8 @@ test('a withheld CPSR is explained, kept, and can be uploaded and declared again
   await db.query(`select public.record_integrity_check($1, false, 'generation')`, [newer.id]);
   await page.goto(`/dashboard/pifs/${recordId}/5`);
   await expect(page.getByTestId('cpsr-earlier-in-use')).toContainText('The earlier CPSR is used for this PIF again.');
+  // P21: the review step names the withheld document too, although the PIF can be generated.
+  await open(page, '7');
+  await expect(page.getByTestId('generation-withheld')).toContainText('newer.pdf');
+  await expect(page.getByTestId('generate-form')).toBeVisible();
 });

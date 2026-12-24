@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/form';
 import { CREDIT_ERROR_MESSAGES } from '@/lib/credits/errors';
 import { planGeneration, type GenerationPlan } from '@/lib/pif/generation';
 import { attemptText, GENERATION_TEXT, type VersionView } from '@/lib/pif/generation-status';
+import { STEPS } from '@/lib/pif/steps';
 import type { TextIssue } from '@/lib/pif/text-check';
 import { DECLARATION_MIN_REASON } from '@/lib/regulatory/materiality/v1';
 import { PLATFORM_DISCLAIMER } from '@/lib/regulatory/status';
@@ -53,6 +54,28 @@ function TextIssues({ issues }: { issues: TextIssue[] }) {
   );
 }
 
+/**
+ * WP2: originals withheld now. Shown above everything else, whatever the generation state: an
+ * existing copy, an earlier document used instead or a switched-off generation does not hide it.
+ */
+function WithheldNotice({ files, recordId }: { files: GenerationPlan['withheld']; recordId: string }) {
+  if (!files.length) return null;
+  const steps = STEPS.filter((s) => files.some((f) => f.step === s.step));
+  return (
+    <div role="alert" className="mt-4 text-sm text-red-800" data-testid="generation-withheld">
+      <p>{GENERATION_TEXT.withheld(files.map((f) => f.filename))}</p>
+      <p>
+        {GENERATION_TEXT.withheldNext}{' '}
+        {steps.map((s) => (
+          <Link key={s.step} className="mr-3 underline" href={`/dashboard/pifs/${recordId}/${s.step}`}>
+            {s.title}
+          </Link>
+        ))}
+      </p>
+    </div>
+  );
+}
+
 /** WP2: what happened to an earlier attempt. Nothing for a generated version. */
 function AttemptNotice({ attempt, recordId }: { attempt: VersionView | null | undefined; recordId: string }) {
   if (!attempt || attempt.state === 'completed') return null;
@@ -68,10 +91,10 @@ function AttemptNotice({ attempt, recordId }: { attempt: VersionView | null | un
   );
 }
 
-function Unreadable() {
+function Unreadable({ incomplete = false }: { incomplete?: boolean }) {
   return (
     <p className="mt-4 text-sm text-red-800" data-testid="generation-unreadable">
-      {GENERATION_TEXT.unreadable}
+      {incomplete ? GENERATION_TEXT.incomplete : GENERATION_TEXT.unreadable}
     </p>
   );
 }
@@ -99,21 +122,42 @@ function PlanFields({ recordId, plan }: { recordId: string; plan: GenerationPlan
 /** This exact content already has a version: generated, being generated, or to be tried again. */
 function SameContent({ recordId, plan }: { recordId: string; plan: GenerationPlan }) {
   const v = plan.existing;
-  if (!v) return <Unreadable />;
+  if (!v) return <Unreadable incomplete={plan.attempts?.complete === false} />;
   if (plan.existingGenerated || v.state === 'completed') {
+    // Three facts, kept apart: a problem now, the copy that exists, and whether a new one can be made.
+    const latest = plan.attempts?.latest;
+    const problem = plan.withheld.length > 0 || (latest !== undefined && latest.state !== 'completed');
     return (
-      <p className="mt-4 text-sm" data-testid="generation-identical">
-        {GENERATION_TEXT.alreadyGenerated(v.label)}{' '}
-        <Link className="underline" href={`/dashboard/pifs/${recordId}/versions`}>
-          Download it
-        </Link>
-        .
-      </p>
+      <>
+        <AttemptNotice attempt={latest} recordId={recordId} />
+        <p className="mt-4 text-sm" data-testid="generation-identical">
+          {GENERATION_TEXT.alreadyGenerated(v.label)}{' '}
+          {v.file === 'available' ? '' : `${GENERATION_TEXT.notDownloadable} `}
+          <Link className="underline" href={`/dashboard/pifs/${recordId}/versions`}>
+            {v.file === 'available' ? 'Download it' : 'Versions and downloads'}
+          </Link>
+          .
+        </p>
+        {problem && (
+          <p className="mt-2 text-sm" data-testid="generation-same-content">
+            {GENERATION_TEXT.sameContent}
+          </p>
+        )}
+      </>
     );
   }
   const notice = <AttemptNotice attempt={v} recordId={recordId} />;
   // Running, a document problem (the same content cannot succeed) or not known: no button.
   if (v.state !== 'technical' && v.state !== 'cancelled') return notice;
+  // The history could not be read to its end: a paid attempt is not offered on part of the facts.
+  if (!plan.attempts?.complete && plan.creditRequired) {
+    return (
+      <>
+        {notice}
+        <Unreadable incomplete />
+      </>
+    );
+  }
   // A charged version that needs no credit still has one held for the earlier attempt.
   const block = plan.chargeBlock ?? (v.charge_type === 'credit' && !plan.creditRequired ? 'CHARGE_UNVERIFIED' : null);
   if (block) {
@@ -152,6 +196,7 @@ export async function GenerateCard(props: { orgId: string; recordId: string; can
   return (
     <>
       <TextIssues issues={plan.textIssues} />
+      <WithheldNotice files={plan.withheld} recordId={props.recordId} />
       <GenerateCardBody {...props} plan={plan} />
     </>
   );
@@ -188,7 +233,11 @@ function GenerateCardBody({
       </>
     );
   }
-  const latest = plan.attempts ? <AttemptNotice attempt={plan.attempts.latest} recordId={recordId} /> : <Unreadable />;
+  const latest = plan.attempts?.complete ? (
+    <AttemptNotice attempt={plan.attempts.latest} recordId={recordId} />
+  ) : (
+    <Unreadable incomplete={plan.attempts !== null} />
+  );
   if (!plan.eligible) {
     return (
       <div className="mt-4 flex flex-col gap-2" data-testid="generation-blocked">
@@ -212,7 +261,7 @@ function GenerateCardBody({
     return <SameContent recordId={recordId} plan={plan} />;
   }
   // A charge is not offered without showing what happened to earlier attempts.
-  if (!plan.attempts && plan.creditRequired) return latest;
+  if (!plan.attempts?.complete && plan.creditRequired) return latest;
   if (plan.chargeBlock) {
     return (
       <>

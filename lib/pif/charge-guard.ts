@@ -13,6 +13,7 @@
  * If the facts cannot be read it refuses too. A free generation is never affected.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { readAll } from '@/lib/database/read-all';
 
 export type ChargeBlock = 'CHARGE_UNRESOLVED' | 'CHARGE_WAIT' | 'CHARGE_UNVERIFIED';
 
@@ -33,20 +34,30 @@ export async function chargeBlock(
     .eq('kind', 'version')
     .in('status', ['queued', 'running']);
   if (active.error) return 'CHARGE_UNVERIFIED';
-  const { data, error } = await db
-    .from('pif_versions')
-    .select('id, material_hash, charge_type, generated_at, created_at')
-    .eq('organisation_id', orgId)
-    .eq('pif_record_id', recordId)
-    .order('created_at', { ascending: false });
-  // A full page may be incomplete (max_rows).
-  if (error || data.length >= 1000) return 'CHARGE_UNVERIFIED';
+  const versions = await readAll<{
+    id: string;
+    material_hash: string;
+    charge_type: string;
+    generated_at: string | null;
+    created_at: string;
+  }>((from, to) =>
+    db
+      .from('pif_versions')
+      .select('id, material_hash, charge_type, generated_at, created_at', { count: 'exact' })
+      .eq('organisation_id', orgId)
+      .eq('pif_record_id', recordId)
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, to),
+  );
+  if (!versions?.complete) return 'CHARGE_UNVERIFIED';
+  const data = versions.rows;
 
   // The version's own active attempt is joined by the database, never charged again.
   if (active.data.some((j) => j.pif_version_id !== preview.existing_version_id)) return 'CHARGE_WAIT';
   // Versions that pay for these product details, as in app.classify_generation.
   const covering = data.filter(
-    (v) => v.material_hash === materialHash && ['credit', 'free_correction'].includes(v.charge_type as string),
+    (v) => v.material_hash === materialHash && ['credit', 'free_correction'].includes(v.charge_type),
   );
   const covered = covering.some((v) => v.generated_at);
   // New content is free once its details are covered: the version was generated after the preview.
@@ -56,7 +67,7 @@ export async function chargeBlock(
   const existing = data.find((v) => v.id === preview.existing_version_id);
   if (!existing) return 'CHARGE_UNVERIFIED';
   // Any version generated since then may have changed what this content should cost.
-  const since = Date.parse(existing.created_at as string);
-  const intervening = data.some((v) => v.generated_at && Date.parse(v.generated_at as string) >= since);
+  const since = Date.parse(existing.created_at);
+  const intervening = data.some((v) => v.generated_at && Date.parse(v.generated_at) >= since);
   return intervening ? 'CHARGE_UNRESOLVED' : null;
 }

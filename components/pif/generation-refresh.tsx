@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { buttonClass } from '@/components/ui/form';
+import { initialRefresh, onActive, onCheckAgain, onStopped, refreshText } from '@/lib/pif/refresh-state';
 
 const EVERY_MS = 5_000;
 const FOR_MS = 2 * 60_000;
@@ -11,39 +12,38 @@ const FOR_MS = 2 * 60_000;
  * While an attempt is active (WP2 §4.6): refreshes the page every 5 seconds for 2 minutes, then
  * stops and offers "Check again". It only reads; it never starts or repeats a generation. It stays
  * on the page, so that a result which arrives by itself is announced to screen readers.
+ * `active`: keys of the attempts in progress, or null when they could not be read; `results`: the
+ * text for each key once it has ended.
  */
-export function GenerationRefresh({ active, result }: { active: boolean; result: string }) {
+export function GenerationRefresh({ active, results }: { active: string[] | null; results: Record<string, string> }) {
   const router = useRouter();
-  const [round, setRound] = useState(0);
-  const [stopped, setStopped] = useState(false);
-  const [seenActive, setSeenActive] = useState(active);
-  if (active && !seenActive) setSeenActive(true);
+  const [state, setState] = useState(() => initialRefresh(active));
+  const next = onActive(state, active);
+  if (next !== state) setState(next);
+  const waiting = next.active.length > 0;
   useEffect(() => {
-    if (!active) return;
+    if (!waiting) return;
     const tick = setInterval(() => router.refresh(), EVERY_MS);
     const end = setTimeout(() => {
       clearInterval(tick);
-      setStopped(true);
+      setState(onStopped);
     }, FOR_MS);
     return () => {
       clearInterval(tick);
       clearTimeout(end);
     };
-  }, [active, round, router]);
-  const text = stopped ? 'This page has stopped updating by itself.' : 'This page updates by itself.';
+  }, [waiting, next.round, router]);
   return (
-    <div className={active ? '' : 'sr-only'}>
+    <div className={waiting ? '' : 'sr-only'}>
       <p role="status" className="text-sm text-muted" data-testid="generation-refresh">
-        {active ? text : seenActive ? result : ''}
+        {refreshText(next, results)}
       </p>
-      {/* The button stays while the page updates, so that keyboard focus is not lost. */}
-      {active && (stopped || round > 0) && (
+      {waiting && (next.stopped || next.asked) && (
         <button
           type="button"
           className={`${buttonClass('secondary')} mt-3`}
           onClick={() => {
-            setStopped(false);
-            setRound(round + 1);
+            setState(onCheckAgain);
             router.refresh();
           }}
         >
