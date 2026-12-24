@@ -12,7 +12,12 @@ export function OrgSelector({ memberships, selected }: { memberships: Membership
         You belong to several organisations. Everything you do acts for the organisation you choose here.
         {selected ? ` Currently: ${selected.organisationName}.` : ' No organisation is selected yet.'}
       </p>
-      <ActionForm action={selectOrganisation} className="flex flex-wrap items-end gap-2" testId="org-selector">
+      <ActionForm
+        action={selectOrganisation}
+        className="flex flex-wrap items-end gap-2"
+        testId="org-selector"
+        leavesOrganisation
+      >
         <Select name="organisation_id" defaultValue={selected?.organisationId ?? ''} aria-label="Organisation">
           <option value="" disabled>
             Choose an organisation

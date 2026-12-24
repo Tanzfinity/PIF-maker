@@ -1,17 +1,18 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { z } from 'zod';
 import type { ActionState } from '@/components/forms/action-form';
 import { userClient } from '@/lib/database/server';
 import { serviceClient } from '@/lib/database/service';
-import { DocumentError, toDocumentError, UnsupportedTextError, userMessage } from '@/lib/documents/errors';
-import { actingAs } from '@/lib/pif/context';
+import { DocumentError } from '@/lib/documents/errors';
+import type { SaveSectionResult } from '@/lib/pif/autosave';
+import { actingAs, selectedOrganisation } from '@/lib/pif/context';
 import { check, runAction } from '@/lib/pif/action';
 import { recomputeCompleteness } from '@/lib/pif/records';
-import { isEditableStep, STEP_SCHEMAS } from '@/lib/pif/steps';
+import { saveSectionAs, type SaveSectionInput } from '@/lib/pif/save-section';
 import { plural } from '@/lib/regulatory/completeness/v1';
-import { assertPifText } from '@/lib/validation/pif-text';
 
 export async function createPifRecord(_: ActionState, form: FormData): Promise<ActionState> {
   let target = '';
@@ -53,59 +54,34 @@ export async function createPifRecord(_: ActionState, form: FormData): Promise<A
   return res;
 }
 
-export type SaveSectionResult =
-  { ok: true; revision: number; savedAt: string } | { ok: false; error: string; conflict?: boolean; field?: string };
-
 /**
- * Autosave of one wizard step. The client sends the revision it loaded; the database refuses the
- * write (CONFLICT) if anyone saved in between, so a newer change is never silently overwritten.
+ * Autosave of one wizard step (WP1; rules and outcomes in lib/pif/save-section.ts). The database
+ * refuses the write (CONFLICT) if anyone saved in between, so a newer change is never silently
+ * overwritten. A missing session is returned, not redirected: a redirect would lose the text.
  */
-export async function saveSection(input: {
-  recordId: string;
-  step: number;
-  revision: number;
-  data: Record<string, unknown>;
-  completed?: boolean;
-}): Promise<SaveSectionResult> {
-  try {
-    const { organisationId } = await actingAs('editor');
-    const base = z
-      .object({
-        recordId: z.uuid(),
-        step: z.number().int(),
-        revision: z.number().int().min(0),
-        completed: z.boolean().optional(),
-      })
-      .safeParse(input);
-    if (!base.success || !isEditableStep(base.data.step)) throw new DocumentError('INVALID_INPUT');
-    const data = STEP_SCHEMAS[base.data.step].strict().safeParse(input.data);
-    if (!data.success) throw new DocumentError('INVALID_INPUT');
-    assertPifText(data.data);
-    const db = await userClient();
-    const { data: row, error } = await db
-      .from('pif_sections')
-      .update({
-        data: data.data,
-        revision: base.data.revision + 1,
-        ...(base.data.completed === undefined ? {} : { completed: base.data.completed }),
-      })
-      .eq('pif_record_id', base.data.recordId)
-      .eq('organisation_id', organisationId)
-      .eq('step', base.data.step)
-      .select('revision, updated_at')
-      .single();
-    if (error) throw toDocumentError(error.message);
-    await recomputeCompleteness(serviceClient(), organisationId, base.data.recordId);
-    return { ok: true, revision: row.revision as number, savedAt: row.updated_at as string };
-  } catch (e) {
-    return {
-      ok: false,
-      error: userMessage(e),
-      conflict: e instanceof DocumentError && e.code === 'CONFLICT',
-      // D44: the field holding a character a PIF cannot print, so the form can show it there.
-      field: e instanceof UnsupportedTextError ? e.field : undefined,
-    };
-  }
+export async function saveSection(input: SaveSectionInput): Promise<SaveSectionResult> {
+  const db = await userClient();
+  return saveSectionAs(
+    {
+      db,
+      current: async () => {
+        const { data, error } = await db.auth.getUser();
+        if (!data.user) {
+          // The sign-in service did not answer: that says nothing about the session.
+          if (isAuthRetryableFetchError(error)) throw error;
+          return null;
+        }
+        const { selected } = await selectedOrganisation();
+        return {
+          userId: data.user.id,
+          organisationId: selected?.organisationId ?? null,
+          role: selected?.role ?? null,
+        };
+      },
+      recomputeCompleteness: (org, record) => recomputeCompleteness(serviceClient(), org, record),
+    },
+    input,
+  );
 }
 
 /** Remembers the step the user last opened (resume). Viewers simply do not record it. */

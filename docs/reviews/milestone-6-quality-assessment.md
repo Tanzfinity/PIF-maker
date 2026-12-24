@@ -71,6 +71,7 @@ For each one I checked the code (`app/`, `components/`, `lib/`) and the tests (`
 - If the server action rejects (network drop, deployment version skew), `inFlight.current` stays `true`. Every later save then returns early, and the user's edits go unsaved while the page shows "Saving…".
 - **Fix:** try/catch/finally that moves to the error state with "Try again".
 - **Test:** Playwright aborts the action request once, then the next edit must save.
+- **Update, 24 December 2026:** fixed locally in WP1 (`docs/specifications/reliable-autosave-and-generation-retry-specification.md`, `tests/e2e/autosave.spec.ts`). Not committed, not accepted.
 
 **QA-M3. The ingredient editor has no unsaved-changes guard (verified).**
 - `components/pif/ingredient-editor.tsx` saves only when the user clicks, and has no `beforeunload` handler, unlike `StepForm`.

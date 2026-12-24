@@ -69,7 +69,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
   const { recordId, step: stepParam } = await params;
   const step = Number(stepParam);
   if (!uuid.test(recordId) || !Number.isInteger(step) || step < 1 || step > 7) notFound();
-  const { org, canEdit } = await currentOrg();
+  const { user, org, canEdit } = await currentOrg();
   const db = await userClient();
   let bundle;
   try {
@@ -326,7 +326,8 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
               <p className="-mt-2 mb-4 text-sm text-muted">{STEP_INTRO[step]}</p>
               {section && (
                 <StepForm
-                  key={`${section.id}:${section.revision}`}
+                  key={`${section.id}:${user.id}:${org.organisationId}`}
+                  identity={{ userId: user.id, organisationId: org.organisationId }}
                   recordId={recordId}
                   step={step}
                   fields={fields}

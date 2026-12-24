@@ -4,6 +4,7 @@ import { userClient } from '@/lib/database/server';
 import { selectedOrganisation } from '@/lib/pif/context';
 import { signOut } from '@/app/(auth)/actions';
 import { BuildingIcon, ChevronDownIcon } from '@/components/ui/icons';
+import { AutosaveIdentity, SignOutForm } from '@/components/pif/unsaved-changes';
 import { initialsOf } from './initials';
 
 /**
@@ -54,14 +55,8 @@ export async function AccountBadge() {
         <span aria-hidden="true">{initialsOf(name, user.email)}</span>
         <span className="sr-only">Account settings</span>
       </Link>
-      <form action={signOut}>
-        <button
-          type="submit"
-          className="rounded-md px-2 py-1.5 text-plum-800 underline-offset-2 hover:bg-plum-50 hover:underline"
-        >
-          Sign out
-        </button>
-      </form>
+      <SignOutForm action={signOut} />
+      <AutosaveIdentity userId={user.id} organisationId={selected?.organisationId ?? null} />
     </div>
   );
 }
