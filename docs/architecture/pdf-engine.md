@@ -275,6 +275,8 @@ or automatic corrections are free; re-renders of a generated version are free (s
 existing daily fair-use limit); downloads and export packages are always free; a technical failure
 releases the reservation. Credits are consumed only in `commit_generation`.
 
+**Known defect, blocked in the application only (WP2, 2026-12-24).** The database can ask for a second credit for product details already paid for: when content that failed is requested after another version was generated, or while another version is still being generated (even for a spelling correction). `lib/pif/charge-guard.ts` refuses both, in the plan and on the server, and refuses when it cannot check. This is **not a database correction** and must not be the permanent production safeguard. Correcting `app.classify_generation` needs its own specification, approval and migration. Details: `docs/specifications/reliable-autosave-and-generation-retry-specification.md` §4.7.
+
 ## 8. Code map
 
 | Area | Files |
@@ -290,6 +292,8 @@ releases the reservation. Credits are consumed only in `commit_generation`.
 | Fixtures | `tests/fixtures/pif/` (fictional; `make-fixtures.mjs` regenerates the signed sample CPSR with a throwaway certificate) |
 
 ## 9. Switching generation on
+
+**Release blockers from WP2 (all before D37):** the database correction of the charging defect in section 7; the decision on a retry limit; legal review (D30) of the text for a credit that could not be returned. Attempts already queued when the switch is turned off still finish and use their credit.
 
 Generation remains off in every migration (a test enforces that no migration after 0800 mentions
 the switch). Tests switch it on only for their own run against the local stack. Switching it on

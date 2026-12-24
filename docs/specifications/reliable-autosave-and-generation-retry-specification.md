@@ -1,6 +1,6 @@
 # Reliable autosave and generation retry: specification
 
-**Status:** WP1 approved with conditions by the owner on 24 December 2026, for local implementation and testing only (section 13). WP2 is not approved and not implemented.
+**Status:** WP1 approved with conditions by the owner on 24 December 2026, for local implementation and testing only (section 13). WP2 approved with five decisions and one temporary safeguard on 24 December 2026, for local implementation and testing only (section 14).
 **Packages:** WP1 reliable autosave; WP2 generation retry and honest status. Each is reviewed, merged and reverted on its own.
 **Authority:** owner authorisation of 23 December 2026, for this specification only.
 **Code read:** `main` at `99b85b57a8d6cce2c0ab8dfb1c403787d42dabc1`. Nothing was run. Every statement about behaviour comes from reading the code and has not been reproduced, unless a test is named.
@@ -11,7 +11,8 @@
 - **WP1.** One failed save can stop autosave without telling the customer. The fix recovers from every failure, keeps the text on screen, and never mistakes the customer's own save for a colleague's.
 - **WP2.** After a failed generation the customer is told to try again, but no page offers it. The database already supports a correctly charged retry. The fix offers it and describes each state truthfully.
 - **Neither package needs a migration, a new dependency, or a change to credits, prices or switches.**
-- **Four owner decisions remain,** all for WP2 (section 12).
+- **The owner decided all WP2 questions** on 24 December 2026 (sections 12 and 14).
+- **The database can ask for a second credit for product details already paid for.** WP2 blocks this in the application only; the database correction is separate and must come before D37 (section 4.7).
 - **Conditions of the WP1 approval** (original identity, explicit outcomes, active requests) are in sections 3.2 to 3.7 and listed in section 13.
 
 ---
@@ -199,7 +200,7 @@ Unsaved text is held in memory only: **never** in local storage, session storage
 | B3 | The page loads `error_code` but does not use it | `versions/page.tsx:201` |
 | B4 | Failures are shown only for versions without a PDF | `versions/page.tsx:201` |
 
-The database part is complete: `preview_generation`, `request_generation` and `commit_generation` already classify, reserve and charge a retry correctly (`tests/integration/db/generation.test.ts:297`).
+The database already classifies, reserves and charges a plain retry correctly (`tests/integration/db/generation.test.ts:297`). The exception is section 4.7.
 
 ### 4.2 One status, worked out in one place
 
@@ -213,8 +214,9 @@ A pure function turns stored facts into one status, used by step 7 and the versi
 | Document problem | Not generated, latest job `failed` or `dead`, code `INTEGRITY_FAILED`, `DOCUMENT_CHANGED` or `NOT_ELIGIBLE` |
 | Technical failure | Not generated, latest job `failed` or `dead`, any other code |
 | New copy failed | Generated, and the latest job of kind `rerender` ended without a PDF |
+| Not known | The stored facts could not be read. Never shown as a failure, and never with a retry |
 
-A unit test must check that every error code raised in `lib/pdf/generate.ts` and `lib/pdf/render.ts` is assigned to a status, so that a future integrity code cannot silently become a technical one.
+A unit test must check that every error code that can end a generation is assigned to a status, so that a future integrity code cannot silently become a technical one. This covers `lib/pdf/generate.ts` and `render.ts`, the job runner, deadline and handler codes, and the codes set in the database (`CANCELLED`, `LEASE_EXPIRED`, `RECOVERY_FAILED`, `RESERVATION_EXPIRED`).
 
 ### 4.3 What happened to the credit
 
@@ -222,12 +224,14 @@ This is read from the reservation of the latest attempt, never assumed:
 
 | Stored fact | Credit text |
 |---|---|
-| No reservation | No credit was used |
+| Free version, no reservation | No credit was used |
 | Reservation released, no expiry entry for it | Returned |
-| Reservation released, with a `subscription_expiry` or `grant_expiry` ledger entry for **that reservation** | Expired |
-| Reservation still held, or facts unavailable | Neutral text |
+| Reservation released, with a `subscription_expiry` or `grant_expiry` ledger entry for **that reservation** | Not returned: no longer usable |
+| Anything else: reservation still held, a charged version without its own reservation, or facts unavailable | Neutral text |
 
-The expiry entry is written in the same transaction as the release (M3300 `app.release_reservation_locked`), so the two cases can be told apart without a database change.
+The expiry entry is written in the same transaction as the release (M3300 `app.release_reservation_locked`), so a returned credit can be told apart without a database change.
+
+**The entry does not prove an expiry.** The same function writes it when the allowance was voided by a refund while the credit was held, with the same reason text (reproduced). The text therefore says only that the credit could no longer be used, and names no cause.
 
 ### 4.4 Retry journey
 
@@ -241,6 +245,9 @@ The expiry entry is written in the same transaction as the release (M3300 `app.r
 |---|---|
 | Unchanged, never generated, eligible | Failure or cancellation text, then the retry form |
 | Unchanged, attempt active | Running text and a link; no button |
+| Unchanged, last attempt ended with a document problem | Document problem text; no button |
+| Charge cannot be worked out reliably (section 4.7) | The restriction text; no button |
+| Earlier attempts could not be read | "Status could not be read" text; no retry button |
 | Unchanged, already generated | The version that holds this content, and its download link |
 | Content changed since the failure | Failure text, then the ordinary form. This is a new version, not a retry |
 | Not eligible | Failure text, then the existing list of missing items; no button |
@@ -252,16 +259,48 @@ The expiry entry is written in the same transaction as the release (M3300 `app.r
 ### 4.5 Document problems
 
 - They never show a retry button for the same content.
-- An integrity failure withholds the document (M1100 `record_integrity_check`). For the CPSR, the PIF becomes ineligible until a CPSR is available and declared again.
+- An integrity failure withholds the document (M1100 `record_integrity_check`). For the CPSR, the PIF becomes ineligible until a CPSR is available and declared again, unless an earlier CPSR becomes current again (see below).
 - For any other document, the withheld file is left out of the next version, which is existing behaviour. The document problem text must therefore stay visible above the ordinary form.
 
 **Finding: a withheld CPSR has no way forward today.** The screen hides the upload control (`document-panel.tsx:191-192`), replacement needs an available document (M1100), and deletion is refused because the failed version refers to the file (`RETAINED`). The database itself would accept a new CPSR upload. Without a small screen fix, WP2 would tell the customer to do something the page does not allow. See decision 1.
+
+**Implemented under decision 1.** A withheld CPSR no longer hides the upload control. The withheld row stays in the list, unchanged. The new file is uploaded without a link to the withheld one, because the database accepts replacement of an available document only; it is scanned and must be declared as usual.
+
+**A withheld replacement.** If the withheld CPSR had replaced an earlier one, the database uses the earlier CPSR again (existing rule, unchanged), and the PIF can stay eligible. The documents panel now says so and points to Replace. Whether final generation should stop until the customer confirms the earlier CPSR is a separate question for the owner.
 
 ### 4.6 Waiting
 
 - The versions page refreshes itself every 5 seconds for 2 minutes while an attempt is active, then stops and shows a "Check again" link.
 - An attempt older than 5 minutes gets the "longer than usual" text. No finishing time is promised.
 - Step 7 does not refresh itself, because each load recalculates completeness.
+
+### 4.7 Temporary safeguard against an incorrect second credit
+
+**The defect, in the database.** `app.classify_generation` looks for identical content before it applies the free-revision and correction rules, and it looks only at versions that were already generated. Two cases follow. Both conflict with ADR 0003 and `credit-engine.md` §5.3, and both are reproduced in `tests/integration/pdf/generation-retry.test.ts`.
+
+| Case | Example | What the database asks for |
+|---|---|---|
+| C1: an intervening version | v1.0 fails. The customer edits only the description and generates v2.0 for 1 credit. They change the description back | A second credit for v1.0, for product details already paid for |
+| C2: an attempt still running | v1.0 is being generated. The customer edits only the description, or corrects a spelling error, and requests that too | A second credit for v2.0, and both are consumed. After v1.0 has finished, the same edit is free |
+
+**The safeguard, in the application.** When the database asks for a credit, `lib/pif/charge-guard.ts` refuses in these situations:
+
+| Situation | Result |
+|---|---|
+| The content belongs to a version never generated, and another version of the PIF was generated after that version was created | Blocked |
+| The same product details (`material_hash`) are in a charged or corrected version that is already generated | Blocked |
+| Any other version of this PIF has an active attempt | Blocked until that attempt ends. A genuine paid change also waits |
+| The versions or attempts needed for the comparison cannot be read | Blocked |
+
+It is applied twice: in the plan shown on step 7, and again in `confirmGeneration` on the server, from facts read again at that moment. A free generation is never blocked.
+
+**The first row is wider than C1, on purpose.** After an intervening version, returning to older content may be free, a free correction the customer could declare, or a genuine paid change. The database cannot tell these apart for content it has already seen, and offers no declaration. The safeguard therefore stops all three. A customer whose change is genuine cannot generate that exact content until the database is corrected.
+
+**Limits.**
+
+- This is an application-level protection. It is **not a database correction and must not be relied on as the permanent production safeguard.** A direct call of `request_generation` by the service role is not covered, and a small interval remains between the check and the request.
+- **Release blocker:** the database charging functions must be corrected under a separate specification, approval and migration authorisation **before D37 is enabled**.
+- Customers are not told to make a small edit to get past the restriction.
 
 ---
 
@@ -298,7 +337,7 @@ All texts are fixed strings in one place per package. They contain no error code
 | State | Text |
 |---|---|
 | Running | "Version {v} is being generated. This page updates by itself." |
-| Running, longer than usual | "Version {v} is taking longer than usual. You can leave this page. If the PDF cannot be produced, any credit held for it is handled automatically and shown here." [Check again] |
+| Running, longer than usual | "Version {v} is taking longer than usual. You can leave this page and check again later. The result will be shown here." [Check again] |
 | Completed | "Version {v} has been generated. You can download it below." |
 | Technical failure | "Version {v} was not generated because of a technical problem on our side. Your PIF and documents are unchanged. {credit}" |
 | Cancelled | "Generation of version {v} was cancelled before a PDF was produced. Your PIF and documents are unchanged. {credit}" |
@@ -312,16 +351,20 @@ All texts are fixed strings in one place per package. They contain no error code
 Links after a technical failure or cancellation:
 
 - **Owner, administrator or editor:** "Open the review step to see whether you can try again."
-- **Viewer:** "An owner, administrator or editor can try again."
+- **Viewer:** "An owner, administrator or editor can check whether it can be tried again."
+
+**Amended under decision 4.** "Longer than usual" no longer promises automatic handling.
 
 ### 5.3 WP2: credit
 
 | Case | Text |
 |---|---|
 | Returned | "The credit held for this attempt has been returned." |
-| Expired | "This attempt was not charged. However, the credit held for it reached its expiry date while we were trying, so it was not returned to your balance." |
+| Not returned | "No PDF was produced. The credit held for this attempt could no longer be used when the attempt ended, so it was not returned to your balance." |
 | No credit involved | "No credit was used." |
-| Not known | "This attempt was not charged." |
+| Not known | "We cannot confirm here what happened to the credit for this attempt. Your credit balance shows what is available now." |
+
+**Legal review.** The "Not returned" text describes a lost credit. It needs legal review under D30 before customers can see it. The rule itself is unchanged.
 
 ### 5.4 WP2: step 7
 
@@ -332,8 +375,15 @@ Links after a technical failure or cancellation:
 | Retry, no credit | "Version {v} has not been generated yet. Trying again does not use a credit." |
 | Button | "Try again (1 credit)" or "Try again (no credit)" |
 | Already generated | "This content was already generated as version {v}. No credit is used." [Download it] |
+| Running | "Version {v} is being generated." [Follow it in Versions and downloads] |
+| Blocked, charge not reliable (4.7) | "PIF Studio cannot work out reliably whether generating this content should use a credit, because another version of this PIF was generated after this content was first tried. To avoid charging you by mistake, it cannot be generated at the moment. No credit has been reserved for this request." |
+| Blocked, attempt active (4.7) | "Another version of this PIF is still being generated. Please wait until it has finished, then review this PIF again, so that a credit is not used by mistake. No credit has been reserved for this request." |
+| Blocked, check failed (4.7) | "We could not check whether generating this content should use a credit, so it was not started. No credit has been reserved for this request. Please try again later." |
+| Result of the request not known | "We could not confirm whether generation started. Open Versions and downloads and check there before you try again." |
 
 **The existing confirmation also needs a correction.** It says that a held credit "is returned automatically" if generation fails, which is not true for an expired credit. Replace that sentence with: "The credit is only used if the PDF is generated successfully." The same correction applies to the general notice at the top of the versions page.
+
+**Unknown result of a request.** The generic text "Something went wrong. Nothing was charged. Please try again." stays only for errors before the request is sent. Once `request_generation` or `request_rerender` has been called, an unrecognised error gets the "not known" text.
 
 **Avoided claim.** These texts do not say "Our team has been alerted". An integrity failure is written to the audit log, but no active alert exists yet. Existing messages that make this claim are outside this specification.
 
@@ -395,9 +445,11 @@ Links after a technical failure or cancellation:
 | `components/pif/generate-card.tsx` | Retry form and states |
 | `app/(dashboard)/dashboard/pifs/[recordId]/versions/page.tsx` | States, read errors, waiting |
 | `components/pif/generation-refresh.tsx` (new) | Limited refresh |
-| `components/pif/document-panel.tsx` | Only if decision 1 is approved: allow a new CPSR upload when the current one was withheld |
+| `components/pif/document-panel.tsx` | Allow a new CPSR upload when the current one was withheld (decision 1) |
+| `lib/pif/charge-guard.ts` (new) | Temporary safeguard (section 4.7) |
+| `_actions/generation.ts`, `lib/credits/errors.ts` | Texts for the safeguard and for an unknown result |
 
-**Review, no change expected:** `_actions/generation.ts`, `lib/credits/errors.ts`, `lib/pdf/generate.ts`, `app/(dashboard)/dashboard/page.tsx` ("Generation history").
+**Review, no change expected:** `lib/pdf/generate.ts`, `app/(dashboard)/dashboard/page.tsx` ("Generation history").
 
 **Documentation with each package:** `docs/architecture/testing.md`, the QA-M2 entry (WP1), `docs/architecture/pdf-engine.md` (WP2), and the status in `CLAUDE.md`.
 
@@ -452,6 +504,11 @@ Tests that force a failure must also be seen to **fail on the code before the ch
 | P11 | With the switch off, no page offers a retry and the server refuses one | Browser and existing gate test |
 | P12 | Another organisation's attempts, reservations and ledger entries are never read | Database |
 | P13 | All texts pass the assertion detector | Unit |
+| P14 | C1 and C2 are reproduced in the database; the plan and the server both block them; nothing is created or reserved | Database, with the real plan and action code |
+| P15 | A failed comparison blocks a charged generation and never a free one | Database |
+| P16 | A credit lost because its allowance was voided is not described as expired or returned | Database |
+| P17 | A lost reply to an accepted request is reported as not known, never as "nothing was charged" | Database, with the real action code |
+| P18 | A withheld CPSR can be followed by a new upload; the withheld file stays | Browser and database |
 
 **Must stay green:** `generation.test.ts`, `generation-gate.test.ts`, `recovery-isolation.test.ts`, `lock-order.test.ts`, the chaos tests and `tests/e2e/generation.spec.ts`.
 
@@ -473,7 +530,8 @@ Safari, Firefox, a real phone, a real network drop, and a screen reader on the n
 | A dispatched save is stored after the customer chose to leave | Stated before leaving; it can only be stored under the original identity |
 | WP1 changes the main editing component | Engine tested on its own; existing browser tests kept |
 | Retry looks like a second charge | Credit text from stored facts; explicit confirmation |
-| Repeated free attempts use computing time | Decision 2 |
+| Repeated free attempts use computing time | Decision 2: no limit in WP2; decide before D37 |
+| The application safeguard is mistaken for the correction | Section 4.7 and the decision register name the database correction as a release blocker |
 | WP2 is taken as approval to switch generation on | The pull request must state that D37 is unchanged |
 
 **Dependencies:** none between the packages, and no hosted system is needed. WP2 stays invisible to customers while D37 is off.
@@ -511,11 +569,13 @@ Each needs its own authorisation, review, green CI and owner acceptance. Neither
 - migrations, credit rules, prices, Stripe, AI, feature switches, D37, hosted systems and deployment;
 - redesign, archiving, completeness after ingredient or Responsible Person edits, field-level validation.
 
-**Still needed before final generation is enabled,** outside this document: G11, Q5, D13, D36, D37 and section 10.1.
+**Still needed before final generation is enabled,** outside this document: the database correction of section 4.7, the retry-limit decision (section 12, no. 2), G11, Q5, D13, D36, D37 and section 10.1. Attempts already queued when the switch is turned off can still finish and use their credit; the switch-off procedure must check for them.
 
 ---
 
 ## 12. Owner decisions
+
+**All four were decided on 24 December 2026** as recommended; decision 4 was approved with amendments. See section 14.
 
 These labels are local to this document and are not register IDs.
 
@@ -526,7 +586,7 @@ These labels are local to this document and are not register IDs.
 | 3 | May the customer retry after staff cancelled the attempt? The database allows it | (a) Yes. (b) No, which needs another way forward for the customer | **(a)** |
 | 4 | Do you approve the wording in section 5, in particular the expired-credit text in 5.3? | Approve, or amend. The rule itself does not change. Whether the text needs legal review with D30 is also yours to decide | **Approve,** and add the expired-credit text to the D30 review |
 
-WP1 needs none of these. Decisions 1 to 4 are needed before WP2 starts.
+WP1 needs none of these.
 
 ---
 
@@ -550,4 +610,20 @@ WP1 needs none of these. Decisions 1 to 4 are needed before WP2 starts.
 - Section 3.8, old text of another identity: removed on a wizard step or a full page load, not on every move inside the dashboard. Until then it is never displayed or sent; the notice names only the step.
 - `next dev` no longer prints Server Action arguments, which contain customer text.
 
-WP2 stays unapproved. This is not acceptance of the implementation.
+This is not acceptance of the implementation. WP1 was later merged into `main` (`f823b15`).
+
+---
+
+## 14. Record of the WP2 approval
+
+**24 December 2026:** the owner approved WP2 for local implementation and testing only, from `main` at `f823b15515fe370c9f567eadc8f46562a186fc6d`: no branch, commit, push, pull request, migration, dependency, deployment or permanent switch change.
+
+| Decision | Approved | Where |
+|---|---|---|
+| 1. Withheld CPSR | A new upload is allowed: a screen change only, with no new permission or storage policy. The withheld file is retained | Section 4.5; P18 |
+| 2. Retry limit | None in WP2. Deferred until before final generation goes live. Existing limits are unchanged | Section 10 |
+| 3. Staff cancellation | An eligible customer may retry. Normal database checks apply | Section 4.4; P9 |
+| 4. Wording | Section 5 approved with amendments: a lost credit names no cause, unknown results are neutral, no unverified claim about alerts or returns, and the lost-credit text needs legal review (D30) | Sections 4.3 and 5 |
+| 5. Incorrect additional charge | Temporary block in the plan and on the server; fail closed; no migration. The database correction is a release blocker before D37 | Section 4.7; P14, P15 |
+
+This is not acceptance of the implementation.

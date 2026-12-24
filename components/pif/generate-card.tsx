@@ -8,17 +8,18 @@ import Link from 'next/link';
 import { generatePif } from '@/app/(dashboard)/dashboard/_actions/generation';
 import { ActionForm } from '@/components/forms/action-form';
 import { Button } from '@/components/ui/form';
+import { CREDIT_ERROR_MESSAGES } from '@/lib/credits/errors';
 import { planGeneration, type GenerationPlan } from '@/lib/pif/generation';
+import { attemptText, GENERATION_TEXT, type VersionView } from '@/lib/pif/generation-status';
 import type { TextIssue } from '@/lib/pif/text-check';
 import { DECLARATION_MIN_REASON } from '@/lib/regulatory/materiality/v1';
 import { PLATFORM_DISCLAIMER } from '@/lib/regulatory/status';
 import { plural } from '@/lib/regulatory/completeness/v1';
 
-const OUTCOME_TEXT: Record<GenerationPlan['outcome'], string> = {
+const OUTCOME_TEXT: Record<Exclude<GenerationPlan['outcome'], 'identical'>, string> = {
   credit: 'New major version: generating it uses 1 PIF credit.',
   free_minor_revision: 'Minor revision: only document or descriptive details changed. No credit is used.',
   free_correction: 'Correction of entry errors only. No credit is used.',
-  identical: 'Nothing has changed since the last generated version. No credit is used.',
 };
 
 /**
@@ -49,6 +50,99 @@ function TextIssues({ issues }: { issues: TextIssue[] }) {
         ))}
       </ul>
     </div>
+  );
+}
+
+/** WP2: what happened to an earlier attempt. Nothing for a generated version. */
+function AttemptNotice({ attempt, recordId }: { attempt: VersionView | null | undefined; recordId: string }) {
+  if (!attempt || attempt.state === 'completed') return null;
+  const running = attempt.state === 'running';
+  return (
+    <p className={`mt-4 text-sm ${running ? '' : 'text-red-800'}`} data-testid="generation-attempt">
+      {attemptText(attempt)}{' '}
+      <Link className="underline" href={`/dashboard/pifs/${recordId}/versions`}>
+        {running ? 'Follow it in Versions and downloads' : 'Versions and downloads'}
+      </Link>
+      .
+    </p>
+  );
+}
+
+function Unreadable() {
+  return (
+    <p className="mt-4 text-sm text-red-800" data-testid="generation-unreadable">
+      {GENERATION_TEXT.unreadable}
+    </p>
+  );
+}
+
+/** Temporary safeguard (lib/pif/charge-guard.ts): the server refuses the same request too. */
+function ChargeBlocked({ code }: { code: keyof typeof CREDIT_ERROR_MESSAGES }) {
+  return (
+    <p className="mt-4 text-sm font-medium" data-testid="generation-charge-block">
+      {CREDIT_ERROR_MESSAGES[code]}
+    </p>
+  );
+}
+
+function PlanFields({ recordId, plan }: { recordId: string; plan: GenerationPlan }) {
+  return (
+    <>
+      <input type="hidden" name="record_id" value={recordId} />
+      <input type="hidden" name="token" value={plan.token} />
+      <input type="hidden" name="items_key" value={[...plan.items.map((i) => i.key)].sort().join('\n')} />
+      <input type="hidden" name="credit_required" value={String(plan.creditRequired)} />
+    </>
+  );
+}
+
+/** This exact content already has a version: generated, being generated, or to be tried again. */
+function SameContent({ recordId, plan }: { recordId: string; plan: GenerationPlan }) {
+  const v = plan.existing;
+  if (!v) return <Unreadable />;
+  if (plan.existingGenerated || v.state === 'completed') {
+    return (
+      <p className="mt-4 text-sm" data-testid="generation-identical">
+        {GENERATION_TEXT.alreadyGenerated(v.label)}{' '}
+        <Link className="underline" href={`/dashboard/pifs/${recordId}/versions`}>
+          Download it
+        </Link>
+        .
+      </p>
+    );
+  }
+  const notice = <AttemptNotice attempt={v} recordId={recordId} />;
+  // Running, a document problem (the same content cannot succeed) or not known: no button.
+  if (v.state !== 'technical' && v.state !== 'cancelled') return notice;
+  // A charged version that needs no credit still has one held for the earlier attempt.
+  const block = plan.chargeBlock ?? (v.charge_type === 'credit' && !plan.creditRequired ? 'CHARGE_UNVERIFIED' : null);
+  if (block) {
+    return (
+      <>
+        {notice}
+        <ChargeBlocked code={block} />
+      </>
+    );
+  }
+  return (
+    <>
+      {notice}
+      <ActionForm action={generatePif} className="mt-4 flex flex-col gap-4" testId="retry-form">
+        <PlanFields recordId={recordId} plan={plan} />
+        <p className="text-sm font-medium" data-testid="generation-outcome">
+          {plan.creditRequired ? GENERATION_TEXT.retryCredit(v.label) : GENERATION_TEXT.retryFree(v.label)}
+        </p>
+        {plan.creditRequired && (
+          <label className="flex items-start gap-2 text-sm font-medium" data-testid="confirm-charge">
+            <input type="checkbox" name="confirm_charge" className="mt-1" />
+            <span>{GENERATION_TEXT.confirmRetry(v.label)}</span>
+          </label>
+        )}
+        <div>
+          <Button>{plan.creditRequired ? 'Try again (1 credit)' : 'Try again (no credit)'}</Button>
+        </div>
+      </ActionForm>
+    </>
   );
 }
 
@@ -94,9 +188,11 @@ function GenerateCardBody({
       </>
     );
   }
+  const latest = plan.attempts ? <AttemptNotice attempt={plan.attempts.latest} recordId={recordId} /> : <Unreadable />;
   if (!plan.eligible) {
     return (
       <div className="mt-4 flex flex-col gap-2" data-testid="generation-blocked">
+        {latest}
         <p className="text-sm font-medium">This record cannot be generated as a final PIF yet.</p>
         <p className="text-sm text-muted">
           A final PIF is generated only when all required information and documents are present and a professional CPSR
@@ -113,94 +209,91 @@ function GenerateCardBody({
     );
   }
   if (plan.outcome === 'identical') {
+    return <SameContent recordId={recordId} plan={plan} />;
+  }
+  // A charge is not offered without showing what happened to earlier attempts.
+  if (!plan.attempts && plan.creditRequired) return latest;
+  if (plan.chargeBlock) {
     return (
-      <p className="mt-4 text-sm" data-testid="generation-identical">
-        {OUTCOME_TEXT.identical}{' '}
-        {plan.existingGenerated && (
-          <>
-            Version {plan.latestLabel} is already generated:{' '}
-            <Link className="underline" href={`/dashboard/pifs/${recordId}/versions`}>
-              download it
-            </Link>
-            .
-          </>
-        )}
-      </p>
+      <>
+        {latest}
+        <ChargeBlocked code={plan.chargeBlock} />
+      </>
     );
   }
 
   const material = plan.items.filter((i) => i.classification === 'material_change');
   return (
-    <ActionForm action={generatePif} className="mt-4 flex flex-col gap-4" testId="generate-form">
-      <input type="hidden" name="record_id" value={recordId} />
-      <input type="hidden" name="token" value={plan.token} />
-      <input type="hidden" name="items_key" value={[...plan.items.map((i) => i.key)].sort().join('\n')} />
-      <input type="hidden" name="credit_required" value={String(plan.creditRequired)} />
-      <p className="text-sm font-medium" data-testid="generation-outcome">
-        {OUTCOME_TEXT[plan.outcome]}
-      </p>
-      <p className="text-sm text-muted">
-        The PIF will include {plural(plan.documentCount, 'document', 'documents')} by reference. The CPSR
-        {plan.cpsrFilename ? ` (“${plan.cpsrFilename}”)` : ''} is never changed or merged: it is listed in the PIF and
-        supplied as the original file in the export package.
-      </p>
-      {plan.items.length > 0 && (
-        <div>
-          <h3 className="mb-1 text-sm font-medium">
-            Changes since version {plan.latestLabel ?? 'the last generated version'}
-          </h3>
-          <ul className="flex flex-col gap-3 text-sm" data-testid="generation-changes">
-            {plan.items.map((i, n) => (
-              <li key={i.key} className="rounded-md border border-line p-3">
-                <p>{i.explanation}</p>
-                {i.classification === 'material_change' && (
-                  <fieldset className="mt-2 flex flex-col gap-2">
-                    <input type="hidden" name={`decl_${n}_key`} value={i.key} />
-                    <label className="flex items-center gap-2">
-                      <input type="checkbox" name={`decl_${n}_on`} />
-                      This was a spelling or data-entry error, not a change to the product.
-                    </label>
-                    <label className="flex flex-col gap-1">
-                      Reason (at least {DECLARATION_MIN_REASON} characters)
-                      <input
-                        name={`decl_${n}_reason`}
-                        maxLength={500}
-                        className="rounded-md border border-line-strong bg-white px-3 py-2"
-                      />
-                    </label>
-                    {i.area === 'formulation' && (
+    <>
+      {latest}
+      <ActionForm action={generatePif} className="mt-4 flex flex-col gap-4" testId="generate-form">
+        <PlanFields recordId={recordId} plan={plan} />
+        <p className="text-sm font-medium" data-testid="generation-outcome">
+          {OUTCOME_TEXT[plan.outcome]}
+        </p>
+        <p className="text-sm text-muted">
+          The PIF will include {plural(plan.documentCount, 'document', 'documents')} by reference. The CPSR
+          {plan.cpsrFilename ? ` (“${plan.cpsrFilename}”)` : ''} is never changed or merged: it is listed in the PIF and
+          supplied as the original file in the export package.
+        </p>
+        {plan.items.length > 0 && (
+          <div>
+            <h3 className="mb-1 text-sm font-medium">
+              Changes since version {plan.latestLabel ?? 'the last generated version'}
+            </h3>
+            <ul className="flex flex-col gap-3 text-sm" data-testid="generation-changes">
+              {plan.items.map((i, n) => (
+                <li key={i.key} className="rounded-md border border-line p-3">
+                  <p>{i.explanation}</p>
+                  {i.classification === 'material_change' && (
+                    <fieldset className="mt-2 flex flex-col gap-2">
+                      <input type="hidden" name={`decl_${n}_key`} value={i.key} />
                       <label className="flex items-center gap-2">
-                        <input type="checkbox" name={`decl_${n}_confirmed`} />I confirm the product as made and sold has
-                        not changed.
+                        <input type="checkbox" name={`decl_${n}_on`} />
+                        This was a spelling or data-entry error, not a change to the product.
                       </label>
-                    )}
-                  </fieldset>
-                )}
-                {i.classification !== 'material_change' && (
-                  <p className="mt-1 text-xs text-muted">Free: {i.classification.replaceAll('_', ' ')}.</p>
-                )}
-              </li>
-            ))}
-          </ul>
+                      <label className="flex flex-col gap-1">
+                        Reason (at least {DECLARATION_MIN_REASON} characters)
+                        <input
+                          name={`decl_${n}_reason`}
+                          maxLength={500}
+                          className="rounded-md border border-line-strong bg-white px-3 py-2"
+                        />
+                      </label>
+                      {i.area === 'formulation' && (
+                        <label className="flex items-center gap-2">
+                          <input type="checkbox" name={`decl_${n}_confirmed`} />I confirm the product as made and sold
+                          has not changed.
+                        </label>
+                      )}
+                    </fieldset>
+                  )}
+                  {i.classification !== 'material_change' && (
+                    <p className="mt-1 text-xs text-muted">Free: {i.classification.replaceAll('_', ' ')}.</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {plan.creditRequired && (
+          <label className="flex items-start gap-2 text-sm font-medium" data-testid="confirm-charge">
+            <input type="checkbox" name="confirm_charge" className="mt-1" />
+            <span>
+              I confirm that generating this new version uses 1 PIF credit
+              {material.length ? ` because of the ${material.length} change(s) listed above` : ''}. The credit is only
+              used if the PDF is generated successfully.
+            </span>
+          </label>
+        )}
+        <p className="text-xs text-muted">
+          The generated PIF organises the information and documents you supplied. It is not a safety assessment, an
+          approval or a confirmation of legal compliance. {PLATFORM_DISCLAIMER}
+        </p>
+        <div>
+          <Button>{plan.creditRequired ? 'Generate PIF (1 credit)' : 'Generate PIF (no credit)'}</Button>
         </div>
-      )}
-      {plan.creditRequired && (
-        <label className="flex items-start gap-2 text-sm font-medium" data-testid="confirm-charge">
-          <input type="checkbox" name="confirm_charge" className="mt-1" />
-          <span>
-            I confirm that generating this new version uses 1 PIF credit
-            {material.length ? ` because of the ${material.length} change(s) listed above` : ''}. The credit is only
-            used if the PDF is generated successfully; if generation fails it is returned automatically.
-          </span>
-        </label>
-      )}
-      <p className="text-xs text-muted">
-        The generated PIF organises the information and documents you supplied. It is not a safety assessment, an
-        approval or a confirmation of legal compliance. {PLATFORM_DISCLAIMER}
-      </p>
-      <div>
-        <Button>{plan.creditRequired ? 'Generate PIF (1 credit)' : 'Generate PIF (no credit)'}</Button>
-      </div>
-    </ActionForm>
+      </ActionForm>
+    </>
   );
 }

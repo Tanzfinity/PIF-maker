@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireOrgRole } from '@/lib/auth/session';
 import { serverEnv } from '@/lib/config';
+import { userClient } from '@/lib/database/server';
 import { serviceClient } from '@/lib/database/service';
 import { requestGeneration } from '@/lib/credits';
 import { CreditError, toCreditError } from '@/lib/credits/errors';
@@ -32,6 +33,8 @@ import {
   type Declaration,
   type PifSnapshot,
 } from '@/lib/regulatory/materiality/v1';
+import { chargeBlock, type ChargeBlock } from './charge-guard';
+import { loadAttempts, type Attempts, type VersionView } from './generation-status';
 import { recomputeCompleteness } from './records';
 import { buildSnapshot, snapshotCpsr, type FinalSnapshot } from './snapshot';
 import { snapshotTextIssues, type TextIssue } from './text-check';
@@ -57,6 +60,12 @@ export type GenerationPlan = {
    * remains, the record is not eligible and confirmGeneration refuses (UNSUPPORTED_TEXT).
    */
   textIssues: TextIssue[];
+  /** WP2: earlier attempts of this PIF; null when they could not be read. */
+  attempts: Attempts | null;
+  /** The version that already holds exactly this content, generated or not. */
+  existing: VersionView | null;
+  /** Temporary safeguard (./charge-guard.ts): why a charged generation is not offered. */
+  chargeBlock: ChargeBlock | null;
 };
 
 async function organisationName(db: SupabaseClient, orgId: string) {
@@ -113,12 +122,13 @@ export async function buildGenerationInput(
   };
 }
 
-export async function planGeneration(orgId: string, recordId: string, declarations: Declaration[] = []) {
-  const { user } = await requireOrgRole(orgId, 'editor');
-  const b = await buildGenerationInput(serviceClient(), orgId, recordId, declarations);
+type GenerationInput = Awaited<ReturnType<typeof buildGenerationInput>>;
+
+/** The database's charging decision for this content (read-only), and the WP2 safeguard on it. */
+async function previewGeneration(orgId: string, recordId: string, userId: string, b: GenerationInput) {
   const { data, error } = await serviceClient().rpc('preview_generation', {
     p_org: orgId,
-    p_actor: user.id,
+    p_actor: userId,
     p_record: recordId,
     p_content_hash: b.hashes.contentHash,
     p_material_hash: b.hashes.materialHash,
@@ -132,7 +142,16 @@ export async function planGeneration(orgId: string, recordId: string, declaratio
     generation_available: boolean;
     latest_label: string | null;
     existing_generated?: boolean;
+    existing_version_id?: string | null;
   };
+  return { ...p, block: await chargeBlock(serviceClient(), orgId, recordId, b.hashes.materialHash, p) };
+}
+
+export async function planGeneration(orgId: string, recordId: string, declarations: Declaration[] = []) {
+  const { user } = await requireOrgRole(orgId, 'editor');
+  const b = await buildGenerationInput(serviceClient(), orgId, recordId, declarations);
+  const p = await previewGeneration(orgId, recordId, user.id, b);
+  const attempts = await loadAttempts(await userClient(), orgId, recordId);
   const plan: GenerationPlan = {
     eligible:
       b.problems.length === 0 && b.textIssues.length === 0 && b.documentationStatus === 'documentation_supplied',
@@ -147,8 +166,16 @@ export async function planGeneration(orgId: string, recordId: string, declaratio
     documentCount: b.snapshot.documents.length,
     cpsrFilename: snapshotCpsr(b.snapshot)?.filename ?? null,
     textIssues: b.textIssues,
+    attempts,
+    existing: attempts?.versions.find((v) => v.id === p.existing_version_id) ?? null,
+    chargeBlock: p.block,
   };
   return plan;
+}
+
+/** Once a request was sent, an unrecognised error does not tell whether it was accepted. */
+function sentRequestError(e: unknown): never {
+  throw e instanceof CreditError && e.code === 'UNEXPECTED' ? new CreditError('OUTCOME_UNKNOWN') : e;
 }
 
 export async function confirmGeneration(
@@ -160,6 +187,10 @@ export async function confirmGeneration(
   // S3-U4: never generate a final PIF while printed fields hold text it cannot print. Checked here,
   // on the server, before anything is reserved or created; nothing is charged.
   if (b.textIssues.length) throw new CreditError('UNSUPPORTED_TEXT');
+  // WP2 (temporary, until the database is corrected): checked again from facts read now.
+  const { user } = await requireOrgRole(orgId, 'editor');
+  const { block } = await previewGeneration(orgId, recordId, user.id, b);
+  if (block) throw new CreditError(block);
   const snapshot: FinalSnapshot = b.snapshot;
   const result = await requestGeneration({
     organisationId: orgId,
@@ -173,7 +204,7 @@ export async function confirmGeneration(
     classificationToken: input.token,
     confirmCharge: input.confirmCharge,
     idempotencyKey: input.idempotencyKey,
-  });
+  }).catch(sentRequestError);
   if (result.generation_job_id) await dispatchWorker();
   return result;
 }
@@ -188,7 +219,7 @@ export async function rerenderVersion(orgId: string, versionId: string) {
     p_key: `rerender_${randomUUID()}`,
     p_free_daily_limit: serverEnv().FREE_GENERATIONS_PER_RECORD_PER_DAY,
   });
-  if (error) throw toCreditError(error.message);
+  if (error) sentRequestError(toCreditError(error.message));
   await dispatchWorker();
   return data as { generation_job_id: string };
 }

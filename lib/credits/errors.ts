@@ -1,4 +1,6 @@
 /** Maps database error messages (CODE: detail) to stable application error codes. */
+import type { ChargeBlock } from '@/lib/pif/charge-guard';
+
 export const CREDIT_ERROR_CODES = [
   'GENERATION_UNAVAILABLE',
   'INVALID_DOCUMENTS',
@@ -24,9 +26,16 @@ export const CREDIT_ERROR_CODES = [
  * GENERATION_FAILED is not a database error: it is shown for a generation job that ended dead
  * (a genuine technical failure, credit already returned). GENERATION_UNAVAILABLE means the feature
  * is not offered yet: nothing was created and nothing was charged.
+ * CHARGE_*: the temporary WP2 safeguard refused before calling the database (lib/pif/charge-guard.ts).
+ * OUTCOME_UNKNOWN: a request was sent and no recognised answer came back; it may have been accepted.
  */
 export type CreditErrorCode =
-  (typeof CREDIT_ERROR_CODES)[number] | 'GENERATION_FAILED' | 'UNSUPPORTED_TEXT' | 'UNEXPECTED';
+  | (typeof CREDIT_ERROR_CODES)[number]
+  | ChargeBlock
+  | 'GENERATION_FAILED'
+  | 'UNSUPPORTED_TEXT'
+  | 'OUTCOME_UNKNOWN'
+  | 'UNEXPECTED';
 
 export class CreditError extends Error {
   constructor(public readonly code: CreditErrorCode) {
@@ -64,5 +73,13 @@ export const CREDIT_ERROR_MESSAGES: Record<CreditErrorCode, string> = {
   EXPORT_TOO_LARGE: 'This package is larger than the current package size limit. Please contact support.',
   UNSUPPORTED_TEXT:
     'Some saved text contains characters a PIF cannot print. Please correct the fields listed on the Review and Generate step. Nothing was charged.',
+  CHARGE_UNRESOLVED:
+    'PIF Studio cannot work out reliably whether generating this content should use a credit, because another version of this PIF was generated after this content was first tried. To avoid charging you by mistake, it cannot be generated at the moment. No credit has been reserved for this request.',
+  CHARGE_WAIT:
+    'Another version of this PIF is still being generated. Please wait until it has finished, then review this PIF again, so that a credit is not used by mistake. No credit has been reserved for this request.',
+  CHARGE_UNVERIFIED:
+    'We could not check whether generating this content should use a credit, so it was not started. No credit has been reserved for this request. Please try again later.',
+  OUTCOME_UNKNOWN:
+    'We could not confirm whether generation started. Open Versions and downloads and check there before you try again.',
   UNEXPECTED: 'Something went wrong. Please try again.',
 };

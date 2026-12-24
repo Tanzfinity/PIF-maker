@@ -1,13 +1,23 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { downloadDocument } from '../../../_actions/documents';
 import { downloadPackage, requestPackage, rerenderPif } from '../../../_actions/generation';
 import { ActionForm } from '@/components/forms/action-form';
+import { GenerationRefresh } from '@/components/pif/generation-refresh';
 import { Badge, Button, Card, PageTitle } from '@/components/ui/form';
 import { ButtonLink } from '@/components/ui/button-link';
 import { ProductThumbnail } from '@/components/ui/prototype-image';
 import { userClient } from '@/lib/database/server';
 import { currentOrg } from '@/lib/pif/context';
+import {
+  attemptText,
+  COPY_TEXT,
+  GENERATION_TEXT,
+  isLong,
+  loadAttempts,
+  type VersionView,
+} from '@/lib/pif/generation-status';
 import { PLATFORM_DISCLAIMER } from '@/lib/regulatory/status';
 
 export const metadata: Metadata = { title: 'PIF versions and downloads', robots: { index: false, follow: false } };
@@ -26,22 +36,6 @@ const CHARGE: Record<string, string> = {
   free_correction: 'Correction (free)',
 };
 
-type Version = {
-  id: string;
-  major_no: number;
-  minor_no: number;
-  charge_type: string;
-  generated_at: string | null;
-  created_at: string;
-};
-type Job = {
-  id: string;
-  pif_version_id: string;
-  kind: string;
-  status: string;
-  error_code: string | null;
-  created_at: string;
-};
 type Doc = {
   id: string;
   pif_version_id: string;
@@ -61,63 +55,109 @@ type Export = {
   created_at: string;
 };
 
+/** WP2: the page could not be read. Never shown as "no versions" or as a failed generation. */
+function Unreadable({ recordId }: { recordId: string }) {
+  return (
+    <Card>
+      <p role="alert" className="text-sm" data-testid="versions-unreadable">
+        {GENERATION_TEXT.unreadable}
+      </p>
+      {/* A plain link: a full reload, not a cached navigation. */}
+      <a className="mt-2 inline-block text-sm underline" href={`/dashboard/pifs/${recordId}/versions`}>
+        Try again
+      </a>
+    </Card>
+  );
+}
+
+const stateText = (v: VersionView) =>
+  v.state === 'running' && isLong(v.activeSince) ? GENERATION_TEXT.long(v.label) : attemptText(v);
+
+/** What happened to the version, when there is something to say: an attempt or a copy that is running or failed. */
+function VersionStatus({ v, recordId, canEdit }: { v: VersionView; recordId: string; canEdit: boolean }) {
+  if (v.state === 'completed') {
+    if (!v.copy) return null;
+    return (
+      <p
+        className={`mb-3 text-sm ${v.copy === 'running' ? '' : 'text-red-800'}`}
+
+        data-testid="copy-status"
+      >
+        {COPY_TEXT[v.copy](v.label)}
+      </p>
+    );
+  }
+  const retryable = v.state === 'technical' || v.state === 'cancelled';
+  return (
+    <div className={`mb-3 text-sm ${v.state === 'running' ? '' : 'text-red-800'}`} data-testid="generation-status">
+      <p>{stateText(v)}</p>
+      {retryable &&
+        (canEdit ? (
+          <p className="mt-1">
+            <Link className="underline" href={`/dashboard/pifs/${recordId}/7`}>
+              {GENERATION_TEXT.reviewStep}
+            </Link>
+          </p>
+        ) : (
+          <p className="mt-1">{GENERATION_TEXT.viewer}</p>
+        ))}
+    </div>
+  );
+}
+
+const BADGE: Record<VersionView['state'], { tone?: 'info' | 'warning'; text: string }> = {
+  completed: { tone: 'info', text: 'Generated' },
+  running: { text: 'Generating…' },
+  cancelled: { tone: 'warning', text: 'Cancelled' },
+  integrity: { tone: 'warning', text: 'Not generated' },
+  document_changed: { tone: 'warning', text: 'Not generated' },
+  technical: { tone: 'warning', text: 'Not generated' },
+  unknown: { tone: 'warning', text: 'Status not known' },
+};
+
 export default async function VersionsPage({ params, searchParams }: PageProps<'/dashboard/pifs/[recordId]/versions'>) {
   const { recordId } = await params;
   const started = (await searchParams).started === '1';
   if (!uuid.test(recordId)) notFound();
   const { org, canEdit } = await currentOrg();
   const db = await userClient();
-  const { data: rec } = await db
+  const { data: rec, error: recError } = await db
     .from('pif_records')
     .select('id, market, products(name)')
     .eq('id', recordId)
     .eq('organisation_id', org.organisationId)
     .maybeSingle();
+  if (recError) return <Unreadable recordId={recordId} />;
   if (!rec) notFound();
   const record = rec as unknown as { id: string; market: keyof typeof MARKET; products: { name: string } | null };
 
-  const versions = ((
-    await db
-      .from('pif_versions')
-      .select('id, major_no, minor_no, charge_type, generated_at, created_at')
-      .eq('pif_record_id', recordId)
-      .eq('organisation_id', org.organisationId)
-      .order('major_no', { ascending: false })
-      .order('minor_no', { ascending: false })
-  ).data ?? []) as Version[];
-  const ids = versions.map((v) => v.id);
-  const jobs = ids.length
-    ? (((
-        await db
-          .from('generation_jobs')
-          .select('id, pif_version_id, kind, status, error_code, created_at')
-          .in('pif_version_id', ids)
-          .order('created_at', { ascending: false })
-      ).data ?? []) as Job[])
-    : [];
-  const docs = ids.length
-    ? (((
-        await db
-          .from('pif_documents')
-          .select('id, pif_version_id, rendition_no, size_bytes, sha256, status, created_at')
-          .eq('pif_record_id', recordId)
-          .eq('kind', 'generated_pif')
-          .order('rendition_no', { ascending: false })
-      ).data ?? []) as Doc[])
-    : [];
-  const exports = docs.length
-    ? (((
-        await db
-          .from('pif_exports')
-          .select('id, document_id, status, size_bytes, file_count, error_code, created_at')
-          .in(
-            'document_id',
-            docs.map((d) => d.id),
-          )
-          .order('created_at', { ascending: false })
-      ).data ?? []) as Export[])
-    : [];
-  const active = jobs.filter((j) => j.status === 'queued' || j.status === 'running');
+  const attempts = await loadAttempts(db, org.organisationId, recordId);
+  // Read after the attempts, so that a version shown as generated also lists its PDF.
+  const docRows = await db
+    .from('pif_documents')
+    .select('id, pif_version_id, rendition_no, size_bytes, sha256, status, created_at')
+    .eq('organisation_id', org.organisationId)
+    .eq('pif_record_id', recordId)
+    .eq('kind', 'generated_pif')
+    .order('rendition_no', { ascending: false });
+  const docs = (docRows.data ?? []) as Doc[];
+  const exportRows = docs.length
+    ? await db
+        .from('pif_exports')
+        .select('id, document_id, status, size_bytes, file_count, error_code, created_at')
+        .eq('organisation_id', org.organisationId)
+        .in(
+          'document_id',
+          docs.map((d) => d.id),
+        )
+        .order('created_at', { ascending: false })
+    : { data: [], error: null };
+  const exports = (exportRows.data ?? []) as Export[];
+  const readable = attempts !== null && !docRows.error && !exportRows.error;
+  const versions = readable ? attempts.versions : [];
+  const active = versions.filter((v) => v.state === 'running' || v.copy === 'running');
+  // Just started from step 7: the result of that attempt is announced at the top.
+  const result = started && !active.length ? attempts?.latest : undefined;
 
   return (
     <div className="flex max-w-5xl flex-col gap-6">
@@ -141,41 +181,45 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
         {record.products?.name ?? 'Product'} · versions and downloads
       </PageTitle>
 
-      {(started || active.length > 0) && (
+      {!readable && <Unreadable recordId={recordId} />}
+
+      {readable && (active.length > 0 || result) && (
         <Card>
-          <p className="text-sm" role="status" data-testid="generation-in-progress">
-            {active.length > 0
-              ? 'Your PIF is being generated. This usually takes a few seconds; refresh this page to see it.'
-              : 'Generation finished.'}{' '}
-            If generation fails for a technical reason, any credit reserved for it is returned automatically.
-          </p>
+          <div data-testid="generation-in-progress" className="flex flex-col gap-1 text-sm">
+            {active.map((v) => (
+              <p key={v.id}>{v.copy === 'running' ? COPY_TEXT.running(v.label) : stateText(v)}</p>
+            ))}
+            {result && <p>{attemptText(result)}</p>}
+          </div>
         </Card>
       )}
 
-      {versions.length === 0 && (
+      {readable && (
+        <GenerationRefresh
+          active={active.length > 0}
+          result={
+            attempts.latest
+              ? attempts.latest.copy
+                ? COPY_TEXT[attempts.latest.copy](attempts.latest.label)
+                : attemptText(attempts.latest)
+              : ''
+          }
+        />
+      )}
+
+      {readable && versions.length === 0 && (
         <Card>
           <p className="text-sm text-muted">No versions have been generated yet.</p>
         </Card>
       )}
 
       {versions.map((v) => {
-        const vJobs = jobs.filter((j) => j.pif_version_id === v.id);
         const vDocs = docs.filter((d) => d.pif_version_id === v.id);
-        const failed = vJobs.find((j) => j.status === 'dead' || j.status === 'failed');
-        const running = vJobs.some((j) => j.status === 'queued' || j.status === 'running');
         return (
           <Card
             key={v.id}
             title={`Version ${v.major_no}.${v.minor_no}`}
-            actions={
-              v.generated_at ? (
-                <Badge tone="info">Generated</Badge>
-              ) : running ? (
-                <Badge>Generating…</Badge>
-              ) : (
-                <Badge tone="warning">Not generated</Badge>
-              )
-            }
+            actions={<Badge tone={BADGE[v.state].tone}>{BADGE[v.state].text}</Badge>}
           >
             <dl className="mb-4 grid grid-cols-2 gap-x-6 gap-y-3 rounded-md bg-ivory px-4 py-3 text-sm sm:grid-cols-4">
               <div>
@@ -197,12 +241,7 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
                 <dd>{CHARGE[v.charge_type] ?? v.charge_type}</dd>
               </div>
             </dl>
-            {!v.generated_at && failed && !running && (
-              <p className="mb-3 text-sm text-red-800" data-testid="generation-failed">
-                Generation failed because of a technical problem. Any credit reserved for it has been returned. You can
-                start generation again from the review step without being charged twice.
-              </p>
-            )}
+            <VersionStatus v={v} recordId={recordId} canEdit={canEdit} />
             <ul
               className="flex flex-col divide-y divide-line border-t border-line"
               data-testid={`renditions-${v.major_no}.${v.minor_no}`}

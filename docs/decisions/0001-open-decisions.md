@@ -790,3 +790,11 @@ Hosted verification of GHSA-4f2j-f7g9-g3gf, GHSA-ccxq-p9j9-rxm5 and GHSA-v7pf-f7
 - **Recorded separately, not part of R-1:** `requeue_job`, `cancel_job`, `claim_jobs` and a worker's own failure report still find the record from the payload without an ownership check. No code path that writes such a payload is known. Any change needs its own authorisation.
 
 R-1 is not R-01 (backups).
+
+**WP2, generation retry (no register ID; approved by the owner on 24 December 2026 for local implementation and testing only; implemented locally, not committed, not accepted).** Record and details: `docs/specifications/reliable-autosave-and-generation-retry-specification.md` §4.7 and §14.
+- **Decided:** a withheld CPSR can be uploaded again (screen change only, the withheld file stays); no retry limit in WP2; an eligible customer may retry after a staff cancellation; the customer texts, with amendments; a temporary block on an incorrect additional charge.
+- **Release blocker before D37, incorrect second credit:** `app.classify_generation` can ask for a credit again for product details already paid for (reproduced: after an intervening version, and while another version is still being generated, even for a spelling correction). WP2 blocks this in the application only. The database correction needs its own specification, approval and migration authorisation. **Not started, not authorised.**
+- **Open before D37:** the retry limit (repeated free attempts are not limited).
+- **Open before D37:** when a CPSR that replaced an earlier one is withheld, the database uses the earlier CPSR again and the PIF can stay eligible. The screen now says so; whether generation should wait for the customer's confirmation is not decided.
+- **Legal review (D30):** the text for a credit that could not be returned when an attempt ended.
+- **Unchanged:** prices (D64), credit rules, the generation switch (D37, off), R-1, `PL001`, job runner, staff requeue and cancellation, Stripe, AI policy, RLS.
