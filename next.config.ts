@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
   // No cacheComponents / partial prerendering: prerendered shells carry no CSP nonce (D49).
   // Every page renders per request (app/layout.tsx).
   poweredByHeader: false,
+  // `next dev` would print Server Action arguments, which contain customer text (WP1).
+  logging: { serverFunctions: false },
   // The PDF template embeds these fonts (lib/pdf/template.ts reads them at render time); the job
   // routes run the generation and export handlers.
   outputFileTracingIncludes: {

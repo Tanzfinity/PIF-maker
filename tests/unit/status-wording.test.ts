@@ -15,6 +15,7 @@ import {
   SUPPLIED_EXPLANATION,
 } from '@/lib/regulatory/status';
 import { DOCUMENT_MESSAGES } from '@/lib/documents/errors';
+import { AUTOSAVE_TEXT } from '@/lib/pif/autosave';
 
 describe('assertion detector', () => {
   it.each([
@@ -47,6 +48,7 @@ describe('platform wording', () => {
       PLATFORM_DISCLAIMER,
       PREVIEW_WATERMARK,
       ...Object.values(DOCUMENT_MESSAGES),
+      ...Object.values(AUTOSAVE_TEXT),
     ];
     for (const t of texts) expect(findStatusAssertions(t), t).toEqual([]);
   });

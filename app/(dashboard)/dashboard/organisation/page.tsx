@@ -40,7 +40,11 @@ export default async function OrganisationPage() {
                         Current organisation
                       </span>
                     ) : (
-                      <ActionForm action={chooseOrganisation} testId={`choose-${m.organisationName}`}>
+                      <ActionForm
+                        action={chooseOrganisation}
+                        testId={`choose-${m.organisationName}`}
+                        leavesOrganisation
+                      >
                         <input type="hidden" name="organisation_id" value={m.organisationId} />
                         <Button variant="secondary">Work for {m.organisationName}</Button>
                       </ActionForm>

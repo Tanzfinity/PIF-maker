@@ -1,0 +1,553 @@
+# Reliable autosave and generation retry: specification
+
+**Status:** WP1 approved with conditions by the owner on 24 December 2026, for local implementation and testing only (section 13). WP2 is not approved and not implemented.
+**Packages:** WP1 reliable autosave; WP2 generation retry and honest status. Each is reviewed, merged and reverted on its own.
+**Authority:** owner authorisation of 23 December 2026, for this specification only.
+**Code read:** `main` at `99b85b57a8d6cce2c0ab8dfb1c403787d42dabc1`. Nothing was run. Every statement about behaviour comes from reading the code and has not been reproduced, unless a test is named.
+**Short names:** "M2700" means the migration whose number ends in 2700.
+
+## Summary
+
+- **WP1.** One failed save can stop autosave without telling the customer. The fix recovers from every failure, keeps the text on screen, and never mistakes the customer's own save for a colleague's.
+- **WP2.** After a failed generation the customer is told to try again, but no page offers it. The database already supports a correctly charged retry. The fix offers it and describes each state truthfully.
+- **Neither package needs a migration, a new dependency, or a change to credits, prices or switches.**
+- **Four owner decisions remain,** all for WP2 (section 12).
+- **Conditions of the WP1 approval** (original identity, explicit outcomes, active requests) are in sections 3.2 to 3.7 and listed in section 13.
+
+---
+
+## 1. Baseline and sources
+
+| Item | Verified |
+|---|---|
+| `main` | `99b85b57…`, the expected commit |
+| Open pull requests | One, #7 (Dependabot, against the old default branch); no overlap with this work |
+| R-1 specification | `docs/reviews/r1-job-isolation-specification.md`, SHA-256 `42f571e4…96fe`, unchanged |
+| Final generation | Off (`pdf_generation`, M800; D37) |
+
+| Source | Used for |
+|---|---|
+| `docs/reviews/milestone-6-quality-assessment.md`, QA-M2 | Original autosave finding and its test |
+| `docs/reviews/milestone-6-implementation-plan.md`, item 7.2 | Original plan; never implemented |
+| `docs/billing/credit-engine.md` §5.3c and §5.4 | Failed generations are free; a retry is charged once, on success |
+| ADR 0004, ADR 0005 | Corrections; eligibility for final generation |
+| `docs/reviews/r1-job-isolation-owner-decisions.md` | R-1 decisions, including deferred Q5 |
+| `docs/design/visual-identity.md` | Existing components and tones |
+
+## 2. Definitions
+
+"G2" and "G5" come from an audit that is not in the repository. Similar labels already have other meanings here: Stripe gates G-1 to G-5, merge decision G-2, and review findings G-01 to G-10. **Use WP1, WP2 and the gap names below in commits, tests and pull requests, never a bare "G2" or "G5".** No register ID is assigned here.
+
+**WP1 (audit label G2)** is QA-M2 plus:
+
+| Gap | Meaning |
+|---|---|
+| A1 | A rejected save leaves autosave stopped |
+| A2 | The save succeeded, its reply was lost, and the retry reports a false conflict |
+| A3 | A failure after the save was committed is reported as "Nothing was changed" |
+| A4 | A page refresh rebuilds the form and hides typing |
+| A5 | An expired session gives a generic error |
+| A6 | A last save that fails while the customer leaves the step is lost silently |
+
+**WP2 (audit label G5)** is:
+
+| Gap | Meaning |
+|---|---|
+| B1 | No retry is offered for a version that was never generated |
+| B2 | Failed, cancelled, running and completed states are missing or wrong |
+| B3 | Document integrity failures are called technical problems |
+| B4 | A failed new copy of a generated version shows nothing |
+
+---
+
+## 3. WP1: reliable autosave
+
+### 3.1 Root causes
+
+| Gap | Cause | Evidence |
+|---|---|---|
+| A1 | The "in flight" marker is set before an unguarded `await`. A rejection skips the line that clears it, and every later save returns early | `components/pif/step-form.tsx:63-96` |
+| A2 | The retry sends the old revision, which `app.enforce_revision` correctly refuses. Newer typing is also sent in place of the text whose fate is unknown | `step-form.tsx:73-74`; M1000 |
+| A3 | `recomputeCompleteness` runs after the committed update, inside the same `try` | `_actions/pif.ts:98` |
+| A4 | The form's React key contains the revision. The document panel refreshes the page every 3 seconds during a scan | `[step]/page.tsx:329`; `document-panel.tsx:175-183` |
+| A5 | The `catch` in `saveSection` swallows the redirect from `requireUser` | `_actions/pif.ts:100`; `lib/auth/session.ts` |
+| A6 | The save sent on leaving reports to a form that no longer exists | `step-form.tsx:117` |
+
+### 3.2 Save engine and original identity
+
+Move the save logic out of the component into a plain module with no React, so that Vitest can test it without a new dependency. The engines live **in the memory of the browser tab**, so they survive page refreshes, moves between pages and a new sign-in in the same tab.
+
+**Every engine is bound for its whole life to four values:** the original user ID, the original organisation ID, the PIF record ID and the wizard step. Every attempt copies them. An engine is found only by all four, so another user or organisation gets a new, empty engine.
+
+Each engine keeps:
+
+- the latest text, and whether it is saved;
+- the last confirmed revision;
+- the **unconfirmed attempt**: the exact text, base revision and original identity of a save whose result is not known.
+
+| # | Rule |
+|---|---|
+| S1 | One save at a time. The marker is cleared whatever happens |
+| S2 | From the moment an attempt is handed over until its result arrives, it counts as unconfirmed. A rejected request or an unreadable answer leaves it unconfirmed |
+| S3 | While an attempt is unconfirmed, the only thing sent is **exactly that attempt**, marked as a repeat. Newer typing is sent only after it is settled |
+| S4 | No automatic retry loop. The next attempt starts on the next edit, when a field with newly typed text loses focus, when the browser is online again, or on "Try again" |
+| S5 | A save that has not answered after 20 seconds shows the "slow" message. A second save is **not** sent while the first is open |
+| S6 | Saving never reports "saved" while newer text is waiting |
+| S7 | A conflict stops saving, as today, and keeps the text on screen |
+
+**Why S5 does not cancel and resend:** in the installed Next.js 16.5.3, Server Actions run one after another, so a second save would wait behind the first (`next/dist/client/components/app-router-instance.js`, `dispatchAction`). The limit of 20 seconds is an engineering value, not a policy.
+
+**Server check.** The browser sends the original user and organisation with every attempt. Before any write **and** before any reconciliation, the server compares them with the authenticated user and the selected organisation. A difference ends the request with an identity result: nothing is read, written or compared. These values can only cause a refusal; they never grant access. The role check, the organisation filter and RLS still apply to the authenticated user.
+
+### 3.3 Save outcomes
+
+`saveSection` returns exactly one of these. The type is a union on `outcome`, so an unhandled case is a type error.
+
+| Outcome | Meaning | Is the attempt settled? | What the engine does |
+|---|---|---|---|
+| `saved`, completeness `updated` | Stored, or proved to be stored already | Yes | Take the new revision; send newer typing, if any |
+| `saved`, completeness `pending` | Stored; the completeness check failed afterwards | Yes | As above, with the "check pending" text |
+| `refused` | **This attempt was definitely not stored** | Yes | Keep the text; show the reason |
+| `conflict` | Someone else's change, or one that cannot be proved to be this attempt | Yes | Stop; keep the text |
+| `identity`: `signed_out`, `user_changed`, `organisation_changed` | Refused before any read or write | First attempt: yes, not stored. Repeat: **no** | Keep the text and the unconfirmed attempt |
+| `unknown` | The write may have been committed | **No** | Keep the exact attempt; send nothing else |
+
+- **A refused repeat is not always proof.** If the first attempt was stored and the customer then lost the editor role, the repeat is refused, but the first save exists. The server therefore returns `refused` for a repeat only when the reason also proves that the first attempt was not stored: the text itself is not acceptable, or the database refused it at the same revision. Missing permission, a missing record or a failure before the write gives `unknown`, with the reason added.
+- **A failure before the write of a first attempt** is `refused`: nothing was stored. A failure during or after the write is `unknown`.
+- **The text "Nothing was changed" is never used for `unknown`.**
+
+### 3.4 Recognising the customer's own save
+
+`app.enforce_revision` does not change, and the first write of every attempt goes through it. Only when that write is refused with `CONFLICT` **and** the browser marked it as a repeat does the server read the row once, with the customer's own database access (RLS), and compare.
+
+The save counts as already stored only if **all** of these hold:
+
+| # | Condition |
+|---|---|
+| R1 | The row belongs to the acting organisation, record and step |
+| R2 | The stored revision is exactly the base revision + 1 |
+| R3 | `updated_by` is the signed-in user (stamped by the database, M1000 `app.stamp_section`) |
+| R4 | The stored data equals the validated text sent, compared by value and not by key order |
+| R5 | `completed` was not sent, or equals the stored value |
+
+Then the server returns the stored revision and time as a normal success. In every other case it returns the conflict. A failed read is `unknown`, never a success.
+
+- **The browser's mark grants nothing.** It only allows the comparison, which the server makes on stored values. The signed-in user in R3 has already been proved to be the original user (section 3.2).
+- **Limit, stated plainly:** if the same person saved identical text from another window, the two saves cannot be told apart. The stored content is the same either way, so nothing is lost or overwritten. Telling them apart would need a stored attempt ID and a migration, which is not recommended.
+- **If a colleague saved after the lost reply,** the revision is base + 2 or more, and the customer sees a genuine conflict. The text then does not claim that the earlier change was never stored, because that is not known.
+
+### 3.5 After the save is committed
+
+`saveSection` handles the save and the completeness check separately:
+
+- If the check fails, the result is still a **success**, with completeness `pending`.
+- Only a code is logged, never customer text.
+- The check also runs for a reconciled save, because the first attempt may have stopped before it.
+- This cannot let an unchecked PIF through: generation requires a check newer than every change (M1900 `app.generation_ineligibility`).
+
+### 3.6 Page refreshes
+
+- The form's key holds the section ID and the identity, not the revision.
+- A refresh with a **newer** revision replaces the form's text only when nothing is unsaved, unconfirmed or being saved. If a save is open, the decision waits until it is settled.
+- With unsaved text, the text stays. If the newer revision is someone else's, the next save reports the conflict.
+- A refresh with an **older** revision is ignored. This also covers the browser's Back button, which can show an older copy of the page.
+
+### 3.7 Queued, dispatched, unknown and confirmed
+
+| State | Meaning | Can it still be stopped? | What the customer is told |
+|---|---|---|---|
+| Queued | Typed, not handed over | Yes | "Unsaved changes…" |
+| Dispatched | Handed to Next.js; no answer yet. It may be waiting in the browser, on its way, or already stored | **No.** Nothing in the application can recall it | "Saving…" |
+| Unknown | The answer was lost or unclear | No | "We could not confirm…" |
+| Confirmed | The server reported the stored revision | Not applicable | "All changes saved at…" |
+
+**The application never says that a dispatched save was cancelled.** Leaving a page does not cancel it either: Next.js 16.5.3 only discards its page update, and the request continues.
+
+| Action | Behaviour |
+|---|---|
+| Moving inside the dashboard, including Back | The engine finishes the save. If it fails, a notice names the step and offers "Return to the step", and "Try again" where that can help |
+| Returning to the step | The unsaved text is shown again and saving continues under the same rules |
+| Closing or reloading the tab | The browser's own warning appears while any text is not confirmed as saved, including during a conflict |
+| "Reload the latest version" after a conflict | Discards the text by the customer's choice, without a second warning |
+| Signing out or changing organisation | The application first tries to finish open saves for up to 5 seconds. If something is still unsaved or unconfirmed, it asks (section 5.1) |
+| "Continue without saving" | Every engine is closed for good: its text is dropped and it can never send again. An already dispatched save is **not** recalled. It was sent under the original identity, and the sign-out request waits behind it |
+
+### 3.8 When the identity changes
+
+| Situation | What the customer sees | What can be stored |
+|---|---|---|
+| Session ended; the **same person** signs in again, in another tab or this one | The text is still there. "Try again" saves it | The original attempt, then newer typing |
+| A **different person** in the same organisation is now signed in | The open form says that the text belongs to the earlier sign-in and was not saved by this one | Nothing. The text can be saved only after the original person signs in again |
+| The **same person** now works for another organisation | The open form says that the organisation has changed, and how to go back | Nothing, until the original organisation is selected again |
+| Different person **and** organisation | As for a different person | Nothing |
+| A wizard step of the new identity is opened, or any page is fully loaded, in the same tab | The old text is removed from memory, and a notice says so without showing any of it | Nothing |
+
+`saveSection` must not pass the sign-in redirect through, because that would leave the page.
+
+Unsaved text is held in memory only: **never** in local storage, session storage, a URL or a log. A crashed, closed or reloaded tab loses text that was not yet saved. If the session ends on a shared computer, unsaved text stays in the memory of that tab until the tab is closed, reloaded or used by someone else; it is not displayed on the sign-in page.
+
+---
+
+## 4. WP2: generation retry and honest status
+
+### 4.1 Root causes
+
+| Gap | Cause | Evidence |
+|---|---|---|
+| B1 | Step 7 treats every "identical" version as already generated and returns before the form | `components/pif/generate-card.tsx:115` |
+| B2 | "Generation finished" appears whenever nothing is running. Cancelled attempts have no text. Failed reads are shown as empty lists | `versions/page.tsx:87-203` |
+| B3 | The page loads `error_code` but does not use it | `versions/page.tsx:201` |
+| B4 | Failures are shown only for versions without a PDF | `versions/page.tsx:201` |
+
+The database part is complete: `preview_generation`, `request_generation` and `commit_generation` already classify, reserve and charge a retry correctly (`tests/integration/db/generation.test.ts:297`).
+
+### 4.2 One status, worked out in one place
+
+A pure function turns stored facts into one status, used by step 7 and the versions page. It reads generation jobs, reservations and ledger entries through the customer's own access, always filtered by organisation.
+
+| Status | Rule |
+|---|---|
+| Running | A job of the version is `queued` or `running` |
+| Completed | `generated_at` is set. Later failed jobs of kind `version` do not change this |
+| Cancelled | Not generated, and the latest job is `cancelled` |
+| Document problem | Not generated, latest job `failed` or `dead`, code `INTEGRITY_FAILED`, `DOCUMENT_CHANGED` or `NOT_ELIGIBLE` |
+| Technical failure | Not generated, latest job `failed` or `dead`, any other code |
+| New copy failed | Generated, and the latest job of kind `rerender` ended without a PDF |
+
+A unit test must check that every error code raised in `lib/pdf/generate.ts` and `lib/pdf/render.ts` is assigned to a status, so that a future integrity code cannot silently become a technical one.
+
+### 4.3 What happened to the credit
+
+This is read from the reservation of the latest attempt, never assumed:
+
+| Stored fact | Credit text |
+|---|---|
+| No reservation | No credit was used |
+| Reservation released, no expiry entry for it | Returned |
+| Reservation released, with a `subscription_expiry` or `grant_expiry` ledger entry for **that reservation** | Expired |
+| Reservation still held, or facts unavailable | Neutral text |
+
+The expiry entry is written in the same transaction as the release (M3300 `app.release_reservation_locked`), so the two cases can be told apart without a database change.
+
+### 4.4 Retry journey
+
+1. The versions page explains the failure and links to step 7.
+2. Step 7 checks the PIF again, as it does today.
+3. If the content is unchanged, was never generated, is eligible and has no active attempt, step 7 shows the reason for the last failure, the credit needed, and a retry button.
+4. The button uses the **existing** `generatePif` action, preview token and charge confirmation. No new server entry point is added.
+5. The versions page shows the running state.
+
+| Situation on step 7 | Shown |
+|---|---|
+| Unchanged, never generated, eligible | Failure or cancellation text, then the retry form |
+| Unchanged, attempt active | Running text and a link; no button |
+| Unchanged, already generated | The version that holds this content, and its download link |
+| Content changed since the failure | Failure text, then the ordinary form. This is a new version, not a retry |
+| Not eligible | Failure text, then the existing list of missing items; no button |
+| Final generation switched off | The existing "not available yet" text; no button |
+| Viewer | The existing viewer text; no button |
+
+**Declared formula corrections.** The first request resets the CPSR declaration (ADR 0004). After the customer confirms it again, the content is no longer identical, so step 7 shows the ordinary form and the correction must be declared again. It stays free. This package does not change that.
+
+### 4.5 Document problems
+
+- They never show a retry button for the same content.
+- An integrity failure withholds the document (M1100 `record_integrity_check`). For the CPSR, the PIF becomes ineligible until a CPSR is available and declared again.
+- For any other document, the withheld file is left out of the next version, which is existing behaviour. The document problem text must therefore stay visible above the ordinary form.
+
+**Finding: a withheld CPSR has no way forward today.** The screen hides the upload control (`document-panel.tsx:191-192`), replacement needs an available document (M1100), and deletion is refused because the failed version refers to the file (`RETAINED`). The database itself would accept a new CPSR upload. Without a small screen fix, WP2 would tell the customer to do something the page does not allow. See decision 1.
+
+### 4.6 Waiting
+
+- The versions page refreshes itself every 5 seconds for 2 minutes while an attempt is active, then stops and shows a "Check again" link.
+- An attempt older than 5 minutes gets the "longer than usual" text. No finishing time is promised.
+- Step 7 does not refresh itself, because each load recalculates completeness.
+
+---
+
+## 5. Customer-facing wording
+
+All texts are fixed strings in one place per package. They contain no error code, database text, job ID or file path, and they pass the existing assertion detector (`findStatusAssertions`).
+
+### 5.1 WP1
+
+| State | Text |
+|---|---|
+| Unsaved, saving, saved | Unchanged: "Unsaved changes…", "Saving…", "All changes saved at {time}" |
+| Slow | "Saving is taking longer than usual. Keep this page open. Your text is still here." |
+| Unknown result | "We could not confirm that your last change was saved. Your text is still here." [Try again]. If the server gave a reason, it is added |
+| Definite refusal | The existing message for that reason, then [Try again] |
+| Signed out | "You are not signed in, so saving is paused. Keep this page open, sign in with the same account in a new tab, then choose Try again. Your text is still here." [Sign in (new tab)] [Try again] |
+| Different user | "A different account is now signed in, so these changes cannot be saved from here. They belong to the account that typed them. Sign in with that account in a new tab, then choose Try again." [Try again] |
+| Different organisation | "You are not working for the organisation of this PIF at the moment, so these changes cannot be saved. Choose that organisation in a new tab, then choose Try again. Your text is still here." [Try again] |
+| Old text removed | "Unsaved changes made under a different account or organisation were removed from this tab. They were not saved under the current one." [Dismiss] |
+| Saved, check pending | "All changes saved at {time}. The list of missing items could not be updated. It is checked again on the review step." |
+| Conflict | Unchanged |
+| Conflict after an unknown result | "This was changed in another window or by a colleague. We could not confirm whether your last change was stored before that. Reload to see the latest version." The rest is unchanged |
+| Left the step, not saved | "Your last changes to step {n}, {title}, are not saved." [Try again] [Return to the step] |
+| Left the step, unknown | "We could not confirm that your last changes to step {n}, {title}, were saved." [Try again] [Return to the step] |
+| Leaving, finishing a save | "Finishing your last save…" |
+| Leaving, unsaved text | "You have changes that are not saved. If you continue, they will be lost." [Stay] [Continue without saving] |
+| Leaving, unconfirmed save | "A save was sent, but we have not received confirmation. It cannot be recalled and may still be stored. If you continue, any changes typed after it will be lost." [Stay] [Continue without saving] |
+| Form closed after "Continue without saving" | "This form is closed. Reload the page to continue editing." |
+
+### 5.2 WP2: status
+
+`{credit}` is one text from section 5.3.
+
+| State | Text |
+|---|---|
+| Running | "Version {v} is being generated. This page updates by itself." |
+| Running, longer than usual | "Version {v} is taking longer than usual. You can leave this page. If the PDF cannot be produced, any credit held for it is handled automatically and shown here." [Check again] |
+| Completed | "Version {v} has been generated. You can download it below." |
+| Technical failure | "Version {v} was not generated because of a technical problem on our side. Your PIF and documents are unchanged. {credit}" |
+| Cancelled | "Generation of version {v} was cancelled before a PDF was produced. Your PIF and documents are unchanged. {credit}" |
+| Integrity failure (`INTEGRITY_FAILED`) | "Version {v} was not generated. A stored document no longer matches the file you uploaded, so we stopped and withheld that document. {credit} Open the documents of this PIF and upload the original file again." |
+| Document changed (`DOCUMENT_CHANGED`, `NOT_ELIGIBLE`) | "Version {v} was not generated, because a document it refers to was changed, replaced or withdrawn. {credit} Check the documents, then review the PIF again." |
+| New copy running | "A new copy of version {v} is being prepared. No credit is used." |
+| New copy failed, technical | "The new copy of version {v} could not be made. Existing copies are unchanged. No credit was used. You can request a new copy again." |
+| New copy failed, document problem | "The new copy of version {v} could not be made, because a stored document did not pass its check. Existing copies are unchanged. No credit was used." |
+| Status could not be read | "We could not load the versions of this PIF. Nothing has been lost. Please try again." |
+
+Links after a technical failure or cancellation:
+
+- **Owner, administrator or editor:** "Open the review step to see whether you can try again."
+- **Viewer:** "An owner, administrator or editor can try again."
+
+### 5.3 WP2: credit
+
+| Case | Text |
+|---|---|
+| Returned | "The credit held for this attempt has been returned." |
+| Expired | "This attempt was not charged. However, the credit held for it reached its expiry date while we were trying, so it was not returned to your balance." |
+| No credit involved | "No credit was used." |
+| Not known | "This attempt was not charged." |
+
+### 5.4 WP2: step 7
+
+| Case | Text |
+|---|---|
+| Retry, credit needed | "Version {v} has not been generated yet. Trying again uses 1 PIF credit, and only if the PDF is generated successfully." |
+| Charge confirmation | "I confirm that generating version {v} uses 1 PIF credit. The credit is only used if the PDF is generated successfully." |
+| Retry, no credit | "Version {v} has not been generated yet. Trying again does not use a credit." |
+| Button | "Try again (1 credit)" or "Try again (no credit)" |
+| Already generated | "This content was already generated as version {v}. No credit is used." [Download it] |
+
+**The existing confirmation also needs a correction.** It says that a held credit "is returned automatically" if generation fails, which is not true for an expired credit. Replace that sentence with: "The credit is only used if the PDF is generated successfully." The same correction applies to the general notice at the top of the versions page.
+
+**Avoided claim.** These texts do not say "Our team has been alerted". An integrity failure is written to the audit log, but no active alert exists yet. Existing messages that make this claim are outside this specification.
+
+---
+
+## 6. Security, isolation and concurrency
+
+| # | Requirement |
+|---|---|
+| X1 | Every write still checks the editor role and organisation on the server; every read is filtered by organisation and by RLS |
+| X2 | `app.enforce_revision` is unchanged. No path writes a section without it |
+| X3 | Reconciliation only reads. It never writes, merges or raises a revision |
+| X4 | No new use of the service role for section text |
+| X5 | No customer text in logs, browser storage, URLs or error reports |
+| X6 | The database remains the judge of eligibility, charge and duplicate attempts. The page only presents its answer |
+| X7 | A retry is offered to editors and above, and refused by the server for anyone else |
+| X8 | Repeated clicks: the form is disabled while sending. Parallel requests are serialised by the balance lock, and the unique index `generation_jobs_one_active_per_version` allows one active attempt |
+| X9 | R-1 stays as implemented. An isolated job whose credit is still held appears as "running" until the sweep closes it, and is never offered for retry before that |
+| X10 | `PL001` still stops the affected database work. It is never mapped to a retryable customer failure: a refused request shows the existing generic message, and a job left open shows "longer than usual" |
+
+## 7. Credit and retry invariants
+
+1. A credit is consumed only in `commit_generation`, together with the generated PDF.
+2. A version consumes at most one credit, however many attempts it takes.
+3. A retry reserves a credit only if the earlier reservation was released, and only after explicit confirmation.
+4. A retry of unchanged content creates no new version number.
+5. A free version stays free on retry.
+6. A failed, cancelled or interrupted attempt is never charged.
+7. A credit that expires while held is not restored. This approved rule does not change; only its description does.
+8. D64, prices, allowances and the consumption order do not change.
+
+---
+
+## 8. Files
+
+### 8.1 WP1
+
+| File | Change |
+|---|---|
+| `components/pif/step-form.tsx` | Use the engine; new messages |
+| `lib/pif/autosave.ts` (new) | Outcome type, fixed texts, save engine; no React |
+| `lib/pif/autosave-registry.ts` (new) | Engines of this browser tab, by identity |
+| `lib/pif/save-section.ts` (new) | Server part: identity check, write, reconciliation, completeness |
+| `components/pif/unsaved-changes.tsx` (new) | Notice after leaving; question before leaving |
+| `app/(dashboard)/dashboard/_actions/pif.ts` | `saveSection` only: calls the server part |
+| `app/(dashboard)/dashboard/pifs/[recordId]/[step]/page.tsx` | Form key; pass the identity |
+| `app/(dashboard)/dashboard/layout.tsx` | Place the notice |
+| `next.config.ts` | No Server Action arguments in the development log |
+| `components/dashboard/account.tsx`, `components/ai/org-selector.tsx`, `components/forms/action-form.tsx`, `app/(dashboard)/dashboard/organisation/page.tsx` | Question before leaving; current identity |
+
+**Review, change only if needed:** `lib/documents/errors.ts`, `components/pif/document-panel.tsx`, `components/dashboard/shell.tsx`, `lib/auth/session.ts`.
+
+### 8.2 WP2
+
+| File | Change |
+|---|---|
+| `lib/pif/generation-status.ts` (new) | Status and credit rules; fixed texts |
+| `lib/pif/generation.ts` | `planGeneration` also returns the existing version's label and last attempt |
+| `components/pif/generate-card.tsx` | Retry form and states |
+| `app/(dashboard)/dashboard/pifs/[recordId]/versions/page.tsx` | States, read errors, waiting |
+| `components/pif/generation-refresh.tsx` (new) | Limited refresh |
+| `components/pif/document-panel.tsx` | Only if decision 1 is approved: allow a new CPSR upload when the current one was withheld |
+
+**Review, no change expected:** `_actions/generation.ts`, `lib/credits/errors.ts`, `lib/pdf/generate.ts`, `app/(dashboard)/dashboard/page.tsx` ("Generation history").
+
+**Documentation with each package:** `docs/architecture/testing.md`, the QA-M2 entry (WP1), `docs/architecture/pdf-engine.md` (WP2), and the status in `CLAUDE.md`.
+
+---
+
+## 9. Acceptance criteria and tests
+
+Tests that force a failure must also be seen to **fail on the code before the change**. Existing tests are not weakened or skipped.
+
+### 9.1 WP1
+
+| # | Criterion | Test |
+|---|---|---|
+| W1 | After one aborted save, a message appears, the text stays, and the next save stores every edit | Browser |
+| W2 | The save is stored but its reply is dropped: "Try again" succeeds, with no conflict | Browser and engine unit test |
+| W3 | As W2, with more typing before the retry: both edits are stored, in order | Browser and engine unit test |
+| W4 | As W2, but a colleague saved in between: conflict, and the colleague's text is untouched | Browser or database |
+| W5 | Reconciliation is refused when any one of R1 to R5 fails | Database, one case per condition |
+| W6 | An unmarked stale save is refused even if its content is identical | Database |
+| W7 | The completeness check fails after the save: shown as saved, and the next edit has no conflict | Integration |
+| W8 | Typing during a document scan is neither hidden nor lost, and focus stays | Browser |
+| W9 | Back after an autosave shows the newer text, and the next edit has no conflict | Browser |
+| W10 | Session ends while typing: text stays; after the original user signs in elsewhere, "Try again" saves it | Browser |
+| W10a | Different user, same organisation: nothing is written, compared or displayed as saved, for a first attempt and for a repeat | Database and browser |
+| W10b | Same user, different organisation: as W10a | Database and browser |
+| W10c | Different user and organisation: as W10a | Database |
+| W10d | An unconfirmed attempt survives an identity refusal unchanged, and is settled after the original user returns | Engine unit test |
+| W11 | A failed save while leaving shows the notice, and returning shows the text | Browser |
+| W12 | Sign-out and change of organisation ask first; the text is gone afterwards and never saved elsewhere | Browser |
+| W13 | No unsaved text appears in browser storage or server logs | Browser and code check |
+| W14 | A slow save shows its message and never overlaps with a second save | Engine unit test |
+| W15 | Every outcome in section 3.3 is produced by the server for its cause, and handled by the engine | Database and engine unit test |
+| W16 | A repeat refused for a reason that proves nothing (permission, missing record) stays unknown | Database |
+| W17 | A closed engine never sends again, and a result that arrives late changes nothing | Engine unit test |
+
+**Must stay green:** "a stale autosave is refused instead of overwriting newer changes", autosave and resume, viewer and organisation isolation, D44 and S3-U4 (`tests/e2e/pif.spec.ts`).
+
+### 9.2 WP2
+
+| # | Criterion | Test |
+|---|---|---|
+| P1 | Two failed attempts and one success, all started from the screen, use exactly one credit and keep one version number | Browser, with ledger check |
+| P2 | Every status and credit row in section 4 produces its text | Unit |
+| P3 | Every error code of the generation path is assigned to a status | Unit |
+| P4 | An expired held credit is never described as returned | Database and unit |
+| P5 | Integrity and document-change failures show their own text and no retry for the same content | Browser and unit |
+| P6 | Double click, two tabs and a stale tab create one active attempt and at most one consumed credit | Browser and existing database tests |
+| P7 | A viewer sees the status without a retry, and a direct request is refused | Browser and database |
+| P8 | A failed free version is retried without a credit | Database and browser |
+| P9 | A cancelled attempt, a failed new copy and a failed read each show the right text | Browser or unit |
+| P10 | An isolated job with a held credit shows as running, without a button, until the sweep closes it | Database and unit |
+| P11 | With the switch off, no page offers a retry and the server refuses one | Browser and existing gate test |
+| P12 | Another organisation's attempts, reservations and ledger entries are never read | Database |
+| P13 | All texts pass the assertion detector | Unit |
+
+**Must stay green:** `generation.test.ts`, `generation-gate.test.ts`, `recovery-isolation.test.ts`, `lock-order.test.ts`, the chaos tests and `tests/e2e/generation.spec.ts`.
+
+**Failing a generation in a browser test:** `JOB_FAULTS` is read from the server's environment, so it cannot change between attempts. The test should end attempts through the existing database job functions on the local stack, and must prevent the real worker from taking those jobs first. The browser test turns `pdf_generation` on locally and off again, as the existing test does.
+
+### 9.3 Manual checks, outstanding until done
+
+Safari, Firefox, a real phone, a real network drop, and a screen reader on the new messages. Passing CI does not replace them.
+
+---
+
+## 10. Risks, dependencies and rollback
+
+| Risk | Control |
+|---|---|
+| Reconciliation hides a genuine conflict | All of R1 to R5 are required; W4 to W6 |
+| Text is kept but looks saved | S6; "saved" appears only after confirmation |
+| Text reaches another user on a shared computer | Memory only; cleared on sign-out; bound to the original identity; W10a to W10c, W12 and W13 |
+| A dispatched save is stored after the customer chose to leave | Stated before leaving; it can only be stored under the original identity |
+| WP1 changes the main editing component | Engine tested on its own; existing browser tests kept |
+| Retry looks like a second charge | Credit text from stored facts; explicit confirmation |
+| Repeated free attempts use computing time | Decision 2 |
+| WP2 is taken as approval to switch generation on | The pull request must state that D37 is unchanged |
+
+**Dependencies:** none between the packages, and no hosted system is needed. WP2 stays invisible to customers while D37 is off.
+
+**Rollback:** revert the package's merge commit. There is no migration or stored format to undo. After reverting WP1, saved text remains valid; after reverting WP2, versions, credits and jobs remain valid.
+
+### 10.1 Separate technical debt: staff requeue after a customer retry
+
+Documented here at the owner's request; **not changed by either package**.
+
+1. Attempt 1 ends dead, and its credit is released.
+2. The customer retries. Attempt 2 reserves a credit and succeeds.
+3. Staff requeue attempt 1. A credit was already consumed for this version, so no new one is held, and attempt 1 keeps its old, released reservation (M2700 `app.requeue_job_impl`).
+4. Its commit fails with `RESERVATION_NOT_HELD` (M3300) and is rolled back. After three attempts the job is dead again.
+
+**Effect:** no second charge and no damage to the generated PDF, but wasted work and a misleading dead job. This was found by reading; no test covers it. WP2 makes the sequence more likely, because customers can then retry.
+
+**Release dependency:** settle this before staff requeue is used on any system where final generation is on. Until then, staff should not requeue an attempt whose version has already been generated. WP2 shows such a version as completed (section 4.2).
+
+---
+
+## 11. Order, pull requests and non-goals
+
+1. **Pull request 1: WP1.** It is a live defect and needs none of the open decisions.
+2. **Pull request 2: WP2,** from the updated `main`, after decisions 1 to 4.
+
+Each needs its own authorisation, review, green CI and owner acceptance. Neither may include the other's changes.
+
+**Not included:**
+
+- the ingredient editor and interrupted uploads (deferred WP3 and WP4);
+- PDF content, including the version history that lists versions never generated (deferred B5);
+- the CPSR declaration after a real formula change (G11), and R-1 deferred case Q5;
+- staff requeue, `requeue_job`, `cancel_job`, `claim_jobs`, the job runner and any R-1 code;
+- migrations, credit rules, prices, Stripe, AI, feature switches, D37, hosted systems and deployment;
+- redesign, archiving, completeness after ingredient or Responsible Person edits, field-level validation.
+
+**Still needed before final generation is enabled,** outside this document: G11, Q5, D13, D36, D37 and section 10.1.
+
+---
+
+## 12. Owner decisions
+
+These labels are local to this document and are not register IDs.
+
+| # | Question | Options | Recommendation |
+|---|---|---|---|
+| 1 | May WP2 let the customer upload a new CPSR when the current one was withheld after an integrity failure (section 4.5)? | (a) Yes, a screen change only; the withheld file is kept, and the new file is scanned and declared as usual. (b) No; the text then says only that the document is withheld, and the customer has no way forward | **(a)** |
+| 2 | Should customer retries of a failed version have their own limit? Today the database does not limit them, although one attempt at a time applies | (a) No limit in WP2; decide before D37. (b) A limit now, which needs a number from you and must respect the rule that the free limit never blocks a charged generation | **(a)** |
+| 3 | May the customer retry after staff cancelled the attempt? The database allows it | (a) Yes. (b) No, which needs another way forward for the customer | **(a)** |
+| 4 | Do you approve the wording in section 5, in particular the expired-credit text in 5.3? | Approve, or amend. The rule itself does not change. Whether the text needs legal review with D30 is also yours to decide | **Approve,** and add the expired-credit text to the D30 review |
+
+WP1 needs none of these. Decisions 1 to 4 are needed before WP2 starts.
+
+---
+
+## 13. Record of the WP1 approval
+
+**24 December 2026:** the owner approved WP1 with conditions, for local implementation and testing only: no branch, commit, push, pull request, migration, dependency or switch change. The mandatory clarifications were added before any implementation code:
+
+| Condition | Where |
+|---|---|
+| A. Original identity binding | Sections 3.2 and 3.8; W10 to W10d |
+| B. Explicit save outcomes | Section 3.3; W15 and W16 |
+| C. Navigation and active requests | Section 3.7; W12, W14 and W17 |
+
+**Details corrected during implementation and its independent review (same day):**
+
+- S4: leaving a field sends only newly typed text. Repeating a failed save at that moment replaced the message while its sign-in link was being clicked.
+- Section 5.1, different organisation: the text now also fits when no organisation is chosen.
+- Section 3.3, `refused`: if a correction was typed while the refused save was open, it is sent at once.
+- A form that became read-only (role changed, PIF archived) still shows that its text is not saved.
+- A conflict that settles an unknown attempt is never described as "not saved" in the notice or the leave question.
+- Section 3.8, old text of another identity: removed on a wizard step or a full page load, not on every move inside the dashboard. Until then it is never displayed or sent; the notice names only the step.
+- `next dev` no longer prints Server Action arguments, which contain customer text.
+
+WP2 stays unapproved. This is not acceptance of the implementation.

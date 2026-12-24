@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useEffect, type ReactNode } from 'react';
+import { useLeaveGuard } from '@/components/pif/unsaved-changes';
 
 /**
  * `download` is a short-lived signed link to open once: returned instead of a redirect, so the form
@@ -14,18 +15,28 @@ export function ActionForm({
   children,
   className = 'flex flex-col gap-4',
   testId,
+  leavesOrganisation = false,
 }: {
   action: (state: ActionState, form: FormData) => Promise<ActionState>;
   children: ReactNode;
   className?: string;
   testId?: string;
+  /** WP1: the action changes the working organisation, so unsaved PIF text is settled or asked about first. */
+  leavesOrganisation?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
+  const guard = useLeaveGuard();
   useEffect(() => {
     if (state?.download) window.location.assign(state.download);
   }, [state]);
   return (
-    <form action={formAction} className={className} data-testid={testId} aria-busy={pending}>
+    <form
+      action={formAction}
+      onSubmit={leavesOrganisation ? guard.onSubmit : undefined}
+      className={className}
+      data-testid={testId}
+      aria-busy={pending}
+    >
       <fieldset disabled={pending} className="contents">
         {children}
       </fieldset>
@@ -39,6 +50,7 @@ export function ActionForm({
           {state.message}
         </p>
       )}
+      {leavesOrganisation && guard.question}
     </form>
   );
 }

@@ -1,7 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { saveSection } from '@/app/(dashboard)/dashboard/_actions/pif';
+import { AUTOSAVE_TEXT, SectionAutosave, type SaveAttempt, type SaveIdentity } from '@/lib/pif/autosave';
+import { tabRegistry } from '@/lib/pif/autosave-registry';
 import { parseClaimCategories } from '@/lib/pif/claims';
 
 export type FieldDef = {
@@ -15,24 +17,21 @@ export type FieldDef = {
   confirmValue?: string;
 };
 
-type SaveState =
-  | { kind: 'idle' }
-  | { kind: 'dirty' }
-  | { kind: 'saving' }
-  | { kind: 'saved'; at: string }
-  | { kind: 'error'; text: string; field?: string }
-  | { kind: 'conflict'; text: string };
-
-const AUTOSAVE_MS = 1200;
 const control =
   'rounded-md border border-line-strong bg-white px-3 py-2 text-sm font-normal outline-none focus:border-plum-600 focus:ring-2 focus:ring-lavender disabled:bg-ivory disabled:text-muted';
 
+const send = (a: SaveAttempt, repeat: boolean) => saveSection({ ...a, repeat });
+const time = (at: string) =>
+  new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
 /**
- * One wizard step with autosave. Saves are sequential and carry the revision this browser last
- * saw; if anyone else saved meanwhile, the server refuses (CONFLICT) and autosave stops, keeping
- * the typed text on screen so nothing is lost or silently overwritten.
+ * One wizard step with autosave (WP1). The rules are in lib/pif/autosave.ts: saves are sequential
+ * and carry the revision this browser last saw; if anyone else saved meanwhile the server refuses
+ * (CONFLICT) and autosave stops, keeping the typed text on screen. The engine belongs to the
+ * person and organisation that opened the form and outlives this component.
  */
 export function StepForm({
+  identity,
   recordId,
   step,
   fields,
@@ -41,6 +40,8 @@ export function StepForm({
   editable,
   initialErrors = {},
 }: {
+  /** Who opened the form; sent with every save and checked by the server. */
+  identity: SaveIdentity;
   recordId: string;
   step: number;
   fields: FieldDef[];
@@ -50,80 +51,42 @@ export function StepForm({
   /** D44 / S3-U4: saved values a PIF cannot print, by field (shown until the field is edited). */
   initialErrors?: Record<string, string>;
 }) {
-  const [edited, setEdited] = useState<ReadonlySet<string>>(() => new Set());
-  const [data, setData] = useState(initialData);
-  const [state, setState] = useState<SaveState>({ kind: 'idle' });
-  const revision = useRef(initialRevision);
-  const latest = useRef(data);
-  const dirty = useRef(false);
-  const inFlight = useRef(false);
-  const blocked = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const flush = useCallback(async () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    if (!dirty.current || inFlight.current || blocked.current) return;
-    inFlight.current = true;
-    let savedAt: string | null = null;
-    // Sequential saves: keep going while the user typed during the previous save.
-    while (dirty.current && !blocked.current) {
-      dirty.current = false;
-      setState({ kind: 'saving' });
-      const payload = Object.fromEntries(Object.entries(latest.current).filter(([, v]) => v !== ''));
-      const res = await saveSection({ recordId, step, revision: revision.current, data: payload });
-      if (res.ok) {
-        revision.current = res.revision;
-        savedAt = res.savedAt;
-      } else if (res.conflict) {
-        blocked.current = true;
-        setState({ kind: 'conflict', text: res.error });
-        savedAt = null;
-      } else {
-        dirty.current = true;
-        setState({ kind: 'error', text: res.error, field: res.field });
-        savedAt = null;
-        break;
-      }
-    }
-    inFlight.current = false;
-    if (savedAt) {
-      setState({
-        kind: 'saved',
-        at: new Date(savedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-      });
-    }
-  }, [recordId, step]);
-
-  const onChange = (name: string, value: string) => {
-    const next = { ...latest.current, [name]: value };
-    latest.current = next;
-    setData(next);
-    if (!edited.has(name)) setEdited((prev) => new Set(prev).add(name));
-    dirty.current = true;
-    if (!blocked.current) setState({ kind: 'dirty' });
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void flush(), AUTOSAVE_MS);
+  const [autosave] = useState(() => {
+    const target = { ...identity, recordId, step };
+    return typeof window === 'undefined'
+      ? new SectionAutosave(target, initialData, initialRevision, send)
+      : tabRegistry().open(target, initialData, initialRevision, send);
+  });
+  const {
+    data,
+    edited,
+    status: state,
+    pending,
+  } = useSyncExternalStore(autosave.subscribe, autosave.getSnapshot, autosave.getSnapshot);
+  const flush = () => void autosave.flush();
+  const onChange = (name: string, value: string) => autosave.edit(name, value);
+  // Only newly typed text is sent on leaving a field: a retry here would replace the message, and
+  // the link or button in it, while it is being clicked.
+  const onBlur = () => {
+    if (state.kind === 'queued') flush();
   };
 
+  // A page refresh (or Back) can bring newer or older text; the engine decides.
+  useLayoutEffect(() => autosave.adopt(initialRevision, initialData), [autosave, initialRevision, initialData]);
+
   useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => {
-      if (dirty.current || inFlight.current) e.preventDefault();
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => {
-      window.removeEventListener('beforeunload', warn);
-      // Leaving the step inside the app: save what is pending.
-      void flush();
-    };
-  }, [flush]);
+    tabRegistry().keepOnly(identity);
+    // Leaving the step inside the app: the returned function saves what is pending.
+    return tabRegistry().show(autosave);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the form is keyed by identity
+  }, [autosave]);
 
   /**
    * D44: the save error that belongs to one field, labelled as this form labels it; otherwise the
    * S3-U4 notice for a saved value a PIF cannot print, until the customer edits that field.
    */
   const fieldError = (name: string, label: string) =>
-    state.kind === 'error' && state.field === name
+    state.kind === 'refused' && state.field === name
       ? state.text.replace(/^[^:]*:\s*/, `${label}: `)
       : initialErrors[name] && !edited.has(name)
         ? initialErrors[name].replace(/^[^:]*:\s*/, `${label}: `)
@@ -140,10 +103,10 @@ export function StepForm({
                 name={f.name}
                 className="mt-1"
                 checked={!!f.confirmValue && data[f.name] === f.confirmValue}
-                disabled={!editable}
+                disabled={!editable || state.kind === 'closed'}
                 onChange={(e) => {
                   onChange(f.name, e.target.checked ? (f.confirmValue ?? '') : '');
-                  void flush();
+                  flush();
                 }}
               />
               <span>{f.label}</span>
@@ -162,12 +125,12 @@ export function StepForm({
                       type="checkbox"
                       name={`${f.name}:${o.value}`}
                       checked={selected.includes(o.value)}
-                      disabled={!editable}
+                      disabled={!editable || state.kind === 'closed'}
                       onChange={(e) => {
                         const next = e.target.checked ? [...selected, o.value] : selected.filter((v) => v !== o.value);
                         const ordered = (f.options ?? []).map((x) => x.value).filter((v) => next.includes(v));
                         onChange(f.name, ordered.join(','));
-                        void flush();
+                        flush();
                       }}
                     />
                     {o.label}
@@ -187,20 +150,20 @@ export function StepForm({
                 className={control}
                 value={data[f.name] ?? ''}
                 maxLength={f.maxLength}
-                disabled={!editable}
+                disabled={!editable || state.kind === 'closed'}
                 aria-invalid={fieldError(f.name, f.label) ? true : undefined}
                 onChange={(e) => onChange(f.name, e.target.value)}
-                onBlur={() => void flush()}
+                onBlur={onBlur}
               />
             ) : f.kind === 'select' ? (
               <select
                 name={f.name}
                 className={control}
                 value={data[f.name] ?? ''}
-                disabled={!editable}
+                disabled={!editable || state.kind === 'closed'}
                 onChange={(e) => {
                   onChange(f.name, e.target.value);
-                  void flush();
+                  flush();
                 }}
               >
                 <option value="">Not selected</option>
@@ -216,10 +179,10 @@ export function StepForm({
                 className={control}
                 value={data[f.name] ?? ''}
                 maxLength={f.maxLength}
-                disabled={!editable}
+                disabled={!editable || state.kind === 'closed'}
                 aria-invalid={fieldError(f.name, f.label) ? true : undefined}
                 onChange={(e) => onChange(f.name, e.target.value)}
-                onBlur={() => void flush()}
+                onBlur={onBlur}
               />
             )}
             {f.hint && <span className="text-xs font-normal text-muted">{f.hint}</span>}
@@ -231,15 +194,31 @@ export function StepForm({
           </label>
         ),
       )}
-      {editable && (
+      {/* Also in a read-only form (role changed, PIF archived) that holds text which is not saved. */}
+      {(editable || pending !== 'none') && (
         <div aria-live="polite" className="min-h-5 text-xs" data-testid="autosave-status">
-          {state.kind === 'dirty' && <span className="text-muted">Unsaved changes…</span>}
-          {state.kind === 'saving' && <span className="text-muted">Saving…</span>}
-          {state.kind === 'saved' && <span className="text-sage-800">All changes saved at {state.at}</span>}
-          {state.kind === 'error' && (
+          {state.kind === 'queued' && <span className="text-muted">{AUTOSAVE_TEXT.queued}</span>}
+          {state.kind === 'saving' && (
+            <span className="text-muted">{state.slow ? AUTOSAVE_TEXT.slow : AUTOSAVE_TEXT.saving}</span>
+          )}
+          {state.kind === 'saved' && (
+            <span className="text-sage-800">
+              All changes saved at {time(state.at)}
+              {state.completeness === 'pending' && `. ${AUTOSAVE_TEXT.completenessPending}`}
+            </span>
+          )}
+          {state.kind === 'closed' && <span className="text-muted">{AUTOSAVE_TEXT.closed}</span>}
+          {(state.kind === 'refused' || state.kind === 'unknown' || state.kind === 'identity') && (
             <span role="alert" className="text-red-700">
               {state.text}{' '}
-              <button type="button" className="underline" onClick={() => void flush()}>
+              {state.kind === 'identity' && state.reason === 'signed_out' && (
+                <>
+                  <a className="underline" href="/sign-in" target="_blank" rel="noopener">
+                    Sign in (new tab)
+                  </a>{' '}
+                </>
+              )}
+              <button type="button" className="underline" onClick={flush}>
                 Try again
               </button>
             </span>
@@ -257,7 +236,11 @@ export function StepForm({
           <button
             type="button"
             className="mt-2 rounded-md border border-red-700/40 bg-white px-3 py-1"
-            onClick={() => window.location.reload()}
+            onClick={() => {
+              // The customer's choice: this text is discarded, so the browser does not warn again.
+              autosave.close();
+              window.location.reload();
+            }}
           >
             Reload the latest version
           </button>
