@@ -4,9 +4,8 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { ActionForm } from '@/components/forms/action-form';
 import { Badge, Button, Card, PageTitle, ReadOnlyNotice } from '@/components/ui/form';
-import { CreditSummaryCard } from '@/components/dashboard/credit-summary';
 import { DocumentPanel } from '@/components/pif/document-panel';
-import { GenerateCard } from '@/components/pif/generate-card';
+import { GenerateCard, GenerateCredits, WithheldNotice } from '@/components/pif/generate-card';
 import { StatusBadges } from '@/components/pif/status-badges';
 import { StepForm, type FieldDef } from '@/components/pif/step-form';
 import { WizardNav } from '@/components/pif/wizard-nav';
@@ -18,7 +17,9 @@ import { userClient } from '@/lib/database/server';
 import { currentOrg } from '@/lib/pif/context';
 import { currentCpsrId } from '@/lib/pif/documents';
 import { evaluateBundle, loadRecordBundle } from '@/lib/pif/records';
-import { buildSnapshot } from '@/lib/pif/snapshot';
+import { DOCUMENT_MESSAGES, DocumentError } from '@/lib/documents/errors';
+import { GENERATION_TEXT } from '@/lib/pif/generation-status';
+import { buildSnapshot, withheldFiles } from '@/lib/pif/snapshot';
 import { documentIssues, snapshotTextIssues, stepFieldIssues } from '@/lib/pif/text-check';
 import { CLAIM_CATEGORIES } from '@/lib/pif/claims';
 import { STEP_DOCUMENTS, STEPS, STEP_SCHEMAS, isEditableStep } from '@/lib/pif/steps';
@@ -65,6 +66,25 @@ function maxOf(step: keyof typeof STEP_SCHEMAS, name: string): number {
   return f?.unwrap?.().maxLength ?? 200;
 }
 
+/** The PIF could not be read: said as such, never as "Page not found". Plain links: a full reload. */
+function NotLoaded({ recordId, step }: { recordId: string; step: number }) {
+  return (
+    <Card>
+      <p role="alert" className="text-sm" data-testid="step-unreadable">
+        {DOCUMENT_MESSAGES.LOAD_FAILED}
+      </p>
+      <p className="mt-2 flex gap-4 text-sm">
+        <a className="underline" href={`/dashboard/pifs/${recordId}/${step}`}>
+          Try again
+        </a>
+        <a className="underline" href={`/dashboard/pifs/${recordId}/versions`}>
+          Versions and downloads
+        </a>
+      </p>
+    </Card>
+  );
+}
+
 export default async function WizardStepPage({ params }: PageProps<'/dashboard/pifs/[recordId]/[step]'>) {
   const { recordId, step: stepParam } = await params;
   const step = Number(stepParam);
@@ -74,8 +94,11 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
   let bundle;
   try {
     bundle = await loadRecordBundle(db, org.organisationId, recordId);
-  } catch {
-    notFound();
+  } catch (e) {
+    // INVALID_INPUT: the address holds something that cannot be an ID.
+    if (e instanceof DocumentError && (e.code === 'NOT_FOUND' || e.code === 'INVALID_INPUT')) notFound();
+    console.error('PIF step not loaded', e instanceof DocumentError ? e.code : 'unknown');
+    return <NotLoaded recordId={recordId} step={step} />;
   }
   const { record, product, profile } = bundle;
   const editable = canEdit && record.lifecycle_status !== 'archived';
@@ -320,6 +343,18 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
         {/* Centre: the step itself. */}
         <div className="flex min-w-0 flex-col gap-5">
           {!canEdit && <ReadOnlyNotice />}
+          {!bundle.documentsComplete && (
+            <p
+              role="alert"
+              className="rounded-md border border-red-700/30 bg-red-50 p-3 text-sm text-red-900"
+              data-testid="documents-incomplete"
+            >
+              {GENERATION_TEXT.documentsIncomplete}{' '}
+              <a className="underline" href={`/dashboard/pifs/${recordId}/${step}`}>
+                Try again
+              </a>
+            </p>
+          )}
 
           {step <= 6 && (
             <Card title={`${step}. ${title}`}>
@@ -405,6 +440,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
 
           {step === 7 && (
             <>
+              <WithheldNotice files={withheldFiles(bundle.documents)} recordId={recordId} canEdit={editable} />
               <Card
                 title="Completeness check"
                 actions={
@@ -487,10 +523,15 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
               </Card>
               <Card title="Generate PIF">
                 <Suspense fallback={null}>
-                  <CreditSummaryCard />
+                  <GenerateCredits />
                 </Suspense>
                 <Suspense fallback={<p className="mt-4 text-sm text-muted">Checking what this generation involves…</p>}>
-                  <GenerateCard orgId={org.organisationId} recordId={recordId} canEdit={editable} />
+                  <GenerateCard
+                    orgId={org.organisationId}
+                    recordId={recordId}
+                    canEdit={editable}
+                    archived={canEdit && !editable}
+                  />
                 </Suspense>
               </Card>
             </>
