@@ -302,7 +302,7 @@ test('a cancelled attempt says so; a viewer sees it and cannot retry; the switch
   await ctx.addCookies([{ name: 'pif_org', value: owner.orgId, url: 'http://localhost:3000' }]);
   await open(viewer, 'versions');
   await expect(viewer.getByTestId('generation-status')).toContainText('was cancelled');
-  await expect(viewer.getByText('An owner, administrator or editor can check')).toBeVisible();
+  await expect(viewer.getByText(/tried again|try again/i)).toHaveCount(0);
   await expect(viewer.getByRole('link', { name: /Open the review step/ })).toHaveCount(0);
   await open(viewer, '7');
   await expect(retryForm(viewer)).toHaveCount(0);
@@ -559,6 +559,24 @@ test('a withheld CPSR is explained, kept, and can be uploaded and declared again
     status: 'integrity_failed',
   });
   expect(await credits()).toEqual([3, 0]);
+  // P30: the failed version still says what happened, but no longer asks for the file.
+  await open(page, 'versions');
+  await expect(page.getByTestId('generation-status').first()).toContainText('we stopped and withheld that document');
+  await expect(page.getByText('upload the original file again')).toHaveCount(0);
+
+  // P29: the documents really cannot be read (the table is locked until the database gives up waiting).
+  const lock = await db.connect();
+  try {
+    await lock.query('begin; lock table public.pif_documents in access exclusive mode');
+    await page.goto(`/dashboard/pifs/${recordId}/7`, { timeout: 60_000 });
+    await expect(page.getByTestId('step-unreadable')).toContainText('This does not mean that it is missing');
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toHaveCount(0);
+  } finally {
+    await lock.query('rollback');
+    lock.release();
+  }
+  await page.getByRole('link', { name: 'Try again' }).click();
+  await expect(page.getByTestId('generate-form')).toBeVisible();
 
   // A withheld replacement: the database uses the earlier CPSR again, and the page says so.
   const current = await one<{ id: string }>(

@@ -93,10 +93,19 @@ export function WithheldNotice({
 }
 
 /** WP2: what happened to an earlier attempt. Nothing for a generated version. */
-function AttemptNotice({ attempt, recordId }: { attempt: VersionView | null | undefined; recordId: string }) {
+function AttemptNotice({
+  attempt,
+  recordId,
+  withheldIds,
+}: {
+  attempt: VersionView | null | undefined;
+  recordId: string;
+  withheldIds: string[];
+}) {
   if (!attempt || attempt.state === 'completed') return null;
   const running = attempt.state === 'running';
-  const next = nextText(attempt.state);
+  // A plan is only made from all documents of the PIF.
+  const next = nextText(attempt, { ids: withheldIds, complete: true });
   return (
     <p className={`mt-4 text-sm ${running ? '' : 'text-red-800'}`} data-testid="generation-attempt">
       {attemptText(attempt)} {next && `${next} `}
@@ -149,7 +158,7 @@ function SameContent({ recordId, plan }: { recordId: string; plan: GenerationPla
     return (
       <>
         {incomplete}
-        <AttemptNotice attempt={latest} recordId={recordId} />
+        <AttemptNotice attempt={latest} recordId={recordId} withheldIds={plan.withheldIds} />
         <p className="mt-4 text-sm" data-testid="generation-identical">
           {GENERATION_TEXT.alreadyGenerated(v.label)}{' '}
           {v.file === 'available' ? '' : `${GENERATION_TEXT.notDownloadable} `}
@@ -168,7 +177,7 @@ function SameContent({ recordId, plan }: { recordId: string; plan: GenerationPla
   }
   const notice = (
     <>
-      <AttemptNotice attempt={v} recordId={recordId} />
+      <AttemptNotice attempt={v} recordId={recordId} withheldIds={plan.withheldIds} />
       {incomplete}
     </>
   );
@@ -274,7 +283,7 @@ function GenerateCardBody({ recordId, canEdit, archived, plan }: CardProps & { p
     );
   }
   const latest = plan.attempts?.complete ? (
-    <AttemptNotice attempt={plan.attempts.latest} recordId={recordId} />
+    <AttemptNotice attempt={plan.attempts.latest} recordId={recordId} withheldIds={plan.withheldIds} />
   ) : (
     <Unreadable incomplete={plan.attempts !== null} />
   );

@@ -360,7 +360,7 @@ All texts are fixed strings in one place per package. They contain no error code
 | Completed, availability not known | "Version {v} has been generated. We could not check whether its PDF can be downloaded." |
 | Technical failure | "Version {v} was not generated because of a technical problem on our side. Your PIF and documents are unchanged. {credit}" |
 | Cancelled | "Generation of version {v} was cancelled before a PDF was produced. Your PIF and documents are unchanged. {credit}" |
-| Integrity failure (`INTEGRITY_FAILED`) | "Version {v} was not generated. A stored document no longer matches the file you uploaded, so we stopped and withheld that document. {credit}" Editors also read: "Open the documents of this PIF to check which files are available now. If the withheld document is still needed, upload the original file again." |
+| Integrity failure (`INTEGRITY_FAILED`) | "Version {v} was not generated. A stored document no longer matches the file you uploaded, so we stopped and withheld that document. {credit}" Editors also read: "Open the documents of this PIF to check which files are available now. If the withheld document is still needed, upload the original file again." only while a document of that version is still withheld and unresolved (section 17). If that cannot be checked: "We could not check whether that document is still withheld. The documents of this PIF show which files are available now." |
 | Document changed (`DOCUMENT_CHANGED`, `NOT_ELIGIBLE`) | "Version {v} was not generated, because a document it refers to was not available or could not be verified. {credit}" Editors also read: "Check the documents, then review the PIF again." |
 | New copy running | "A new copy of version {v} is being prepared. No credit is used." |
 | New copy failed, technical | "The new copy of version {v} could not be made. Existing copies are unchanged. No credit was used." If a new copy can be requested now: "You can request a new copy of this version. It does not use a credit." |
@@ -383,7 +383,7 @@ In the two "new copy failed" texts, "Existing copies are unchanged." appears onl
 Links after a technical failure or cancellation:
 
 - **Owner, administrator or editor:** "Open the review step to see whether you can try again."
-- **Viewer:** "An owner, administrator or editor can check whether it can be tried again."
+- **Viewer:** nothing in addition. The facts above are enough; whether anyone can try again is not known to a viewer (section 17)
 
 **Amended under decision 4.** "Longer than usual" no longer promises automatic handling.
 
@@ -411,6 +411,8 @@ Links after a technical failure or cancellation:
 | Already generated, with a current problem | In addition: "The PIF as it is now has the same content as that version, so there is nothing new to generate." |
 | Original withheld | "A stored document no longer matches the file you uploaded, so it is withheld and not used for a new PIF: “{file}”." Editors also read: "If it is still needed, upload the original file again." Everyone: "The documents of this PIF show which files are available now:" [step] |
 | Several originals withheld | "Stored documents no longer match the files you uploaded, so they are withheld and not used for a new PIF: “{file}”, “{file}”." The rest is the same |
+| Documents read only in part (every step and the draft preview, every role) | "We could not load all documents of this PIF. Documents and warnings about withheld documents may be missing here, and the completeness shown may not be right. Please try again." [Try again on the steps] |
+| The PIF or its documents could not be read (every step) | "We could not load this PIF. This does not mean that it is missing. Please try again." [Try again] [Versions and downloads] |
 | Plan could not be loaded | "We could not check whether this PIF can be generated. This check does not start a generation or use a credit." [Try again] |
 | Credit balance could not be loaded | "We could not load your credit balance. Please try again later." |
 | Archived | "This PIF is archived, so a new version is not offered here." |
@@ -759,3 +761,29 @@ These corrections are commit `40e6d84`. Their independent review led to section 
 **Not changed:** the CPSR selection, the charging rules, the retry limit and every other open point in section 15. They keep their status. Safari, Firefox, real devices, screen readers and hosted systems were not tested.
 
 This is not acceptance of WP2.
+
+---
+
+## 17. Low-severity corrections after the final independent review
+
+The final independent review of `260a881` found no blocking regression and named nine findings. The owner authorised five Low ones (F4, F5, F6, F8, F9 of that review) on 25 December 2026, locally. The pull request shows what has been committed.
+
+| Finding | Before | Corrected |
+|---|---|---|
+| F4. Long document list | More than 1,000 documents: the API cut the list off, and an older withheld document was no longer named | `loadDocuments` (`lib/pif/records.ts`) reads in pages, up to 10,000 rows. A list that is not complete is said on the page, and nothing is planned, generated or stored from it (`DOCUMENTS_INCOMPLETE`) |
+| F5. Old upload instruction | A failed version kept asking for the original after it had been replaced | Asked for only while a document **of that version** (its snapshot) is withheld and unresolved by the rules of 4.5, which are unchanged. What happened stays |
+| F6. Failed read | Shown as "Page not found" | "Not found" only when the organisation has no such PIF. Any other failed read has its own message |
+| F8. `CLAUDE.md` | Said that committed corrections were not committed | Corrected |
+| F9. Viewer wording | A viewer read that an editor could check for a retry, also with generation off | The sentence is removed, whatever the switch |
+
+**Tests:** P28 (F4), P29 (F6) and P30 (F5); P26 now covers F9 with the switch on, off and not readable.
+
+**Limits.**
+
+- Above 10,000 documents a PIF is reported as incomplete and cannot be generated or rechecked until this limit is raised. The scan of a new upload still finishes, but the job that recalculates completeness after it fails.
+- A PIF with several hundred documents can already fail to generate, before that limit: the check of the originals (`lib/pdf/generate.ts`) asks for all of them in one request (200 worked locally, 400 did not). It ends as a technical failure and any held credit is released by the existing rule. This existed before WP2 and is not corrected here; it needs its own correction before D37.
+- A document added while a long list is being read can make that one reading incomplete. Reading again corrects it.
+- "Check the documents, then review the PIF again." (document changed) is unchanged: it is not an upload instruction, and stored facts do not show which document it concerns.
+- The draft preview still shows "Page not found" when a read fails. The authorisation covered the wizard steps.
+
+F1, F2 and F3 and every open point of section 15 are unchanged. This is not acceptance of WP2.

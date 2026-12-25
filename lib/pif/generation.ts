@@ -37,7 +37,7 @@ import {
 import { chargeBlock, type ChargeBlock } from './charge-guard';
 import { loadAttempts, type Attempts, type VersionView } from './generation-status';
 import { recomputeCompleteness } from './records';
-import { buildSnapshot, snapshotCpsr, withheldFiles, type FinalSnapshot } from './snapshot';
+import { buildSnapshot, snapshotCpsr, withheldDocuments, withheldFiles, type FinalSnapshot } from './snapshot';
 import { snapshotTextIssues, type TextIssue } from './text-check';
 
 export type GenerationOutcome = 'identical' | 'free_minor_revision' | 'free_correction' | 'credit';
@@ -63,6 +63,7 @@ export type GenerationPlan = {
   textIssues: TextIssue[];
   /** WP2: originals withheld now that nothing stands in for, and the step they belong to. */
   withheld: { filename: string; step: number }[];
+  withheldIds: string[];
   /** WP2: earlier attempts of this PIF; null when they could not be read. */
   attempts: Attempts | null;
   /** The version that already holds exactly this content, generated or not. */
@@ -123,6 +124,7 @@ export async function buildGenerationInput(
     textIssues,
     documentationStatus: completeness.documentationStatus,
     withheld: withheldFiles(completeness.bundle.documents),
+    withheldIds: withheldDocuments(completeness.bundle.documents).map((d) => d.id),
   };
 }
 
@@ -194,6 +196,7 @@ export async function planGeneration(orgId: string, recordId: string, declaratio
     cpsrFilename: snapshotCpsr(b.snapshot)?.filename ?? null,
     textIssues: b.textIssues,
     withheld: b.withheld,
+    withheldIds: b.withheldIds,
     attempts,
     existing: attempts?.versions.find((v) => v.id === p.existing_version_id) ?? null,
     chargeBlock: p.block,

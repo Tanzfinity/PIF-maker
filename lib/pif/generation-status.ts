@@ -49,6 +49,8 @@ export type VersionView = VersionRow & {
   activeSince: string | null;
   /** When the latest attempt or new copy was requested. */
   attemptedAt: string | null;
+  /** The documents of a version that failed an integrity check. Null: could not be read, or not needed. */
+  documentIds: string[] | null;
 };
 /**
  * Versions in page order (highest number first); `latest` is the one most recently attempted.
@@ -165,6 +167,26 @@ async function creditFacts(db: SupabaseClient, orgId: string, ids: string[]) {
   };
 }
 
+/** The IDs of the documents each version was made from (its frozen snapshot); no entry if not read. */
+async function versionDocuments(db: SupabaseClient, orgId: string, ids: string[]) {
+  const out = new Map<string, string[]>();
+  for (let n = 0; n < ids.length; n += CHUNK) {
+    const { data } = await db
+      .from('pif_versions')
+      .select('id, documents:snapshot->documents')
+      .eq('organisation_id', orgId)
+      .in('id', ids.slice(n, n + CHUNK));
+    for (const v of (data ?? []) as { id: string; documents: unknown }[]) {
+      if (Array.isArray(v.documents))
+        out.set(
+          v.id,
+          (v.documents as { id: string }[]).map((d) => d.id),
+        );
+    }
+  }
+  return out;
+}
+
 /**
  * All versions of a record with their state, or null when they could not be read. Each version
  * brings its own latest attempt, active attempt, latest new copy and available PDF, in one
@@ -210,6 +232,12 @@ export async function loadAttempts(db: SupabaseClient, orgId: string, recordId: 
   const held = states.flatMap(({ state, job }) => (state !== 'completed' && job?.reservation_id) || []);
   const { reservations, lost } = await creditFacts(db, orgId, held);
 
+  const documentIds = await versionDocuments(
+    db,
+    orgId,
+    states.filter((s) => s.state === 'integrity').map((s) => s.row.id),
+  );
+
   const versions = states.map(({ row, attempt, copied, file, state, copy, job }): VersionView => ({
     ...row,
     label: `${row.major_no}.${row.minor_no}`,
@@ -222,6 +250,7 @@ export async function loadAttempts(db: SupabaseClient, orgId: string, recordId: 
     copyId: copied?.id ?? null,
     activeSince: job && isActive(job) ? job.created_at : null,
     attemptedAt: (copied ?? attempt)?.created_at ?? null,
+    documentIds: documentIds.get(row.id) ?? null,
   }));
   const newest = states.reduce<JobRow | undefined>(
     (a, { attempt: b }) => (b && (!a || Date.parse(b.created_at) > Date.parse(a.created_at)) ? b : a),
@@ -327,13 +356,21 @@ export function resultTexts(versions: VersionView[]): Record<string, string> {
   );
 }
 
-/** What someone who may edit this PIF can do about a document problem. Null: nothing to add. */
-export const nextText = (state: AttemptState): string | null =>
-  state === 'integrity'
-    ? GENERATION_TEXT.integrityNext
-    : state === 'document_changed'
-      ? GENERATION_TEXT.documentNext
-      : null;
+/** The originals of the PIF that are withheld now and not resolved (snapshot.ts). Null: could not be read. */
+export type Withheld = { ids: string[]; complete: boolean } | null;
+
+/**
+ * What someone who may edit this PIF can do now about a document problem. Null: nothing to add. The
+ * upload instruction is given only while a document of that version is still withheld: what happened to
+ * an old attempt stays true, but once the document was replaced there is nothing left to do about it.
+ */
+export function nextText(v: Pick<VersionView, 'state' | 'documentIds'>, withheld: Withheld): string | null {
+  if (v.state === 'document_changed') return GENERATION_TEXT.documentNext;
+  if (v.state !== 'integrity') return null;
+  if (withheld?.complete && !withheld.ids.length) return null;
+  if (v.documentIds && withheld?.ids.some((id) => v.documentIds?.includes(id))) return GENERATION_TEXT.integrityNext;
+  return v.documentIds && withheld?.complete ? null : GENERATION_TEXT.integrityUnknown;
+}
 
 export const GENERATION_TEXT = {
   long: (v: string) =>
@@ -353,6 +390,10 @@ export const GENERATION_TEXT = {
   withheldSee: 'The documents of this PIF show which files are available now:',
   integrityNext:
     'Open the documents of this PIF to check which files are available now. If the withheld document is still needed, upload the original file again.',
+  integrityUnknown:
+    'We could not check whether that document is still withheld. The documents of this PIF show which files are available now.',
+  documentsIncomplete:
+    'We could not load all documents of this PIF. Documents and warnings about withheld documents may be missing here, and the completeness shown may not be right. Please try again.',
   documentNext: 'Check the documents, then review the PIF again.',
   followed: (v: string) =>
     `An earlier attempt for version ${v} has ended, and another one is in progress. Its result will be shown here.`,
@@ -363,7 +404,6 @@ export const GENERATION_TEXT = {
   creditsUnreadable: 'We could not load your credit balance. Please try again later.',
   archived: 'This PIF is archived, so a new version is not offered here.',
   reviewStep: 'Open the review step to see whether you can try again.',
-  viewer: 'An owner, administrator or editor can check whether it can be tried again.',
   retryCredit: (v: string) =>
     `Version ${v} has not been generated yet. Trying again uses 1 PIF credit, and only if the PDF is generated successfully.`,
   retryFree: (v: string) => `Version ${v} has not been generated yet. Trying again does not use a credit.`,

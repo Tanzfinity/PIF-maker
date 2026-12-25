@@ -170,6 +170,10 @@ describe('texts', () => {
       withheldSee: 'The documents of this PIF show which files are available now:',
       integrityNext:
         'Open the documents of this PIF to check which files are available now. If the withheld document is still needed, upload the original file again.',
+      integrityUnknown:
+        'We could not check whether that document is still withheld. The documents of this PIF show which files are available now.',
+      documentsIncomplete:
+        'We could not load all documents of this PIF. Documents and warnings about withheld documents may be missing here, and the completeness shown may not be right. Please try again.',
       documentNext: 'Check the documents, then review the PIF again.',
       followed:
         'An earlier attempt for version 2.0 has ended, and another one is in progress. Its result will be shown here.',
@@ -181,7 +185,6 @@ describe('texts', () => {
       creditsUnreadable: 'We could not load your credit balance. Please try again later.',
       archived: 'This PIF is archived, so a new version is not offered here.',
       reviewStep: 'Open the review step to see whether you can try again.',
-      viewer: 'An owner, administrator or editor can check whether it can be tried again.',
       retryCredit:
         'Version 2.0 has not been generated yet. Trying again uses 1 PIF credit, and only if the PDF is generated successfully.',
       retryFree: 'Version 2.0 has not been generated yet. Trying again does not use a credit.',
@@ -204,10 +207,29 @@ describe('texts', () => {
       expect(view(s, 'none')).not.toMatch(/upload the|open the|check the|you can|again/i);
     for (const copy of ['failed', 'failed_document'] as const)
       expect(copyText({ copy, label: '2.0', file: 'available' })).not.toMatch(/you can|again|request/i);
-    expect(nextText('integrity')).toMatch(/upload the original file again\.$/);
-    expect(nextText('document_changed')).toMatch(/^Check the documents/);
-    for (const s of ['technical', 'cancelled', 'running', 'completed', 'unknown'] as const)
-      expect(nextText(s)).toBeNull();
+    const withheld = { ids: ['d1'], complete: true };
+    expect(nextText({ state: 'integrity', documentIds: ['d1'] }, withheld)).toMatch(
+      /upload the original file again\.$/,
+    );
+    expect(nextText({ state: 'document_changed', documentIds: null }, null)).toMatch(/^Check the documents/);
+    for (const state of ['technical', 'cancelled', 'running', 'completed', 'unknown'] as const)
+      expect(nextText({ state, documentIds: ['d1'] }, withheld)).toBeNull();
+  });
+
+  it('an upload is asked for only while a document of that version is still withheld', () => {
+    const next = (documentIds: string[] | null, withheld: Parameters<typeof nextText>[1]) =>
+      nextText({ state: 'integrity', documentIds }, withheld);
+    const { integrityNext, integrityUnknown } = GENERATION_TEXT;
+    // Nothing is withheld any more, or only a document that this version did not use.
+    expect(next(['d1'], { ids: [], complete: true })).toBeNull();
+    expect(next(null, { ids: [], complete: true })).toBeNull();
+    expect(next(['d1'], { ids: ['d2'], complete: true })).toBeNull();
+    // Part of the list is enough to say that it is withheld, never that it is not.
+    expect(next(['d1'], { ids: ['d1'], complete: false })).toBe(integrityNext);
+    for (const w of [null, { ids: [], complete: false }, { ids: ['d2'], complete: false }])
+      expect(next(['d1'], w)).toBe(integrityUnknown);
+    expect(next(null, { ids: ['d1'], complete: true })).toBe(integrityUnknown);
+    expect(integrityUnknown).not.toMatch(/upload/i);
   });
 
   it('a generated version is called downloadable only when its PDF is available', () => {
@@ -283,6 +305,7 @@ describe('refresh announcements (P19)', () => {
     copyId: null,
     activeSince: null,
     attemptedAt: '2026-12-24T10:00:00Z',
+    documentIds: null,
     ...extra,
   });
   const UPDATES = 'This page updates by itself.';

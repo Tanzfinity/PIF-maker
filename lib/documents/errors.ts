@@ -5,6 +5,9 @@
 export const DOCUMENT_MESSAGES = {
   FORBIDDEN: 'You do not have permission to do this.',
   NOT_FOUND: 'We could not find that item.',
+  LOAD_FAILED: 'We could not load this PIF. This does not mean that it is missing. Please try again.',
+  DOCUMENTS_INCOMPLETE:
+    'We could not load all documents of this PIF, so its completeness could not be checked again. Please try again.',
   TYPE_NOT_ALLOWED: 'This file type is not accepted. Upload a PDF, PNG, JPEG, CSV, DOCX or XLSX file.',
   FILE_TOO_LARGE: 'This file is larger than the upload limit.',
   QUOTA_EXCEEDED: 'Your storage allowance is full. Nothing was uploaded.',

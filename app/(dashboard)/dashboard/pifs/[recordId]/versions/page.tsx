@@ -28,7 +28,10 @@ import {
   nextText,
   resultTexts,
   type VersionView,
+  type Withheld,
 } from '@/lib/pif/generation-status';
+import { loadDocuments } from '@/lib/pif/records';
+import { withheldDocuments } from '@/lib/pif/snapshot';
 import { PLATFORM_DISCLAIMER } from '@/lib/regulatory/status';
 
 export const metadata: Metadata = { title: 'PIF versions and downloads', robots: { index: false, follow: false } };
@@ -71,7 +74,17 @@ const stateText = (v: VersionView) =>
 type Can = { edit: boolean; retry: boolean; copy: boolean };
 
 /** What happened to the version, when there is something to say: an attempt or a copy that is running or failed. */
-function VersionStatus({ v, recordId, viewer, can }: { v: VersionView; recordId: string; viewer: boolean; can: Can }) {
+function VersionStatus({
+  v,
+  recordId,
+  can,
+  withheld,
+}: {
+  v: VersionView;
+  recordId: string;
+  can: Can;
+  withheld: Withheld;
+}) {
   if (v.state === 'completed') {
     return (
       <>
@@ -91,7 +104,7 @@ function VersionStatus({ v, recordId, viewer, can }: { v: VersionView; recordId:
     );
   }
   const retryable = v.state === 'technical' || v.state === 'cancelled';
-  const next = nextText(v.state);
+  const next = nextText(v, withheld);
   return (
     <div className={`mb-3 text-sm ${v.state === 'running' ? '' : 'text-red-800'}`} data-testid="generation-status">
       <p>
@@ -105,7 +118,6 @@ function VersionStatus({ v, recordId, viewer, can }: { v: VersionView; recordId:
           </Link>
         </p>
       )}
-      {retryable && viewer && <p className="mt-1">{GENERATION_TEXT.viewer}</p>}
     </div>
   );
 }
@@ -237,6 +249,12 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
     retry: edit && available === true && attempts?.complete === true,
     copy: canEdit && available === true,
   };
+  // Whether an old document problem still needs attention: read only where it is said.
+  let withheld: Withheld = null;
+  if (edit && versions.some((v) => v.state === 'integrity')) {
+    const docs = await loadDocuments(db, org.organisationId, recordId);
+    withheld = docs && { ids: withheldDocuments(docs.rows).map((d) => d.id), complete: docs.complete };
+  }
   const active = versions.filter((v) => v.state === 'running' || v.copy === 'running');
   // Just started from step 7: the result of that attempt is announced at the top.
   const result = started && !active.length ? versions.find((v) => v.id === attempts?.latest?.id) : undefined;
@@ -317,12 +335,7 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
                 <dd>{CHARGE[v.charge_type] ?? v.charge_type}</dd>
               </div>
             </dl>
-            <VersionStatus
-              v={v}
-              recordId={recordId}
-              viewer={!canEdit && record.lifecycle_status !== 'archived'}
-              can={can}
-            />
+            <VersionStatus v={v} recordId={recordId} can={can} withheld={withheld} />
             <Copies label={v.label} pdfs={pdfs.filter((d) => d.pif_version_id === v.id)} exports={files.exports} />
             {v.generated_at && can.copy && (
               <ActionForm action={rerenderPif} className="mt-3 flex items-center gap-3" testId={`rerender-${v.id}`}>

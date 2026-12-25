@@ -5,6 +5,7 @@ import { serverEnv } from '@/lib/config';
 import { userClient } from '@/lib/database/server';
 import { serviceClient } from '@/lib/database/service';
 import { currentOrg } from '@/lib/pif/context';
+import { GENERATION_TEXT } from '@/lib/pif/generation-status';
 import { activeDocuments, evaluateBundle, loadRecordBundle } from '@/lib/pif/records';
 import { DOCUMENT_KIND_LABEL } from '@/lib/pif/steps';
 import { assessNotification, notificationLabel, notificationNote } from '@/lib/regulatory/notification';
@@ -57,6 +58,11 @@ export default async function PreviewPage({ params }: PageProps<'/dashboard/pifs
       <Link href={`/dashboard/pifs/${recordId}/7`} className="text-sm text-muted hover:underline">
         ← Back to review
       </Link>
+      {!b.documentsComplete && (
+        <p role="alert" className="text-sm text-red-800" data-testid="documents-incomplete">
+          {GENERATION_TEXT.documentsIncomplete}
+        </p>
+      )}
       <article
         data-testid="draft-preview"
         className="relative overflow-hidden rounded-lg border-2 border-dashed border-red-800/40 bg-white p-10"

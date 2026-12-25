@@ -7,6 +7,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { evaluate, type Rule } from '@/lib/regulatory/completeness/v1';
 import type { CpsrStatus, DocumentationStatus, LifecycleStatus } from '@/lib/regulatory/status';
+import { readAll } from '@/lib/database/read-all';
 import { DocumentError, toDocumentError } from '@/lib/documents/errors';
 
 export type RecordRow = {
@@ -73,6 +74,28 @@ export type DocumentRow = {
 export const DOCUMENT_COLUMNS =
   'id, kind, original_filename, mime_type, size_bytes, sha256, status, scan_result, uploaded_at, source_type, source_name, source_reference, signature_present, signature_integrity, supersedes_id, pif_version_id, cpsr_signed_declaration, cpsr_assessor_name, cpsr_declared_at, deletion_requested_at, deletion_reason, confidentiality, ai_excluded';
 
+/**
+ * Every document of a PIF except its generated PDFs, newest first. Read in pages up to a fixed limit
+ * (lib/database/read-all.ts): the API cuts a single answer off without saying so, and an older withheld
+ * original must not disappear that way. Null: nothing could be read. Not `complete`: some are missing.
+ */
+export const loadDocuments = (db: SupabaseClient, organisationId: string, recordId: string) =>
+  readAll<DocumentRow>((from, to) =>
+    db
+      .from('pif_documents')
+      .select(DOCUMENT_COLUMNS, { count: 'exact' })
+      .eq('pif_record_id', recordId)
+      .eq('organisation_id', organisationId)
+      .neq('kind', 'generated_pif')
+      .order('uploaded_at', { ascending: false })
+      .order('id')
+      .range(from, to),
+  );
+
+/**
+ * NOT_FOUND means only that this organisation has no such record. A record that exists but cannot be
+ * read is LOAD_FAILED. Documents that were read only in part are reported by `documentsComplete`.
+ */
 export async function loadRecordBundle(db: SupabaseClient, organisationId: string, recordId: string) {
   const { data: record, error } = await db
     .from('pif_records')
@@ -119,13 +142,7 @@ export async function loadRecordBundle(db: SupabaseClient, organisationId: strin
           .eq('organisation_id', organisationId)
           .order('position')
       : Promise.resolve({ data: null, error: null }),
-    db
-      .from('pif_documents')
-      .select(DOCUMENT_COLUMNS)
-      .eq('pif_record_id', recordId)
-      .eq('organisation_id', organisationId)
-      .neq('kind', 'generated_pif')
-      .order('uploaded_at', { ascending: false }),
+    loadDocuments(db, organisationId, recordId),
     db
       .from('regulatory_rules')
       .select('code, section, severity, rule_type, params, guidance_md')
@@ -140,8 +157,9 @@ export async function loadRecordBundle(db: SupabaseClient, organisationId: strin
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
   ]);
-  for (const r of [sections, product, profile, rp, ingredients, documents, rules, formulation]) {
-    if (r.error) throw toDocumentError(r.error.message);
+  // The record exists: whatever the reason, this is a failed read and never "not found".
+  if (!documents || [sections, product, profile, rp, ingredients, rules, formulation].some((r) => r.error)) {
+    throw new DocumentError('LOAD_FAILED');
   }
   return {
     record,
@@ -165,7 +183,8 @@ export async function loadRecordBundle(db: SupabaseClient, organisationId: strin
       archived_at: string | null;
     } | null,
     ingredients: (ingredients.data ?? null) as IngredientRow[] | null,
-    documents: (documents.data ?? []) as DocumentRow[],
+    documents: documents.rows,
+    documentsComplete: documents.complete,
     rules: (rules.data ?? []) as Rule[],
     formulation: formulation.data as {
       id: string;
@@ -197,10 +216,12 @@ export function evaluateBundle(b: RecordBundle) {
 
 /**
  * Recomputes completeness and stores the results. `service` must be the service-role client
- * (record_completeness is service-only); the caller has already checked the user's role.
+ * (record_completeness is service-only); the caller has already checked the user's role. Nothing is
+ * stored, planned or generated from a part of the documents.
  */
 export async function recomputeCompleteness(service: SupabaseClient, organisationId: string, recordId: string) {
   const bundle = await loadRecordBundle(service, organisationId, recordId);
+  if (!bundle.documentsComplete) throw new DocumentError('DOCUMENTS_INCOMPLETE');
   const result = evaluateBundle(bundle);
   const { data, error } = await service.rpc('record_completeness', {
     p_org: organisationId,
