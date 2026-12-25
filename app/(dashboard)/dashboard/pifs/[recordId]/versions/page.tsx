@@ -10,6 +10,7 @@ import { ButtonLink } from '@/components/ui/button-link';
 import { ProductThumbnail } from '@/components/ui/prototype-image';
 import { userClient } from '@/lib/database/server';
 import { currentOrg } from '@/lib/pif/context';
+import { generationAvailable } from '@/lib/pif/generation';
 import {
   listedFile,
   loadGeneratedFiles,
@@ -24,6 +25,7 @@ import {
   GENERATION_TEXT,
   isLong,
   loadAttempts,
+  nextText,
   resultTexts,
   type VersionView,
 } from '@/lib/pif/generation-status';
@@ -65,39 +67,45 @@ function Unreadable({ recordId, texts = [GENERATION_TEXT.unreadable] }: { record
 const stateText = (v: VersionView) =>
   v.state === 'running' && isLong(v.activeSince) ? GENERATION_TEXT.long(v.label) : attemptText(v);
 
+/** What this person can do now. Nothing is offered that the server would refuse. */
+type Can = { edit: boolean; retry: boolean; copy: boolean };
+
 /** What happened to the version, when there is something to say: an attempt or a copy that is running or failed. */
-function VersionStatus({ v, recordId, canEdit }: { v: VersionView; recordId: string; canEdit: boolean }) {
+function VersionStatus({ v, recordId, viewer, can }: { v: VersionView; recordId: string; viewer: boolean; can: Can }) {
   if (v.state === 'completed') {
     return (
       <>
         {v.file !== 'available' && (
           <p className="mb-3 text-sm text-red-800" data-testid="file-status">
             {attemptText(v)}
-            {v.file === 'unavailable' && !v.copy && canEdit && ` ${GENERATION_TEXT.newCopy}`}
+            {v.file === 'unavailable' && !v.copy && can.copy && ` ${GENERATION_TEXT.newCopy}`}
           </p>
         )}
         {v.copy && (
           <p className={`mb-3 text-sm ${v.copy === 'running' ? '' : 'text-red-800'}`} data-testid="copy-status">
             {copyText({ ...v, copy: v.copy })}
+            {v.copy === 'failed' && can.copy && ` ${GENERATION_TEXT.newCopy}`}
           </p>
         )}
       </>
     );
   }
   const retryable = v.state === 'technical' || v.state === 'cancelled';
+  const next = nextText(v.state);
   return (
     <div className={`mb-3 text-sm ${v.state === 'running' ? '' : 'text-red-800'}`} data-testid="generation-status">
-      <p>{stateText(v)}</p>
-      {retryable &&
-        (canEdit ? (
-          <p className="mt-1">
-            <Link className="underline" href={`/dashboard/pifs/${recordId}/7`}>
-              {GENERATION_TEXT.reviewStep}
-            </Link>
-          </p>
-        ) : (
-          <p className="mt-1">{GENERATION_TEXT.viewer}</p>
-        ))}
+      <p>
+        {stateText(v)}
+        {next && can.edit && ` ${next}`}
+      </p>
+      {retryable && can.retry && (
+        <p className="mt-1">
+          <Link className="underline" href={`/dashboard/pifs/${recordId}/7`}>
+            {GENERATION_TEXT.reviewStep}
+          </Link>
+        </p>
+      )}
+      {retryable && viewer && <p className="mt-1">{GENERATION_TEXT.viewer}</p>}
     </div>
   );
 }
@@ -196,13 +204,18 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
   const db = await userClient();
   const { data: rec, error: recError } = await db
     .from('pif_records')
-    .select('id, market, products(name)')
+    .select('id, market, lifecycle_status, products(name)')
     .eq('id', recordId)
     .eq('organisation_id', org.organisationId)
     .maybeSingle();
   if (recError) return <Unreadable recordId={recordId} />;
   if (!rec) notFound();
-  const record = rec as unknown as { id: string; market: keyof typeof MARKET; products: { name: string } | null };
+  const record = rec as unknown as {
+    id: string;
+    market: keyof typeof MARKET;
+    lifecycle_status: string;
+    products: { name: string } | null;
+  };
 
   const attempts = await loadAttempts(db, org.organisationId, recordId);
   // Read after the attempts, so that a version shown as generated also lists its PDF.
@@ -216,6 +229,14 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
     !files.pdfs?.complete && GENERATION_TEXT.filesUnreadable,
     !files.exports?.complete && GENERATION_TEXT.exportsUnreadable,
   ].filter((t) => t !== false);
+  // Asked only where something could be offered.
+  const available = canEdit && versions.length > 0 ? await generationAvailable(org.organisationId, recordId) : null;
+  const edit = canEdit && record.lifecycle_status !== 'archived';
+  const can: Can = {
+    edit,
+    retry: edit && available === true && attempts?.complete === true,
+    copy: canEdit && available === true,
+  };
   const active = versions.filter((v) => v.state === 'running' || v.copy === 'running');
   // Just started from step 7: the result of that attempt is announced at the top.
   const result = started && !active.length ? versions.find((v) => v.id === attempts?.latest?.id) : undefined;
@@ -257,6 +278,12 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
 
       <GenerationRefresh active={attempts?.complete ? active.map(attemptKey) : null} results={resultTexts(versions)} />
 
+      {canEdit && versions.length > 0 && available !== true && (
+        <p className="text-sm" data-testid="generation-switch">
+          {available === false ? GENERATION_TEXT.switchedOff : GENERATION_TEXT.switchUnknown}
+        </p>
+      )}
+
       {attempts?.complete && versions.length === 0 && (
         <Card>
           <p className="text-sm text-muted">No versions have been generated yet.</p>
@@ -290,9 +317,14 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
                 <dd>{CHARGE[v.charge_type] ?? v.charge_type}</dd>
               </div>
             </dl>
-            <VersionStatus v={v} recordId={recordId} canEdit={canEdit} />
+            <VersionStatus
+              v={v}
+              recordId={recordId}
+              viewer={!canEdit && record.lifecycle_status !== 'archived'}
+              can={can}
+            />
             <Copies label={v.label} pdfs={pdfs.filter((d) => d.pif_version_id === v.id)} exports={files.exports} />
-            {v.generated_at && canEdit && (
+            {v.generated_at && can.copy && (
               <ActionForm action={rerenderPif} className="mt-3 flex items-center gap-3" testId={`rerender-${v.id}`}>
                 <input type="hidden" name="version_id" value={v.id} />
                 <Button variant="secondary">Make a new copy of this version (free)</Button>

@@ -15,7 +15,7 @@ import { assessNotification, type NotificationAssessment } from '@/lib/regulator
 import { safeFilename } from '@/lib/storage/inspect';
 import { CLAIM_LABEL, parseClaimCategories } from './claims';
 import { activeDocuments, evaluateBundle, type DocumentRow, type RecordBundle } from './records';
-import { DOCUMENT_KIND_LABEL } from './steps';
+import { DOCUMENT_KIND_LABEL, STEP_DOCUMENTS } from './steps';
 
 export const SNAPSHOT_VERSION = 'pif-snapshot-v1';
 
@@ -95,9 +95,43 @@ export function currentDocuments(docs: DocumentRow[]): DocumentRow[] {
   return active.filter((d) => !superseded.has(d.id));
 }
 
-/** Originals withheld after a failed integrity check, whether or not another file is used instead (WP2). */
-export const withheldDocuments = (docs: DocumentRow[]): DocumentRow[] =>
-  docs.filter((d) => d.status === 'integrity_failed' && !d.deletion_requested_at);
+/**
+ * Originals withheld after a failed integrity check that nothing available stands in for (WP2). The
+ * rows are never changed: this only decides whether the customer still needs to be told. Resolved:
+ *   - a CPSR, once the only current CPSR was uploaded after it. An earlier CPSR that is used again does
+ *     not resolve it, and neither does a choice between several current ones (a separate open defect);
+ *   - any other document, once it was replaced, or the same file (same SHA-256) was uploaded again. A
+ *     different file of the same kind proves nothing: a PIF can hold several.
+ */
+export function withheldDocuments(docs: DocumentRow[]): DocumentRow[] {
+  const active = activeDocuments(docs);
+  const current = currentDocuments(docs);
+  const cpsrs = current.filter((d) => d.kind === 'cpsr');
+  // Also when the replacement was withheld in turn and replaced itself.
+  const replaced = (id: string): boolean =>
+    docs.some((d) => d.supersedes_id === id && (active.includes(d) || replaced(d.id)));
+  // The same file: in use, or uploaded again after this one and replaced since.
+  const again = (w: DocumentRow) =>
+    docs.some(
+      (d) =>
+        d.kind === w.kind &&
+        w.sha256 &&
+        d.sha256 === w.sha256 &&
+        (current.includes(d) || (Date.parse(d.uploaded_at) > Date.parse(w.uploaded_at) && replaced(d.id))),
+    );
+  const resolved = (w: DocumentRow) =>
+    w.kind === 'cpsr'
+      ? cpsrs.length === 1 && Date.parse(cpsrs[0].uploaded_at) > Date.parse(w.uploaded_at)
+      : replaced(w.id) || again(w);
+  return docs.filter((d) => d.status === 'integrity_failed' && !d.deletion_requested_at && !resolved(d));
+}
+
+/** The names of those originals and the step each belongs to. */
+export const withheldFiles = (docs: DocumentRow[]) =>
+  withheldDocuments(docs).map((d) => ({
+    filename: d.original_filename,
+    step: Number(Object.entries(STEP_DOCUMENTS).find(([, kinds]) => kinds.some((k) => k.kind === d.kind))?.[0] ?? 5),
+  }));
 
 function kindRank(kind: string) {
   const i = (DOCUMENT_KIND_ORDER as readonly string[]).indexOf(kind);

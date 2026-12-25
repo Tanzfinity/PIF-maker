@@ -1,6 +1,6 @@
 # Reliable autosave and generation retry: specification
 
-**Status:** WP1 approved with conditions by the owner on 24 December 2026, for local implementation and testing only (section 13). WP2 approved with five decisions and one temporary safeguard on 24 December 2026, for local implementation and testing only (section 14). WP2 is commit `7fa9bda` in [draft pull request Tanzfinity/PIF-maker#17](https://github.com/Tanzfinity/PIF-maker/pull/17), not merged and not accepted. Corrections after its independent review are local and not committed (section 15).
+**Status:** WP1 approved with conditions by the owner on 24 December 2026, for local implementation and testing only (section 13). WP2 approved with five decisions and one temporary safeguard on 24 December 2026, for local implementation and testing only (section 14). WP2 is in [draft pull request Tanzfinity/PIF-maker#17](https://github.com/Tanzfinity/PIF-maker/pull/17): commit `7fa9bda`, corrected after its independent review in `40e6d84` (section 15). It is not merged and not accepted. The corrections after its final review are recorded in section 16.
 **Packages:** WP1 reliable autosave; WP2 generation retry and honest status. Each is reviewed, merged and reverted on its own.
 **Authority:** owner authorisation of 23 December 2026, for this specification only.
 **Code read:** `main` at `99b85b57a8d6cce2c0ab8dfb1c403787d42dabc1`. Nothing was run. Every statement about behaviour comes from reading the code and has not been reproduced, unless a test is named.
@@ -216,7 +216,7 @@ A pure function turns stored facts into one status, used by step 7 and the versi
 | New copy failed | Generated, and the latest job of kind `rerender` ended without a PDF |
 | Not known | The stored facts could not be read. Never shown as a failure, and never with a retry |
 
-Each version is read together with its own latest attempt, active attempt, latest new copy and available PDF, page by page. If the list cannot be read to its end, both pages say so, no latest attempt is named, and no paid generation is offered (section 15).
+Each version is read together with its own latest attempt, active attempt, latest new copy and available PDF, page by page. If the list cannot be read to its end, both pages say so in every state, no latest attempt is named, and no retry and no paid generation is offered (sections 15 and 16).
 
 A unit test must check that every error code that can end a generation is assigned to a status, so that a future integrity code cannot silently become a technical one. This covers `lib/pdf/generate.ts` and `render.ts`, the job runner, deadline and handler codes, and the codes set in the database (`CANCELLED`, `LEASE_EXPIRED`, `RECOVERY_FAILED`, `RESERVATION_EXPIRED`).
 
@@ -251,7 +251,9 @@ The expiry entry is written in the same transaction as the release (M3300 `app.r
 | Charge cannot be worked out reliably (section 4.7) | The restriction text; no button |
 | Earlier attempts could not be read, or not completely | "Status could not be read" or "full history" text; no retry button and no paid generation |
 | Unchanged, already generated | The version that holds this content, and its download link if its PDF is available. If the latest attempt did not succeed, its text is shown as well |
-| An original is withheld after a failed integrity check | The withheld file is named above everything else, in every situation in this table |
+| An original is withheld after a failed integrity check, and nothing available stands in for it (section 4.5) | The withheld file is named above everything else, in every situation in this table, for every role, for an archived PIF, and when the plan cannot be loaded. Only someone who can edit the PIF is asked to upload |
+| The plan or the charge preview could not be loaded | "Could not check" text and a reload link; no button |
+| Archived PIF | "Archived" text; no button |
 | Content changed since the failure | Failure text, then the ordinary form. This is a new version, not a retry |
 | Not eligible | Failure text, then the existing list of missing items; no button |
 | Final generation switched off | The existing "not available yet" text; no button |
@@ -271,12 +273,23 @@ The expiry entry is written in the same transaction as the release (M3300 `app.r
 
 **A withheld replacement.** If the withheld CPSR had replaced an earlier one, the database uses the earlier CPSR again (existing rule, unchanged), and the PIF can stay eligible. The documents panel now says so and points to Replace. Whether final generation should stop until the customer confirms the earlier CPSR is a separate question for the owner.
 
+**When the notice on step 7 ends.** The stored row, its file and its status never change, and the documents step always shows them. The notice on step 7 ends when something available stands in for the withheld file:
+
+- **CPSR:** the only current CPSR was uploaded after the withheld one. An earlier CPSR that is used again does not end the notice. If several CPSRs are current, it stays: which one is used is the open defect of section 15, and this rule does not decide it.
+- **Any other document:** it was replaced, also through a replacement that was withheld in turn, or the same file (same SHA-256) is in use again as the same kind of document. It stays ended if that new upload is replaced later.
+- **Limit:** a *different* file of the same kind does not end it, because a PIF can hold several and the database does not accept a replacement link to a withheld file. If a generated version refers to the withheld file, a deletion request is refused too, so the notice then stays until the original file is uploaded again. Ending it in another way needs a database change.
+- **Limit:** a file that already failed while it was being stored has no recorded SHA-256, so uploading it again does not end the notice either. No version refers to such a file, so it can be deleted.
+- **Limit:** if a replacement in the middle of a chain is withheld later, two CPSRs are current and nothing the customer can upload changes that. The notice then stays until the CPSR defect is corrected. It makes no promise about when it ends.
+
 ### 4.6 Waiting
 
 - The versions page refreshes itself every 5 seconds for 2 minutes while an attempt is active, then stops and shows "Check again". A new attempt or "Check again" starts one new period of 2 minutes.
 - A result is announced for the version that ended, not for the latest version.
+- Every attempt is told apart by its own job, also two in a row for the same version. If one ends and the next starts before the page is read again, the page says so and starts a new period.
 - An attempt older than 5 minutes gets the "longer than usual" text. No finishing time is promised.
 - Step 7 does not refresh itself, because each load recalculates completeness.
+
+**Final generation switched off.** The versions page asks the server whether generation is available. If not, or if that cannot be read, it offers no new copy and no retry, and says why. The question is asked with `preview_generation`, for editors only, and can record a monthly allowance that is due, as step 7 does; it uses no credit. PDFs and export packages stay available.
 
 ### 4.7 Temporary safeguard against an incorrect second credit
 
@@ -347,16 +360,23 @@ All texts are fixed strings in one place per package. They contain no error code
 | Completed, availability not known | "Version {v} has been generated. We could not check whether its PDF can be downloaded." |
 | Technical failure | "Version {v} was not generated because of a technical problem on our side. Your PIF and documents are unchanged. {credit}" |
 | Cancelled | "Generation of version {v} was cancelled before a PDF was produced. Your PIF and documents are unchanged. {credit}" |
-| Integrity failure (`INTEGRITY_FAILED`) | "Version {v} was not generated. A stored document no longer matches the file you uploaded, so we stopped and withheld that document. {credit} Open the documents of this PIF and upload the original file again." |
-| Document changed (`DOCUMENT_CHANGED`, `NOT_ELIGIBLE`) | "Version {v} was not generated, because a document it refers to was not available or could not be verified. {credit} Check the documents, then review the PIF again." |
+| Integrity failure (`INTEGRITY_FAILED`) | "Version {v} was not generated. A stored document no longer matches the file you uploaded, so we stopped and withheld that document. {credit}" Editors also read: "Open the documents of this PIF to check which files are available now. If the withheld document is still needed, upload the original file again." |
+| Document changed (`DOCUMENT_CHANGED`, `NOT_ELIGIBLE`) | "Version {v} was not generated, because a document it refers to was not available or could not be verified. {credit}" Editors also read: "Check the documents, then review the PIF again." |
 | New copy running | "A new copy of version {v} is being prepared. No credit is used." |
-| New copy failed, technical | "The new copy of version {v} could not be made. Existing copies are unchanged. No credit was used. You can request a new copy again." |
+| New copy failed, technical | "The new copy of version {v} could not be made. Existing copies are unchanged. No credit was used." If a new copy can be requested now: "You can request a new copy of this version. It does not use a credit." |
 | New copy failed, document problem | "The new copy of version {v} could not be made, because a stored document did not pass its check. Existing copies are unchanged. No credit was used." |
 | New copy ready | "The new copy of version {v} is ready. You can download it below." |
-| History incomplete | "We could not load the full history of this PIF, so some versions or their status may be missing here. Nothing has been deleted. Please try again." |
-| PDFs not read | "We could not load the complete list of generated PDFs, so some copies may be missing here. Nothing has been deleted. Please try again." |
-| Export packages not read | "We could not load the details of the export packages. PDFs that are available can still be downloaded. Please try again later for the packages." |
-| Status could not be read | "We could not load the versions of this PIF. Nothing has been lost. Please try again." |
+| New copy ready, PDF not available | The text for "Completed, PDF not available" |
+| An attempt ended and another one for the same version started | "An earlier attempt for version {v} has ended, and another one is in progress. Its result will be shown here." |
+| Page is refreshing, or has stopped | "This page updates by itself." or "This page has stopped updating by itself." [Check again] |
+| Status not known | "We cannot show what happened to version {v}. {credit}" with the "not known" credit text; label "Status not known" |
+| Generation switched off | "New PDFs and new copies cannot be generated at the moment. PDFs that are available can be downloaded." |
+| Switch could not be read | "We could not check whether new PDFs or new copies can be generated at the moment." |
+| PDFs of versions whose status is missing | "The status of these versions could not be loaded. Copies that are available can still be downloaded." |
+| History incomplete | "We could not load the full history of this PIF, so some versions or their status may be missing here. Please try again." |
+| PDFs not read | "We could not load the complete list of generated PDFs, so some copies may be missing here. Please try again." |
+| Export packages not read | "We could not load the details of the export packages. PDFs that are available can still be downloaded. Please try again later for the packages." Label beside a PDF: "Export package details not available" |
+| Status could not be read | "We could not load the versions of this PIF. Please try again." |
 
 In the two "new copy failed" texts, "Existing copies are unchanged." appears only while a copy can be downloaded. Otherwise it reads "No copy can be downloaded at the moment." or "We could not check whether an existing copy can be downloaded."
 
@@ -389,12 +409,25 @@ Links after a technical failure or cancellation:
 | Already generated | "This content was already generated as version {v}. No credit is used." [Download it] |
 | Already generated, PDF not available | "This content was already generated as version {v}. No credit is used. Its PDF cannot be downloaded at the moment." [Versions and downloads] |
 | Already generated, with a current problem | In addition: "The PIF as it is now has the same content as that version, so there is nothing new to generate." |
-| Original withheld | "A stored document no longer matches the file you uploaded, so it is withheld and not used for a new PIF: “{file}”. Open the documents of this PIF to check which documents are used now, and upload the original file again if it is still needed." |
+| Original withheld | "A stored document no longer matches the file you uploaded, so it is withheld and not used for a new PIF: “{file}”." Editors also read: "If it is still needed, upload the original file again." Everyone: "The documents of this PIF show which files are available now:" [step] |
+| Several originals withheld | "Stored documents no longer match the files you uploaded, so they are withheld and not used for a new PIF: “{file}”, “{file}”." The rest is the same |
+| Plan could not be loaded | "We could not check whether this PIF can be generated. This check does not start a generation or use a credit." [Try again] |
+| Credit balance could not be loaded | "We could not load your credit balance. Please try again later." |
+| Archived | "This PIF is archived, so a new version is not offered here." |
 | Running | "Version {v} is being generated." [Follow it in Versions and downloads] |
 | Blocked, charge not reliable (4.7) | "PIF Studio cannot work out reliably whether generating this content should use a credit, because another version of this PIF was generated after this content was first tried. To avoid charging you by mistake, it cannot be generated at the moment. No credit has been reserved for this request." |
 | Blocked, attempt active (4.7) | "Another version of this PIF is still being generated. Please wait until it has finished, then review this PIF again, so that a credit is not used by mistake. No credit has been reserved for this request." |
 | Blocked, check failed (4.7) | "We could not check whether generating this content should use a credit, so it was not started. No credit has been reserved for this request. Please try again later." |
 | Result of the request not known | "We could not confirm whether generation started. Open Versions and downloads and check there before you try again." |
+
+**Documents step.**
+
+| Case | Text |
+|---|---|
+| CPSR withheld, none available (editors) | "The stored CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. Upload the original CPSR file again. It is checked like any other upload and needs a new declaration." |
+| Newer CPSR withheld, earlier one in use | "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again." Editors also read: "If it is not the right one, use Replace to upload the correct CPSR file." |
+
+**Facts and instructions are separate.** What happened is said to everyone. What to do about it is said only to someone who can do it now: not to a viewer and not in an archived PIF. A retry or a new copy is not mentioned while generation is switched off; uploading a document is, because it still works.
 
 **The existing confirmation also needs a correction.** It says that a held credit "is returned automatically" if generation fails, which is not true for an expired credit. Replace that sentence with: "The credit is only used if the PDF is generated successfully." The same correction applies to the general notice at the top of the versions page.
 
@@ -466,7 +499,8 @@ Links after a technical failure or cancellation:
 | `lib/pif/generated-files.ts` (new, section 15) | Generated PDFs and export packages, read separately |
 | `lib/pif/refresh-state.ts` (new, section 15) | What the versions page waits for and announces |
 | `lib/database/read-all.ts` (new, section 15) | Reads a list page by page, and says when it is incomplete |
-| `lib/pif/snapshot.ts` | The list of withheld originals |
+| `lib/pif/snapshot.ts` | The list of withheld originals, and when one no longer needs attention |
+| `app/(dashboard)/dashboard/pifs/[recordId]/[step]/page.tsx` (section 16) | Shows the withheld notice; a failed plan or credit balance no longer replaces the page |
 
 **Review, no change expected:** `lib/pdf/generate.ts`, `app/(dashboard)/dashboard/page.tsx` ("Generation history").
 
@@ -534,6 +568,17 @@ Tests that force a failure must also be seen to **fail on the code before the ch
 | P22 | A PDF stays downloadable when export packages or attempts cannot be read | Database, with the real page |
 | P23 | A generated version whose PDF is withheld is not called downloadable | Unit and database, with the real pages |
 
+**Added after the final review (section 16):**
+
+| # | Criterion | Test |
+|---|---|---|
+| P24 | The withheld notice ends after a successful new upload and stays ended after a generation and a reload; the withheld file is kept. It stays while nothing stands in for the file, or while several CPSRs are current | Unit; database, with the real step; browser |
+| P25 | The notice is shown to editors and viewers, in an archived PIF, with generation off and when the charge preview really fails. Nobody is told to do what they cannot do | Database, with the real pages; browser for archived |
+| P26 | With generation off, or its state unknown, the versions page offers no new copy or retry, keeps the PDFs available, and the server refuses | Database, with the real page and action; browser |
+| P27 | An incomplete history is said and offers no retry, paid or free, also while an attempt runs and when the content was already generated | Database, with the real step |
+
+P2 compares every text with the approved wording typed out in the test. P12 also covers withheld documents, and P19 also covers two attempts in a row for one version.
+
 **Must stay green:** `generation.test.ts`, `generation-gate.test.ts`, `recovery-isolation.test.ts`, `lock-order.test.ts`, the chaos tests and `tests/e2e/generation.spec.ts`.
 
 **Failing a generation in a browser test:** `JOB_FAULTS` is read from the server's environment, so it cannot change between attempts. The test should end attempts through the existing database job functions on the local stack, and must prevent the real worker from taking those jobs first. The browser test turns `pdf_generation` on locally and off again, as the existing test does.
@@ -558,7 +603,7 @@ Safari, Firefox, a real phone, a real network drop, and a screen reader on the n
 | The application safeguard is mistaken for the correction | Section 4.7 and the decision register name the database correction as a release blocker |
 | WP2 is taken as approval to switch generation on | The pull request must state that D37 is unchanged |
 
-**Dependencies:** none between the packages, and no hosted system is needed. WP2 stays invisible to customers while D37 is off.
+**Dependencies:** none between the packages, and no hosted system is needed. While D37 is off, most of WP2 stays invisible to customers. Visible at once: the withheld notice on step 7, the upload control and notices for a withheld CPSR, and the warnings on the versions page.
 
 **Rollback:** revert the package's merge commit. There is no migration or stored format to undo. After reverting WP1, saved text remains valid; after reverting WP2, versions, credits and jobs remain valid.
 
@@ -668,13 +713,15 @@ This is not acceptance of the implementation.
 | 12. Announcements | The latest version was announced whichever attempt ended; "stopped updating" stayed | Results belong to the attempt that ended; the message follows the actual state |
 | 17. Lost reply | An empty reply led to "Nothing was charged" | Reported as not known |
 
-**Tests:** P5 now uses content that could otherwise be retried, P8 has its browser scenario, P12 covers attempts, reservations, ledger entries and PDFs, P17 covers empty replies, and P19 to P23 are new. Each correction was removed once in a separate copy of the code to confirm that its test then fails.
+**Tests:** P5 now uses content that could otherwise be retried, P8 has its browser scenario, P12 covers attempts, reservations, ledger entries and PDFs, P17 covers empty replies, and P19 to P23 are new. In a separate copy of the code, 23 parts of the corrections were removed one at a time: 21 removals made a test fail. The other two repeat a condition that a foreign key already enforces. Texts were mostly compared with their own constants, which the final review found (section 16).
 
 **Not corrected here, by the owner's instruction.** No database rule, CPSR selection rule or charging classification was changed.
 
 | Open point | Finding | Status |
 |---|---|---|
 | Which CPSR is used is not decided in the same way everywhere, and several CPSRs can be current | 1 | Release blocker before D37; separate workstream |
+| Other documents too: if a replacement is withheld later, the file it replaced counts as current again beside the newer one | 4.5 | Same workstream |
+| "Archived" is applied by the pages, not by the server | 4.4 | Earlier behaviour; owner decision |
 | An earlier CPSR is used again, with its earlier declaration, when its replacement is withheld | 6 | Release blocker before D37; separate workstream |
 | Incorrect second credit: permanent database correction | 2, 4.7 | Release blocker before D37; needs its own migration |
 | Requests for different versions at the same time | 4 | Release blocker before D37; same workstream |
@@ -683,7 +730,32 @@ This is not acceptance of the implementation.
 | Duplicate ingredients are not compared reliably | 15 | Separate workstream |
 | No retry limit | 14, decision 2 | Decide before D37 |
 | Attempts already queued when D37 is switched off still finish | Section 11 | Switch-off procedure before D37 |
+| Legal review of the text for a credit that was not returned | D30, 5.3 | Before customers can see it; status unchanged |
+| CPSR declaration after a real formula change | G11 | Needed before D37 (section 11); status unchanged |
+| R-1 deferred case | Q5 | Needed before D37 (section 11); status unchanged |
+| Decisions D13 and D36 | Section 11 | Needed before D37; status unchanged |
 
 **Remaining limits.** A list is read up to 10,000 rows; beyond that it is reported as incomplete. A PIF whose charge cannot be worked out stays blocked (finding 13), and an interrupted CPSR upload is unchanged (finding 16). Safari, Firefox, real devices and screen readers were not tested.
 
-This is not acceptance of WP2, and the corrections need another independent review.
+These corrections are commit `40e6d84`. Their independent review led to section 16.
+
+---
+
+## 16. Corrections after the final review of WP2
+
+**24 December 2026:** the final review of `40e6d84` found findings 7 and 12 only partly corrected (M1 and L2) and named six further points. The owner authorised their correction locally: no commit, push, merge, migration, dependency, deployment or switch change. This section does not say whether they have been committed since; the pull request shows that.
+
+| Finding | Before | Corrected |
+|---|---|---|
+| M1. Withheld notice hidden | Viewers and archived PIFs did not see it | The step page shows it from the documents it reads itself, for every role (4.4) |
+| L1. Notice never ended | It stayed after the correct file was uploaded | It ends when something available stands in for the file (4.5). **Limit:** a different file for a supporting document does not end it |
+| L2. Second attempt | Two attempts in a row for one version looked like one | Each attempt has its own key and its own period (4.6) |
+| L3. Failed plan | A failed charge preview replaced the whole page | Only the card says that it could not be checked. The same for a failed credit balance |
+| L4. Impossible offer | A new copy was offered while generation was off | Offered only if the server accepts it now (4.6) |
+| L5. Incomplete history | A free retry was still offered; two states did not mention it | Said in every state; no retry (4.4) |
+| L6. Wording | Instructions for viewers; "Nothing has been deleted" after a failed read | Facts and instructions are separate; the claim is removed (5.2, 5.4) |
+| L7. Documentation | Open points and texts missing; statements out of date | Sections 4, 5, 9, 10 and 15 |
+
+**Not changed:** the CPSR selection, the charging rules, the retry limit and every other open point in section 15. They keep their status. Safari, Firefox, real devices, screen readers and hosted systems were not tested.
+
+This is not acceptance of WP2.

@@ -293,7 +293,7 @@ releases the reservation. Credits are consumed only in `commit_generation`.
 
 ## 9. Switching generation on
 
-**Release blockers from WP2 (all before D37):** the database correction of the charging defect in section 7; the decision on a retry limit; legal review (D30) of the text for a credit that could not be returned; which CPSR is used when several are current or a replacement is withheld; requests for different versions at the same time; a declared correction after a failed paid attempt. The full list is in the specification, §15. Attempts already queued when the switch is turned off still finish and use their credit.
+**Release blockers from WP2 (all before D37):** the database correction of the charging defect in section 7; the decision on a retry limit; legal review (D30) of the text for a credit that could not be returned; which CPSR is used when several are current or a replacement is withheld; requests for different versions at the same time; a declared correction after a failed paid attempt. Also needed before D37: G11, Q5, D13 and D36. The full list is in the specification, §15. Attempts already queued when the switch is turned off still finish and use their credit.
 
 Generation remains off in every migration (a test enforces that no migration after 0800 mentions
 the switch). Tests switch it on only for their own run against the local stack. Switching it on

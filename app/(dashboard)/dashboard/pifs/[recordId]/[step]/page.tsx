@@ -4,9 +4,8 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { ActionForm } from '@/components/forms/action-form';
 import { Badge, Button, Card, PageTitle, ReadOnlyNotice } from '@/components/ui/form';
-import { CreditSummaryCard } from '@/components/dashboard/credit-summary';
 import { DocumentPanel } from '@/components/pif/document-panel';
-import { GenerateCard } from '@/components/pif/generate-card';
+import { GenerateCard, GenerateCredits, WithheldNotice } from '@/components/pif/generate-card';
 import { StatusBadges } from '@/components/pif/status-badges';
 import { StepForm, type FieldDef } from '@/components/pif/step-form';
 import { WizardNav } from '@/components/pif/wizard-nav';
@@ -18,7 +17,7 @@ import { userClient } from '@/lib/database/server';
 import { currentOrg } from '@/lib/pif/context';
 import { currentCpsrId } from '@/lib/pif/documents';
 import { evaluateBundle, loadRecordBundle } from '@/lib/pif/records';
-import { buildSnapshot } from '@/lib/pif/snapshot';
+import { buildSnapshot, withheldFiles } from '@/lib/pif/snapshot';
 import { documentIssues, snapshotTextIssues, stepFieldIssues } from '@/lib/pif/text-check';
 import { CLAIM_CATEGORIES } from '@/lib/pif/claims';
 import { STEP_DOCUMENTS, STEPS, STEP_SCHEMAS, isEditableStep } from '@/lib/pif/steps';
@@ -405,6 +404,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
 
           {step === 7 && (
             <>
+              <WithheldNotice files={withheldFiles(bundle.documents)} recordId={recordId} canEdit={editable} />
               <Card
                 title="Completeness check"
                 actions={
@@ -487,10 +487,15 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
               </Card>
               <Card title="Generate PIF">
                 <Suspense fallback={null}>
-                  <CreditSummaryCard />
+                  <GenerateCredits />
                 </Suspense>
                 <Suspense fallback={<p className="mt-4 text-sm text-muted">Checking what this generation involves…</p>}>
-                  <GenerateCard orgId={org.organisationId} recordId={recordId} canEdit={editable} />
+                  <GenerateCard
+                    orgId={org.organisationId}
+                    recordId={recordId}
+                    canEdit={editable}
+                    archived={canEdit && !editable}
+                  />
                 </Suspense>
               </Card>
             </>

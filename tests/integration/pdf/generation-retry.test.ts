@@ -1,6 +1,6 @@
 /**
  * WP2 generation retry and honest status (docs/specifications/reliable-autosave-and-generation-retry-
- * specification.md §4, §9.2, §15: P1, P4 to P12, P14 to P18, P20 to P23). Real records, plan and
+ * specification.md §4, §9.2, §15: P1, P4 to P12, P14 to P18, P20 to P27). Real records, plan and
  * server action with a signed-in session in a simulated request; jobs are ended through the real
  * job functions, never by a worker. Local stack only.
  */
@@ -12,7 +12,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CREDIT_ERROR_MESSAGES } from '@/lib/credits/errors';
 import { loadGeneratedFiles } from '@/lib/pif/generated-files';
-import { attemptText, CREDIT_TEXT, GENERATION_TEXT, loadAttempts } from '@/lib/pif/generation-status';
+import { attemptKey, attemptText, CREDIT_TEXT, GENERATION_TEXT, loadAttempts } from '@/lib/pif/generation-status';
 import {
   addMember,
   balance,
@@ -66,7 +66,8 @@ vi.mock('@/lib/jobs/dispatch', () => ({ dispatchWorker: () => wake.call() }));
 
 const { planGeneration } = await import('@/lib/pif/generation');
 const { generatePif, rerenderPif } = await import('@/app/(dashboard)/dashboard/_actions/generation');
-const { GenerateCard } = await import('@/components/pif/generate-card');
+const { GenerateCard, GenerateCredits } = await import('@/components/pif/generate-card');
+const { default: StepPage } = await import('@/app/(dashboard)/dashboard/pifs/[recordId]/[step]/page');
 const { default: VersionsPage } = await import('@/app/(dashboard)/dashboard/pifs/[recordId]/versions/page');
 const { AUTH_COOKIE_OPTIONS } = await import('@/lib/database/cookie-options');
 const { ORG_COOKIE } = await import('@/lib/auth/selection');
@@ -160,16 +161,32 @@ const text = (html: string) =>
     .replace(/&#x27;/g, "'")
     .replace(/\s+/g, ' ');
 const has = (html: string, testId: string) => html.includes(`data-testid="${testId}"`);
+/** The whole step as this person sees it; the "Generate PIF" card is still loading in it. */
+const stepPage = (p: Person, recordId: string, org = p.orgId, step = '7') =>
+  as(
+    p,
+    async () =>
+      renderToStaticMarkup(
+        await StepPage({ params: Promise.resolve({ recordId, step }), searchParams: Promise.resolve({}) }),
+      ),
+    org,
+  );
+const WITHHELD = 'A stored document no longer matches the file you uploaded, so it is withheld';
+/** Instructions that only an editor of this PIF can follow. */
+const INSTRUCTIONS = /upload the original|use Replace|check the documents|you can request|open the review step/i;
 const step7 = (p: Person, recordId: string) =>
   as(p, async () => renderToStaticMarkup(await GenerateCard({ orgId: p.orgId, recordId, canEdit: true })));
-const versionsPage = (p: Person, recordId: string, started = false) =>
-  as(p, async () =>
-    renderToStaticMarkup(
-      await VersionsPage({
-        params: Promise.resolve({ recordId }),
-        searchParams: Promise.resolve(started ? { started: '1' } : {}),
-      }),
-    ),
+const versionsPage = (p: Person, recordId: string, started = false, org = p.orgId) =>
+  as(
+    p,
+    async () =>
+      renderToStaticMarkup(
+        await VersionsPage({
+          params: Promise.resolve({ recordId }),
+          searchParams: Promise.resolve(started ? { started: '1' } : {}),
+        }),
+      ),
+    org,
   );
 const failWith = async (recordId: string, code: string) => {
   const { job_id } = await one<{ job_id: string }>(`select job_id from public.generation_jobs where id = $1`, [
@@ -670,7 +687,7 @@ describe('P21: an integrity failure is never hidden by an existing copy', { time
     const recordId = await sample(ann);
     await press(ann, recordId);
     await runGeneration((await lastJob(recordId)).id);
-    expect(has(await step7(ann, recordId), 'generation-withheld')).toBe(false);
+    expect(has(await stepPage(ann, recordId), 'generation-withheld')).toBe(false);
 
     // The CPSR is replaced, and the free version with the new one fails its integrity check.
     const old = await one<{ id: string }>(
@@ -698,7 +715,7 @@ describe('P21: an integrity failure is never hidden by an existing copy', { time
     });
     const html = await step7(ann, recordId);
     const shown = text(html);
-    expect(shown).toContain(GENERATION_TEXT.withheld(['newer-cpsr.pdf']));
+    expect(text(await stepPage(ann, recordId))).toContain(`${WITHHELD} and not used for a new PIF: “newer-cpsr.pdf”.`);
     expect(shown).toContain('Version 1.1 was not generated. A stored document no longer matches');
     expect(shown).toMatch(/already generated as version 1\.0\. No credit is used\. +Download it/);
     expect(shown).toContain(GENERATION_TEXT.sameContent);
@@ -706,9 +723,259 @@ describe('P21: an integrity failure is never hidden by an existing copy', { time
 
     // Nor by generation being switched off.
     await setGenerationEnabled(false);
-    expect(text(await step7(ann, recordId))).toContain('newer-cpsr.pdf');
+    expect(text(await stepPage(ann, recordId))).toContain('newer-cpsr.pdf');
     // The existing copy stays downloadable.
     expect(await versionsPage(ann, recordId)).toContain(`download-pdf-${(await pdfOf(recordId)).id}`);
+  });
+});
+
+describe('P24, P25: a withheld document on the review step', { timeout: 120_000 }, () => {
+  const withhold = (id: string) => svc('record_integrity_check', [id, false, 'generation']);
+  const documentOf = (recordId: string, kind: string) =>
+    one<{ id: string }>(
+      `select id from public.pif_documents where pif_record_id = $1 and kind = $2 and status = 'available'`,
+      [recordId, kind],
+    );
+
+  it('P25: every role, an archived PIF, the switch off and a plan that cannot be loaded', async () => {
+    const vic = await person('p25');
+    await addMember(ann.orgId, vic.userId, 'viewer');
+    const recordId = await sample(ann);
+    await withhold((await documentOf(recordId, 'supplier_spec')).id);
+
+    for (const on of [true, false]) {
+      await setGenerationEnabled(on);
+      const editor = text(await stepPage(ann, recordId));
+      expect(editor).toContain(WITHHELD);
+      expect(editor).toContain('If it is still needed, upload the original file again.');
+      const viewer = text(await stepPage(vic, recordId, ann.orgId));
+      expect(viewer).toContain(WITHHELD);
+      expect(viewer).toContain('The documents of this PIF show which files are available now: Formulation');
+      expect(viewer).not.toMatch(INSTRUCTIONS);
+    }
+    await setGenerationEnabled(true);
+
+    // The charge preview really fails: the card says so, and the notice does not depend on it.
+    const hits = breakRequests((u) => u.endsWith('/rpc/preview_generation'), 'before');
+    const card = await step7(ann, recordId);
+    expect(hits()).toBeGreaterThan(0);
+    expect(text(card)).toContain(
+      'We could not check whether this PIF can be generated. This check does not start a generation or use a credit.',
+    );
+    expect(card).not.toContain('<form');
+    expect(text(await stepPage(ann, recordId))).toContain(WITHHELD);
+    vi.unstubAllGlobals();
+    // The balance beside it really fails too: said there, and the page does not fail.
+    breakRequests((u) => u.endsWith('/rpc/get_credit_summary'), 'before');
+    const credits = await as(ann, async () => renderToStaticMarkup(await GenerateCredits()));
+    expect(text(credits)).toContain('We could not load your credit balance. Please try again later.');
+    vi.unstubAllGlobals();
+
+    // Archived: read-only for everyone, and still said.
+    await one(`update public.pif_records set lifecycle_status = 'archived' where id = $1 returning id`, [recordId]);
+    for (const [p, org] of [
+      [ann, ann.orgId],
+      [vic, ann.orgId],
+    ] as const) {
+      const archived = text(await stepPage(p, recordId, org));
+      expect(archived).toContain(WITHHELD);
+      expect(archived).not.toMatch(INSTRUCTIONS);
+    }
+    const closed = await as(ann, async () =>
+      renderToStaticMarkup(await GenerateCard({ orgId: ann.orgId, recordId, canEdit: false, archived: true })),
+    );
+    expect(text(closed)).toContain('This PIF is archived, so a new version is not offered here.');
+    expect(text(closed)).not.toContain('Only owners');
+  });
+
+  it('P24: a withheld CPSR is replaced and generated; the notice ends and the withheld file stays', async () => {
+    const recordId = await sample(ann);
+    const bad = await documentOf(recordId, 'cpsr');
+    await withhold(bad.id);
+    expect(text(await stepPage(ann, recordId))).toContain(WITHHELD);
+    const again = await uploadFixture(service, browser, ann, recordId, SAMPLE_UPLOADS[0]);
+    expect(has(await stepPage(ann, recordId), 'generation-withheld')).toBe(false);
+    // Only the notice ends: the new file still needs its own declaration.
+    expect((await as(ann, () => planGeneration(ann.orgId, recordId))).eligible).toBe(false);
+    await svc('declare_cpsr', [ann.orgId, ann.userId, again.documentId, 'Dr Imogen Vale (fictional)', true]);
+    expect((await press(ann, recordId)).to).toBeTruthy();
+    await runGeneration((await lastJob(recordId)).id);
+    for (let load = 0; load < 2; load++) {
+      expect(has(await stepPage(ann, recordId), 'generation-withheld')).toBe(false);
+      expect(text(await step7(ann, recordId))).toMatch(/already generated as version 1\.0.*Download it/);
+    }
+    // The row, its file and its status are as they were, and are still shown with the documents.
+    expect(
+      await one(`select status::text, storage_path is not null as kept from public.pif_documents where id = $1`, [
+        bad.id,
+      ]),
+    ).toEqual({ status: 'integrity_failed', kept: true });
+    expect(text(await stepPage(ann, recordId, ann.orgId, '5'))).toContain('Withheld: failed an integrity check');
+  });
+
+  it('P24: another document: the same file ends the notice, a different one does not', async () => {
+    const recordId = await sample(ann);
+    const { id } = await documentOf(recordId, 'gmp');
+    await withhold(id);
+    const gmp = SAMPLE_UPLOADS.find((u) => u.kind === 'gmp')!;
+    await uploadFixture(service, browser, ann, recordId, { ...gmp, file: SAMPLE_UPLOADS[0].file });
+    expect(text(await stepPage(ann, recordId))).toContain(WITHHELD);
+    await uploadFixture(service, browser, ann, recordId, gmp);
+    expect(has(await stepPage(ann, recordId), 'generation-withheld')).toBe(false);
+  });
+
+  it('a viewer reads what happened on the versions page and the documents step, without instructions', async () => {
+    const vic = await person('p25b');
+    await addMember(ann.orgId, vic.userId, 'viewer');
+    const recordId = await sample(ann);
+    await press(ann, recordId);
+    const old = await documentOf(recordId, 'cpsr');
+    const newer = await one<{ id: string }>(
+      `insert into public.pif_documents (organisation_id, pif_record_id, kind, storage_bucket, storage_path,
+         original_filename, mime_type, size_bytes, sha256, status, uploaded_at, supersedes_id)
+       select organisation_id, pif_record_id, kind, storage_bucket, storage_path || '-newer', 'newer-cpsr.pdf', mime_type,
+         size_bytes, sha256, 'available', now(), id from public.pif_documents where id = $1 returning id`,
+      [old.id],
+    );
+    await withhold(newer.id);
+    await failWith(recordId, 'INTEGRITY_FAILED');
+    expect(text(await versionsPage(ann, recordId))).toContain('upload the original file again');
+    const page = text(await versionsPage(vic, recordId, false, ann.orgId));
+    expect(page).toContain('Version 1.0 was not generated. A stored document no longer matches');
+    expect(page).not.toMatch(INSTRUCTIONS);
+    expect(text(await stepPage(ann, recordId, ann.orgId, '5'))).toContain('use Replace to upload');
+    const documents = text(await stepPage(vic, recordId, ann.orgId, '5'));
+    expect(documents).toContain('The earlier CPSR is used for this PIF again.');
+    expect(documents).not.toMatch(INSTRUCTIONS);
+  });
+});
+
+describe('P26: nothing is offered while generation is switched off', { timeout: 120_000 }, () => {
+  it('an existing version stays downloadable, no new copy or retry is offered, and the server refuses', async () => {
+    const recordId = await sample(ann);
+    await press(ann, recordId);
+    await runGeneration((await lastJob(recordId)).id);
+    const pdf = await pdfOf(recordId);
+    const { id } = await one<{ id: string }>(`select id from public.pif_versions where pif_record_id = $1`, [recordId]);
+    const f = new FormData();
+    f.set('version_id', id);
+    await as(ann, () => rerenderPif(undefined, f));
+    await runGeneration((await lastJob(recordId)).id, 'fatal');
+    await describeAs(recordId, 'A description edited after version 1.0.');
+    await press(ann, recordId, { confirm: false });
+    await runGeneration((await lastJob(recordId)).id, 'fatal'); // 1.1 failed
+
+    const OFFER = /You can request a new copy|Make a new copy|Open the review step/;
+    expect(text(await versionsPage(ann, recordId))).toMatch(OFFER);
+    await setGenerationEnabled(false);
+    const off = await versionsPage(ann, recordId);
+    expect(text(off)).not.toMatch(OFFER);
+    expect(text(off)).toContain('New PDFs and new copies cannot be generated at the moment.');
+    expect(text(off)).toContain('The new copy of version 1.0 could not be made. Existing copies are unchanged.');
+    expect(off).toContain(`download-pdf-${pdf.id}`);
+    expect(off).toContain(`request-package-${pdf.id}`);
+    // Archived: a viewer is not told that somebody could try again.
+    const vic = await person('p26');
+    await addMember(ann.orgId, vic.userId, 'viewer');
+    const SOMEBODY = 'can check whether it can be tried again';
+    expect(text(await versionsPage(vic, recordId, false, ann.orgId))).toContain(SOMEBODY);
+    const life = (s: string) =>
+      one(`update public.pif_records set lifecycle_status = $2 where id = $1 returning id`, [recordId, s]);
+    await life('archived');
+    expect(text(await versionsPage(vic, recordId, false, ann.orgId))).not.toContain(SOMEBODY);
+    await life('generated');
+    const before = await counts(ann.orgId);
+    expect((await as(ann, () => rerenderPif(undefined, f)))?.error).toBe(CREDIT_ERROR_MESSAGES.GENERATION_UNAVAILABLE);
+    expect(await counts(ann.orgId)).toEqual(before);
+
+    // Whether it is switched on cannot be read: not offered, and not called switched off.
+    await setGenerationEnabled(true);
+    breakRequests((u) => u.endsWith('/rpc/preview_generation'), 'before');
+    const unknown = await versionsPage(ann, recordId);
+    vi.unstubAllGlobals();
+    expect(text(unknown)).not.toMatch(OFFER);
+    expect(text(unknown)).toContain('We could not check whether new PDFs or new copies can be generated');
+    expect(unknown).toContain(`download-pdf-${pdf.id}`);
+  });
+});
+
+describe('P27: incomplete history offers no retry in any state', { timeout: 120_000 }, () => {
+  /** The API reports more versions than it returns, to the page only: the charge check still works. */
+  function hideVersions() {
+    const real = fetch;
+    vi.stubGlobal('fetch', async (...a: Parameters<typeof fetch>) => {
+      const res = await real(...a);
+      const u = String(a[0] instanceof Request ? a[0].url : a[0]);
+      if (!u.includes('/rest/v1/pif_versions') || !u.includes('attempt')) return res;
+      const headers = new Headers(res.headers);
+      headers.set('content-range', (res.headers.get('content-range') ?? '*/0').replace(/\/.*/, '/9999'));
+      return new Response(await res.text(), { status: res.status, headers });
+    });
+  }
+  const NOTICE = 'We could not load the full history of this PIF';
+  /** The step with the whole history, then with a part of it. */
+  async function both(recordId: string) {
+    const whole = await step7(ann, recordId);
+    expect(text(whole)).not.toContain(NOTICE);
+    hideVersions();
+    const plan = await as(ann, () => planGeneration(ann.orgId, recordId));
+    expect(plan.attempts).toMatchObject({ complete: false, latest: undefined });
+    const part = await step7(ann, recordId);
+    // Also while generation is switched off; and the versions page offers no retry on it either.
+    await setGenerationEnabled(false);
+    expect(text(await step7(ann, recordId))).toContain(NOTICE);
+    await setGenerationEnabled(true);
+    expect(text(await versionsPage(ann, recordId))).not.toContain('Open the review step');
+    vi.unstubAllGlobals();
+    expect(text(part)).toContain(NOTICE);
+    expect(part).not.toContain('<form');
+    return { whole, part: text(part), plan };
+  }
+
+  it('a paid retry, a running attempt, already generated, and a free retry', async () => {
+    const recordId = await sample(ann);
+    await press(ann, recordId);
+    const running = await both(recordId);
+    expect(running.part).toContain('Version 1.0 is being generated.');
+    await runGeneration((await lastJob(recordId)).id, 'fatal');
+
+    const paid = await both(recordId);
+    expect(has(paid.whole, 'retry-form')).toBe(true);
+    // The charge check alone would allow it: the incomplete history is what stops it.
+    expect(paid.plan).toMatchObject({ creditRequired: true, chargeBlock: null, existing: { state: 'technical' } });
+    expect(paid.part).toContain('technical problem on our side');
+
+    await press(ann, recordId);
+    await runGeneration((await lastJob(recordId)).id);
+    expect((await both(recordId)).part).toContain('already generated as version 1.0');
+
+    await describeAs(recordId, 'A description edited after version 1.0.');
+    await press(ann, recordId, { confirm: false });
+    await runGeneration((await lastJob(recordId)).id, 'fatal');
+    const free = await both(recordId);
+    expect(has(free.whole, 'retry-form')).toBe(true);
+    expect(free.plan).toMatchObject({ creditRequired: false, existing: { label: '1.1', state: 'technical' } });
+  });
+
+  it('P19: two attempts in a row for one version have different keys, from stored data', async () => {
+    const recordId = await sample(ann);
+    const keys: string[] = [];
+    for (let n = 0; n < 2; n++) {
+      await press(ann, recordId);
+      const a = await loadAttempts(clientOf(ann), ann.orgId, recordId);
+      keys.push(attemptKey(a!.versions[0]));
+      await runGeneration((await lastJob(recordId)).id, n ? 'success' : 'fatal');
+    }
+    const f = new FormData();
+    f.set('version_id', keys[0].split('/')[0]);
+    for (let n = 0; n < 2; n++) {
+      await as(ann, () => rerenderPif(undefined, f));
+      keys.push(attemptKey((await loadAttempts(clientOf(ann), ann.orgId, recordId))!.versions[0]));
+      await runGeneration((await lastJob(recordId)).id, 'fatal');
+    }
+    expect(new Set(keys).size).toBe(4);
+    expect(new Set(keys.map((k) => k.split('/')[0])).size).toBe(1);
+    expect(keys.join()).not.toContain('null');
   });
 });
 
@@ -879,6 +1146,12 @@ describe('P12: the organisation filter, beyond row-level security', { timeout: 6
         [zoe.orgId, recordId, tag, r.version_id],
       );
       await q(
+        `insert into public.pif_documents (organisation_id, pif_record_id, kind, storage_bucket, storage_path,
+           original_filename, mime_type, size_bytes, sha256, status)
+         values ($1, $2, 'gmp', 'documents', $3 || '-gmp', 'foreign.pdf', 'application/pdf', 1, repeat('b', 64), 'integrity_failed')`,
+        [zoe.orgId, recordId, tag],
+      );
+      await q(
         `insert into public.pif_exports (organisation_id, pif_record_id, pif_version_id, document_id)
          select organisation_id, pif_record_id, pif_version_id, id from public.pif_documents where storage_path = $1`,
         [tag],
@@ -897,6 +1170,7 @@ describe('P12: the organisation filter, beyond row-level security', { timeout: 6
       for (const [table, column, value] of [
         ['generation_jobs', 'idempotency_key', tag],
         ['pif_documents', 'storage_path', tag],
+        ['pif_documents', 'storage_path', `${tag}-gmp`],
         ['credit_transactions', 'idempotency_key', tag],
       ])
         expect((await c.from(table).select('id').eq(column, value)).data?.length, table).toBe(1);
@@ -906,6 +1180,11 @@ describe('P12: the organisation filter, beyond row-level security', { timeout: 6
         pdfs: { rows: [], complete: true },
         exports: { rows: [], complete: true },
       });
+      // The withheld-document notice reads this organisation's documents only.
+      const step = await stepPage(both, recordId);
+      expect(has(step, 'completeness-product')).toBe(true);
+      expect(step).not.toContain('foreign.pdf');
+      expect(has(step, 'generation-withheld')).toBe(false);
       // The versions themselves: asked for under the other organisation, there are none.
       expect(await loadAttempts(c, zoe.orgId, recordId)).toMatchObject({ versions: [], latest: undefined });
       await asReplica((q) =>
@@ -925,7 +1204,7 @@ describe('P12: the organisation filter, beyond row-level security', { timeout: 6
           zoe.orgId,
           recordId,
         ]);
-        await q(`delete from public.pif_documents where storage_path = $1`, [tag]);
+        await q(`delete from public.pif_documents where storage_path in ($1, $1 || '-gmp')`, [tag]);
         await q(`delete from public.credit_transactions where idempotency_key = $1`, [tag]);
       });
     }

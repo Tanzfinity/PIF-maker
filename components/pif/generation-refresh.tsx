@@ -10,7 +10,7 @@ const FOR_MS = 2 * 60_000;
 
 /**
  * While an attempt is active (WP2 §4.6): refreshes the page every 5 seconds for 2 minutes, then
- * stops and offers "Check again". It only reads; it never starts or repeats a generation. It stays
+ * stops and offers "Check again". It never starts or repeats a generation. It stays
  * on the page, so that a result which arrives by itself is announced to screen readers.
  * `active`: keys of the attempts in progress, or null when they could not be read; `results`: the
  * text for each key once it has ended.

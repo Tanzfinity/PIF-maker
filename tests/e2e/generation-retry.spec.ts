@@ -1,6 +1,6 @@
 /**
  * WP2 generation retry and honest status in the browser (docs/specifications/reliable-autosave-and-
- * generation-retry-specification.md §9.2, §15: P1, P2, P5 to P11, P14, P18, P19, P21). Production build,
+ * generation-retry-specification.md §9.2, §15: P1, P2, P5 to P11, P14, P18, P19, P21, P24 to P26). Production build,
  * local stack, fictional data.
  *
  * An attempt that must fail is never offered to the real worker: a trigger in the LOCAL test
@@ -367,6 +367,17 @@ test('a failed new copy is shown, and the existing copy stays available', async 
   await expect(page.getByText('PIF v1.0 — copy 1')).toBeVisible();
   await expect(page.getByRole('button', { name: /new copy/i })).toBeVisible();
   expect(await credits()).toEqual([4, 0]);
+
+  // P26: while generation is switched off, the copy can be downloaded and no new one is offered.
+  await setSwitch(false);
+  await open(page, 'versions');
+  await expect(page.getByTestId('generation-switch')).toHaveText(
+    'New PDFs and new copies cannot be generated at the moment. PDFs that are available can be downloaded.',
+  );
+  await expect(page.getByTestId('copy-status')).not.toContainText('You can request');
+  await expect(page.getByRole('button', { name: /new copy/i })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Download PDF' })).toBeVisible();
+  await setSwitch(true);
 });
 
 test('content that would be charged a second time by mistake is not offered', async () => {
@@ -441,6 +452,16 @@ test('P5: after a document problem the same content is not offered again, althou
 test('P19: the page stops updating, resumes when asked, and announces the version that ended', async () => {
   await page.clock.install();
   await open(page, 'versions');
+  // The clock jumps, so the refreshes of a whole period are sent at once and answered one after another.
+  // In a real period the last one is long answered before anything else happens: wait for that.
+  let reads = 0;
+  page.on('request', (r) => void (r.url().includes('/versions') && reads++));
+  const settled = async () => {
+    for (let before = -1; before !== reads;) {
+      before = reads;
+      await new Promise((r) => setTimeout(r, 1_500));
+    }
+  };
   // Version 3.1 is the latest generated one; the new copy is of version 1.0.
   const { id } = await one<{ id: string }>(`select id from pif_versions where pif_record_id = $1 and major_no = 1`, [
     recordId,
@@ -452,6 +473,7 @@ test('P19: the page stops updating, resumes when asked, and announces the versio
   await expect(again).toHaveCount(0);
   await page.clock.runFor(121_000);
   await expect(notice).toHaveText('This page has stopped updating by itself.');
+  await settled();
 
   // Stopped: a result does not appear by itself any more.
   await failAttempt();
@@ -464,9 +486,37 @@ test('P19: the page stops updating, resumes when asked, and announces the versio
   // A new attempt starts a new period, without the old message or the old result.
   await page.getByTestId(`rerender-${id}`).getByRole('button').click();
   await expect(notice).toHaveText('This page updates by itself.');
+  // That copy ends and the next one starts, in another tab, before this page is read again.
+  await page.clock.runFor(121_000);
+  await expect(notice).toHaveText('This page has stopped updating by itself.');
+  await settled();
   await failAttempt();
-  await page.clock.runFor(5_000);
-  await expect(notice).toHaveText(/^The new copy of version 1\.0 could not be made\./);
+  const other = await page.context().newPage();
+  await open(other, 'versions');
+  await other.getByTestId(`rerender-${id}`).getByRole('button').click();
+  await expect(other.getByTestId('generation-refresh')).toHaveText('This page updates by itself.');
+  await other.close();
+  await again.click();
+  const followed =
+    'An earlier attempt for version 1.0 has ended, and another one is in progress. Its result will be shown here.';
+  await expect(notice).toHaveText(`${followed} This page updates by itself.`);
+  await expect(notice).toHaveAttribute('role', 'status');
+  // The second copy has a whole period of its own, and then it stops too.
+  await page.clock.runFor(115_000);
+  await expect(notice).toContainText('This page updates by itself.');
+  await page.clock.runFor(6_000);
+  await expect(notice).toHaveText(`${followed} This page has stopped updating by itself.`);
+  await settled();
+  const read = reads;
+  expect(read).toBeGreaterThan(0);
+  await page.clock.runFor(60_000);
+  await settled();
+  expect(reads).toBe(read);
+  await failAttempt();
+  await again.click();
+  await expect(notice).toHaveText(
+    'The new copy of version 1.0 could not be made. Existing copies are unchanged. No credit was used.',
+  );
 });
 
 test('a withheld CPSR is explained, kept, and can be uploaded and declared again', async () => {
@@ -491,6 +541,7 @@ test('a withheld CPSR is explained, kept, and can be uploaded and declared again
   await open(page, '7');
   await expect(page.getByTestId('generation-attempt')).toContainText('upload the original file again');
   await expect(retryForm(page)).toHaveCount(0);
+  await expect(page.getByTestId('generation-withheld')).toContainText('cpsr.pdf');
 
   await page.goto(`/dashboard/pifs/${recordId}/5`);
   await expect(page.getByTestId('cpsr-withheld')).toContainText('withheld and kept unchanged');
@@ -499,6 +550,11 @@ test('a withheld CPSR is explained, kept, and can be uploaded and declared again
   await declareCpsr(page);
   await open(page, '7');
   await expect(page.getByTestId('generate-form')).toBeVisible();
+  // P24: the correct file is available, so nothing is asked for any more, also after a reload.
+  await expect(page.getByTestId('generation-withheld')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('generate-form')).toBeVisible();
+  await expect(page.getByTestId('generation-withheld')).toHaveCount(0);
   expect(await one(`select status::text from pif_documents where id = $1`, [cpsr.id])).toEqual({
     status: 'integrity_failed',
   });
@@ -524,4 +580,11 @@ test('a withheld CPSR is explained, kept, and can be uploaded and declared again
   await open(page, '7');
   await expect(page.getByTestId('generation-withheld')).toContainText('newer.pdf');
   await expect(page.getByTestId('generate-form')).toBeVisible();
+  // P25: and when the PIF is archived, without asking for something that is no longer possible.
+  await db.query(`update pif_records set lifecycle_status = 'archived' where id = $1`, [recordId]);
+  await open(page, '7');
+  await expect(page.getByTestId('generation-withheld')).toContainText('newer.pdf');
+  await expect(page.getByTestId('generation-withheld')).not.toContainText('upload the original file');
+  await expect(page.getByTestId('generation-viewer')).toContainText('This PIF is archived');
+  await expect(page.getByTestId('generate-form')).toHaveCount(0);
 });

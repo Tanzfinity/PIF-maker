@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CREDIT_ERROR_MESSAGES } from '@/lib/credits/errors';
 import {
+  attemptKey,
   attemptText,
   copyText,
   creditOutcome,
@@ -10,6 +11,7 @@ import {
   GENERATION_ERROR_STATES,
   GENERATION_TEXT,
   isLong,
+  nextText,
   resultTexts,
   versionState,
   type JobRow,
@@ -17,6 +19,8 @@ import {
 } from '@/lib/pif/generation-status';
 import { readAll } from '@/lib/database/read-all';
 import { initialRefresh, onActive, onCheckAgain, onStopped, refreshText } from '@/lib/pif/refresh-state';
+import { withheldFiles } from '@/lib/pif/snapshot';
+import type { DocumentRow } from '@/lib/pif/records';
 import { findStatusAssertions } from '@/lib/regulatory/status';
 
 const job = (status: string, extra: Partial<JobRow> = {}): JobRow => ({
@@ -110,6 +114,102 @@ describe('texts', () => {
     expect(CREDIT_TEXT.not_returned).not.toMatch(/expir|refund|charged/i);
   });
 
+  // The approved wording (specification §5.2 to §5.4), typed out: a changed text must fail here.
+  it('are exactly the approved ones', () => {
+    const RETURNED = 'The credit held for this attempt has been returned.';
+    expect(CREDIT_TEXT).toEqual({
+      none: 'No credit was used.',
+      returned: RETURNED,
+      not_returned:
+        'No PDF was produced. The credit held for this attempt could no longer be used when the attempt ended, so it was not returned to your balance.',
+      unknown:
+        'We cannot confirm here what happened to the credit for this attempt. Your credit balance shows what is available now.',
+    });
+    expect(view('running', 'unknown')).toBe('Version 2.0 is being generated.');
+    expect(view('technical', 'returned')).toBe(
+      `Version 2.0 was not generated because of a technical problem on our side. Your PIF and documents are unchanged. ${RETURNED}`,
+    );
+    expect(view('cancelled', 'returned')).toBe(
+      `Generation of version 2.0 was cancelled before a PDF was produced. Your PIF and documents are unchanged. ${RETURNED}`,
+    );
+    expect(view('integrity', 'returned')).toBe(
+      `Version 2.0 was not generated. A stored document no longer matches the file you uploaded, so we stopped and withheld that document. ${RETURNED}`,
+    );
+    expect(view('document_changed', 'none')).toBe(
+      'Version 2.0 was not generated, because a document it refers to was not available or could not be verified. No credit was used.',
+    );
+    expect(view('unknown', 'unknown')).toBe(
+      'We cannot show what happened to version 2.0. We cannot confirm here what happened to the credit for this attempt. Your credit balance shows what is available now.',
+    );
+    expect(copyText({ copy: 'running', label: '2.0', file: 'available' })).toBe(
+      'A new copy of version 2.0 is being prepared. No credit is used.',
+    );
+    expect(copyText({ copy: 'failed', label: '2.0', file: 'available' })).toBe(
+      'The new copy of version 2.0 could not be made. Existing copies are unchanged. No credit was used.',
+    );
+    const shown = Object.fromEntries(
+      Object.entries(GENERATION_TEXT).map(([k, t]) => [
+        k,
+        typeof t === 'string' ? t : (t as (x: string | string[]) => string)(k === 'withheld' ? ['a.pdf'] : '2.0'),
+      ]),
+    );
+    expect(shown).toEqual({
+      long: 'Version 2.0 is taking longer than usual. You can leave this page and check again later. The result will be shown here.',
+      unreadable: 'We could not load the versions of this PIF. Please try again.',
+      incomplete:
+        'We could not load the full history of this PIF, so some versions or their status may be missing here. Please try again.',
+      filesUnreadable:
+        'We could not load the complete list of generated PDFs, so some copies may be missing here. Please try again.',
+      exportsUnreadable:
+        'We could not load the details of the export packages. PDFs that are available can still be downloaded. Please try again later for the packages.',
+      unlisted: 'The status of these versions could not be loaded. Copies that are available can still be downloaded.',
+      newCopy: 'You can request a new copy of this version. It does not use a credit.',
+      withheld:
+        'A stored document no longer matches the file you uploaded, so it is withheld and not used for a new PIF: “a.pdf”.',
+      withheldNext: 'If it is still needed, upload the original file again.',
+      withheldSee: 'The documents of this PIF show which files are available now:',
+      integrityNext:
+        'Open the documents of this PIF to check which files are available now. If the withheld document is still needed, upload the original file again.',
+      documentNext: 'Check the documents, then review the PIF again.',
+      followed:
+        'An earlier attempt for version 2.0 has ended, and another one is in progress. Its result will be shown here.',
+      switchedOff:
+        'New PDFs and new copies cannot be generated at the moment. PDFs that are available can be downloaded.',
+      switchUnknown: 'We could not check whether new PDFs or new copies can be generated at the moment.',
+      planUnreadable:
+        'We could not check whether this PIF can be generated. This check does not start a generation or use a credit.',
+      creditsUnreadable: 'We could not load your credit balance. Please try again later.',
+      archived: 'This PIF is archived, so a new version is not offered here.',
+      reviewStep: 'Open the review step to see whether you can try again.',
+      viewer: 'An owner, administrator or editor can check whether it can be tried again.',
+      retryCredit:
+        'Version 2.0 has not been generated yet. Trying again uses 1 PIF credit, and only if the PDF is generated successfully.',
+      retryFree: 'Version 2.0 has not been generated yet. Trying again does not use a credit.',
+      confirmRetry:
+        'I confirm that generating version 2.0 uses 1 PIF credit. The credit is only used if the PDF is generated successfully.',
+      sameContent: 'The PIF as it is now has the same content as that version, so there is nothing new to generate.',
+      notDownloadable: 'Its PDF cannot be downloaded at the moment.',
+      alreadyGenerated: 'This content was already generated as version 2.0. No credit is used.',
+    });
+    expect(CREDIT_ERROR_MESSAGES.OUTCOME_UNKNOWN).toBe(
+      'We could not confirm whether generation started. Open Versions and downloads and check there before you try again.',
+    );
+    expect(CREDIT_ERROR_MESSAGES.CHARGE_UNVERIFIED).toBe(
+      'We could not check whether generating this content should use a credit, so it was not started. No credit has been reserved for this request. Please try again later.',
+    );
+  });
+
+  it('what happened is said without instructions; what to do is separate, for those who can do it', () => {
+    for (const s of ['integrity', 'document_changed', 'technical', 'cancelled'] as const)
+      expect(view(s, 'none')).not.toMatch(/upload the|open the|check the|you can|again/i);
+    for (const copy of ['failed', 'failed_document'] as const)
+      expect(copyText({ copy, label: '2.0', file: 'available' })).not.toMatch(/you can|again|request/i);
+    expect(nextText('integrity')).toMatch(/upload the original file again\.$/);
+    expect(nextText('document_changed')).toMatch(/^Check the documents/);
+    for (const s of ['technical', 'cancelled', 'running', 'completed', 'unknown'] as const)
+      expect(nextText(s)).toBeNull();
+  });
+
   it('a generated version is called downloadable only when its PDF is available', () => {
     expect(view('completed', 'none')).toContain('You can download it below');
     for (const file of ['unavailable', 'unknown'] as const) {
@@ -178,6 +278,9 @@ describe('refresh announcements (P19)', () => {
     copy: null,
     credit: 'none',
     file: 'available',
+    activeId: null,
+    attemptId: `${id}1`,
+    copyId: null,
     activeSince: null,
     attemptedAt: '2026-12-24T10:00:00Z',
     ...extra,
@@ -187,24 +290,53 @@ describe('refresh announcements (P19)', () => {
 
   it('name the version that ended, not the latest one', () => {
     // A new copy of 1.0 fails while 2.0 is the latest version.
-    const results = resultTexts([version('b', '2.0'), version('a', '1.0', { copy: 'failed' })]);
-    const s = onActive(initialRefresh(['a:copy']), []);
+    const results = resultTexts([version('b', '2.0'), version('a', '1.0', { copy: 'failed', copyId: 'c1' })]);
+    const s = onActive(initialRefresh(['a/c1']), []);
     expect(refreshText(s, results)).toMatch(/^The new copy of version 1\.0 could not be made/);
     expect(refreshText(s, results)).not.toContain('2.0');
     // A finished copy is announced as a copy, and only as downloadable if it is.
-    expect(resultTexts([version('a', '1.0')])['a:copy']).toBe(
+    expect(resultTexts([version('a', '1.0', { copyId: 'c1' })])['a/c1']).toBe(
       'The new copy of version 1.0 is ready. You can download it below.',
     );
-    expect(resultTexts([version('a', '1.0', { file: 'unavailable' })])['a:copy']).not.toMatch(
+    expect(resultTexts([version('a', '1.0', { copyId: 'c1', file: 'unavailable' })])['a/c1']).not.toMatch(
       /ready|download it below/,
     );
   });
 
   it('announce one result while another attempt is still active', () => {
-    const results = resultTexts([version('b', '2.0', { state: 'running' }), version('a', '1.0')]);
-    expect(refreshText(onActive(initialRefresh(['b', 'a']), ['b']), results)).toBe(
+    const results = resultTexts([version('b', '2.0', { state: 'running', activeId: 'b1' }), version('a', '1.0')]);
+    expect(refreshText(onActive(initialRefresh(['b/b1', 'a/a1']), ['b/b1']), results)).toBe(
       `Version 1.0 has been generated. You can download it below. ${UPDATES}`,
     );
+  });
+
+  it('a second attempt for the same version is a new one, even if the first ended between two reads', () => {
+    const running = (n: number, extra: Partial<VersionView> = {}) =>
+      version('a', '1.0', { copy: 'running', copyId: `c${n}`, activeId: `c${n}`, ...extra });
+    const first = onStopped(initialRefresh([attemptKey(running(1))]));
+    // The next read already holds the second copy.
+    const second = onActive(first, [attemptKey(running(2))]);
+    expect(second).toMatchObject({ stopped: false, round: first.round + 1, active: ['a/c2'] });
+    expect(refreshText(second, resultTexts([running(2)]))).toBe(
+      `An earlier attempt for version 1.0 has ended, and another one is in progress. Its result will be shown here. ${UPDATES}`,
+    );
+    // Its own period is limited too, and its result is announced once.
+    expect(refreshText(onStopped(second), {})).toBe(STOPPED);
+    const failed = version('a', '1.0', { copy: 'failed', copyId: 'c2' });
+    const over = 'The new copy of version 1.0 could not be made. Existing copies are unchanged. No credit was used.';
+    expect(refreshText(onActive(second, []), resultTexts([failed]))).toBe(over);
+    // A second one that also ended before the next read: the latest result is announced.
+    expect(refreshText(onActive(first, []), resultTexts([failed]))).toBe(over);
+    // The same for a version tried again.
+    const again = version('a', '1.0', { state: 'running', activeId: 'a2', attemptId: 'a2' });
+    expect(onActive(initialRefresh(['a/a1']), [attemptKey(again)]).round).toBe(1);
+  });
+
+  it('"Check again" keeps its button until the attempt has ended', () => {
+    const s = onCheckAgain(onStopped(initialRefresh(['a/1'])));
+    expect(s.asked).toBe(true);
+    expect(onActive(s, ['a/2']).asked).toBe(true);
+    expect(onActive(s, []).asked).toBe(false);
   });
 
   it('a stopped message disappears when updating resumes, and never outlives the attempt', () => {
@@ -225,6 +357,61 @@ describe('refresh announcements (P19)', () => {
     expect(onActive(s, ['b', 'a'])).toBe(s);
     expect(onActive(s, null)).toBe(s);
     expect(onActive(s, ['a'])).toMatchObject({ stopped: true, round: s.round });
+  });
+});
+
+describe('which withheld documents still need attention (P24)', () => {
+  let n = 0;
+  const doc = (status: string, day: number, extra: Partial<DocumentRow> = {}) =>
+    ({
+      id: `d${++n}`,
+      kind: 'cpsr',
+      status,
+      original_filename: `${status}-${day}.pdf`,
+      sha256: `sha-${n}`,
+      uploaded_at: `2026-12-0${day}T10:00:00+00:00`,
+      supersedes_id: null,
+      deletion_requested_at: null,
+      ...extra,
+    }) as DocumentRow;
+  const names = (...docs: DocumentRow[]) => withheldFiles(docs).map((f) => f.filename);
+
+  it('a CPSR: until the only current one was uploaded after it', () => {
+    const bad = doc('integrity_failed', 2);
+    expect(names(bad)).toEqual(['integrity_failed-2.pdf']);
+    expect(names(bad, doc('available', 3))).toEqual([]);
+    // Not by an upload that is still being checked, was refused, or is itself withheld or being deleted.
+    for (const status of ['quarantined', 'rejected']) expect(names(bad, doc(status, 3))).toHaveLength(1);
+    expect(names(bad, doc('integrity_failed', 3))).toHaveLength(2);
+    expect(names(bad, doc('available', 3, { deletion_requested_at: '2026-12-04T10:00:00Z' }))).toHaveLength(1);
+    // An earlier CPSR that is used again does not resolve it; replacing that one does.
+    const earlier = doc('available', 1);
+    expect(names(earlier, bad)).toHaveLength(1);
+    expect(names(earlier, bad, doc('available', 3, { supersedes_id: earlier.id }))).toEqual([]);
+    // Several current CPSRs: which one is used is a separate open defect, so the notice stays.
+    expect(names(earlier, bad, doc('available', 3))).toHaveLength(1);
+  });
+
+  it('another document: until it was replaced or the same file is available again', () => {
+    const bad = doc('integrity_failed', 2, { kind: 'supplier_spec', sha256: 'same' });
+    expect(withheldFiles([bad])).toEqual([{ filename: 'integrity_failed-2.pdf', step: 3 }]);
+    expect(names(bad, doc('available', 3, { kind: 'supplier_spec', sha256: 'same' }))).toEqual([]);
+    expect(names(bad, doc('available', 3, { kind: 'supplier_spec', supersedes_id: bad.id }))).toEqual([]);
+    // Replaced by a file that was withheld in turn: resolved by the one that replaced that.
+    const next = doc('integrity_failed', 3, { kind: 'supplier_spec', supersedes_id: bad.id });
+    expect(names(bad, next)).toHaveLength(2);
+    expect(names(bad, next, doc('available', 4, { kind: 'supplier_spec', supersedes_id: next.id }))).toEqual([]);
+    // The same file uploaded again, and that one replaced later: still resolved.
+    const again = doc('available', 3, { kind: 'supplier_spec', sha256: 'same' });
+    expect(names(bad, again, doc('available', 4, { kind: 'supplier_spec', supersedes_id: again.id }))).toEqual([]);
+    // The same file, but replaced by another one since: it is not in use.
+    const old = doc('available', 1, { kind: 'supplier_spec', sha256: 'same' });
+    expect(names(old, doc('available', 1, { kind: 'supplier_spec', supersedes_id: old.id }), bad)).toHaveLength(1);
+    // A different file of the same kind, the same file as another kind, or no fingerprint: not known.
+    expect(names(bad, doc('available', 3, { kind: 'supplier_spec' }))).toHaveLength(1);
+    expect(names(bad, doc('available', 3, { kind: 'other', sha256: 'same' }))).toHaveLength(1);
+    const none = { kind: 'supplier_spec', sha256: null };
+    expect(names(doc('integrity_failed', 2, none), doc('available', 3, none))).toHaveLength(1);
   });
 });
 

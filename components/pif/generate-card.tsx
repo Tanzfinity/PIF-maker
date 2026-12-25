@@ -5,12 +5,14 @@
  * database's (preview_generation now, request_generation on submit), never the browser's.
  */
 import Link from 'next/link';
+import { unstable_rethrow } from 'next/navigation';
 import { generatePif } from '@/app/(dashboard)/dashboard/_actions/generation';
 import { ActionForm } from '@/components/forms/action-form';
 import { Button } from '@/components/ui/form';
 import { CREDIT_ERROR_MESSAGES } from '@/lib/credits/errors';
 import { planGeneration, type GenerationPlan } from '@/lib/pif/generation';
-import { attemptText, GENERATION_TEXT, type VersionView } from '@/lib/pif/generation-status';
+import { CreditSummaryCard } from '@/components/dashboard/credit-summary';
+import { attemptText, GENERATION_TEXT, nextText, type VersionView } from '@/lib/pif/generation-status';
 import { STEPS } from '@/lib/pif/steps';
 import type { TextIssue } from '@/lib/pif/text-check';
 import { DECLARATION_MIN_REASON } from '@/lib/regulatory/materiality/v1';
@@ -55,17 +57,31 @@ function TextIssues({ issues }: { issues: TextIssue[] }) {
 }
 
 /**
- * WP2: originals withheld now. Shown above everything else, whatever the generation state: an
- * existing copy, an earlier document used instead or a switched-off generation does not hide it.
+ * WP2: originals withheld now. The step page shows it above everything else, from the documents it has
+ * read itself: the role, an archived PIF, the generation state, a switched-off generation or a plan that
+ * cannot be loaded does not hide it.
  */
-function WithheldNotice({ files, recordId }: { files: GenerationPlan['withheld']; recordId: string }) {
+export function WithheldNotice({
+  files,
+  recordId,
+  canEdit,
+}: {
+  files: GenerationPlan['withheld'];
+  recordId: string;
+  canEdit: boolean;
+}) {
   if (!files.length) return null;
   const steps = STEPS.filter((s) => files.some((f) => f.step === s.step));
   return (
-    <div role="alert" className="mt-4 text-sm text-red-800" data-testid="generation-withheld">
+    <div
+      role="alert"
+      className="flex flex-col gap-1 rounded-md border border-red-700/30 bg-red-50 p-3 text-sm text-red-900"
+      data-testid="generation-withheld"
+    >
       <p>{GENERATION_TEXT.withheld(files.map((f) => f.filename))}</p>
+      {canEdit && <p>{GENERATION_TEXT.withheldNext}</p>}
       <p>
-        {GENERATION_TEXT.withheldNext}{' '}
+        {GENERATION_TEXT.withheldSee}{' '}
         {steps.map((s) => (
           <Link key={s.step} className="mr-3 underline" href={`/dashboard/pifs/${recordId}/${s.step}`}>
             {s.title}
@@ -80,9 +96,10 @@ function WithheldNotice({ files, recordId }: { files: GenerationPlan['withheld']
 function AttemptNotice({ attempt, recordId }: { attempt: VersionView | null | undefined; recordId: string }) {
   if (!attempt || attempt.state === 'completed') return null;
   const running = attempt.state === 'running';
+  const next = nextText(attempt.state);
   return (
     <p className={`mt-4 text-sm ${running ? '' : 'text-red-800'}`} data-testid="generation-attempt">
-      {attemptText(attempt)}{' '}
+      {attemptText(attempt)} {next && `${next} `}
       <Link className="underline" href={`/dashboard/pifs/${recordId}/versions`}>
         {running ? 'Follow it in Versions and downloads' : 'Versions and downloads'}
       </Link>
@@ -123,12 +140,15 @@ function PlanFields({ recordId, plan }: { recordId: string; plan: GenerationPlan
 function SameContent({ recordId, plan }: { recordId: string; plan: GenerationPlan }) {
   const v = plan.existing;
   if (!v) return <Unreadable incomplete={plan.attempts?.complete === false} />;
+  // The history could not be read to its end: said in every state, and nothing is tried again on part of it.
+  const incomplete = plan.attempts?.complete ? null : <Unreadable incomplete />;
   if (plan.existingGenerated || v.state === 'completed') {
     // Three facts, kept apart: a problem now, the copy that exists, and whether a new one can be made.
     const latest = plan.attempts?.latest;
     const problem = plan.withheld.length > 0 || (latest !== undefined && latest.state !== 'completed');
     return (
       <>
+        {incomplete}
         <AttemptNotice attempt={latest} recordId={recordId} />
         <p className="mt-4 text-sm" data-testid="generation-identical">
           {GENERATION_TEXT.alreadyGenerated(v.label)}{' '}
@@ -146,18 +166,14 @@ function SameContent({ recordId, plan }: { recordId: string; plan: GenerationPla
       </>
     );
   }
-  const notice = <AttemptNotice attempt={v} recordId={recordId} />;
+  const notice = (
+    <>
+      <AttemptNotice attempt={v} recordId={recordId} />
+      {incomplete}
+    </>
+  );
   // Running, a document problem (the same content cannot succeed) or not known: no button.
-  if (v.state !== 'technical' && v.state !== 'cancelled') return notice;
-  // The history could not be read to its end: a paid attempt is not offered on part of the facts.
-  if (!plan.attempts?.complete && plan.creditRequired) {
-    return (
-      <>
-        {notice}
-        <Unreadable incomplete />
-      </>
-    );
-  }
+  if (incomplete || (v.state !== 'technical' && v.state !== 'cancelled')) return notice;
   // A charged version that needs no credit still has one held for the earlier attempt.
   const block = plan.chargeBlock ?? (v.charge_type === 'credit' && !plan.creditRequired ? 'CHARGE_UNVERIFIED' : null);
   if (block) {
@@ -190,32 +206,55 @@ function SameContent({ recordId, plan }: { recordId: string; plan: GenerationPla
   );
 }
 
-export async function GenerateCard(props: { orgId: string; recordId: string; canEdit: boolean }) {
+/** The balance beside it. If it cannot be read, the rest of the step stays readable. */
+export async function GenerateCredits() {
+  try {
+    return await CreditSummaryCard();
+  } catch (e) {
+    unstable_rethrow(e);
+    console.error('credit summary failed', e instanceof Error ? e.name : 'unknown');
+    return (
+      <p role="alert" className="text-sm text-red-800" data-testid="credits-unreadable">
+        {GENERATION_TEXT.creditsUnreadable}
+      </p>
+    );
+  }
+}
+
+type CardProps = { orgId: string; recordId: string; canEdit: boolean; archived?: boolean };
+
+export async function GenerateCard(props: CardProps) {
   if (!props.canEdit) return <GenerateCardBody {...props} plan={null} />;
-  const plan = await planGeneration(props.orgId, props.recordId);
+  let plan: GenerationPlan;
+  try {
+    plan = await planGeneration(props.orgId, props.recordId);
+  } catch (e) {
+    unstable_rethrow(e);
+    // Only this card fails: the rest of the step, with any withheld document, stays readable.
+    console.error('generation plan failed', e instanceof Error ? e.name : 'unknown');
+    return (
+      <p role="alert" className="mt-4 text-sm text-red-800" data-testid="generation-plan-unreadable">
+        {GENERATION_TEXT.planUnreadable}{' '}
+        <a className="underline" href={`/dashboard/pifs/${props.recordId}/7`}>
+          Try again
+        </a>
+      </p>
+    );
+  }
   return (
     <>
       <TextIssues issues={plan.textIssues} />
-      <WithheldNotice files={plan.withheld} recordId={props.recordId} />
       <GenerateCardBody {...props} plan={plan} />
     </>
   );
 }
 
-function GenerateCardBody({
-  recordId,
-  canEdit,
-  plan,
-}: {
-  orgId: string;
-  recordId: string;
-  canEdit: boolean;
-  plan: GenerationPlan | null;
-}) {
+function GenerateCardBody({ recordId, canEdit, archived, plan }: CardProps & { plan: GenerationPlan | null }) {
   if (!canEdit || !plan) {
     return (
       <p className="text-sm text-muted" data-testid="generation-viewer">
-        Only owners, admins and editors can generate a PIF. Generated versions are in{' '}
+        {archived ? GENERATION_TEXT.archived : 'Only owners, admins and editors can generate a PIF.'} Generated versions
+        are in{' '}
         <Link className="underline" href={`/dashboard/pifs/${recordId}/versions`}>
           Versions and downloads
         </Link>
@@ -229,6 +268,7 @@ function GenerateCardBody({
         <p className="mt-4 text-sm font-medium" data-testid="generation-unavailable">
           Final PDF generation is not available yet.
         </p>
+        {!plan.attempts?.complete && <Unreadable incomplete={plan.attempts !== null} />}
         <p className="mt-1 text-sm text-muted">No credits are used while you prepare a PIF. {PLATFORM_DISCLAIMER}</p>
       </>
     );

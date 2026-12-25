@@ -39,13 +39,13 @@ const date = (iso: string) =>
     new Date(iso),
   );
 
-export function statusLabel(d: DocumentRow): string {
+export function statusLabel(d: DocumentRow, editable = true): string {
   if (d.status === 'available') return 'Available';
   if (d.status === 'integrity_failed') return 'Withheld: failed an integrity check';
   if (d.status === 'rejected') return REJECT_REASON[String(d.scan_result?.reason)] ?? 'Rejected';
   // D57: the scanner failed on every attempt; the file is kept unchanged and checked again daily.
   if (d.scan_result?.reason === 'scanner_error')
-    return 'Waiting for the security check: your file is stored unchanged and will be checked again (not yet available). You can also upload it again.';
+    return `Waiting for the security check: your file is stored unchanged and will be checked again (not yet available).${editable ? ' You can also upload it again.' : ''}`;
   return d.scan_result ? 'Held in quarantine: awaiting malware scanning (not yet available)' : 'Checking file…';
 }
 
@@ -201,7 +201,7 @@ export function DocumentPanel({
         !d.deletion_requested_at &&
         !supersededIds.has(d.id),
     );
-  const withheld = isCpsr ? documents.filter((d) => d.status === 'integrity_failed') : [];
+  const withheld = isCpsr ? documents.filter((d) => d.status === 'integrity_failed' && !d.deletion_requested_at) : [];
   // A later CPSR is withheld: the database uses the earlier one again, so say so.
   const current = documents.find((d) => d.id === currentCpsrId);
   const earlierCpsrInUse =
@@ -214,7 +214,8 @@ export function DocumentPanel({
       {earlierCpsrInUse && (
         <p role="alert" className="mb-3 text-sm text-red-800" data-testid="cpsr-earlier-in-use">
           The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR
-          is used for this PIF again. If it is not the right one, use Replace to upload the correct CPSR file.
+          is used for this PIF again.
+          {editable && ' If it is not the right one, use Replace to upload the correct CPSR file.'}
         </p>
       )}
       <ul className="flex flex-col gap-3">
@@ -225,7 +226,7 @@ export function DocumentPanel({
               <span className="text-xs text-muted">Uploaded {date(d.uploaded_at)}</span>
             </div>
             <p className="text-xs" data-testid="document-status">
-              {statusLabel(d)}
+              {statusLabel(d, editable)}
               {supersededIds.has(d.id) && ' · Replaced by a newer upload (this original is kept unchanged)'}
               {d.deletion_requested_at && ` · Deletion requested: ${d.deletion_reason ?? ''}`}
             </p>
@@ -240,8 +241,8 @@ export function DocumentPanel({
             )}
             {isCpsr && d.cpsr_signed_declaration && (
               <p className="text-xs text-muted">
-                Declared by you on {d.cpsr_declared_at ? date(d.cpsr_declared_at) : '—'} as a complete assessment signed
-                by {d.cpsr_assessor_name}.
+                Declared {editable && 'by you '}on {d.cpsr_declared_at ? date(d.cpsr_declared_at) : '—'} as a complete
+                assessment signed by {d.cpsr_assessor_name}.
               </p>
             )}
             {textIssues[d.id] && (

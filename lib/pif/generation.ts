@@ -12,6 +12,7 @@
  */
 import 'server-only';
 import { randomUUID } from 'node:crypto';
+import { unstable_rethrow } from 'next/navigation';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireOrgRole } from '@/lib/auth/session';
 import { serverEnv } from '@/lib/config';
@@ -36,8 +37,7 @@ import {
 import { chargeBlock, type ChargeBlock } from './charge-guard';
 import { loadAttempts, type Attempts, type VersionView } from './generation-status';
 import { recomputeCompleteness } from './records';
-import { buildSnapshot, snapshotCpsr, withheldDocuments, type FinalSnapshot } from './snapshot';
-import { STEP_DOCUMENTS } from './steps';
+import { buildSnapshot, snapshotCpsr, withheldFiles, type FinalSnapshot } from './snapshot';
 import { snapshotTextIssues, type TextIssue } from './text-check';
 
 export type GenerationOutcome = 'identical' | 'free_minor_revision' | 'free_correction' | 'credit';
@@ -61,7 +61,7 @@ export type GenerationPlan = {
    * remains, the record is not eligible and confirmGeneration refuses (UNSUPPORTED_TEXT).
    */
   textIssues: TextIssue[];
-  /** WP2: originals withheld now after a failed integrity check, and the step they belong to. */
+  /** WP2: originals withheld now that nothing stands in for, and the step they belong to. */
   withheld: { filename: string; step: number }[];
   /** WP2: earlier attempts of this PIF; null when they could not be read. */
   attempts: Attempts | null;
@@ -122,10 +122,7 @@ export async function buildGenerationInput(
     problems,
     textIssues,
     documentationStatus: completeness.documentationStatus,
-    withheld: withheldDocuments(completeness.bundle.documents).map((d) => ({
-      filename: d.original_filename,
-      step: Number(Object.entries(STEP_DOCUMENTS).find(([, kinds]) => kinds.some((k) => k.kind === d.kind))?.[0] ?? 5),
-    })),
+    withheld: withheldFiles(completeness.bundle.documents),
   };
 }
 
@@ -152,6 +149,29 @@ async function previewGeneration(orgId: string, recordId: string, userId: string
     existing_version_id?: string | null;
   };
   return { ...p, block: await chargeBlock(serviceClient(), orgId, recordId, b.hashes.materialHash, p) };
+}
+
+/**
+ * Whether the server accepts generation requests now (D37), for a page that would offer one. Null: not
+ * known. The database answers it with any preview; the hashes match no version and nothing is planned.
+ */
+export async function generationAvailable(orgId: string, recordId: string): Promise<boolean | null> {
+  try {
+    const { user } = await requireOrgRole(orgId, 'editor');
+    const { data, error } = await serviceClient().rpc('preview_generation', {
+      p_org: orgId,
+      p_actor: user.id,
+      p_record: recordId,
+      p_content_hash: '',
+      p_material_hash: '',
+      p_changes: [],
+    });
+    const available = (data as { generation_available?: unknown } | null)?.generation_available;
+    return error || typeof available !== 'boolean' ? null : available;
+  } catch (e) {
+    unstable_rethrow(e);
+    return null;
+  }
 }
 
 export async function planGeneration(orgId: string, recordId: string, declarations: Declaration[] = []) {

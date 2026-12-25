@@ -1,6 +1,7 @@
 /**
- * What the versions page waits for and announces (WP2 §4.6). A key names one version, or a new copy
- * of it, so that a result is announced for the attempt that ended and never for another version.
+ * What the versions page waits for and announces (WP2 §4.6). A key is `<version>/<attempt>`, so that a
+ * result is announced for the attempt that ended, and a following attempt for the same version is a new
+ * one with its own period of refreshing.
  */
 export type RefreshState = {
   active: string[];
@@ -47,5 +48,7 @@ export const onCheckAgain = (s: RefreshState): RefreshState => ({
 
 export function refreshText(s: RefreshState, results: Record<string, string>): string {
   const waiting = s.stopped ? 'This page has stopped updating by itself.' : 'This page updates by itself.';
-  return [...s.ended.map((k) => results[k]), s.active.length ? waiting : ''].filter(Boolean).join(' ');
+  // Two attempts in a row for one version can have the same text to announce: said once.
+  const ended = new Set(s.ended.map((k) => results[k] ?? results[k.split('/')[0]]));
+  return [...ended, s.active.length ? waiting : ''].filter(Boolean).join(' ');
 }

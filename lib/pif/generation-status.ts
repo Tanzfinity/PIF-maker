@@ -41,6 +41,10 @@ export type VersionView = VersionRow & {
   credit: CreditOutcome;
   /** Being generated is not the same as downloadable: a stored PDF can be withheld later. */
   file: FileState;
+  /** Job of the active attempt or copy, of the latest attempt and of the latest copy. */
+  activeId: string | null;
+  attemptId: string | null;
+  copyId: string | null;
   /** When the active attempt was requested. */
   activeSince: string | null;
   /** When the latest attempt or new copy was requested. */
@@ -213,6 +217,9 @@ export async function loadAttempts(db: SupabaseClient, orgId: string, recordId: 
     copy,
     file,
     credit: state === 'completed' ? 'none' : creditOutcome(row.charge_type, job, reservations, lost),
+    activeId: job && isActive(job) ? job.id : null,
+    attemptId: attempt?.id ?? null,
+    copyId: copied?.id ?? null,
     activeSince: job && isActive(job) ? job.created_at : null,
     attemptedAt: (copied ?? attempt)?.created_at ?? null,
   }));
@@ -250,6 +257,7 @@ const COMPLETED_TEXT: Record<FileState, (label: string) => string> = {
   unknown: (v) => `Version ${v} has been generated. We could not check whether its PDF can be downloaded.`,
 };
 
+/** What happened, for every role. What an editor can do about it is said separately (nextText). */
 export function attemptText({
   label,
   state,
@@ -265,9 +273,9 @@ export function attemptText({
     case 'cancelled':
       return `Generation of version ${label} was cancelled before a PDF was produced. Your PIF and documents are unchanged. ${c}`;
     case 'integrity':
-      return `Version ${label} was not generated. A stored document no longer matches the file you uploaded, so we stopped and withheld that document. ${c} Open the documents of this PIF and upload the original file again.`;
+      return `Version ${label} was not generated. A stored document no longer matches the file you uploaded, so we stopped and withheld that document. ${c}`;
     case 'document_changed':
-      return `Version ${label} was not generated, because a document it refers to was not available or could not be verified. ${c} Check the documents, then review the PIF again.`;
+      return `Version ${label} was not generated, because a document it refers to was not available or could not be verified. ${c}`;
     case 'technical':
       return `Version ${label} was not generated because of a technical problem on our side. Your PIF and documents are unchanged. ${c}`;
     case 'unknown':
@@ -285,50 +293,75 @@ export function copyText({ copy, label, file }: Pick<VersionView, 'label' | 'fil
     case 'running':
       return `A new copy of version ${label} is being prepared. No credit is used.`;
     case 'failed':
-      return `The new copy of version ${label} could not be made. ${EXISTING_COPIES[file]} No credit was used. You can request a new copy again.`;
+      return `The new copy of version ${label} could not be made. ${EXISTING_COPIES[file]} No credit was used.`;
     case 'failed_document':
       return `The new copy of version ${label} could not be made, because a stored document did not pass its check. ${EXISTING_COPIES[file]} No credit was used.`;
   }
 }
 
-/** Keys and texts for the refresh notice (refresh-state.ts): one per version, one per new copy. */
-export const attemptKey = (v: Pick<VersionView, 'id' | 'copy'>) => (v.copy === 'running' ? `${v.id}:copy` : v.id);
+/**
+ * Keys and texts for the refresh notice (refresh-state.ts). A key names one attempt or copy of a version,
+ * so that two in a row are told apart. The text under the version alone is for an attempt that ended and
+ * was followed by another one before the page was read again.
+ */
+export const attemptKey = (v: Pick<VersionView, 'id' | 'activeId'>) => `${v.id}/${v.activeId}`;
 export function resultTexts(versions: VersionView[]): Record<string, string> {
   // An attempt that has just ended is among the most recent ones.
   const recent = [...versions]
     .sort((a, b) => Date.parse(b.attemptedAt ?? b.created_at) - Date.parse(a.attemptedAt ?? a.created_at))
     .slice(0, 50);
   return Object.fromEntries(
-    recent.flatMap((v) => [
-      [v.id, attemptText(v)],
-      [
-        `${v.id}:copy`,
-        v.copy
-          ? copyText({ ...v, copy: v.copy })
-          : v.file === 'available'
-            ? `The new copy of version ${v.label} is ready. You can download it below.`
-            : attemptText(v),
-      ],
-    ]),
+    recent.flatMap((v) => {
+      const copy = v.copy
+        ? copyText({ ...v, copy: v.copy })
+        : v.file === 'available'
+          ? `The new copy of version ${v.label} is ready. You can download it below.`
+          : attemptText(v);
+      const latest = v.copyId ? copy : attemptText(v);
+      return [
+        [v.id, v.activeId ? GENERATION_TEXT.followed(v.label) : latest],
+        [`${v.id}/${v.attemptId}`, attemptText(v)],
+        [`${v.id}/${v.copyId}`, copy],
+      ];
+    }),
   );
 }
+
+/** What someone who may edit this PIF can do about a document problem. Null: nothing to add. */
+export const nextText = (state: AttemptState): string | null =>
+  state === 'integrity'
+    ? GENERATION_TEXT.integrityNext
+    : state === 'document_changed'
+      ? GENERATION_TEXT.documentNext
+      : null;
 
 export const GENERATION_TEXT = {
   long: (v: string) =>
     `Version ${v} is taking longer than usual. You can leave this page and check again later. The result will be shown here.`,
-  unreadable: 'We could not load the versions of this PIF. Nothing has been lost. Please try again.',
+  unreadable: 'We could not load the versions of this PIF. Please try again.',
   incomplete:
-    'We could not load the full history of this PIF, so some versions or their status may be missing here. Nothing has been deleted. Please try again.',
+    'We could not load the full history of this PIF, so some versions or their status may be missing here. Please try again.',
   filesUnreadable:
-    'We could not load the complete list of generated PDFs, so some copies may be missing here. Nothing has been deleted. Please try again.',
+    'We could not load the complete list of generated PDFs, so some copies may be missing here. Please try again.',
   exportsUnreadable:
     'We could not load the details of the export packages. PDFs that are available can still be downloaded. Please try again later for the packages.',
   unlisted: 'The status of these versions could not be loaded. Copies that are available can still be downloaded.',
   newCopy: 'You can request a new copy of this version. It does not use a credit.',
   withheld: (files: string[]) =>
     `${files.length === 1 ? 'A stored document no longer matches the file you uploaded, so it is' : 'Stored documents no longer match the files you uploaded, so they are'} withheld and not used for a new PIF: ${files.map((f) => `“${f}”`).join(', ')}.`,
-  withheldNext:
-    'Open the documents of this PIF to check which documents are used now, and upload the original file again if it is still needed.',
+  withheldNext: 'If it is still needed, upload the original file again.',
+  withheldSee: 'The documents of this PIF show which files are available now:',
+  integrityNext:
+    'Open the documents of this PIF to check which files are available now. If the withheld document is still needed, upload the original file again.',
+  documentNext: 'Check the documents, then review the PIF again.',
+  followed: (v: string) =>
+    `An earlier attempt for version ${v} has ended, and another one is in progress. Its result will be shown here.`,
+  switchedOff: 'New PDFs and new copies cannot be generated at the moment. PDFs that are available can be downloaded.',
+  switchUnknown: 'We could not check whether new PDFs or new copies can be generated at the moment.',
+  planUnreadable:
+    'We could not check whether this PIF can be generated. This check does not start a generation or use a credit.',
+  creditsUnreadable: 'We could not load your credit balance. Please try again later.',
+  archived: 'This PIF is archived, so a new version is not offered here.',
   reviewStep: 'Open the review step to see whether you can try again.',
   viewer: 'An owner, administrator or editor can check whether it can be tried again.',
   retryCredit: (v: string) =>
