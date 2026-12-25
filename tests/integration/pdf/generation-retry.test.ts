@@ -73,6 +73,8 @@ const { AUTH_COOKIE_OPTIONS } = await import('@/lib/database/cookie-options');
 const { ORG_COOKIE } = await import('@/lib/auth/selection');
 
 type Person = TestUser & { jar: Jar; token: string };
+/** Every organisation this file creates: each is new and used by no other test. */
+const ownOrgs = new Set<string>();
 async function person(tag: string): Promise<Person> {
   const u = await newUser(`wp2-${tag}`);
   const jar: Jar = new Map();
@@ -92,6 +94,7 @@ async function person(tag: string): Promise<Person> {
     `select organisation_id from public.organisation_members where user_id = $1`,
     [u.id],
   );
+  ownOrgs.add(orgId);
   jar.set(ORG_COOKIE, orgId);
   return { userId: u.id, orgId, email: u.email, jar, token: data.session.access_token };
 }
@@ -215,6 +218,16 @@ async function asReplica(fn: (q: (text: string, params?: unknown[]) => Promise<u
   }
 }
 
+/**
+ * Each upload queues a scan job, but these tests scan the file themselves and no worker runs. Left behind,
+ * the jobs would delay the uploads of the browser tests that use the same database next. Only the scan jobs
+ * of the given organisations are removed, never the queue.
+ */
+const scanJobs = (orgs: string[]) =>
+  sql<{ id: string }>(`select id from public.jobs where kind = 'document_scan' and organisation_id = any ($1)`, [orgs]);
+const removeScanJobs = (orgs: string[]) =>
+  sql(`delete from public.jobs where kind = 'document_scan' and organisation_id = any ($1)`, [orgs]);
+
 let ann: Person;
 let zoe: Person;
 const sample = async (p: Person) => (await buildSampleRecord(service, browser, p, { market: 'GB' })).recordId;
@@ -231,9 +244,40 @@ afterEach(async () => {
 });
 beforeAll(() => setGenerationEnabled(true));
 afterAll(async () => {
-  await setGenerationEnabled(false);
-  await pool.end();
+  // Runs after a failed test or setup too; no step is skipped because an earlier one failed.
+  try {
+    await setGenerationEnabled(false);
+  } finally {
+    try {
+      await removeScanJobs([...ownOrgs]);
+      expect(await scanJobs([...ownOrgs]), 'scan jobs left by this file').toEqual([]);
+    } finally {
+      await pool.end();
+    }
+  }
 });
+
+it('the clean-up removes the scan jobs of its own organisations and no other job', async () => {
+  const [mine, other] = [await person('clean'), await person('clean-other')];
+  for (const p of [mine, other]) {
+    const { recordId } = await createPifRecord(p.orgId);
+    await uploadFixture(service, browser, p, recordId, SAMPLE_UPLOADS[0]);
+  }
+  // Another kind of job of the same organisation is not a scan job, so it is kept as well.
+  const { id: kept } = await one<{ id: string }>(
+    `insert into public.jobs (kind, organisation_id, idempotency_key) values ('noop', $1, $2) returning id`,
+    [mine.orgId, randomUUID()],
+  );
+  const own = await scanJobs([mine.orgId]);
+  expect(own).toHaveLength(1);
+  const all = async () => (await sql<{ id: string }>(`select id from public.jobs order by id`)).map((j) => j.id);
+  const before = await all();
+  await removeScanJobs([mine.orgId]);
+  expect(await all()).toEqual(before.filter((id) => id !== own[0].id));
+  expect(await scanJobs([mine.orgId])).toEqual([]);
+  expect(await scanJobs([other.orgId])).toHaveLength(1);
+  await one(`delete from public.jobs where id = $1 returning id`, [kept]);
+}, 60_000);
 
 /** Drops the answer of matching requests after (`after`) or before the server received them. */
 function breakRequests(match: (u: string) => boolean, when: 'before' | 'after') {
