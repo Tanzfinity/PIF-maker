@@ -28,3 +28,8 @@ vitest.config.mts
 docs/reviews/evidence/wp3-perf/raw.json
 docs/reviews/evidence/wp3-perf/result.json
 docs/reviews/evidence/wp3-perf/started.json
+# WP3 replacement performance protocol: instrument and evidence are hash-pinned and must stay byte-identical.
+docs/reviews/evidence/wp3-perf-2/
+scripts/wp3-perf-2/
+tests/migration/perf-3930-2.test.ts
+tests/unit/wp3-perf-2.test.ts
