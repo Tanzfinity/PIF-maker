@@ -177,7 +177,8 @@ item has a stable key (`sha256(path | old | new)`), the old and new values, and 
 | `declared_correction` | The customer marks the item, in the pre-generation review, as correcting an entry error in the base version, with a mandatory reason (≥ 10 characters). For concentration and ingredient-set items they also confirm: *"The product as made and sold has not changed; the previous version recorded it incorrectly."* | No |
 | `material_change` | Any other material item | **Yes** |
 
-**Decision when the user generates:**
+**Decision when the user generates** (migration 3930, WP3; the first rule that applies decides, and only versions with
+a stored PDF count as paid):
 
 ```
 1. Same content_hash as an existing version with a stored PDF          → return that version              (free)
@@ -187,6 +188,14 @@ item has a stable key (`sha256(path | old | new)`), the old and new values, and 
 4. Any item is material_change, or there is no covered state yet       → new MAJOR version v(N+1).0       (1 credit)
    (first final PIF)
 ```
+
+A failed version never decides what a new request costs. Its row is used again only when the new decision is the same:
+the same content, kind of charge, base version, change items and reasons. A failed major version that is older than the
+latest generated one stays history. Otherwise a new version row is made, and the failed one is kept unchanged.
+
+If the PIF has details paid for under **other** materiality rules, a charge is refused with `RULES_VERSION_CHANGED`: the
+stored values cannot be compared, so nobody is charged on a guess. A new rules version therefore needs its own migration
+plan before it is released.
 
 ### 5.2a Availability switch
 
@@ -200,8 +209,10 @@ available documents of the same organisation and record (`INVALID_DOCUMENTS`).
 
 ### 5.2b Eligibility (Milestone 5, ADR 0005)
 
-After the role, switch and document checks and before any charging decision, `request_generation`
-refuses with `NOT_ELIGIBLE: <reason>` unless all required documentation is supplied, the current
+Since migration 3930 the order is: role, switch, request key, credit lock, request key again, PIF lock, charging
+decision, document checks, eligibility. A PIF version that already has its PDF is therefore answered with that PDF, and
+an active attempt is joined or waited for, before eligibility is looked at. For everything else `request_generation`
+refuses with `NOT_ELIGIBLE: <reason>`, before anything is created or reserved, unless all required documentation is supplied, the current
 CPSR is declared and included, the completeness check is newer than every change, and the snapshot
 matches the record's market, profile and documents (`docs/architecture/pdf-engine.md` §4). A
 refusal creates no version, reservation or job. An idempotent replay of an already accepted
@@ -218,7 +229,9 @@ record has since changed.
      v1.0, mark it as a correction below."*;
    - a `classification_token`, computed by the database as `sha256(record | latest generated
      version | content_hash | material_hash | outcome | change items incl. declarations)`. The
-     rules version is part of both hashes, so a rules change also changes the token.
+     rules version is part of both hashes, so a rules change also changes the token;
+   - since migration 3930, `credit_source`: the kind of credit that would be used now (monthly,
+     sign-up or purchased). It is also the second part of the token.
 2. **Declare.** The customer may mark items as corrections and give reasons. The preview is
    recomputed on the server.
 3. **Confirm or cancel.** Cancel writes nothing. Confirm calls `request_generation` with the
@@ -226,7 +239,9 @@ record has since changed.
 4. **Server re-check.** The server recomputes from the database. If the result no longer matches
    the token (the data changed meanwhile), it returns `CLASSIFICATION_CHANGED` and nothing is
    reserved. The customer reviews again.
-5. Only then is a credit reserved (case 4) or a free job queued (cases 2–3).
+5. Only then is a credit reserved (case 4) or a free job queued (cases 2–3). If the credit taken is
+   of another kind than the one shown, the whole request is undone with `CREDIT_SOURCE_CHANGED`, and
+   the customer confirms again.
 
 ### 5.3b Accountability (deterrents, not charges)
 
@@ -266,8 +281,8 @@ document-management action in §5.1.
 ### 5.5 Versions are never overwritten
 
 Every generated major and minor version and every rendition is kept. Downloads of any of them are
-free. `pif_versions` has `UNIQUE (pif_record_id, content_hash)` and
-`UNIQUE (pif_record_id, major_no, minor_no)`.
+free. `pif_versions` has `UNIQUE (pif_record_id, major_no, minor_no)`. Since migration 3930 the same
+content may stand on several rows, but only one of them can have a PDF (partial unique index).
 
 ## 6. Generation lifecycle: reserve, then commit or release
 
@@ -283,20 +298,55 @@ free. `pif_versions` has `UNIQUE (pif_record_id, content_hash)` and
 
 ### `request_generation(org_id, actor_id, pif_record_id, snapshot, content_hash, material_hash, material_changes, idempotency_key)`
 
-1. Check the actor is a member with role `editor` or higher.
-2. Lock `credit_balances`, then call `ensure_current_allowance`.
-3. Apply the §5.3 decision.
-   - Case 1 returns the existing version with `charged = false`.
-   - Case 2 creates the minor version and a `generation_jobs` + `jobs` row with **no reservation**.
-   - Case 3 continues below.
-4. If a `held` reservation already exists for this version, return it. A partial unique index
-   enforces one, so double-clicks and parallel tabs can't double-charge.
+Since migration 3930 (WP3). Every check that decides something runs after the lock that protects it, in a statement of
+its own. A refusal undoes everything.
+
+1. Check the actor is a member with role `editor` or higher, and that generation is switched on.
+2. Look for the request key: the same press sent again gets its first answer without waiting for a lock. The same key
+   with another content, declaration, confirmation or person is refused (`REQUEST_KEY_REUSED`). Otherwise lock
+   `credit_balances` and look for the key **again**: only this second look decides that the request is new.
+3. Lock the PIF. Refuse a deleted organisation (`ORGANISATION_DELETED`) and an archived PIF (`RECORD_ARCHIVED`).
+   Existing PDFs stay available for download.
+4. Apply the §5.3 decision.
+   - Case 1 returns the existing version with `charged = false`, also while another version is being made.
+   - If a version of this PIF is being made: the same request joins it (`in_progress`, nothing more is charged); any
+     other content, declaration or decision is refused with `GENERATION_IN_PROGRESS`.
+   - A PIF that is not eligible is refused (`NOT_ELIGIBLE`).
+   - A token that no longer matches is refused (`CLASSIFICATION_CHANGED`).
+   - Cases 2 and 3 create the version and a `generation_jobs` + `jobs` row with **no reservation**.
+   - Case 4 needs the customer's confirmation and continues below.
 5. Pick the source: **the active allowance first**, if it has an available credit; otherwise
    `purchased_available`; otherwise return `INSUFFICIENT_CREDITS`. Free customers can only reach
    the purchased branch. The UI then offers credit packs, and a subscription for free customers.
 6. Move one credit from available to held. Insert a `credit_reservations` row, a `generation_jobs`
    row and a `jobs` queue row (kind `pif_generation`) in the same transaction, and write a
    `reservation` ledger row.
+
+### Charging invariants (migration 3930)
+
+The database refuses these for every role that writes through it, whichever function is used:
+
+| Rule | Enforced by |
+|---|---|
+| INV-1 At most one version attempt of a PIF is open | Partial unique index on `generation_jobs` |
+| INV-2 An attempt belongs to the PIF and organisation of its version | Foreign key over three columns |
+| INV-3 The same details are paid for by at most one generated version | Partial unique index on `pif_versions` |
+| INV-4 The same content has at most one generated version | Partial unique index on `pif_versions` |
+| INV-5 A version has at most one held or used credit | Partial unique index on `credit_reservations` |
+| INV-6 An attempt keeps its organisation, version, PIF, kind, request key and credit; it can never take another credit | Trigger, `ATTEMPT_IDENTITY` |
+| INV-7 A generated major version has one used credit; every other generated version has none | Checked at commit, `CHARGE_INVARIANT` |
+| INV-8 A held or used credit belongs to the paid attempt that names it, of the same version and organisation | Checked at commit, `CHARGE_INVARIANT` |
+
+Because of INV-6, a staff requeue can no longer take a new credit for a paid attempt: it is refused, and the customer
+generates again with a new confirmation. The requeue functions themselves are unchanged and stay unauthorised for use
+with generation switched on.
+
+An open **free** attempt whose queue job has ended (specification Q5) is closed by the next generation request of that
+PIF, under the locks, when it holds no credit and no other live job names it.
+
+The application check of WP2 (`lib/pif/charge-guard.ts`) stays on as a second barrier. Details and every test:
+`docs/specifications/permanent-charging-safeguards-specification.md` and
+`docs/reviews/wp3-generation-charging-implementation-report.md`.
 
 ### `commit_generation(generation_job_id, lease_token, storage_path, sha256, size_bytes, render)`
 
@@ -326,7 +376,8 @@ Stage 4.4 (migration 2700) guards:
 - when a retry commits the object an earlier attempt stored, `render_metadata` records
   `reused_object: true` with the stored SHA-256 and size instead of the discarded render's details;
 - locks are always taken in the order **credit balance → generation job → job** (see
-  `docs/architecture/overview.md`, Locking).
+  `docs/architecture/overview.md`, Locking). Since migration 3930 a request also locks the PIF and the version, between
+  the balance and the generation job.
 
 ### `release_reservation(reservation_id, reason, idempotency_key)`
 

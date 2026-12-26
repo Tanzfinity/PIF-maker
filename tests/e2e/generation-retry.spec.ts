@@ -11,6 +11,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { Pool } from 'pg';
 import { sign, SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../../lib/jobs/signing';
@@ -343,7 +344,9 @@ test('double click, two tabs and a stale tab: one attempt, one credit, one versi
   await expect(page.getByTestId('generation-refresh')).toHaveText(/Version 1\.0 has been generated/);
 
   await button(stale).click();
-  await expect(stale.getByTestId('generation-identical').or(retryForm(stale).getByRole('alert'))).toBeVisible();
+  // The PDF of this content exists: the old review leads to it, and nothing is started.
+  await expect(stale).toHaveURL(/\/versions$/);
+  await expect(stale.getByTestId('renditions-1.0').getByText('PIF v1.0 — copy 1')).toBeVisible();
   await open(stale, '7');
   await expect(stale.getByTestId('generation-identical')).toHaveText(
     'This content was already generated as version 1.0. No credit is used. Download it.',
@@ -380,7 +383,7 @@ test('a failed new copy is shown, and the existing copy stays available', async 
   await setSwitch(true);
 });
 
-test('content that would be charged a second time by mistake is not offered', async () => {
+test('the same product details are never charged twice', async () => {
   await db.query(
     `update pif_sections set data = data || '{"name": "Oat Day Balm (fictional)"}' where pif_record_id = $1 and step = 1`,
     [recordId],
@@ -395,19 +398,18 @@ test('content that would be charged a second time by mistake is not offered', as
   // C2: the same product details are still being generated.
   await describeAs('Second description.');
   await open(page, '7');
-  await expect(page.getByTestId('generation-charge-block')).toContainText('is still being generated. Please wait');
+  await expect(page.getByTestId('generation-charge-block')).toContainText('is being generated. Please wait');
   await expect(page.getByTestId('generate-form')).toHaveCount(0);
   await failAttempt();
   await start();
   await letWorkerRun();
   await expect(page.getByTestId('renditions-3.0').getByText('PIF v3.0 — copy 1')).toBeVisible({ timeout: 45_000 });
-  // C1: back to the content of the failed version 2.0.
+  // C1: back to the content of the failed version 2.0. Its details are paid for by version 3.0 now.
   await describeAs('First description.');
   await open(page, '7');
-  await expect(page.getByTestId('generation-attempt')).toContainText('Version 2.0 was not generated');
-  await expect(page.getByTestId('generation-charge-block')).toContainText('To avoid charging you by mistake');
-  await expect(retryForm(page)).toHaveCount(0);
-  await expect(page.getByTestId('generate-form')).toHaveCount(0);
+  await expect(page.getByTestId('generation-charge-block')).toHaveCount(0);
+  await expect(page.getByTestId('confirm-charge')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Generate PIF (no credit)' })).toBeVisible();
   expect(await credits()).toEqual([3, 0]);
 });
 
@@ -605,4 +607,103 @@ test('a withheld CPSR is explained, kept, and can be uploaded and declared again
   await expect(page.getByTestId('generation-withheld')).not.toContainText('upload the original file');
   await expect(page.getByTestId('generation-viewer')).toContainText('This PIF is archived');
   await expect(page.getByTestId('generate-form')).toHaveCount(0);
+});
+
+test('T-102 the kind of credit is named; when it changes, the review is asked for again; a correction is free', async () => {
+  recordId = await createRecord(owner);
+  await upload(page, 4, 'gmp', 'docs/gmp-statement.pdf');
+  await upload(page, 6, 'claims_evidence', 'docs/claims-consumer-study.pdf');
+  await upload(page, 5, 'cpsr', 'sample-cpsr-signed.pdf');
+  await declareCpsr(page);
+  const start = (await credits())[0];
+  const accessible = async () => {
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+  };
+  const confirm = page.getByTestId('confirm-charge').getByRole('checkbox');
+  /** By keyboard only: tick the confirmation, go to the next control and press it. */
+  const press = async (button: string) => {
+    await confirm.focus();
+    await page.keyboard.press('Space');
+    await expect(confirm).toBeChecked();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: button })).toBeFocused();
+    await page.keyboard.press('Enter');
+  };
+
+  await open(page, '7');
+  await expect(page.getByTestId('credit-source')).toHaveText('This will use 1 of your purchased credits.');
+  await accessible();
+  // Meanwhile a subscription begins: its monthly credits are used before purchased ones.
+  const sub = `sub_e2e_${randomUUID()}`;
+  await db.query(
+    `select public.sync_subscription($1, $2, 'plan_monthly', 'active', now() - interval '1 hour', now() - interval '1 hour',
+       now() - interval '1 hour' + interval '1 month', false, null)`,
+    [owner.orgId, sub],
+  );
+  await db.query(
+    `select public.record_invoice_paid($1, $2, $3, now() - interval '1 hour', now() - interval '1 hour' + interval '1 month', $4)`,
+    [
+      owner.orgId,
+      sub,
+      `in_e2e_${randomUUID()}`,
+      JSON.stringify({
+        amount_subtotal_minor: 200,
+        amount_tax_minor: 0,
+        amount_total_minor: 200,
+        currency: 'GBP',
+        tax_mode: 'off',
+        customer_country: 'GB',
+        customer_type: 'consumer',
+      }),
+    ],
+  );
+  await press('Generate PIF (1 credit)');
+  await expect(page.getByTestId('generate-form').getByRole('alert')).toContainText('A different kind of credit');
+  expect(await versionLabels()).toEqual([]);
+  // The page shows the new review by itself, and the old confirmation does not count for it.
+  await expect(page.getByTestId('credit-source')).toHaveText('This will use 1 of your included monthly credits.');
+  await expect(confirm).not.toBeChecked();
+  await accessible();
+  await press('Generate PIF (1 credit)');
+  await expect(page).toHaveURL(/\/versions/);
+  await letWorkerRun();
+  await expect(page.getByTestId('renditions-1.0').getByText('PIF v1.0 — copy 1')).toBeVisible({ timeout: 45_000 });
+  expect(await credits()).toEqual([start, 0]); // the purchased credits are untouched
+
+  // A paid change fails; the same change declared as an entry error is free, and the failed version is history.
+  await db.query(
+    `update pif_sections set data = data || '{"name": "Marigold Hand Cream (fictional)", "category": "Another category"}' where pif_record_id = $1 and step = 1`,
+    [recordId],
+  );
+  await open(page, '7');
+  await press('Generate PIF (1 credit)');
+  await expect(page).toHaveURL(/\/versions/);
+  await failAttempt();
+  await open(page, '7');
+  await expect(page.getByTestId('generation-attempt')).toContainText('Version 2.0 was not generated');
+  await accessible();
+  // Two changes: a browser encodes the whole form, which no other test does.
+  const changes = page.getByTestId('generation-changes').getByRole('listitem');
+  await expect(changes).toHaveCount(2);
+  for (const change of await changes.all()) {
+    await change.getByRole('checkbox', { name: /spelling or data-entry error/ }).check();
+    await change.getByLabel(/^Reason/).fill('This was typed wrongly at first');
+  }
+  await retryForm(page).getByRole('button', { name: 'Try again (1 credit)' }).click();
+  await expect(page).toHaveURL(/\/versions/);
+  await letWorkerRun();
+  await expect(page.getByTestId('renditions-1.1').getByText('PIF v1.1 — copy 1')).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByRole('link', { name: /Open the review step/ })).toHaveCount(0);
+  await accessible();
+  expect(await credits()).toEqual([start, 0]);
+  expect(
+    await one(
+      `select count(*)::int as n from credit_transactions where organisation_id = $1 and type = 'pif_generation'
+                 and source = 'subscription'`,
+      [owner.orgId],
+    ),
+  ).toEqual({ n: 1 });
 });

@@ -90,8 +90,16 @@ async function runExportJob(exportId: string) {
   }
 }
 
-async function generate(u: TestUser, recordId: string, opts: { confirm?: boolean } = {}) {
-  const input = await buildGenerationInput(db, u.orgId, recordId);
+async function generate(u: TestUser, recordId: string, opts: { confirm?: boolean; declare?: string } = {}) {
+  let input = await buildGenerationInput(db, u.orgId, recordId);
+  const { declare: reason } = opts;
+  if (reason)
+    input = await buildGenerationInput(
+      db,
+      u.orgId,
+      recordId,
+      input.items.map((i) => ({ key: i.key, reason, confirmed: true })),
+    );
   const changes = JSON.stringify(toDbItems(input.items));
   const preview = await svc<{ outcome: string; credit_required: boolean; token: string }>('preview_generation', [
     u.orgId,
@@ -375,5 +383,64 @@ describe('final PIF generation pipeline', { timeout: 120_000 }, () => {
     expect((await one(`select status from public.pif_documents where id = $1`, [stab.id])).status).toBe(
       'integrity_failed',
     );
+  });
+
+  it('T-100, T-101 the printed history lists only generated versions, for a correction and for a new copy', async () => {
+    const { recordId } = await buildSampleRecord(db, browser, U);
+    const request = async (opts: Parameters<typeof generate>[2] = {}) =>
+      (await (await generate(U, recordId, opts)).request()) as { version_id: string; generation_job_id: string };
+    const printed = async (genId: string) => {
+      const run = await runGenerationJob(genId);
+      const doc = await one<{ storage_path: string }>(`select storage_path from public.pif_documents where id = $1`, [
+        run.document_id,
+      ]);
+      const text = (await pdfPageTexts(await readObject('generated', doc.storage_path, db))).join('');
+      // The last heading of that name is the section itself, not the contents page.
+      const history = text.slice(text.lastIndexOf(squash('Changes recorded')));
+      return {
+        text,
+        versions: ['1.0', '1.1', '2.0', '3.0'].filter((v) =>
+          new RegExp(`${v.replace('.', '[.]')}\\d{1,2}[a-z]{3}`).test(history),
+        ),
+      };
+    };
+    const rename = (name: string) =>
+      pool.query(
+        `update public.pif_sections set data = data || jsonb_build_object('name', $2::text) where pif_record_id = $1 and step = 1`,
+        [recordId, name],
+      );
+
+    const first = await request();
+    expect((await printed(first.generation_job_id)).versions).toEqual(['1.0']);
+    await rename('Another Balm Altogether (fictional)');
+    const failed = await request();
+    const { job_id } = await one<{ job_id: string }>(`select job_id from public.generation_jobs where id = $1`, [
+      failed.generation_job_id,
+    ]);
+    const job = await claimed(job_id);
+    await svc('fail_job', [job.id, job.lease_token, 'RENDER_FAILED', 'test failure', false]);
+
+    const reason = 'The name was typed wrongly at first';
+    const correction = await request({ declare: reason });
+    const pdf = await printed(correction.generation_job_id);
+    expect(pdf.text).toContain(squash('PIF version 1.1 (Correction)'));
+    expect(pdf.versions).toEqual(['1.0', '1.1']);
+    expect(
+      await one(
+        `select charge_type::text, material_changes #>> '{0,reason}' as reason from public.pif_versions where id = $1`,
+        [correction.version_id],
+      ),
+    ).toEqual({ charge_type: 'free_correction', reason });
+
+    await rename('A Third Balm (fictional)');
+    const second = await request();
+    expect((await printed(second.generation_job_id)).versions).toEqual(['1.0', '1.1', '3.0']);
+    const copy = await svc<{ generation_job_id: string }>('request_rerender', [
+      U.orgId,
+      U.userId,
+      first.version_id,
+      `rr_${randomUUID()}`,
+    ]);
+    expect((await printed(copy.generation_job_id)).versions).toEqual(['1.0']);
   });
 });

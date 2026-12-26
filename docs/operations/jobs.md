@@ -55,7 +55,7 @@ again on every sweep.
 |---|---|
 | PDF export (`pif_export`) | **Do not requeue or correct it.** The export is already marked failed, so a requeued job ends without building a package. The customer requests the export again |
 | Data export (`data_export`) | **Do not requeue or correct it.** The customer requests the export again, but only after the old request is closed (below) |
-| Generation (`pif_generation`) | Leave the job ended. The sweep returns a held credit and closes the generation; the customer can then generate again. **Requeue is not available while final PDF generation is switched off** (`pdf_generation`, D37): `requeue_job` refuses with `GENERATION_UNAVAILABLE`. Once it is on, a requeue is possible only after the payload is corrected (below) |
+| Generation (`pif_generation`) | Leave the job ended. The sweep returns a held credit and closes the generation; the customer can then generate again. **Requeue is not available while final PDF generation is switched off** (`pdf_generation`, D37): `requeue_job` refuses with `GENERATION_UNAVAILABLE`. Once it is on, a requeue is possible only after the payload is corrected (below), and since migration 3930 only for a generation that needs no new credit |
 | Any other kind | Leave the job ended and report it to the owner |
 
 **Closing the request of an isolated data export.** `data_requests` has no link to the job, so isolation leaves the
@@ -80,12 +80,15 @@ approval for that request.
 - **Then:** an administrator requeues it with `requeue_job` and the incident reference.
 
 Do not call `release_reservation` by hand for such a job: it returns the credit but does not close the generation,
-which then stays "in progress". Let the sweep return the credit; it closes the generation too. The same can remain if
+which then stays "in progress". Since migration 3930 that blocks every new version of the **whole PIF**, and there is no
+staff remedy (C-4 closes free attempts only). Let the sweep return the credit; it closes the generation too. The same can remain if
 a generation is not linked to the credit held for its version (`reservation_id` empty). No current code path creates
 that state; report it.
 
-Not covered by R-1 (deferred, owner decision Q5): `claim_jobs` ends a *queued* generation job with an unreadable
-id as `INVALID_PAYLOAD`, but leaves a generation without a held credit open.
+Not covered by R-1 (Q5): `claim_jobs` ends a *queued* generation job with an unreadable id as `INVALID_PAYLOAD`, but
+leaves a generation without a held credit open. Since migration 3930 the customer's next request for a new version
+closes such a free attempt first (C-4). A *new copy* left open in this way is not closed: later copies of that version
+answer "in progress"; new versions of the PIF still work.
 
 ## 2. Queue health
 
@@ -126,7 +129,7 @@ generation job, job) and write an audit row that names the job id, its kind and 
 
 | Operation | Allowed from | Effect | Audit |
 |---|---|---|---|
-| `public.requeue_job(job, reason)` (before 3880: `(job, admin, reason)`) | `dead`, `cancelled` | Back to `queued` with a fresh attempt budget. For a `pif_generation` that the customer confirmed for a credit, and whose reservation was released, it re-holds **one** credit through the normal `hold_credit` rules (`INSUFFICIENT_CREDITS` if none is available; nothing changes then). | `job.requeued` |
+| `public.requeue_job(job, reason)` (before 3880: `(job, admin, reason)`) | `dead`, `cancelled` | Back to `queued` with a fresh attempt budget. For a `pif_generation` that the customer confirmed for a credit, and whose reservation was released, it tried to re-hold **one** credit before migration 3930. Since 3930 this is refused with `ATTEMPT_IDENTITY` and nothing changes: a new credit needs the customer's new confirmation (WP3, C-2). | `job.requeued` |
 | `public.cancel_job(job, reason)` (before 3880: `(job, admin, reason)`) | `queued`, `retry_scheduled` | Ends the job through the dead-letter path, which releases a held reservation and marks the generation or export failed. A running job cannot be cancelled; wait for it or for its lease to expire. | `job.cancelled` |
 
 **Since migration 3880 (N10-1; accepted in the implementation baseline, not applied to any hosted database):** the administrator is not an
@@ -151,8 +154,8 @@ Expected outcomes:
 
 | Situation | Action | Outcome |
 |---|---|---|
-| Generation dead on `DEADLINE_EXCEEDED` or `STORAGE_FAILED` after an outage | `requeue_job` with the incident reference (refused with `GENERATION_UNAVAILABLE` while final PDF generation is switched off, D37) | The PDF is produced once; one credit is consumed at commit. |
-| Generation dead and the customer has no credit left | `requeue_job` | `INSUFFICIENT_CREDITS`; the job stays dead; the customer can buy credits and generate again. |
+| Generation dead, whatever the reason | **Do not requeue** (WP2 closure: not authorised for use with generation switched on). Ask the customer to generate again from the review step | The customer sees the kind of credit and confirms again; one credit is used, when the PDF is stored. |
+| A paid generation whose credit was returned is requeued anyway | Migration 3930 refuses it if it would need a new credit | Refused, normally with `ATTEMPT_IDENTITY` (or `INSUFFICIENT_CREDITS` first); nothing changes, the job stays dead and no credit is taken. Every case: specification §11 of `docs/specifications/permanent-charging-safeguards-specification.md`. |
 | PDF export or data export dead | Do not requeue | The export or request is already closed as failed, so a requeued job builds nothing. The customer requests it again, and a new package is built from the unchanged originals. A data export ended by recovery (`RECOVERY_FAILED`) needs its request closed first (§1). |
 | Scan dead on scanner errors | Nothing | The daily rescan queues it again with a fresh budget (D57); after 7 days it shows in queue health. |
 | A queued job that must not run (e.g. created by mistake) | `cancel_job` | Ends as cancelled; a held credit is released. |

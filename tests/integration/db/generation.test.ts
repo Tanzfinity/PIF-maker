@@ -241,7 +241,8 @@ describe('charging decision', () => {
     await buyPack(u.orgId, 'credits_1', 129);
     const { recordId } = await createPifRecord(u.orgId);
     await generated(u, recordId, 'c0', 'm0');
-    for (let i = 1; i <= 10; i++) await requestGen(u, recordId, `c0-${i}`, 'm0');
+    // One version at a time per PIF (migration 3930), so each is generated before the next is requested.
+    for (let i = 1; i <= 10; i++) await generated(u, recordId, `c0-${i}`, 'm0');
     expect(await errorOf(requestGen(u, recordId, 'c0-11', 'm0'))).toMatch(/RATE_LIMITED/);
   });
 
@@ -305,7 +306,7 @@ describe('failures and retries', () => {
 
     // The customer tries again: same content, same version, one credit in total.
     const again = await requestGen(u, recordId, 'c', 'm');
-    expect(again).toMatchObject({ outcome: 'identical', version_id: r.version_id, charged: true });
+    expect(again).toMatchObject({ outcome: 'credit', version_id: r.version_id, charged: true });
     await runGeneration(again.generation_job_id as string);
     expect(await balance(u.orgId)).toMatchObject({ purchased_available: 0, purchased_held: 0 });
     const consumed = await sql(
@@ -385,7 +386,7 @@ describe('failures and retries', () => {
     expect((await balance(u.orgId)).purchased_available).toBe(1);
   });
 
-  it('admins can requeue a dead generation (re-reserving a credit) and cancel queued ones, with a reason', async () => {
+  it('admins cannot requeue a dead generation with a new credit (INV-6); they can cancel queued ones, with a reason', async () => {
     const u = await createUser();
     const admin = await createUser();
     await makePlatformAdmin(admin.userId);
@@ -397,14 +398,26 @@ describe('failures and retries', () => {
       r.generation_job_id,
     ]);
     expect(await errorOf(adminImpl('requeue_job', [g.job_id, u.userId, 'please']))).toMatch(/FORBIDDEN/);
-    expect(await adminImpl('requeue_job', [g.job_id, admin.userId, 'renderer fixed'])).toBe(true);
-    expect(await balance(u.orgId)).toMatchObject({ purchased_available: 0, purchased_held: 1 });
-    expect(await adminImpl('cancel_job', [g.job_id, admin.userId, 'customer asked to stop'])).toBe(true);
+    // The credit was returned. A new one needs a new confirmation by the customer: nothing is reserved or changed.
+    expect(await errorOf(adminImpl('requeue_job', [g.job_id, admin.userId, 'renderer fixed']))).toMatch(
+      /ATTEMPT_IDENTITY/,
+    );
     expect(await balance(u.orgId)).toMatchObject({ purchased_available: 1, purchased_held: 0 });
-    const audits = await sql(`select action from public.audit_logs where target_id = $1 order by created_at`, [
-      g.job_id,
+    expect(
+      (await one(`select status::text from public.generation_jobs where id = $1`, [r.generation_job_id])).status,
+    ).toBe('dead');
+    // The customer tries again and confirms; staff can still cancel that attempt.
+    const again = await requestGen(u, recordId, 'c', 'm');
+    const next = await one<{ job_id: string }>(`select job_id from public.generation_jobs where id = $1`, [
+      again.generation_job_id,
     ]);
-    expect(audits.map((a) => a.action)).toEqual(['job.requeued', 'job.cancelled']);
+    expect(await balance(u.orgId)).toMatchObject({ purchased_available: 0, purchased_held: 1 });
+    expect(await adminImpl('cancel_job', [next.job_id, admin.userId, 'customer asked to stop'])).toBe(true);
+    expect(await balance(u.orgId)).toMatchObject({ purchased_available: 1, purchased_held: 0 });
+    const audits = await sql(`select action from public.audit_logs where target_id = any ($1) order by created_at`, [
+      [g.job_id, next.job_id],
+    ]);
+    expect(audits.map((a) => a.action)).toEqual(['job.cancelled']);
   });
 });
 

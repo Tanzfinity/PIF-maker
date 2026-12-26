@@ -35,7 +35,13 @@ import {
   type TestUser,
 } from '../db/helpers';
 import { anonKey, newUser, PASSWORD, service, url } from '../db/n10-support';
-import { buildSampleRecord, SAMPLE_SECTIONS, SAMPLE_UPLOADS, uploadFixture } from '@/tests/support/pif-record';
+import {
+  buildSampleRecord,
+  SAMPLE_FORMULA,
+  SAMPLE_SECTIONS,
+  SAMPLE_UPLOADS,
+  uploadFixture,
+} from '@/tests/support/pif-record';
 
 type Jar = Map<string, string>;
 const ctx = vi.hoisted(() => ({ als: null as null | import('node:async_hooks').AsyncLocalStorage<unknown> }));
@@ -64,6 +70,16 @@ vi.mock('next/navigation', async (original) => ({
 // No worker runs in these tests: each attempt is ended by the test itself.
 const wake = vi.hoisted(() => ({ call: async (): Promise<boolean> => false }));
 vi.mock('@/lib/jobs/dispatch', () => ({ dispatchWorker: () => wake.call() }));
+
+// WP3 proves the database without the application check of WP2: a double that exists only here.
+const wp2 = vi.hoisted(() => ({ on: true }));
+vi.mock('@/lib/pif/charge-guard', async (original) => {
+  const real = await original<typeof import('@/lib/pif/charge-guard')>();
+  return {
+    ...real,
+    chargeBlock: (...a: Parameters<typeof real.chargeBlock>) => (wp2.on ? real.chargeBlock(...a) : null),
+  };
+});
 
 const { planGeneration } = await import('@/lib/pif/generation');
 const { generatePif, rerenderPif } = await import('@/app/(dashboard)/dashboard/_actions/generation');
@@ -112,16 +128,29 @@ const clientOf = (p: Person) =>
 const browser = createClient(url, anonKey, { auth: { persistSession: false } });
 
 /** Presses the button of the plan on the page; returns the redirect target or the message shown. */
-async function press(p: Person, recordId: string, opts: { plan?: Plan; confirm?: boolean } = {}) {
+type PressOptions = { plan?: Plan; confirm?: boolean; formKey?: string; declare?: string; only?: number };
+async function press(p: Person, recordId: string, opts: PressOptions = {}) {
   const plan = opts.plan ?? (await as(p, () => planGeneration(p.orgId, recordId)));
   const f = new FormData();
   f.set('record_id', recordId);
+  f.set('form_key', opts.formKey ?? randomUUID());
   f.set('token', plan.token);
-  f.set('items_key', [...plan.items.map((i) => i.key)].sort().join('\n'));
-  f.set('credit_required', String(plan.creditRequired));
+  f.set('items_key', [...plan.items.map((i) => i.key)].sort().join(','));
+  f.set('credit_required', String(plan.creditRequired && plan.noCharge !== 'RULES_VERSION_CHANGED')); // as the page
   if (opts.confirm ?? true) f.set('confirm_charge', 'on');
+  // The fields of the page: only a material change has them, numbered by its place in the whole list.
+  plan.items.forEach((i, n) => {
+    if (i.classification !== 'material_change') return;
+    f.set(`decl_${n}_key`, i.key);
+    f.set(`decl_${n}_reason`, opts.declare ?? '');
+    if (!opts.declare || (opts.only !== undefined && opts.only !== n)) return;
+    f.set(`decl_${n}_on`, 'on');
+    f.set(`decl_${n}_confirmed`, 'on');
+  });
   try {
-    const r = await as(p, () => generatePif(undefined, f));
+    // Encoded and read again, as from a browser: this changes line breaks.
+    const received = await new Response(f).formData();
+    const r = await as(p, () => generatePif(undefined, received));
     return { error: r?.error };
   } catch (e) {
     const digest = (e as { digest?: string }).digest ?? '';
@@ -240,6 +269,7 @@ beforeAll(async () => {
 afterEach(async () => {
   vi.unstubAllGlobals();
   wake.call = async () => false;
+  wp2.on = true;
   await setClock(null);
   await setGenerationEnabled(true);
 });
@@ -307,7 +337,7 @@ describe('retrying a failed version from the review step', { timeout: 120_000 },
 
     for (const outcome of ['fatal', 'success'] as const) {
       const plan = await as(ann, () => planGeneration(ann.orgId, recordId));
-      expect(plan).toMatchObject({ outcome: 'identical', creditRequired: true, chargeBlock: null });
+      expect(plan).toMatchObject({ outcome: 'credit', creditRequired: true, chargeBlock: null });
       expect(plan.existing).toMatchObject({ label: '1.0', state: 'technical', credit: 'returned' });
       expect((await press(ann, recordId, { plan, confirm: false })).error).toBe(
         CREDIT_ERROR_MESSAGES.CONFIRMATION_REQUIRED,
@@ -325,7 +355,7 @@ describe('retrying a failed version from the review step', { timeout: 120_000 },
     expect((await press(ann, recordId, { confirm: false })).to).toBeTruthy();
     await runGeneration((await lastJob(recordId)).id, 'fatal');
     const again = await as(ann, () => planGeneration(ann.orgId, recordId));
-    expect(again).toMatchObject({ outcome: 'identical', creditRequired: false, chargeBlock: null });
+    expect(again).toMatchObject({ outcome: 'free_minor_revision', creditRequired: false, chargeBlock: null });
     expect(again.existing).toMatchObject({ label: '1.1', state: 'technical', credit: 'none' });
     // P15: a comparison that cannot be read never blocks a free generation.
     const hits = breakRequests((u) => u.includes('pif_versions') && u.includes('material_hash'), 'before');
@@ -349,10 +379,13 @@ describe('retrying a failed version from the review step', { timeout: 120_000 },
       [recordId],
     );
     expect(n).toBe(1);
-    expect((await as(ann, () => planGeneration(ann.orgId, recordId))).existing).toMatchObject({ state: 'running' });
+    expect((await as(ann, () => planGeneration(ann.orgId, recordId))).active).toMatchObject({
+      joins: true,
+      version: { state: 'running' },
+    });
     await runGeneration((await lastJob(recordId)).id);
-    // The stale tab is refused; nothing new is started.
-    expect((await press(ann, recordId, { plan })).error).toBe(CREDIT_ERROR_MESSAGES.CLASSIFICATION_CHANGED);
+    // The stale tab is answered with the PDF; nothing new is started.
+    expect((await press(ann, recordId, { plan })).to).toBe(`/dashboard/pifs/${recordId}/versions`);
     expect((await lastJob(recordId)).status).toBe('succeeded');
     expect((await counts(ann.orgId)).used - start.used).toBe(1);
   });
@@ -395,12 +428,23 @@ describe('P14, P15: the temporary safeguard against an incorrect second credit',
 
     const before = await counts(ann.orgId);
     const plan = await as(ann, () => planGeneration(ann.orgId, recordId));
-    // The defect, in the database: only the description differs from the paid version 2.0.
-    expect(plan).toMatchObject({ outcome: 'identical', creditRequired: true, items: [] });
-    // The safeguard: blocked on the page and, for a request sent anyway, on the server.
-    expect(plan.chargeBlock).toBe('CHARGE_UNRESOLVED');
-    expect((await press(ann, recordId, { plan })).error).toBe(CREDIT_ERROR_MESSAGES.CHARGE_UNRESOLVED);
-    expect(await counts(ann.orgId)).toEqual(before);
+    // Only the description differs from the paid version 2.0: free since migration 3930, and nothing to block.
+    expect(plan).toMatchObject({
+      outcome: 'free_minor_revision',
+      creditRequired: false,
+      chargeBlock: null,
+      existing: null,
+      items: [],
+    });
+    expect((await press(ann, recordId, { plan, confirm: false })).to).toContain('started=1');
+    await runGeneration((await lastJob(recordId)).id);
+    expect(await versions(recordId)).toEqual([
+      { v: '1.0', generated: false },
+      { v: '2.0', generated: true },
+      { v: '2.1', generated: true },
+    ]);
+    const after = await counts(ann.orgId);
+    expect([after.reservations, after.used]).toEqual([before.reservations, before.used]);
     expect(await balance(ann.orgId)).toMatchObject({ purchased_held: 0 });
   });
 
@@ -445,7 +489,7 @@ describe('P14, P15: the temporary safeguard against an incorrect second credit',
     });
   });
 
-  it('an older failed content is also blocked when the intervening version changed the product', async () => {
+  it('details that were never paid for cost one credit after another version, which is never completed later', async () => {
     const recordId = await sample(ann);
     await press(ann, recordId);
     await runGeneration((await lastJob(recordId)).id, 'fatal');
@@ -460,8 +504,20 @@ describe('P14, P15: the temporary safeguard against an incorrect second credit',
     expect((await press(ann, recordId)).to).toBeTruthy();
     await runGeneration((await lastJob(recordId)).id);
     await name(original);
+    const before = await counts(ann.orgId);
+    // Until migration 3930 the database offered the failed 1.0 again here, and WP2 refused it. Now the change since
+    // 2.0 is listed and confirmed, and the PDF is a new version.
     const plan = await as(ann, () => planGeneration(ann.orgId, recordId));
-    expect(plan).toMatchObject({ outcome: 'identical', creditRequired: true, chargeBlock: 'CHARGE_UNRESOLVED' });
+    expect(plan).toMatchObject({ outcome: 'credit', creditRequired: true, chargeBlock: null, existing: null });
+    expect(plan.items).toMatchObject([{ classification: 'material_change' }]);
+    expect((await press(ann, recordId, { plan })).to).toBeTruthy();
+    await runGeneration((await lastJob(recordId)).id);
+    expect(await versions(recordId)).toEqual([
+      { v: '1.0', generated: false },
+      { v: '2.0', generated: true },
+      { v: '3.0', generated: true },
+    ]);
+    expect((await counts(ann.orgId)).used - before.used).toBe(1);
   });
 
   it('fails closed when the comparison cannot be read, before anything is created', async () => {
@@ -485,18 +541,38 @@ describe('P14, P15: the temporary safeguard against an incorrect second credit',
   });
 });
 
+/** The request key cannot be looked up again after the request was sent. */
+function replaceReply(path: string, reply: () => Response) {
+  const real = fetch;
+  vi.stubGlobal('fetch', async (...a: Parameters<typeof fetch>) => {
+    const res = await real(...a);
+    return String(a[0] instanceof Request ? a[0].url : a[0]).endsWith(path) ? reply() : res;
+  });
+}
+
+function breakSecondLookup() {
+  let n = 0;
+  return breakRequests((u) => u.endsWith('/rpc/generation_request_result') && n++ > 0, 'refuse');
+}
+
 describe('P17: an unknown result is never called a failure or "nothing charged"', { timeout: 120_000 }, () => {
   it('a lost reply to an accepted request', async () => {
     const recordId = await sample(ann);
     const plan = await as(ann, () => planGeneration(ann.orgId, recordId));
+    const formKey = randomUUID();
+    // The reply is lost, and so is the second look at the request key.
     breakRequests((u) => u.endsWith('/rpc/request_generation'), 'after');
-    const r = await press(ann, recordId, { plan });
+    breakSecondLookup();
+    const r = await press(ann, recordId, { plan, formKey });
     vi.unstubAllGlobals();
     expect((await lastJob(recordId)).status).toBe('queued'); // it was accepted
     expect(r.error).toBe(CREDIT_ERROR_MESSAGES.OUTCOME_UNKNOWN);
     expect(r.error).not.toMatch(/charged|failed/i);
-    // Pressing again joins the accepted attempt.
+    // The same press again, and a new review, both lead to the accepted attempt.
+    const accepted = await counts(ann.orgId);
+    expect((await press(ann, recordId, { plan, formKey })).to).toContain('started=1');
     expect((await press(ann, recordId)).to).toContain('started=1');
+    expect(await counts(ann.orgId)).toEqual(accepted);
     await runGeneration((await lastJob(recordId)).id);
 
     const { id } = await one<{ id: string }>(`select id from public.pif_versions where pif_record_id = $1`, [recordId]);
@@ -520,11 +596,11 @@ describe('P17: an unknown result is never called a failure or "nothing charged"'
     expect(a?.versions[0]).toMatchObject({ state: 'completed', copy: 'failed' });
   });
 
-  it('an error before the request is sent still says that nothing was charged', async () => {
+  it('an error before the request is sent still says that the request did not use a credit', async () => {
     const recordId = await sample(ann);
     const plan = await as(ann, () => planGeneration(ann.orgId, recordId));
     breakRequests((u) => u.endsWith('/rpc/preview_generation'), 'before');
-    expect((await press(ann, recordId, { plan })).error).toMatch(/Nothing was charged/);
+    expect((await press(ann, recordId, { plan })).error).toMatch(/This request did not use a credit/);
     vi.unstubAllGlobals();
     expect(await versions(recordId)).toEqual([]);
   });
@@ -532,13 +608,6 @@ describe('P17: an unknown result is never called a failure or "nothing charged"'
 
 describe('P17: empty and unrecognised replies', { timeout: 120_000 }, () => {
   /** The server receives and handles the request; the customer's side gets this instead of its answer. */
-  function replaceReply(path: string, reply: () => Response) {
-    const real = fetch;
-    vi.stubGlobal('fetch', async (...a: Parameters<typeof fetch>) => {
-      const res = await real(...a);
-      return String(a[0] instanceof Request ? a[0].url : a[0]).endsWith(path) ? reply() : res;
-    });
-  }
   const json = (body: string, status = 200) =>
     new Response(body, { status, headers: { 'content-type': 'application/json' } });
   const REPLIES: [string, () => Response][] = [
@@ -553,11 +622,16 @@ describe('P17: empty and unrecognised replies', { timeout: 120_000 }, () => {
     const recordId = await sample(ann);
     for (const [name, reply] of REPLIES) {
       const plan = await as(ann, () => planGeneration(ann.orgId, recordId));
+      const formKey = randomUUID();
       replaceReply('/rpc/request_generation', reply);
-      const r = await press(ann, recordId, { plan });
+      breakSecondLookup();
+      const r = await press(ann, recordId, { plan, formKey });
       vi.unstubAllGlobals();
       expect(r.error, name).toBe(CREDIT_ERROR_MESSAGES.OUTCOME_UNKNOWN);
       expect((await lastJob(recordId)).status, name).toBe('queued'); // it was accepted, and a credit is held
+      const accepted = await counts(ann.orgId);
+      expect((await press(ann, recordId, { plan, formKey })).to, name).toContain('started=1');
+      expect(await counts(ann.orgId), name).toEqual(accepted);
       await runGeneration((await lastJob(recordId)).id, 'fatal');
     }
     await press(ann, recordId);
@@ -655,6 +729,7 @@ describe('P7, P12: roles and organisations', { timeout: 120_000 }, () => {
     ] as const) {
       const f = new FormData();
       f.set('record_id', recordId);
+      f.set('form_key', randomUUID());
       f.set('token', plan.token);
       f.set('confirm_charge', 'on');
       f.set('credit_required', 'true');
@@ -719,7 +794,12 @@ describe('P5: a document problem offers no retry of the same content', { timeout
       await failWith(recordId, code);
       const plan = await as(ann, () => planGeneration(ann.orgId, recordId));
       // Everything else would allow a retry: only the document problem prevents it.
-      expect(plan, code).toMatchObject({ eligible: true, outcome: 'identical', chargeBlock: null });
+      expect(plan, code).toMatchObject({
+        eligible: true,
+        outcome: 'credit',
+        chargeBlock: null,
+        sameContentBlocked: code !== 'RENDER_FAILED',
+      });
       const html = await step7(ann, recordId);
       expect(text(html), code).toContain(shown);
       expect(has(html, 'retry-form'), code).toBe(code === 'RENDER_FAILED');
@@ -965,7 +1045,7 @@ describe(
       const card = await step7(ann, recordId);
       expect(has(card, 'generation-plan-unreadable')).toBe(true);
       expect(card).not.toContain('<form');
-      expect((await press(ann, recordId, { plan })).error).toContain('Nothing was charged');
+      expect((await press(ann, recordId, { plan })).error).toContain('This request did not use a credit');
       await expect(recomputeCompleteness(service, ann.orgId, recordId)).rejects.toMatchObject({
         code: 'DOCUMENTS_INCOMPLETE',
       });
@@ -1285,9 +1365,9 @@ describe('P20: a history longer than one page of the API', { timeout: 120_000 },
     await asReplica(async (q) => {
       // 1,001 newer failed copies of version 1.0, and 1,001 further versions without an attempt.
       await q(
-        `insert into public.generation_jobs (organisation_id, pif_version_id, kind, status, error_code, idempotency_key, created_at)
-         select $1, $2, 'rerender', 'dead', 'RENDER_FAILED', $3 || n, now() + n * interval '1 ms' from generate_series(1, 1001) n`,
-        [ann.orgId, v1.id, `p20-${randomUUID()}-`],
+        `insert into public.generation_jobs (organisation_id, pif_version_id, pif_record_id, kind, status, error_code, idempotency_key, created_at)
+         select $1, $2, $4, 'rerender', 'dead', 'RENDER_FAILED', $3 || n, now() + n * interval '1 ms' from generate_series(1, 1001) n`,
+        [ann.orgId, v1.id, `p20-${randomUUID()}-`, recordId],
       );
       await q(
         `insert into public.pif_versions (organisation_id, pif_record_id, major_no, minor_no, snapshot, content_hash,
@@ -1353,9 +1433,9 @@ describe('P12: the organisation filter, beyond row-level security', { timeout: 6
     const tag = randomUUID();
     await asReplica(async (q) => {
       await q(
-        `insert into public.generation_jobs (organisation_id, pif_version_id, kind, status, idempotency_key, created_at)
-         values ($1, $2, 'version', 'queued', $3, now() + interval '1 hour')`,
-        [zoe.orgId, r.version_id, tag],
+        `insert into public.generation_jobs (organisation_id, pif_version_id, pif_record_id, kind, status, idempotency_key, created_at)
+         values ($1, $2, $4, 'version', 'queued', $3, now() + interval '1 hour')`,
+        [zoe.orgId, r.version_id, tag, recordId],
       );
       await q(
         `insert into public.pif_documents (organisation_id, pif_record_id, kind, storage_bucket, storage_path,
@@ -1426,5 +1506,509 @@ describe('P12: the organisation filter, beyond row-level security', { timeout: 6
         await q(`delete from public.credit_transactions where idempotency_key = $1`, [tag]);
       });
     }
+  });
+});
+
+describe('WP3: permanent charging safeguards, through the page', { timeout: 180_000 }, () => {
+  const REASON = 'The name was typed wrongly at first';
+  const planOf = (recordId: string, p = ann) => as(p, () => planGeneration(p.orgId, recordId));
+  const end = async (recordId: string, outcome: 'success' | 'fatal' = 'success') =>
+    runGeneration((await lastJob(recordId)).id, outcome);
+  const setName = (recordId: string, v: string) =>
+    one(
+      `update public.pif_sections set data = data || jsonb_build_object('name', $2::text)
+        where pif_record_id = $1 and step = 1 returning id`,
+      [recordId, v],
+    );
+  /** Version 1.0 with a PDF; one credit. */
+  const generatedOnce = async (p = ann) => {
+    const recordId = await sample(p);
+    expect((await press(p, recordId)).to).toBeTruthy();
+    await end(recordId);
+    return recordId;
+  };
+  const charges = (recordId: string) =>
+    sql<{ v: string }>(
+      `select major_no || '.' || minor_no || ' ' || charge_type || case when generated_at is null then ' -' else '' end as v
+         from public.pif_versions where pif_record_id = $1 order by created_at`,
+      [recordId],
+    ).then((r) => r.map((x) => x.v));
+  const STARTED = /versions\?started=1$/;
+  const url0 = (a: Parameters<typeof fetch>) => String(a[0] instanceof Request ? a[0].url : a[0]);
+  function deferred() {
+    let done!: () => void;
+    const promise = new Promise<void>((r) => (done = r));
+    return { promise, done };
+  }
+  beforeAll(() => buyPack(ann.orgId, 'credits_25', 3225));
+
+  for (const on of [false, true]) {
+    describe(
+      on ? 'with the WP2 check, as in the application' : 'with the WP2 check switched off by a test double',
+      () => {
+        const WAIT = CREDIT_ERROR_MESSAGES[on ? 'CHARGE_WAIT' : 'GENERATION_IN_PROGRESS'];
+
+        it('T-50 two tabs with an edit between them, both past the application checks: one is accepted', async () => {
+          wp2.on = on;
+          const recordId = await sample(ann);
+          const start = await counts(ann.orgId);
+          const [both, first] = [deferred(), deferred()];
+          let arrived = 0;
+          const real = fetch;
+          vi.stubGlobal('fetch', async (...a: Parameters<typeof fetch>) => {
+            if (url0(a).endsWith('/rpc/request_generation')) {
+              if (++arrived === 1) first.done();
+              else both.done();
+              await both.promise;
+            }
+            return real(...a);
+          });
+          const one1 = press(ann, recordId);
+          await first.promise;
+          await describeAs(recordId, 'Edited in a second tab before the first request arrived.');
+          const out = await Promise.all([one1, press(ann, recordId)]);
+          vi.unstubAllGlobals();
+          expect(out.filter((r) => r.to)).toHaveLength(1);
+          expect(out.find((r) => !r.to)?.error).toBe(CREDIT_ERROR_MESSAGES.GENERATION_IN_PROGRESS);
+          await end(recordId);
+          const after = await counts(ann.orgId);
+          expect([after.jobs - start.jobs, after.reservations - start.reservations, after.used - start.used]).toEqual([
+            1, 1, 1,
+          ]);
+        });
+
+        it('T-51 a declared correction after a failed paid version is free', async () => {
+          wp2.on = on;
+          const recordId = await generatedOnce();
+          const start = await counts(ann.orgId);
+          await setName(recordId, 'Meadow Balm Extraordinary');
+          await press(ann, recordId);
+          await end(recordId, 'fatal');
+          const plan = await planOf(recordId);
+          expect(plan).toMatchObject({
+            outcome: 'credit',
+            existing: { label: '2.0', state: 'technical' },
+            chargeBlock: null,
+          });
+          const html = await step7(ann, recordId);
+          expect(has(html, 'retry-form')).toBe(true);
+          expect(text(html)).toContain('This was a spelling or data-entry error, not a change to the product.');
+          expect((await press(ann, recordId, { plan, declare: REASON, confirm: false })).to).toMatch(STARTED);
+          await end(recordId);
+          expect(await charges(recordId)).toEqual(['1.0 credit', '2.0 credit -', '1.1 free_correction']);
+          expect((await counts(ann.orgId)).used).toBe(start.used);
+        });
+
+        it('T-52 (C1) a failed text is free after another text with the same details was generated', async () => {
+          wp2.on = on;
+          const recordId = await sample(ann);
+          const start = await counts(ann.orgId);
+          await describeAs(recordId, 'First description.');
+          await press(ann, recordId);
+          await end(recordId, 'fatal');
+          await describeAs(recordId, 'Second description.');
+          await press(ann, recordId);
+          await end(recordId);
+          await describeAs(recordId, 'First description.');
+          expect((await press(ann, recordId, { confirm: false })).to).toMatch(STARTED);
+          await end(recordId);
+          expect(await charges(recordId)).toEqual(['1.0 credit -', '2.0 credit', '2.1 free_minor_revision']);
+          expect((await counts(ann.orgId)).used - start.used).toBe(1);
+        });
+
+        it.each([
+          ['an edit', () => ['description', 'Edited while version 1.0 is being generated.'], 'free_minor_revision'],
+          [
+            'a spelling correction',
+            () => ['name', String(SAMPLE_SECTIONS[1].name).replace('Calendula', 'Calendulla')],
+            'free_correction',
+          ],
+        ] as const)(
+          'T-52 (C2) %s waits for the running paid version, and is free afterwards',
+          async (_, edit, outcome) => {
+            wp2.on = on;
+            const recordId = await sample(ann);
+            const start = await counts(ann.orgId);
+            await press(ann, recordId);
+            const running = await counts(ann.orgId);
+            const [field, value] = edit();
+            await (field === 'name' ? setName : describeAs)(recordId, value);
+            const plan = await planOf(recordId);
+            expect(plan.active).toMatchObject({ joins: false, version: { label: '1.0', state: 'running' } });
+            expect((await press(ann, recordId, { plan })).error).toBe(WAIT);
+            expect(await counts(ann.orgId)).toEqual(running);
+            const card = await step7(ann, recordId);
+            expect(card).not.toContain('<form');
+            expect(text(card)).toContain('Version 1.0 is being generated.');
+            expect(text(card)).toContain(GENERATION_TEXT.wait);
+            await end(recordId);
+            expect(await planOf(recordId)).toMatchObject({ outcome, creditRequired: false, chargeBlock: null });
+            expect((await press(ann, recordId, { confirm: false })).to).toMatch(STARTED);
+            await end(recordId);
+            expect((await counts(ann.orgId)).used - start.used).toBe(1);
+          },
+        );
+
+        for (const declare of [undefined, REASON])
+          it(`T-67 two parallel presses ${declare ? 'with' : 'without'} a declaration: both show the first attempt`, async () => {
+            wp2.on = on;
+            const recordId = await generatedOnce();
+            await setName(recordId, 'Meadow Balm Extraordinary');
+            const plan = await planOf(recordId);
+            const start = await counts(ann.orgId);
+            const [lookedUp, sent, saved] = [deferred(), deferred(), deferred()];
+            let lookups = 0;
+            const real = fetch;
+            vi.stubGlobal('fetch', async (...a: Parameters<typeof fetch>) => {
+              const u = url0(a);
+              // The first press waits before its request until the second has looked up the key in vain.
+              if (u.endsWith('/rpc/request_generation') && lookups < 2) {
+                sent.done();
+                await lookedUp.promise;
+                const res = await real(...a);
+                saved.done();
+                return res;
+              }
+              const res = await real(...a);
+              if (u.endsWith('/rpc/generation_request_result') && ++lookups === 2) {
+                lookedUp.done();
+                await saved.promise;
+              }
+              return res;
+            });
+            const formKey = randomUUID();
+            const same = { plan, formKey, declare };
+            const first = press(ann, recordId, same);
+            await sent.promise;
+            await describeAs(recordId, 'Edited between the two presses.');
+            await planOf(recordId); // the page is read again: the check of the whole PIF is up to date
+            const out = await Promise.all([first, press(ann, recordId, same)]);
+            vi.unstubAllGlobals();
+            expect(lookups).toBe(3); // the third is the second look of the second press
+            for (const r of out) expect(r.to).toMatch(STARTED);
+            const after = await counts(ann.orgId);
+            expect(after.jobs - start.jobs).toBe(1);
+            expect(after.reservations - start.reservations).toBe(declare ? 0 : 1);
+            await end(recordId);
+          });
+      },
+    );
+  }
+
+  it('T-60 to T-62 the same press again: the first attempt, also after an edit and after it failed', async () => {
+    const recordId = await sample(ann);
+    const plan = await planOf(recordId);
+    const again = { plan, formKey: randomUUID() };
+    breakRequests((u) => u.endsWith('/rpc/request_generation'), 'after');
+    // The reply is lost; the second look at the request key finds the accepted request.
+    expect((await press(ann, recordId, again)).to).toMatch(STARTED);
+    vi.unstubAllGlobals();
+    const accepted = await counts(ann.orgId);
+    await describeAs(recordId, 'Edited after the request was accepted.');
+    expect((await press(ann, recordId, again)).to).toMatch(STARTED);
+    // Another choice in the same form is another request, and it is refused.
+    expect((await press(ann, recordId, { ...again, confirm: false })).error).toBeTruthy();
+    expect(await counts(ann.orgId)).toEqual(accepted);
+
+    await end(recordId, 'fatal');
+    const failed = await counts(ann.orgId);
+    expect((await press(ann, recordId, again)).to).toMatch(STARTED);
+    expect(await counts(ann.orgId)).toEqual(failed);
+    expect(text(await versionsPage(ann, recordId, true))).toContain('Version 1.0 was not generated');
+    expect(await balance(ann.orgId)).toMatchObject({ purchased_held: 0 });
+  });
+
+  it('a request key that cannot be looked up is not answered with a new request', async () => {
+    const recordId = await sample(ann);
+    const before = await counts(ann.orgId);
+    const plan = await planOf(recordId);
+    breakRequests((u) => u.endsWith('/rpc/generation_request_result'), 'refuse');
+    expect((await press(ann, recordId, { plan })).error).toBe(CREDIT_ERROR_MESSAGES.OUTCOME_UNKNOWN);
+    vi.unstubAllGlobals();
+    expect(await counts(ann.orgId)).toEqual(before);
+  });
+
+  it('T-65 a refused press can be corrected and sent again from the same form', async () => {
+    const recordId = await sample(ann);
+    const same = { plan: await planOf(recordId), formKey: randomUUID() };
+    expect((await press(ann, recordId, { ...same, confirm: false })).error).toBe(
+      CREDIT_ERROR_MESSAGES.CONFIRMATION_REQUIRED,
+    );
+    expect((await press(ann, recordId, same)).to).toMatch(STARTED);
+    await end(recordId, 'fatal');
+  });
+
+  it('T-66, T-12 a formulation correction: lost reply, then a failure, and the same reason again', async () => {
+    const { recordId, formulationId, cpsrId } = await buildSampleRecord(service, browser, ann, { market: 'GB' });
+    await press(ann, recordId);
+    await end(recordId);
+    const { revision } = await one<{ revision: number }>(
+      `select revision from public.product_formulations where id = $1`,
+      [formulationId],
+    );
+    const corrected = SAMPLE_FORMULA.map((i, n) =>
+      n === 1 ? { ...i, concentration_value: 21, concentration_original: '21' } : i,
+    );
+    await svc('save_formulation_ingredients', [
+      ann.orgId,
+      ann.userId,
+      formulationId,
+      revision,
+      JSON.stringify(corrected),
+    ]);
+    const start = await counts(ann.orgId);
+    const plan = await planOf(recordId);
+    expect(plan.items).toMatchObject([{ area: 'formulation', classification: 'material_change' }]);
+    const same = { plan, formKey: randomUUID(), declare: REASON, confirm: false };
+    breakRequests((u) => u.endsWith('/rpc/request_generation'), 'after');
+    breakSecondLookup();
+    expect((await press(ann, recordId, same)).error).toBe(CREDIT_ERROR_MESSAGES.OUTCOME_UNKNOWN);
+    vi.unstubAllGlobals();
+    // The accepted correction reset the CPSR declaration, so a new request would be refused now.
+    const status = () =>
+      one<{ s: string }>(`select cpsr_status::text as s from public.pif_records where id = $1`, [recordId]);
+    expect((await status()).s).toBe('uploaded_pending_declaration');
+    const accepted = await counts(ann.orgId);
+    expect((await press(ann, recordId, same)).to).toMatch(STARTED);
+    expect(await counts(ann.orgId)).toEqual(accepted);
+
+    await end(recordId, 'fatal');
+    await svc('declare_cpsr', [ann.orgId, ann.userId, cpsrId, 'Dr Imogen Vale (fictional)', true]);
+    expect((await press(ann, recordId, { declare: REASON, confirm: false })).to).toMatch(STARTED);
+    expect((await status()).s).toBe('uploaded_pending_declaration');
+    await end(recordId);
+    // The new declaration date is part of the content, so this is a new row. It is free as well.
+    expect(await charges(recordId)).toEqual(['1.0 credit', '1.1 free_correction -', '1.2 free_correction']);
+    expect((await counts(ann.orgId)).used).toBe(start.used);
+  });
+
+  it('T-14 after a document problem in the last attempt nothing is offered, whatever the content would cost', async () => {
+    const recordId = await generatedOnce();
+    await setName(recordId, 'Meadow Balm Extraordinary');
+    await press(ann, recordId);
+    await end(recordId, 'fatal'); // 2.0, technical
+    expect(has(await step7(ann, recordId), 'retry-form')).toBe(true);
+    await press(ann, recordId, { declare: REASON });
+    await failWith(recordId, 'DOCUMENT_CHANGED'); // 1.1 with the same content
+    const plan = await planOf(recordId);
+    // 2.0 alone could be tried again; the last attempt for this content says why it would fail again.
+    expect(plan).toMatchObject({
+      outcome: 'credit',
+      existing: { label: '2.0', state: 'technical' },
+      failed: { label: '1.1', state: 'document_changed' },
+      sameContentBlocked: true,
+    });
+    const html = await step7(ann, recordId);
+    expect(html).not.toContain('<form');
+    expect(text(html)).toContain('Version 1.1 was not generated, because a document');
+  });
+
+  it('a failed version that was followed by another decision is history on the versions page', async () => {
+    const recordId = await generatedOnce();
+    await setName(recordId, 'Meadow Balm Extraordinary');
+    await press(ann, recordId);
+    await end(recordId, 'fatal');
+    expect(text(await versionsPage(ann, recordId))).toContain(GENERATION_TEXT.reviewStep);
+    await press(ann, recordId, { declare: REASON, confirm: false });
+    await end(recordId);
+    const page = text(await versionsPage(ann, recordId));
+    expect(page).toContain('Version 2.0 was not generated because of a technical problem on our side.');
+    expect(page).not.toContain(GENERATION_TEXT.reviewStep);
+  });
+
+  it('a declaration is read although a spelling change comes before it in the list', async () => {
+    const recordId = await generatedOnce();
+    await setName(recordId, String(SAMPLE_SECTIONS[1].name).replace('Calendula', 'Calendulla'));
+    await one(
+      `update public.pif_sections set data = data || '{"category": "Another category entirely"}'
+        where pif_record_id = $1 and step = 1 returning id`,
+      [recordId],
+    );
+    const plan = await planOf(recordId);
+    expect(plan.items.map((i) => i.classification)).toEqual(['auto_spelling_correction', 'material_change']);
+    expect((await press(ann, recordId, { plan, declare: REASON, confirm: false })).to).toMatch(STARTED);
+    expect(await charges(recordId)).toEqual(['1.0 credit', '1.1 free_correction -']);
+    await end(recordId);
+  });
+
+  describe('the kind of credit', () => {
+    it('is named on the page; a change after the review is refused until it is reviewed again (T-70, T-75)', async () => {
+      const p = await person('source');
+      await buyPack(p.orgId, 'credits_5', 645);
+      const recordId = await generatedOnce(p);
+      await setName(recordId, 'Meadow Balm Extraordinary');
+      await one(
+        `update public.pif_sections set data = data || '{"category": "Another category entirely"}'
+          where pif_record_id = $1 and step = 1 returning id`,
+        [recordId],
+      );
+      const plan = await planOf(recordId, p);
+      expect(plan).toMatchObject({ creditSource: 'purchased', noCharge: null });
+      expect(plan.items).toHaveLength(2);
+      expect(text(await step7(p, recordId))).toContain('This will use 1 of your purchased credits.');
+      await subscribe(p.orgId, 'plan_monthly', new Date(Date.now() - 3_600_000).toISOString());
+      const before = await counts(p.orgId);
+      // The same review; with a declaration for one of two changes the charge stays.
+      for (const opts of [{}, { declare: REASON, only: 0 }]) {
+        expect((await press(p, recordId, { plan, ...opts })).error).toBe(CREDIT_ERROR_MESSAGES.CREDIT_SOURCE_CHANGED);
+      }
+      expect(await counts(p.orgId)).toEqual(before);
+      expect(await balance(p.orgId)).toMatchObject({ purchased_held: 0 });
+      // Reviewed again: the monthly credit is named and used.
+      expect(text(await step7(p, recordId))).toContain('This will use 1 of your included monthly credits.');
+      expect((await press(p, recordId, { declare: REASON, only: 0 })).to).toMatch(STARTED);
+      expect(
+        await one(
+          `select source::text from public.credit_reservations where organisation_id = $1 order by created_at desc limit 1`,
+          [p.orgId],
+        ),
+      ).toEqual({ source: 'subscription' });
+      await end(recordId);
+    });
+
+    it('without a credit no charge is offered, but a correction still is (T-74)', async () => {
+      const p = await person('none');
+      const empty = await sample(p);
+      const bare = await step7(p, empty);
+      expect(bare).not.toContain('<form');
+      expect(text(bare)).toContain(CREDIT_ERROR_MESSAGES.INSUFFICIENT_CREDITS);
+      expect(bare).toContain('href="/dashboard/credits"');
+      expect((await press(p, empty)).error).toBe(CREDIT_ERROR_MESSAGES.INSUFFICIENT_CREDITS);
+      expect(await charges(empty)).toEqual([]);
+
+      await buyPack(p.orgId, 'credits_1', 129);
+      const recordId = await generatedOnce(p);
+      await setName(recordId, 'Meadow Balm Extraordinary');
+      const html = await step7(p, recordId);
+      expect(text(html)).toContain(CREDIT_ERROR_MESSAGES.INSUFFICIENT_CREDITS);
+      expect(text(html)).toContain(GENERATION_TEXT.correctionOnly);
+      expect(has(html, 'confirm-charge')).toBe(false);
+      expect(text(html)).not.toContain('(1 credit)');
+      expect((await press(p, recordId)).error).toBe(CREDIT_ERROR_MESSAGES.INSUFFICIENT_CREDITS);
+      expect((await press(p, recordId, { declare: REASON, confirm: false })).to).toMatch(STARTED);
+      await end(recordId);
+      expect(await charges(recordId)).toEqual(['1.0 credit', '1.1 free_correction']);
+    });
+
+    it('details paid for under other materiality rules: no charge is offered or accepted (T-15)', async () => {
+      const recordId = await generatedOnce();
+      await asReplica((q) =>
+        q(`update public.pif_versions set materiality_rules_version = 'materiality-v0' where pif_record_id = $1`, [
+          recordId,
+        ]).then(() => undefined),
+      );
+      await setName(recordId, 'Meadow Balm Extraordinary');
+      const plan = await planOf(recordId);
+      expect(plan.noCharge).toBe('RULES_VERSION_CHANGED');
+      const html = await step7(ann, recordId);
+      expect(text(html)).toContain(CREDIT_ERROR_MESSAGES.RULES_VERSION_CHANGED);
+      expect(has(html, 'confirm-charge')).toBe(false);
+      const before = await counts(ann.orgId);
+      // The page has nothing to tick.
+      expect(html).toMatch(/name="credit_required" value="false"/);
+      for (const confirm of [false, true])
+        expect((await press(ann, recordId, { plan, confirm })).error).toBe(CREDIT_ERROR_MESSAGES.RULES_VERSION_CHANGED);
+      expect(await counts(ann.orgId)).toEqual(before);
+    });
+  });
+
+  it('T-80 archived: refused on the server, no new copy offered, the existing PDF stays', async () => {
+    const recordId = await generatedOnce();
+    await describeAs(recordId, 'A description edited after version 1.0.');
+    const plan = await planOf(recordId);
+    await one(`update public.pif_records set lifecycle_status = 'archived' where id = $1 returning id`, [recordId]);
+    const before = await counts(ann.orgId);
+    expect((await press(ann, recordId, { plan })).error).toBe(CREDIT_ERROR_MESSAGES.RECORD_ARCHIVED);
+    const { id } = await one<{ id: string }>(`select id from public.pif_versions where pif_record_id = $1`, [recordId]);
+    const f = new FormData();
+    f.set('version_id', id);
+    expect((await as(ann, () => rerenderPif(undefined, f)))?.error).toBe(CREDIT_ERROR_MESSAGES.RECORD_ARCHIVED);
+    expect(await counts(ann.orgId)).toEqual(before);
+    const page = await versionsPage(ann, recordId);
+    expect(page).toContain(`download-pdf-${(await pdfOf(recordId)).id}`);
+    expect(page).not.toContain('rerender-');
+  });
+
+  it('two changes: a declaration of both is free; an edit of other text after the review is not generated unseen', async () => {
+    const recordId = await generatedOnce();
+    await setName(recordId, 'Meadow Balm Extraordinary');
+    await one(
+      `update public.pif_sections set data = data || '{"category": "Another category entirely"}'
+        where pif_record_id = $1 and step = 1 returning id`,
+      [recordId],
+    );
+    const plan = await planOf(recordId);
+    expect(plan.items).toHaveLength(2);
+    await describeAs(recordId, 'Edited in another tab after the review.');
+    const before = await counts(ann.orgId);
+    for (const opts of [{ declare: REASON }, { declare: REASON, only: 0 }])
+      expect((await press(ann, recordId, { plan, ...opts })).error).toBe(CREDIT_ERROR_MESSAGES.CLASSIFICATION_CHANGED);
+    expect(await counts(ann.orgId)).toEqual(before);
+    expect((await press(ann, recordId, { declare: REASON, confirm: false })).to).toMatch(STARTED);
+    expect(await charges(recordId)).toEqual(['1.0 credit', '1.1 free_correction -']);
+    await end(recordId);
+  });
+
+  it('nothing is said about a charge while it cannot be checked whether the press was accepted', async () => {
+    const recordId = await sample(ann);
+    const plan = await planOf(recordId);
+    const formKey = randomUUID();
+    // The reply is lost, and then the membership cannot be read either.
+    let sent = false;
+    const real = fetch;
+    vi.stubGlobal('fetch', async (...a: Parameters<typeof fetch>) => {
+      const u = url0(a);
+      if (u.includes('/organisation_members') && sent) return Response.json({ message: 'down' }, { status: 503 });
+      const res = await real(...a);
+      if (!u.endsWith('/rpc/request_generation')) return res;
+      sent = true;
+      throw new TypeError('fetch failed');
+    });
+    // Also when the same form is sent again during the outage.
+    for (let i = 0; i < 2; i++)
+      expect((await press(ann, recordId, { plan, formKey })).error).toBe(CREDIT_ERROR_MESSAGES.OUTCOME_UNKNOWN);
+    vi.unstubAllGlobals();
+    expect((await lastJob(recordId)).status).toBe('queued'); // it was accepted
+    expect((await press(ann, recordId, { plan, formKey })).to).toMatch(STARTED);
+    await end(recordId);
+  });
+
+  it('an unexpected error after the look-up is not called "nothing charged": an earlier press may have been accepted', async () => {
+    const recordId = await sample(ann);
+    const plan = await planOf(recordId);
+    breakRequests((u) => u.endsWith('/rpc/request_generation'), 'after');
+    const again = { plan, formKey: randomUUID() };
+    breakSecondLookup();
+    expect((await press(ann, recordId, again)).error).toBe(CREDIT_ERROR_MESSAGES.OUTCOME_UNKNOWN);
+    vi.unstubAllGlobals();
+    expect((await lastJob(recordId)).status).toBe('queued'); // it was accepted
+    // The same review with another request key, as after a changed choice; now the PIF itself cannot be read.
+    breakRequests((u) => u.includes('/rest/v1/pif_records'), 'before');
+    const { error } = await press(ann, recordId, { plan });
+    vi.unstubAllGlobals();
+    expect(error).toMatch(/^Something went wrong. This request did not use a credit. Open Versions and downloads/);
+    await end(recordId);
+  });
+
+  it('a database before migration 3930, which names no credit: nothing is offered or requested', async () => {
+    const recordId = await sample(ann);
+    const plan = await planOf(recordId);
+    const before = await counts(ann.orgId);
+    const real = fetch;
+    vi.stubGlobal('fetch', async (...a: Parameters<typeof fetch>) => {
+      const res = await real(...a);
+      if (!url0(a).endsWith('/rpc/preview_generation')) return res;
+      const old = await res.json();
+      delete old.credit_source;
+      return Response.json(old);
+    });
+    expect(has(await step7(ann, recordId), 'generation-unavailable')).toBe(true);
+    // A form from before: the look-up of its key does not exist there either.
+    replaceReply('/rpc/generation_request_result', () =>
+      Response.json({ code: 'PGRST202', message: 'Could not find the function' }, { status: 404 }),
+    );
+    expect((await press(ann, recordId, { plan })).error).toBe(CREDIT_ERROR_MESSAGES.OUTCOME_UNKNOWN);
+    vi.unstubAllGlobals();
+    expect(await counts(ann.orgId)).toEqual(before);
   });
 });

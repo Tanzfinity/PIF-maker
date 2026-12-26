@@ -150,7 +150,7 @@ describe('texts', () => {
     const shown = Object.fromEntries(
       Object.entries(GENERATION_TEXT).map(([k, t]) => [
         k,
-        typeof t === 'string' ? t : (t as (x: string | string[]) => string)(k === 'withheld' ? ['a.pdf'] : '2.0'),
+        typeof t !== 'function' ? t : (t as (x: string | string[]) => string)(k === 'withheld' ? ['a.pdf'] : '2.0'),
       ]),
     );
     expect(shown).toEqual({
@@ -188,8 +188,14 @@ describe('texts', () => {
       retryCredit:
         'Version 2.0 has not been generated yet. Trying again uses 1 PIF credit, and only if the PDF is generated successfully.',
       retryFree: 'Version 2.0 has not been generated yet. Trying again does not use a credit.',
-      confirmRetry:
-        'I confirm that generating version 2.0 uses 1 PIF credit. The credit is only used if the PDF is generated successfully.',
+      source: {
+        subscription: 'This will use 1 of your included monthly credits.',
+        signup: 'This will use 1 of your free signup credits.',
+        purchased: 'This will use 1 of your purchased credits.',
+      },
+      correctionOnly:
+        'If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.',
+      wait: 'Another version of this PIF is being generated. Please wait until it has finished, then review this PIF again.',
       sameContent: 'The PIF as it is now has the same content as that version, so there is nothing new to generate.',
       notDownloadable: 'Its PDF cannot be downloaded at the moment.',
       alreadyGenerated: 'This content was already generated as version 2.0. No credit is used.',
@@ -259,14 +265,28 @@ describe('texts', () => {
         view('completed', 'none', file),
         ...(['running', 'failed', 'failed_document'] as const).map((copy) => copyText({ copy, label: '2.0', file })),
       ]),
-      ...Object.values(GENERATION_TEXT).map((t) =>
-        typeof t === 'string'
-          ? t
-          : (t as (x: string | string[]) => string)(t === GENERATION_TEXT.withheld ? ['a.pdf', 'b.pdf'] : '2.0'),
+      ...Object.values(GENERATION_TEXT).flatMap((t) =>
+        typeof t === 'function'
+          ? (t as (x: string | string[]) => string)(t === GENERATION_TEXT.withheld ? ['a.pdf', 'b.pdf'] : '2.0')
+          : typeof t === 'string'
+            ? t
+            : Object.values(t),
       ),
-      ...(['CHARGE_UNRESOLVED', 'CHARGE_WAIT', 'CHARGE_UNVERIFIED', 'OUTCOME_UNKNOWN'] as const).map(
-        (c) => CREDIT_ERROR_MESSAGES[c],
-      ),
+      ...(
+        [
+          'CHARGE_UNRESOLVED',
+          'CHARGE_WAIT',
+          'CHARGE_UNVERIFIED',
+          'OUTCOME_UNKNOWN',
+          'REQUEST_KEY_REUSED',
+          'ORGANISATION_DELETED',
+          'RECORD_ARCHIVED',
+          'GENERATION_IN_PROGRESS',
+          'RULES_VERSION_CHANGED',
+          'CREDIT_SETTLING',
+          'CREDIT_SOURCE_CHANGED',
+        ] as const
+      ).map((c) => CREDIT_ERROR_MESSAGES[c]),
     ];
     for (const t of all) {
       expect(findStatusAssertions(t), t).toEqual([]);

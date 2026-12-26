@@ -24,3 +24,7 @@ scripts/n10-perf/guard.mjs
 scripts/n10-perf/analyse.mjs
 tests/integration/db/n10-support.ts
 vitest.config.mts
+# WP3 frozen performance evidence (result FAIL): hash-pinned, must stay byte-identical and is not reformatted.
+docs/reviews/evidence/wp3-perf/raw.json
+docs/reviews/evidence/wp3-perf/result.json
+docs/reviews/evidence/wp3-perf/started.json

@@ -42,6 +42,8 @@ import { snapshotTextIssues, type TextIssue } from './text-check';
 
 export type GenerationOutcome = 'identical' | 'free_minor_revision' | 'free_correction' | 'credit';
 
+export type CreditSource = 'subscription' | 'signup' | 'purchased';
+
 export type GenerationPlan = {
   /** Server-side eligibility (mirrors request_generation, which decides). */
   eligible: boolean;
@@ -66,8 +68,21 @@ export type GenerationPlan = {
   withheldIds: string[];
   /** WP2: earlier attempts of this PIF; null when they could not be read. */
   attempts: Attempts | null;
-  /** The version that already holds exactly this content, generated or not. */
+  /** The generated version with exactly this content; otherwise the failed version that would be tried again. */
   existing: VersionView | null;
+  /** The attempt that is running for this PIF. `joins`: it is for this content and this decision. */
+  active: { version: VersionView | null; joins: boolean } | null;
+  /**
+   * The last attempt for exactly this content ended with a document problem, or is not known: the same
+   * content is not offered again, whatever it would cost.
+   */
+  sameContentBlocked: boolean;
+  /** The failed version with this content that was tried last. */
+  failed: VersionView | null;
+  /** The kind of credit that would be used now; the token carries it to the server. */
+  creditSource: CreditSource | null;
+  /** Why this charge cannot be confirmed; a free correction still can. */
+  noCharge: 'INSUFFICIENT_CREDITS' | 'RULES_VERSION_CHANGED' | null;
   /** Temporary safeguard (./charge-guard.ts): why a charged generation is not offered. */
   chargeBlock: ChargeBlock | null;
 };
@@ -149,7 +164,13 @@ async function previewGeneration(orgId: string, recordId: string, userId: string
     latest_label: string | null;
     existing_generated?: boolean;
     existing_version_id?: string | null;
+    credit_source?: CreditSource | null;
+    active_attempt?: { version_id: string; joins: boolean } | null;
+    failed_version_id?: string | null;
+    paid_rules_versions?: string[];
   };
+  // A database before migration 3930 does not name the credit: nothing is offered or requested.
+  if (p.credit_source === undefined) p.generation_available = false;
   return { ...p, block: await chargeBlock(serviceClient(), orgId, recordId, b.hashes.materialHash, p) };
 }
 
@@ -181,6 +202,9 @@ export async function planGeneration(orgId: string, recordId: string, declaratio
   const b = await buildGenerationInput(serviceClient(), orgId, recordId, declarations);
   const p = await previewGeneration(orgId, recordId, user.id, b);
   const attempts = await loadAttempts(await userClient(), orgId, recordId);
+  const view = (id: string | null | undefined) => attempts?.versions.find((v) => v.id === id) ?? null;
+  const failed = view(p.failed_version_id);
+  const otherRules = (p.paid_rules_versions ?? []).some((v) => v !== MATERIALITY_RULES_VERSION);
   const plan: GenerationPlan = {
     eligible:
       b.problems.length === 0 && b.textIssues.length === 0 && b.documentationStatus === 'documentation_supplied',
@@ -198,7 +222,22 @@ export async function planGeneration(orgId: string, recordId: string, declaratio
     withheld: b.withheld,
     withheldIds: b.withheldIds,
     attempts,
-    existing: attempts?.versions.find((v) => v.id === p.existing_version_id) ?? null,
+    existing: view(p.existing_version_id),
+    active: p.active_attempt
+      ? { version: view(p.active_attempt.version_id), joins: p.active_attempt.joins === true }
+      : null,
+    failed,
+    sameContentBlocked:
+      typeof p.failed_version_id === 'string' &&
+      (!failed || ['integrity', 'document_changed', 'unknown'].includes(failed.state)),
+    creditSource: p.credit_source ?? null,
+    noCharge: !p.credit_required
+      ? null
+      : otherRules
+        ? 'RULES_VERSION_CHANGED'
+        : !p.credit_source
+          ? 'INSUFFICIENT_CREDITS'
+          : null,
     chargeBlock: p.block,
   };
   return plan;
@@ -223,8 +262,9 @@ export async function confirmGeneration(
   if (b.textIssues.length) throw new CreditError('UNSUPPORTED_TEXT');
   // WP2 (temporary, until the database is corrected): checked again from facts read now.
   const { user } = await requireOrgRole(orgId, 'editor');
-  const { block } = await previewGeneration(orgId, recordId, user.id, b);
-  if (block) throw new CreditError(block);
+  const p = await previewGeneration(orgId, recordId, user.id, b);
+  if (!p.generation_available) throw new CreditError('GENERATION_UNAVAILABLE');
+  if (p.block) throw new CreditError(p.block);
   const snapshot: FinalSnapshot = b.snapshot;
   const result = await requestGeneration({
     organisationId: orgId,
@@ -245,6 +285,25 @@ export async function confirmGeneration(
     throw new CreditError('OUTCOME_UNKNOWN');
   }
   if (result.generation_job_id) await wakeWorker();
+  return result;
+}
+
+/**
+ * The first answer to this request key, or null: for a reply that was lost, or the same press sent twice. Reads
+ * only. An answer that cannot be read says nothing about whether the earlier press was accepted.
+ */
+export async function originalRequest(orgId: string, recordId: string, idempotencyKey: string) {
+  const { user } = await requireOrgRole(orgId, 'editor');
+  const { data, error } = await serviceClient().rpc('generation_request_result', {
+    p_org: orgId,
+    p_actor: user.id,
+    p_record: recordId,
+    p_key: idempotencyKey,
+  });
+  if (error) sentRequestError(toCreditError(error.message));
+  const result = data as { version_id: string; generation_job_id: string } | null;
+  // The reply that was lost may have taken the wake-up call with it.
+  if (result) await wakeWorker();
   return result;
 }
 
