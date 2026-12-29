@@ -1,15 +1,16 @@
 # WP3: permanent charging safeguards (migration 3930), implementation report
 
 - **Date:** 25 December 2026
-- **Status:** implemented and tested **locally only**. Committed locally on `work/wp3-charging-safeguards` (owner decision of
-  26 December 2026). Not pushed, not merged, not accepted, not deployed.
+- **Status:** implemented and tested **locally only**. Committed on `work/wp3-charging-safeguards` (owner decision of
+  26 December 2026). Its first version, `feb89f1`, is on GitHub (corrected on 29 December 2026). Not merged, not accepted, not deployed.
 - **Approval:** owner decision "Approved for local implementation only", with C-1 to C-4.
 - **Specification:** `docs/specifications/permanent-charging-safeguards-specification.md`. Sections 1 to 9 describe
   the implementation of **revision 3**. The approved performance changes of **revision 6** came afterwards; they are in
   **section 10**.
 - **Baseline:** `main` at `acd709b7353f9d71a81c01633258df38658a8e8c`, CI run 51766634391.
-- **Performance:** measured once on 25 December 2026. **Result: FAIL**, 43 of 49 rows passed and 6 failed (section 9). That result
-  stays. The changed migration has had a diagnosis only, no acceptance measurement (section 10.6).
+- **Performance:** first measured on 25 December 2026. **Result: FAIL**, 43 of 49 rows passed and 6 failed (section 9). That result
+  stays. Afterwards: official run 1 **FAIL**, nothing was measured; official run 2 **FAIL**, an earlier 3930; official run 3 with the present 3930
+  **PASS, 49 of 49, fragile, accepted by the owner on 29 December 2026** (section 12). That does not accept the migration.
 
 ## 1. What changed
 
@@ -140,7 +141,9 @@ be switched on:
 - accepted jobs that continue after D37 is switched off;
 - staff requeue safeguards, including a second queue job that can stop the queue (T-33);
 - unlimited free retries, and a credit whose period ends during a failure (D30);
-- the failed performance gate of 3930 (D-R3-4: FAIL, section 9), a CI run, owner acceptance and removal of the WP2 check;
+- performance of 3930: the first measurement failed (D-R3-4: FAIL, section 9). The owner accepted the fragile PASS of official run 3 on
+  29 December 2026 for one commit only (section 12). **For the risk of A1 the owner's conditions of section 11.4a are open;**
+- a CI run, owner acceptance of 3930 and removal of the WP2 check;
 - CPSR selection, very large PIFs, N10, D13, D36, G11 and legal review.
 
 ## 8. Boundaries
@@ -363,13 +366,13 @@ That is six plans per connection. One plan costs about 0.2 to 0.3 ms, about ten 
 - All release blockers of section 7. None is closed.
 
 D37, `credit_rollover`, `signup_credits` and `plan_changes` are off. No hosted system, live Stripe or AI service was used.
-That 3930 is absent from every hosted database still needs your confirmation: it was never pushed, but I
-have no permission to look.
+That 3930 is absent from every hosted database still needs your confirmation. Section 11.1 has the check of 27 December 2026. The text here first said that
+3930 was never pushed; that was wrong, `feb89f1` is on GitHub (corrected on 29 December 2026).
 
 ## 11. Options A and B: less work under the credit lock
 
 **27 December 2026. Owner decision: approved together, conditionally, for local implementation and tests.** Committed locally with the freeze for
-official Run 3 (owner decision of 27 December 2026). Not pushed, not accepted, **no official measurement**. The three official results stay: 43 of 49 (FAIL), 0 of 49 measured (FAIL), 48 of 49 (FAIL).
+official Run 3 (owner decision of 27 December 2026). That version was not pushed then, and is not accepted. On that date there was **no official measurement** of it; run 3 followed (section 12). The three earlier official results stay: 43 of 49 (FAIL), 0 of 49 measured (FAIL), 48 of 49 (FAIL).
 Specification: `docs/specifications/wp3-same-organisation-concurrency-performance-specification.md`, revision 2.
 
 ### 11.1 Is 3930 in a hosted database?
@@ -466,7 +469,46 @@ If the exception stops occurring, its test fails on purpose, so that the excepti
 ### 11.4a Not covered: the document query of A1
 
 **This stays a separate, open performance risk.** After strong growth, a reviewer saw this query planned 36 times and then no more. With an old
-full-read plan and 60,000 new rows, single readings were 16 to 33 ms **under the credit lock**, until the statistics were renewed. No decision has been taken on it.
+full-read plan and 60,000 new rows, single readings were 16 to 33 ms **under the credit lock**, until the statistics were renewed.
+
+**Both functions with this weakness**
+
+| Function | Single readings, about 60,000 documents |
+|---|---|
+| `app.generation_ineligibility` (the query of A1) | 33 ms with 1 id, 16 ms with 120 ids |
+| `app.current_cpsr` | 70 ms |
+
+- **These were constructed cases:** the plan was made with about 20 documents, automatic maintenance was off, and the rows were added at once. After `analyze` an index was used
+  again. That it happens with normal growth has not been shown.
+- **Only time is affected.** The answers stay right; charging, balances and isolation do not depend on the plan. The credit lock holds one organisation, so its own
+  requests wait.
+
+**Owner direction, 29 December 2026: Option A.** The residual performance risk of **both** functions may be accepted, subject to:
+
+1. both queries being named (done here);
+2. monitoring and alerts implemented and validated on staging before D37 is switched on (**open**);
+3. documented criteria for returning to Option B, a correction (below);
+4. the proposed thresholds calibrated on staging (**open**);
+5. a separate owner decision before hosted deployment or D37 (**open**).
+
+The direction does not accept migration 3930 and authorises no change to it.
+
+**Proposed thresholds, not calibrated**
+
+| Metric | Warning | Critical |
+|---|---|---|
+| `pif_documents`: changes since the last statistics | Over 20 % of the rows and over 500, for 10 minutes | Over 50 % and over 5,000, for 10 minutes |
+| Full reads of `pif_documents` above 5,000 rows | Repeated rise within 15 minutes | Rise continues 15 minutes after `analyze` |
+| `request_generation`, p95 over 15 minutes, at least 20 requests | 50 % above the staging value | Twice the staging value and over 250 ms |
+| Longest wait for a credit lock | Over 250 ms | Over 1 second, or a request ends with a timeout |
+| Automatic maintenance | — | Off for the database or the table |
+
+**Escalation**
+
+- Warning: look within one working day, run `analyze public.pif_documents`, record the numbers.
+- Critical: the same at once. If times do not recover within 15 minutes, the owner decides whether to switch new generation off.
+- **Return to Option B** after two critical events in 30 days, after one failed customer request with this cause, or before `pif_documents` reaches 50,000 rows.
+- Always run `analyze` after a restore, a bulk import or a migration that fills tables.
 
 ### 11.4b Extension of the exception: connections opened after the growth
 
@@ -499,7 +541,7 @@ Only the time saved by B2 is lost.
 - Every other function. `app.entitled_subscription` keeps its plan in all these cases.
 - Every case in which `app.refresh_allowance_cache` keeps its plan: evenly spread periods, statistics renewed before the next use, few calls before the renewal,
   and connections opened after it.
-- The document query of A1 (section 11.4a), which stays **open**.
+- The document query of A1 (section 11.4a), which has its own conditions.
 
 The owner's conditions of 11.4 apply here too: nothing about charging, balances, isolation, integrity or rollback changes, and no plan setting is
 forced. Migration 3930 and its rollback were not changed for either decision.
@@ -524,9 +566,54 @@ forced. Migration 3930 and its rollback were not changed for either decision.
 
 ### 11.6 What is still needed
 
-- The owner's acceptance of this implementation. Sections 11.4 and 11.4b are decided; section 11.4a is open.
-- The freeze is authorised (owner decision of 27 December 2026): frozen for official Run 3, not approved to execute, not run, not accepted for production.
-- Separate approval for any official measurement and for a push.
+- The owner's acceptance of this implementation. Sections 11.4 and 11.4b are decided; section 11.4a has open conditions.
+- Done: the freeze (owner decision of 27 December 2026) and official run 3, whose PASS the owner accepted on 29 December 2026 (section 12).
+- Separate approval for a push.
 - All release blockers of section 7. None is closed.
 
-D37, `credit_rollover`, `signup_credits` and `plan_changes` are off. The saving is an estimate until it is measured.
+D37, `credit_rollover`, `signup_credits` and `plan_changes` are off. The saving was an estimate until run 3 measured the whole of 3930 (section 12); the share of A and B alone was not measured officially.
+
+## 12. Official run 3: PASS, 49 of 49, fragile, accepted by the owner
+
+**Owner decision, 29 December 2026:** official run 3 is accepted as **PASS, 49 of 49, despite its fragile classification.** The decision applies only to
+the frozen implementation named here. **It does not accept migration 3930, a hosted deployment or production.**
+
+| Item | Value |
+|---|---|
+| Accepted commit | `a5f2c76b664a2cc0d4b76f240665ea7138ca993e` |
+| Migration 3930, SHA-256 | `db5a03eafe1a609f0cbbf5419c21aca49424e27f09f20f64d27b6ae74d02be08` |
+| Protocol, SHA-256 | `5e9a5e54dd976091830a1f513e3372f1aaef7ecdb5deeab1993415456dcd061a` |
+| Official attempts | One; 27 December 2026, 22:53 UTC. Official result closed on 28 December 2026, 00:32 UTC; supplementary cases ended at 01:02 UTC |
+| Rows within the limits | 49 of 49; 141,720 samples, none removed |
+| Charging correctness checks | 20 of 20 passed |
+| Eight simultaneous requests of one organisation, p95 | 29.570 to 30.489 ms: **+0.919 ms, +3.1 %** |
+| `SHA256SUMS` of the evidence, SHA-256 | `25e36e5fe0aea1653184f7be69d0e7d6a20fc3a25ecc92b70d0230a3cc1baf3c` |
+| `result.json`, SHA-256 | `1abe56f7a8405718695d216a20d0047f3e788e681fba37047539e6529962c7e9` |
+
+**Why it is fragile.** In three of 148 short groups of blocks only the “before” side was unusually slow, which makes a pass easier: round 1, expiry, eight
+sessions; round 3, long history, one session; round 4, generation, eight sessions. In eight other groups only the “after” side was slow. No row depends on
+one or two rounds.
+
+**Sensitivity analysis,** outside the protocol and without effect on the result: the 13 affected rows were calculated again without these three groups,
+and with the slow “before” times reduced to their usual level. All 13 stayed within the limits, at most +0.63 ms and +7.8 %.
+
+**What the result does not say**
+
+- It is one measurement on one local computer, not an unconditional performance guarantee.
+- The same-organisation row varies between rounds (-3.4 to +2.1 ms). Its median rose by 2.15 ms and its p99 by 5.13 ms; the protocol has no limit for these.
+- **The risk of A1 and of `app.current_cpsr` (section 11.4a) is not covered.**
+- OPT-7a and option B also make older queries faster, which offsets part of the cost of 3930.
+
+**All official results, kept as audit history**
+
+| Measurement | Result |
+|---|---|
+| First measurement | **FAIL**, 43 of 49 |
+| Run 1 | **FAIL**, 0 of 49 measured, because of a defect of the instrument |
+| Run 2 | **FAIL**, 48 of 49, with an earlier 3930 |
+| Run 3 | **PASS**, 49 of 49, fragile, accepted by the owner |
+
+The raw evidence of runs 1, 2 and 3 is private. The folder of run 1 that the frozen protocol names is not published, because it holds a server log and settings; its
+checksum is in the protocol. Commit `a5f2c76` is kept privately for the same reason. Whether this acceptance also applies to a published commit without these files is a separate
+owner decision, not taken here. The status line of the frozen protocol (“not run”) describes the day of the freeze and is
+not changed. D37, `credit_rollover`, `signup_credits` and `plan_changes` stay off, and the WP2 check stays on.
