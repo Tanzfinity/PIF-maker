@@ -12,7 +12,7 @@ Background: `docs/architecture/overview.md` ("Background jobs"), the decisions D
 
 | Trigger | What it does |
 |---|---|
-| Dispatch after enqueue | `dispatchWorker()` calls `/api/jobs/run` once (generation, uploads, dashboard actions). |
+| Dispatch after enqueue | `dispatchWorker()` calls `/api/jobs/run` once (generation, uploads, dashboard actions). On a protected preview deployment see `staging-background-work.md`. |
 | Every claim | `claim_jobs` first tries to reap up to 10 expired leases (flag `inline_reap`), so an ordinary drain normally recovers abandoned work without the cron. See 'When one job cannot be recovered' below. |
 | Cron tick (`*/5`, `/api/cron/tick`) | Reaps leases, sweeps expired reservations, plans the daily billing and integrity jobs, re-queues uploads waiting for a scanner, drains, and reads queue health. |
 
