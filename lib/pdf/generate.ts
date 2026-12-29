@@ -34,10 +34,11 @@ type VersionRow = {
   charge_type: string;
   material_changes: unknown[];
   created_at: string;
+  generated_at: string | null;
 };
 
 const VERSION_COLUMNS =
-  'id, pif_record_id, major_no, minor_no, snapshot, content_hash, material_hash, materiality_rules_version, charge_type, material_changes, created_at';
+  'id, pif_record_id, major_no, minor_no, snapshot, content_hash, material_hash, materiality_rules_version, charge_type, material_changes, created_at, generated_at';
 
 export async function loadVersion(db: SupabaseClient, versionId: string): Promise<VersionRow> {
   const { data, error } = await db.from('pif_versions').select(VERSION_COLUMNS).eq('id', versionId).maybeSingle();
@@ -50,14 +51,15 @@ export async function loadVersion(db: SupabaseClient, versionId: string): Promis
   return v;
 }
 
+/** The revision history printed in the PDF: only versions that were generated. A failed one is not a revision. */
 export async function versionHistory(db: SupabaseClient, v: VersionRow): Promise<RenderMeta['history']> {
-  const { data, error } = await db
+  let q = db
     .from('pif_versions')
     .select('major_no, minor_no, charge_type, created_at, material_changes')
-    .eq('pif_record_id', v.pif_record_id)
-    .lte('created_at', v.created_at)
-    .order('major_no')
-    .order('minor_no');
+    .eq('pif_record_id', v.pif_record_id);
+  // A new copy lists what had been generated when its version was; a first PDF, all that has been, and itself.
+  q = v.generated_at ? q.lte('generated_at', v.generated_at) : q.or(`generated_at.not.is.null,id.eq.${v.id}`);
+  const { data, error } = await q.order('major_no').order('minor_no');
   if (error) throw new JobError('LOAD_FAILED', 'could not load version history');
   return (data ?? []).map((x) => ({
     label: `${x.major_no}.${x.minor_no}`,

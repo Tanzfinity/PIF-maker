@@ -247,7 +247,7 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
   const can: Can = {
     edit,
     retry: edit && available === true && attempts?.complete === true,
-    copy: canEdit && available === true,
+    copy: edit && available === true,
   };
   // Whether an old document problem still needs attention: read only where it is said.
   let withheld: Withheld = null;
@@ -335,7 +335,13 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
                 <dd>{CHARGE[v.charge_type] ?? v.charge_type}</dd>
               </div>
             </dl>
-            <VersionStatus v={v} recordId={recordId} can={can} withheld={withheld} />
+            <VersionStatus
+              v={v}
+              recordId={recordId}
+              // A failed version that another decision has followed is history: only the last attempt is reviewed again.
+              can={{ ...can, retry: can.retry && v.id === attempts?.latest?.id }}
+              withheld={withheld}
+            />
             <Copies label={v.label} pdfs={pdfs.filter((d) => d.pif_version_id === v.id)} exports={files.exports} />
             {v.generated_at && can.copy && (
               <ActionForm action={rerenderPif} className="mt-3 flex items-center gap-3" testId={`rerender-${v.id}`}>

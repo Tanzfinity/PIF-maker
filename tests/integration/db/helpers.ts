@@ -302,24 +302,28 @@ export async function preview(
   );
 }
 
-export async function requestGen(
+export type RequestOptions = {
+  changes?: ChangeItem[];
+  confirm?: boolean;
+  token?: string;
+  key?: string;
+  docs?: string[];
+  /** Leave out the current CPSR (it is added to `docs` by default). */
+  withoutCpsr?: boolean;
+  /** Skip the completeness check the application runs before each request. */
+  skipCompleteness?: boolean;
+  snapshot?: Record<string, unknown>;
+  /** Version of the materiality rules (default: the current one). */
+  rules?: string;
+};
+/** The arguments of public.request_generation, after what the application does before it. */
+export async function requestArgs(
   u: TestUser,
   recordId: string,
   content: string,
   material: string,
-  opts: {
-    changes?: ChangeItem[];
-    confirm?: boolean;
-    token?: string;
-    key?: string;
-    docs?: string[];
-    /** Leave out the current CPSR (it is added to `docs` by default). */
-    withoutCpsr?: boolean;
-    /** Skip the completeness check the application runs before each request. */
-    skipCompleteness?: boolean;
-    snapshot?: Record<string, unknown>;
-  } = {},
-) {
+  opts: RequestOptions = {},
+): Promise<unknown[]> {
   const changes = opts.changes ?? [];
   const token = opts.token ?? (await preview(u, recordId, content, material, changes)).token;
   let cpsr = opts.withoutCpsr ? null : await currentCpsrId(recordId);
@@ -333,20 +337,23 @@ export async function requestGen(
     await markSupplied(u.orgId, recordId, r.cpsr_status === 'uploaded_declared_signed');
   }
   const snapshot = opts.snapshot ?? (await snapshotFor(recordId, { content, material }, docs));
-  return svc<Record<string, string | boolean | null>>('request_generation', [
+  return [
     u.orgId,
     u.userId,
     recordId,
     JSON.stringify(snapshot),
     hash(content),
     hash(material),
-    'materiality-v1',
+    opts.rules ?? 'materiality-v1',
     JSON.stringify(changes),
     docs,
     token,
     opts.confirm ?? true,
     opts.key ?? `gen_${randomUUID()}`,
-  ]);
+  ];
+}
+export async function requestGen(...args: Parameters<typeof requestArgs>) {
+  return svc<Record<string, string | boolean | null>>('request_generation', await requestArgs(...args));
 }
 
 /**

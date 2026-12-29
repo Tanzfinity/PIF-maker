@@ -4,6 +4,7 @@
  * needed, and asks for explicit confirmation before anything is reserved. The decision is the
  * database's (preview_generation now, request_generation on submit), never the browser's.
  */
+import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { unstable_rethrow } from 'next/navigation';
 import { generatePif } from '@/app/(dashboard)/dashboard/_actions/generation';
@@ -125,11 +126,19 @@ function Unreadable({ incomplete = false }: { incomplete?: boolean }) {
   );
 }
 
-/** Temporary safeguard (lib/pif/charge-guard.ts): the server refuses the same request too. */
+/** Why a charge is not offered. The server refuses the same request too. */
 function ChargeBlocked({ code }: { code: keyof typeof CREDIT_ERROR_MESSAGES }) {
   return (
     <p className="mt-4 text-sm font-medium" data-testid="generation-charge-block">
       {CREDIT_ERROR_MESSAGES[code]}
+      {code === 'INSUFFICIENT_CREDITS' && (
+        <>
+          {' '}
+          <Link className="underline" href="/dashboard/credits">
+            Credits and Subscription
+          </Link>
+        </>
+      )}
     </p>
   );
 }
@@ -138,79 +147,45 @@ function PlanFields({ recordId, plan }: { recordId: string; plan: GenerationPlan
   return (
     <>
       <input type="hidden" name="record_id" value={recordId} />
+      {/* New for each review: the same press sent twice is one request (lib/pif/request-key.ts). */}
+      <input type="hidden" name="form_key" value={randomUUID()} />
       <input type="hidden" name="token" value={plan.token} />
-      <input type="hidden" name="items_key" value={[...plan.items.map((i) => i.key)].sort().join('\n')} />
-      <input type="hidden" name="credit_required" value={String(plan.creditRequired)} />
+      <input type="hidden" name="items_key" value={[...plan.items.map((i) => i.key)].sort().join(',')} />
+      {/* Without a charge to confirm, the server answers why it cannot be generated. */}
+      <input
+        type="hidden"
+        name="credit_required"
+        value={String(plan.creditRequired && plan.noCharge !== 'RULES_VERSION_CHANGED')}
+      />
     </>
   );
 }
 
-/** This exact content already has a version: generated, being generated, or to be tried again. */
+/** This exact content already has a generated version: nothing new is made. */
 function SameContent({ recordId, plan }: { recordId: string; plan: GenerationPlan }) {
   const v = plan.existing;
   if (!v) return <Unreadable incomplete={plan.attempts?.complete === false} />;
-  // The history could not be read to its end: said in every state, and nothing is tried again on part of it.
-  const incomplete = plan.attempts?.complete ? null : <Unreadable incomplete />;
-  if (plan.existingGenerated || v.state === 'completed') {
-    // Three facts, kept apart: a problem now, the copy that exists, and whether a new one can be made.
-    const latest = plan.attempts?.latest;
-    const problem = plan.withheld.length > 0 || (latest !== undefined && latest.state !== 'completed');
-    return (
-      <>
-        {incomplete}
-        <AttemptNotice attempt={latest} recordId={recordId} withheldIds={plan.withheldIds} />
-        <p className="mt-4 text-sm" data-testid="generation-identical">
-          {GENERATION_TEXT.alreadyGenerated(v.label)}{' '}
-          {v.file === 'available' ? '' : `${GENERATION_TEXT.notDownloadable} `}
-          <Link className="underline" href={`/dashboard/pifs/${recordId}/versions`}>
-            {v.file === 'available' ? 'Download it' : 'Versions and downloads'}
-          </Link>
-          .
-        </p>
-        {problem && (
-          <p className="mt-2 text-sm" data-testid="generation-same-content">
-            {GENERATION_TEXT.sameContent}
-          </p>
-        )}
-      </>
-    );
-  }
-  const notice = (
-    <>
-      <AttemptNotice attempt={v} recordId={recordId} withheldIds={plan.withheldIds} />
-      {incomplete}
-    </>
-  );
-  // Running, a document problem (the same content cannot succeed) or not known: no button.
-  if (incomplete || (v.state !== 'technical' && v.state !== 'cancelled')) return notice;
-  // A charged version that needs no credit still has one held for the earlier attempt.
-  const block = plan.chargeBlock ?? (v.charge_type === 'credit' && !plan.creditRequired ? 'CHARGE_UNVERIFIED' : null);
-  if (block) {
-    return (
-      <>
-        {notice}
-        <ChargeBlocked code={block} />
-      </>
-    );
-  }
+  // Three facts, kept apart: a problem now, the copy that exists, and whether a new one can be made.
+  const latest = plan.attempts?.latest;
+  const problem = plan.withheld.length > 0 || (latest !== undefined && latest.state !== 'completed');
   return (
     <>
-      {notice}
-      <ActionForm action={generatePif} className="mt-4 flex flex-col gap-4" testId="retry-form">
-        <PlanFields recordId={recordId} plan={plan} />
-        <p className="text-sm font-medium" data-testid="generation-outcome">
-          {plan.creditRequired ? GENERATION_TEXT.retryCredit(v.label) : GENERATION_TEXT.retryFree(v.label)}
+      {/* The history could not be read to its end: said in every state. */}
+      {plan.attempts?.complete ? null : <Unreadable incomplete />}
+      <AttemptNotice attempt={latest} recordId={recordId} withheldIds={plan.withheldIds} />
+      <p className="mt-4 text-sm" data-testid="generation-identical">
+        {GENERATION_TEXT.alreadyGenerated(v.label)}{' '}
+        {v.file === 'available' ? '' : `${GENERATION_TEXT.notDownloadable} `}
+        <Link className="underline" href={`/dashboard/pifs/${recordId}/versions`}>
+          {v.file === 'available' ? 'Download it' : 'Versions and downloads'}
+        </Link>
+        .
+      </p>
+      {problem && (
+        <p className="mt-2 text-sm" data-testid="generation-same-content">
+          {GENERATION_TEXT.sameContent}
         </p>
-        {plan.creditRequired && (
-          <label className="flex items-start gap-2 text-sm font-medium" data-testid="confirm-charge">
-            <input type="checkbox" name="confirm_charge" className="mt-1" />
-            <span>{GENERATION_TEXT.confirmRetry(v.label)}</span>
-          </label>
-        )}
-        <div>
-          <Button>{plan.creditRequired ? 'Try again (1 credit)' : 'Try again (no credit)'}</Button>
-        </div>
-      </ActionForm>
+      )}
     </>
   );
 }
@@ -306,11 +281,44 @@ function GenerateCardBody({ recordId, canEdit, archived, plan }: CardProps & { p
       </div>
     );
   }
-  if (plan.outcome === 'identical') {
+  // The attempts are read after the decision, so a version may have been generated in between.
+  if (plan.outcome === 'identical' || plan.existing?.state === 'completed') {
     return <SameContent recordId={recordId} plan={plan} />;
   }
-  // A charge is not offered without showing what happened to earlier attempts.
-  if (!plan.attempts?.complete && plan.creditRequired) return latest;
+  if (plan.active) {
+    const { version, joins } = plan.active;
+    return (
+      <>
+        {version?.state === 'completed' ? (
+          <p className="mt-4 text-sm" data-testid="generation-attempt">
+            {attemptText(version)}{' '}
+            <Link className="underline" href={`/dashboard/pifs/${recordId}/versions`}>
+              Versions and downloads
+            </Link>
+          </p>
+        ) : version ? (
+          <AttemptNotice attempt={version} recordId={recordId} withheldIds={plan.withheldIds} />
+        ) : null}
+        {(!version || !plan.attempts?.complete) && <Unreadable incomplete={plan.attempts !== null} />}
+        {!joins && (
+          <p className="mt-4 text-sm font-medium" data-testid="generation-charge-block">
+            {GENERATION_TEXT.wait}
+          </p>
+        )}
+      </>
+    );
+  }
+  // The same content failed because of a document, or how it failed is not known: it is not offered again.
+  const blocked = plan.sameContentBlocked || plan.failed?.state === 'running';
+  // Neither a charge nor another try is offered without showing what happened to earlier attempts.
+  if (blocked || (!plan.attempts?.complete && (plan.creditRequired || plan.failed))) {
+    return (
+      <>
+        {!plan.attempts?.complete && latest}
+        <AttemptNotice attempt={plan.failed} recordId={recordId} withheldIds={plan.withheldIds} />
+      </>
+    );
+  }
   if (plan.chargeBlock) {
     return (
       <>
@@ -321,14 +329,34 @@ function GenerateCardBody({ recordId, canEdit, archived, plan }: CardProps & { p
   }
 
   const material = plan.items.filter((i) => i.classification === 'material_change');
+  // Without a charge to confirm, only a correction can be requested.
+  if (plan.noCharge && !material.length) {
+    return (
+      <>
+        {latest}
+        <ChargeBlocked code={plan.noCharge} />
+      </>
+    );
+  }
+  const retry = plan.existing;
   return (
     <>
       {latest}
-      <ActionForm action={generatePif} className="mt-4 flex flex-col gap-4" testId="generate-form">
+      <ActionForm
+        action={generatePif}
+        className="mt-4 flex flex-col gap-4"
+        testId={retry ? 'retry-form' : 'generate-form'}
+      >
         <PlanFields recordId={recordId} plan={plan} />
-        <p className="text-sm font-medium" data-testid="generation-outcome">
-          {OUTCOME_TEXT[plan.outcome]}
-        </p>
+        {!plan.noCharge && (
+          <p className="text-sm font-medium" data-testid="generation-outcome">
+            {!retry
+              ? OUTCOME_TEXT[plan.outcome]
+              : plan.creditRequired
+                ? GENERATION_TEXT.retryCredit(retry.label)
+                : GENERATION_TEXT.retryFree(retry.label)}
+          </p>
+        )}
         <p className="text-sm text-muted">
           The PIF will include {plural(plan.documentCount, 'document', 'documents')} by reference. The CPSR
           {plan.cpsrFilename ? ` (“${plan.cpsrFilename}”)` : ''} is never changed or merged: it is listed in the PIF and
@@ -374,12 +402,19 @@ function GenerateCardBody({ recordId, canEdit, archived, plan }: CardProps & { p
             </ul>
           </div>
         )}
-        {plan.creditRequired && (
-          <label className="flex items-start gap-2 text-sm font-medium" data-testid="confirm-charge">
+        {plan.noCharge && (
+          <>
+            <ChargeBlocked code={plan.noCharge} />
+            <p className="text-sm">{GENERATION_TEXT.correctionOnly}</p>
+          </>
+        )}
+        {plan.creditRequired && plan.creditSource && !plan.noCharge && (
+          <label key={plan.token} className="flex items-start gap-2 text-sm font-medium" data-testid="confirm-charge">
             <input type="checkbox" name="confirm_charge" className="mt-1" />
             <span>
-              I confirm that generating this new version uses 1 PIF credit
-              {material.length ? ` because of the ${material.length} change(s) listed above` : ''}. The credit is only
+              I confirm that generating {retry ? `version ${retry.label}` : 'this new version'} uses 1 PIF credit
+              {material.length ? ` because of the ${material.length} change(s) listed above` : ''}.{' '}
+              <span data-testid="credit-source">{GENERATION_TEXT.source[plan.creditSource]}</span> The credit is only
               used if the PDF is generated successfully.
             </span>
           </label>
@@ -389,7 +424,9 @@ function GenerateCardBody({ recordId, canEdit, archived, plan }: CardProps & { p
           approval or a confirmation of legal compliance. {PLATFORM_DISCLAIMER}
         </p>
         <div>
-          <Button>{plan.creditRequired ? 'Generate PIF (1 credit)' : 'Generate PIF (no credit)'}</Button>
+          <Button>
+            {`${retry ? 'Try again' : 'Generate PIF'} ${plan.creditRequired && !plan.noCharge ? '(1 credit)' : '(no credit)'}`}
+          </Button>
         </div>
       </ActionForm>
     </>

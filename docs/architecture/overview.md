@@ -236,8 +236,8 @@ transition. The reservation sweeper (run from the tick) is a second safety net.
 
 **Admin inspection and retry:** the Platform Admin Console is *planned* (a pre-launch milestone).
 Until then operators use the same database operations it will call: `job_queue_health` to inspect,
-`requeue_job` to retry (resets attempts; for PIF generation re-holds the one credit the customer
-already confirmed, under the normal rules) and `cancel_job`. Both require a platform admin, a
+`requeue_job` to retry (resets attempts; since migration 3930 a PIF generation
+whose credit was returned is refused: the customer confirms again) and `cancel_job`. Both require a platform admin, a
 reason, and write an audit row naming the job. Procedures: `docs/operations/jobs.md`. Dead jobs
 appear in `job_queue_health` and the tick's log warnings; no paid alerting yet (D47).
 

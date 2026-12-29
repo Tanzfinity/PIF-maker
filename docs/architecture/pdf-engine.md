@@ -275,7 +275,10 @@ or automatic corrections are free; re-renders of a generated version are free (s
 existing daily fair-use limit); downloads and export packages are always free; a technical failure
 releases the reservation. Credits are consumed only in `commit_generation`.
 
-**Known defect, blocked in the application only (WP2, 2026-12-24).** The database can ask for a second credit for product details already paid for: when content that failed is requested after another version was generated, or while another version is still being generated (even for a spelling correction). `lib/pif/charge-guard.ts` refuses both, in the plan and on the server, and refuses when it cannot check. This is **not a database correction** and must not be the permanent production safeguard. Correcting `app.classify_generation` needs its own specification, approval and migration. Details: `docs/specifications/reliable-autosave-and-generation-retry-specification.md` §4.7.
+**Known defect of the merged database (WP2, 2026-12-24); corrected by migration 3930 (WP3), which is implemented locally and not yet accepted, merged or applied to a hosted database.** Before 3930, the database can ask for a second credit for product details already paid for: when content that failed is requested after another version was generated, or while another version is still being generated (even for a spelling correction). `lib/pif/charge-guard.ts` refuses both, in the plan and on the server, and refuses when it cannot check. This check is **not a database correction** and must not be the permanent production safeguard. Migration 3930 corrects `app.classify_generation` and adds database rules (`docs/billing/credit-engine.md` §6); the application check stays on as a second barrier. Details: `docs/specifications/reliable-autosave-and-generation-retry-specification.md` §4.7.
+
+**Version history in the PDF.** Section 11 lists only versions that have a PDF, and the version being made. A copy of an
+older version lists what was generated up to that version, never a later one.
 
 ## 8. Code map
 
@@ -286,7 +289,7 @@ releases the reservation. Credits are consumed only in `commit_generation`.
 | Template and render | `lib/pdf/html.ts`, `lib/pdf/template.ts`, `lib/pdf/render.ts`, `lib/pdf/conformance.ts`, `templates/pif/fonts/`, `templates/pif/icc/` |
 | Writing systems (D44) | `lib/validation/writing-systems.ts`, `lib/validation/writing-systems-data.ts` (generated), `lib/validation/pif-text.ts`, `lib/pif/text-check.ts`, `scripts/writing-systems-data.*`, `scripts/fonts-unique-glyphs.py` |
 | Jobs | `lib/pdf/generate.ts`, `lib/pdf/package.ts`, `lib/pdf/jobs.ts`, `lib/jobs/handlers.ts` |
-| Database | `supabase/migrations/20261215001900_pdf_engine.sql` |
+| Database | `supabase/migrations/20261215001900_pdf_engine.sql`, `supabase/migrations/20261225003930_generation_charging.sql` |
 | UI | step 7, `app/(dashboard)/dashboard/pifs/[recordId]/versions/page.tsx`, PIF Library |
 | Tests | `tests/unit/pdf.test.ts`, `tests/unit/pdf-conformance.test.ts`, `tests/unit/writing-systems.test.ts`, `tests/integration/pdf/*` (incl. `conformance.test.ts`, `golden.test.ts`), `tests/golden/pdf/`, `tests/integration/db/pdf-engine.test.ts`, `tests/e2e/generation.spec.ts` |
 | Fixtures | `tests/fixtures/pif/` (fictional; `make-fixtures.mjs` regenerates the signed sample CPSR with a throwaway certificate) |

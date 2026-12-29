@@ -18,6 +18,14 @@ export const CREDIT_ERROR_CODES = [
   'NOT_AVAILABLE',
   'INTEGRITY_FAILED',
   'EXPORT_TOO_LARGE',
+  // Migration 3930.
+  'REQUEST_KEY_REUSED',
+  'ORGANISATION_DELETED',
+  'RECORD_ARCHIVED',
+  'GENERATION_IN_PROGRESS',
+  'RULES_VERSION_CHANGED',
+  'CREDIT_SETTLING',
+  'CREDIT_SOURCE_CHANGED',
 ] as const;
 
 /**
@@ -66,13 +74,26 @@ export const CREDIT_ERROR_MESSAGES: Record<CreditErrorCode, string> = {
   STALE_LEASE: 'The job was taken over by another worker.',
   REASON_REQUIRED: 'A reason is required.',
   NOT_ELIGIBLE:
-    'This PIF cannot be generated as a final PIF yet: required information or documents are missing, the CPSR declaration is not confirmed, or the record changed. Nothing was charged.',
+    'This PIF cannot be generated as a final PIF yet: required information or documents are missing, the CPSR declaration is not confirmed, or the record changed. This request did not use a credit.',
   NOT_AVAILABLE: 'This file is not available yet. Please try again in a moment.',
   INTEGRITY_FAILED:
     'A stored file no longer matches its recorded fingerprint, so it was not provided. Our team has been alerted.',
   EXPORT_TOO_LARGE: 'This package is larger than the current package size limit. Please contact support.',
+  REQUEST_KEY_REUSED:
+    'This request was already used for something else, so nothing was started. Please reload this page and review the PIF again.',
+  ORGANISATION_DELETED:
+    'This organisation was deleted, so nothing new can be generated. This request did not use a credit.',
+  RECORD_ARCHIVED: 'This PIF is archived, so nothing new can be generated. This request did not use a credit.',
+  GENERATION_IN_PROGRESS:
+    'Another version of this PIF is being generated. Please wait until it has finished, then review this PIF again. This request did not use a credit.',
+  RULES_VERSION_CHANGED:
+    'The rules that decide which changes use a credit were updated after an earlier version of this PIF. To avoid charging you by mistake, a paid version cannot be generated at the moment. This request did not use a credit.',
+  CREDIT_SETTLING:
+    'The credit of the last attempt has not been returned yet. Please try again in about an hour. This request did not use a credit.',
+  CREDIT_SOURCE_CHANGED:
+    'A different kind of credit would be used now than the one shown, so this request was not started and did not use a credit. Please review and confirm again.',
   UNSUPPORTED_TEXT:
-    'Some saved text contains characters a PIF cannot print. Please correct the fields listed on the Review and Generate step. Nothing was charged.',
+    'Some saved text contains characters a PIF cannot print. Please correct the fields listed on the Review and Generate step. This request did not use a credit.',
   CHARGE_UNRESOLVED:
     'PIF Studio cannot work out reliably whether generating this content should use a credit, because another version of this PIF was generated after this content was first tried. To avoid charging you by mistake, it cannot be generated at the moment. No credit has been reserved for this request.',
   CHARGE_WAIT:

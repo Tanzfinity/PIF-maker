@@ -247,7 +247,7 @@ describe('credits', { timeout: 60_000 }, () => {
     await assertJobInvariants([g.u.orgId]);
 
     const again = await requestGen(g.u, g.recordId, g.content, g.material);
-    expect(again).toMatchObject({ outcome: 'identical', charged: true });
+    expect(again).toMatchObject({ outcome: 'credit', charged: true });
     expect(await balance(g.u.orgId)).toMatchObject({ purchased_available: 0, purchased_held: 1 });
     await runGeneration(again.generation_job_id as string);
     expect(await balance(g.u.orgId)).toMatchObject({ purchased_available: 0, purchased_held: 0 });
@@ -271,7 +271,7 @@ describe('credits', { timeout: 60_000 }, () => {
     expect(await genStatus(g.genId)).toBe('dead');
     await assertJobInvariants([g.u.orgId]);
     const again = await requestGen(g.u, g.recordId, g.content, g.material);
-    expect(again).toMatchObject({ outcome: 'identical', charged: false });
+    expect(again).toMatchObject({ outcome: 'free_minor_revision', charged: false });
     expect(again.generation_job_id).not.toBe(g.genId);
     await runGeneration(again.generation_job_id as string);
     await assertJobInvariants([g.u.orgId]);

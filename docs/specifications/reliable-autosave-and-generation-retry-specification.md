@@ -1,6 +1,12 @@
 # Reliable autosave and generation retry: specification
 
-**Status:** WP1 approved with conditions by the owner on 24 December 2026, for local implementation and testing only (section 13). WP2 approved with five decisions and one temporary safeguard on 24 December 2026, for local implementation and testing only (section 14). WP2 is in [draft pull request Tanzfinity/PIF-maker#17](https://github.com/Tanzfinity/PIF-maker/pull/17): commit `7fa9bda`, corrected after its independent review in `40e6d84` (section 15). It is not merged and not accepted. The corrections after its final review are recorded in section 16.
+**Status, 25 December 2026:**
+
+- **WP1 — Reliable Autosave:** PR #16 merged into main as f823b15. Automated post-merge CI passed. Manual cross-browser, mobile, network-interruption and accessibility acceptance remains outstanding. Merged implementation; not formally accepted for production.
+- **WP2 — Generation Retry:** PR #17 merged into main as dcdb7e1. Post-merge CI passed. Merged implementation accepted. Production generation remains disabled pending WP3 and other release blockers.
+
+**History:** both were approved by the owner on 24 December 2026 for local implementation and testing (sections 13 and 14). The corrections after the reviews of WP2 are in sections 15 to 17. Statements in the later sections describe the state on their own date.
+
 **Packages:** WP1 reliable autosave; WP2 generation retry and honest status. Each is reviewed, merged and reverted on its own.
 **Authority:** owner authorisation of 23 December 2026, for this specification only.
 **Code read:** `main` at `99b85b57a8d6cce2c0ab8dfb1c403787d42dabc1`. Nothing was run. Every statement about behaviour comes from reading the code and has not been reproduced, unless a test is named.

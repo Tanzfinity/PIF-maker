@@ -59,7 +59,15 @@ async function workload(u: TestUser) {
   // Concurrent first generations on three other records.
   const records = await Promise.all([1, 2, 3].map(() => createPifRecord(u.orgId)));
   const jobs = await Promise.all(
-    records.map((rec, i) => requestGen(u, rec.recordId, `parallel-${i}`, `parallel-material-${i}`)),
+    records.map((rec, i) => {
+      // A monthly credit reviewed here can be taken by another record first. The customer then reviews again
+      // (migration 3930): the purchased credit is used only after that.
+      const request = () => requestGen(u, rec.recordId, `parallel-${i}`, `parallel-material-${i}`);
+      return request().catch((e: Error) => {
+        if (!e.message.startsWith('CREDIT_SOURCE_CHANGED')) throw e;
+        return request();
+      });
+    }),
   );
   for (const [i, j] of jobs.entries()) await work(j.generation_job_id as string, i === 1 ? 'fatal' : 'success');
 }

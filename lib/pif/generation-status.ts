@@ -407,8 +407,14 @@ export const GENERATION_TEXT = {
   retryCredit: (v: string) =>
     `Version ${v} has not been generated yet. Trying again uses 1 PIF credit, and only if the PDF is generated successfully.`,
   retryFree: (v: string) => `Version ${v} has not been generated yet. Trying again does not use a credit.`,
-  confirmRetry: (v: string) =>
-    `I confirm that generating version ${v} uses 1 PIF credit. The credit is only used if the PDF is generated successfully.`,
+  source: {
+    subscription: 'This will use 1 of your included monthly credits.',
+    signup: 'This will use 1 of your free signup credits.',
+    purchased: 'This will use 1 of your purchased credits.',
+  },
+  correctionOnly:
+    'If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.',
+  wait: 'Another version of this PIF is being generated. Please wait until it has finished, then review this PIF again.',
   sameContent: 'The PIF as it is now has the same content as that version, so there is nothing new to generate.',
   notDownloadable: 'Its PDF cannot be downloaded at the moment.',
   alreadyGenerated: (v: string) => `This content was already generated as version ${v}. No credit is used.`,
