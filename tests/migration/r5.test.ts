@@ -29,6 +29,7 @@ import {
   type Db,
 } from './harness';
 import { buildScale, type ScaleExpect } from './scale';
+import { historyPlan } from '../../scripts/wp3-perf-2/core.mjs';
 import { firingChecks, postconditionsHold, saveEvidence } from './checks';
 
 const N = Number(process.env.M7_R5_N ?? 5000);
@@ -291,8 +292,16 @@ describe(`R5: 3100 at ${N} organisations`, () => {
       const fpBefore = await dataFingerprints(db);
       report.counts_before = pre;
 
-      // Generator's expected numbers against the database before the apply.
-      expect(pre.allowances, 'allowances = generator').toBe(ex.allowances);
+      // Expected numbers against the database before the apply. scale.ts reports the months it PLANS. A lost
+      // dispute about a yearly invoice ends the paid time (docs/billing/stripe.md, D8), so fewer allowances exist.
+      // historyPlan() repeats the same decisions without the database and applies that rule.
+      const history = historyPlan(N);
+      expect(
+        [history.planned, history.profiles, history.packs, history.invoiceDisputes],
+        'the same decisions as the generator',
+      ).toEqual([ex.allowances, ex.profiles, ex.packs, ex.invoiceDisputes]);
+      const allowances = history.allowances;
+      expect(pre.allowances, 'allowances = expected history').toBe(allowances);
       const resv = (status: string) => pre.reservations.filter((r) => r.status === status).reduce((a, r) => a + r.n, 0);
       expect(resv('consumed'), 'consumed reservations').toBe(ex.reservations.consumed);
       expect(resv('released'), 'released reservations').toBe(ex.reservations.released);
@@ -416,14 +425,14 @@ describe(`R5: 3100 at ${N} organisations`, () => {
       report.counts_processed = {
         subscription_lots: lotCounts.sub,
         pool_lots: lotCounts.pool,
-        expected_subscription_lots: ex.allowances,
+        expected_subscription_lots: allowances,
         purchased_orgs_before_load: pre.orgs_with_purchased_ledger,
         generator_orgs_with_purchased_ledger: ex.orgsWithPurchasedLedger,
         reservations_backfilled: pre.reservations,
         ledger_rows_fingerprinted: pre.ledger_rows,
         organisations_snapshotted: pre.balances,
       };
-      expect(lotCounts.sub, 'subscription lots').toBe(ex.allowances);
+      expect(lotCounts.sub, 'subscription lots').toBe(allowances);
       // The generator's purchased organisations plus the load-preparation organisations.
       // Pool lots: every organisation with purchased history when 3100 ran. The load sessions start
       // 3 s before the apply, and their pack grants reach organisations with no history yet.
