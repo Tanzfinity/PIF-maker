@@ -8,6 +8,7 @@ import { serverEnv } from '@/lib/config';
 import { requireOrgRole } from '@/lib/auth/session';
 import { serviceClient } from '@/lib/database/service';
 import { toCreditError } from './errors';
+import { measureGenerationRequest } from '@/lib/observability/generation-request';
 
 export type CreditSummary = {
   subscribed: boolean;
@@ -54,22 +55,24 @@ export type GenerationRequest = {
 export async function requestGeneration(r: GenerationRequest) {
   const { user } = await requireOrgRole(r.organisationId, 'editor');
   const env = serverEnv();
-  const { data, error } = await serviceClient().rpc('request_generation', {
-    p_org: r.organisationId,
-    p_actor: user.id,
-    p_record: r.recordId,
-    p_snapshot: r.snapshot,
-    p_content_hash: r.contentHash,
-    p_material_hash: r.materialHash,
-    p_rules_version: r.rulesVersion,
-    p_changes: r.changes,
-    p_document_ids: r.documentIds,
-    p_classification_token: r.classificationToken,
-    p_confirm_charge: r.confirmCharge,
-    p_key: r.idempotencyKey,
-    p_free_daily_limit: env.FREE_GENERATIONS_PER_RECORD_PER_DAY,
-    p_reservation_minutes: env.RESERVATION_MINUTES,
-  });
+  const { data, error } = await measureGenerationRequest(() =>
+    serviceClient().rpc('request_generation', {
+      p_org: r.organisationId,
+      p_actor: user.id,
+      p_record: r.recordId,
+      p_snapshot: r.snapshot,
+      p_content_hash: r.contentHash,
+      p_material_hash: r.materialHash,
+      p_rules_version: r.rulesVersion,
+      p_changes: r.changes,
+      p_document_ids: r.documentIds,
+      p_classification_token: r.classificationToken,
+      p_confirm_charge: r.confirmCharge,
+      p_key: r.idempotencyKey,
+      p_free_daily_limit: env.FREE_GENERATIONS_PER_RECORD_PER_DAY,
+      p_reservation_minutes: env.RESERVATION_MINUTES,
+    }),
+  );
   if (error) throw toCreditError(error.message);
   return data as { outcome: string; version_id: string; generation_job_id?: string; charged: boolean };
 }
