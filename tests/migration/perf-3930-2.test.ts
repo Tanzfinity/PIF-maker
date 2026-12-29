@@ -9,11 +9,11 @@
  */
 import { fork, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
 import { describe, expect, it } from 'vitest';
-import { Books, checkSide, connect, historyDifferences, readBooks } from '../../scripts/wp3-perf-2/check.mjs';
+import { Books, checkSide, connect, different, historyTotals, readBooks } from '../../scripts/wp3-perf-2/check.mjs';
 import * as core from '../../scripts/wp3-perf-2/core.mjs';
 import * as host from '../../scripts/wp3-perf-2/host.mjs';
 import * as maintenance from '../../scripts/wp3-perf-2/maintenance.mjs';
@@ -67,6 +67,8 @@ type Trial = {
   size?: Partial<Size>;
   quiet?: { wait: number; sample: number; pause: number };
   timeout_ms?: number;
+  /** Quiet readings before the start (§7.1): number, pause and limit of a trial. */
+  start?: { readings: number; pause: number; limit_ms: number };
   hook?: string;
   keep?: boolean;
 };
@@ -89,7 +91,7 @@ class Fault extends Error {
 /** A session stops at its next call because the run has ended. */
 class Stopped extends Error {}
 
-/** Trials can never reach the sizes of a measurement. */
+/** Trials can never reach the sizes of a measurement. Only the untimed history may have its full size (rehearsal). */
 function trialSize(t: Trial): Size {
   const s: Size = {
     orgs: 10,
@@ -108,7 +110,8 @@ function trialSize(t: Trial): Size {
   };
   const perSide = (m: { sessions?: number; blocks: number; recorded: number }) =>
     s.rounds * m.blocks * m.recorded * (m.sessions ?? 1);
-  if (s.orgs > 20 || perSide(s.single) > 40 || perSide(s.concurrent) > 80) throw new Error('a trial must stay tiny');
+  if ((s.orgs > 20 && s.orgs !== core.MEASURE.orgs) || perSide(s.single) > 40 || perSide(s.concurrent) > 80)
+    throw new Error('a trial must stay tiny');
   return s;
 }
 
@@ -120,11 +123,15 @@ class Run {
   readonly dir: string;
   readonly marker: string;
   readonly names: Record<Side | 'base', string>;
+  /** The untimed rehearsal with the full history: databases of its own, and no row is judged or stored. */
+  readonly rehearsal: boolean;
   readonly own: number[];
   readonly starter = { uid: process.getuid!(), sid: host.processStat(process.pid)!.sid };
   readonly books: Record<Side, Books> = { before: new Books(), after: new Books() };
   readonly fails: Reason[] = [];
   readonly invalids: Reason[] = [];
+  /** Set once the main result is closed: what follows belongs to the supplementary cases (§10). */
+  after_result = false;
   readonly checks: Answer[] = [];
   readonly serverStates: Answer[] = [];
   readonly fresh = new Set<string>();
@@ -145,6 +152,13 @@ class Run {
   /** Spare cycles really used, by phase and side (§4). */
   spare: Spare = {};
   samples = 0;
+  /** Processor time of other programs in the blocks of the present part (§7.2). */
+  others = { ticks: 0, unclear: 0, total: 0, programs: [] as Answer[] };
+  /** The same for every finished part, for the report. */
+  readonly parts: Answer[] = [];
+  /** Counters of the computer at the start of the run (§7.3), and what the start waited for (§7.1). */
+  machine0!: ReturnType<typeof host.machine>;
+  waiting: Answer = {};
   started!: ReturnType<typeof host.checkout>;
   server0!: Answer;
   /** When the server last read its configuration, as confirmed before the first block (§8.1). */
@@ -168,7 +182,8 @@ class Run {
         throw new Error('the folder of a trial lies outside the repository');
       this.marker = `${this.dir}.marker.json`;
     }
-    const p = REAL ? `wp3p2_r${this.number}` : 'wp3p2_trial';
+    this.rehearsal = !REAL && this.size.orgs === core.MEASURE.orgs;
+    const p = REAL ? `wp3p2_r${this.number}` : this.rehearsal ? 'wp3p2_rehearsal' : 'wp3p2_trial';
     this.names = { base: `${p}_base`, before: `${p}_3920`, after: `${p}_3930` };
     this.own = [host.processStat(process.pid)!.pgid];
   }
@@ -183,6 +198,10 @@ class Run {
   line(f: string, value: unknown) {
     appendFileSync(this.file(f), `${JSON.stringify(value)}\n`);
   }
+  /** Counters of the computer. A trial can invent a change of them. */
+  machine() {
+    return { ...host.machine(), ...((this.hook('machine', {}) as object | undefined) ?? {}) };
+  }
   /** One completed step of the plan: the only thing that counts as progress (§6.5). */
   progress(step: string, more: Answer = {}) {
     this.line('progress.jsonl', { at: this.at(), step, ...more });
@@ -190,6 +209,19 @@ class Run {
   fail(r: Reason) {
     this.stop = true;
     this.fails.push({ ...this.where, ...r });
+  }
+  /**
+   * An outside disturbance (IV-1 to IV-3, §6.6). It never stops the run: every row is still measured, so that a FAIL is
+   * found. Stored at once, so that it is known also if the run ends early.
+   */
+  disturbed(r: Reason) {
+    const x = { ...this.where, ...r };
+    this.invalids.push(x);
+    this.line('disturbances.jsonl', { at: this.at(), part: this.after_result ? 'supplementary' : 'main', ...x });
+    if (!this.invalids.slice(0, -1).some((i) => i.case === r.case))
+      this.say(
+        `${r.case}: ${r.detail}. ${this.after_result ? 'The supplementary cases end after this part; the main result stays' : 'The run goes on to its end'}.`,
+      );
   }
   /** Notes what a call has done, after its answer. */
   note(side: Side, o: string, e: string, n?: number, a?: Answer, end?: Answer) {
@@ -284,7 +316,9 @@ class Session {
     const v = await f();
     const ms = REAL ? performance.now() - t : 0;
     if (record)
-      (this.samples[op] ??= []).push(REAL ? ms : Number(this.run.hook('invented time', { op, side: this.side }) ?? 1));
+      (this.samples[op] ??= []).push(
+        REAL ? ms : Number(this.run.hook('invented time', { op, side: this.side, where: this.run.where }) ?? 1),
+      );
     return v;
   }
   /** Compares an answer with the tables of §6.3, after the clock was read. */
@@ -844,6 +878,9 @@ class Measurement {
       if (s.configuration_read_again)
         run.fail({ case: 'FC-10', at, detail: 'the server has read its configuration again after the confirmation' });
       for (const f of s.log as Reason[]) run.fail({ at, ...f });
+      const m = run.machine();
+      this.line('check', { kind: 'computer', at, ...m });
+      for (const f of core.memoryFindings(run.machine0, m) as Reason[]) run.fail({ at, ...f });
     } catch (e) {
       complete = false;
       run.fail({ case: 'FC-13', at, detail: `state of the server: ${(e as Error).message}` });
@@ -858,6 +895,7 @@ class Measurement {
 
   // -- parts (§4) ----------------------------------------------------------------------------------
   async beginPart(mode: Mode) {
+    this.run.others = { ticks: 0, unclear: 0, total: 0, programs: [] };
     await this.admin.query('checkpoint'); // one for the whole server
     for (const side of SIDES) await this.control[side].sql('vacuum analyze');
     for (const side of SIDES)
@@ -877,12 +915,34 @@ class Measurement {
       );
     const [steal, total] = [end.steal - start.steal, end.total - start.total];
     if (core.hostTookTime(steal, total) || this.run.hook('host', {}) === 'steal')
-      this.run.invalids.push({
-        ...this.run.where,
+      this.run.disturbed({
         case: 'IV-2',
         detail: 'the host took more than 5 % of the processor time of this part',
         ticks: { steal, total },
       });
+    // §7.2: who is to blame is decided as in §6.6. The run is measured to its end, so that no FAIL is hidden.
+    const o = this.run.others;
+    this.run.parts.push({ ...this.run.where, total: o.total, other: o.ticks, unclear: o.unclear, steal });
+    if (core.othersTookTime(o.ticks, o.total)) {
+      const d = core.disturbance(
+        {
+          listed: [],
+          open: [],
+          others: o.programs,
+          ticks: { database: 0, instrument: 0, other: o.ticks, unclear: 0 },
+        },
+        this.run.starter,
+      ) as Reason;
+      const found = {
+        ...this.run.where,
+        ...d,
+        detail: `${d.detail} (blocks of a part)`,
+        ticks: o.ticks,
+        total: o.total,
+      };
+      if (!d.case.startsWith('IV')) throw new Fault(d.case, found.detail, found);
+      this.run.disturbed(found);
+    }
   }
   setClock(side: Side, iso: string | null) {
     return iso === null
@@ -1030,12 +1090,15 @@ class Measurement {
 
   // -- blocks --------------------------------------------------------------------------------------
   async reading(seconds: number) {
-    const own = [...this.run.own, this.run.watchdog.pid!];
+    // Before the start there is no watchdog and no session yet.
+    const own = [...this.run.own, ...(this.run.watchdog ? [this.run.watchdog.pid!] : [])];
     const a: [ReturnType<typeof host.processes>, ReturnType<typeof host.cpu>] = [host.processes(own), host.cpu()];
     await sleep(seconds);
     const b: typeof a = [host.processes(own), host.cpu()];
     const u = host.usage(a, b);
-    const mine = new Set([...SIDES.flatMap((s) => [...this.sessions[s], this.control[s]].map((x) => x.pid))]);
+    const mine = new Set(
+      SIDES.flatMap((s) => [...this.sessions[s], ...(this.control ? [this.control[s]] : [])].map((x) => x.pid)),
+    );
     const { rows } = await this.admin.query(
       `select pid, datname, state, backend_type, wait_event, left(query, 80) as query from pg_stat_activity
         where pid <> pg_backend_pid() and (backend_type in ('client backend', 'autovacuum worker', 'checkpointer'))`,
@@ -1058,7 +1121,44 @@ class Measurement {
       lost: [...mine].filter((p) => !rows.some((r) => r.pid === p)),
     };
   }
-  /** Waits for a quiet computer (§7). Returns the readings, or ends the run. */
+  /** Before the run (§7.1): several minutes without a disturbance, within a fixed time. False: it may not start. */
+  async steady() {
+    const { run } = this;
+    const rule = REAL
+      ? { ...core.STABLE.start, pause: 10_000 }
+      : { readings: 2, pause: 0, limit_ms: 60_000, ...run.trial!.start };
+    const seen: boolean[] = [];
+    const last: Answer[] = [];
+    const begin = performance.now();
+    this.admin = await connect(host.ADMIN('postgres'));
+    try {
+      for (;;) {
+        const r = await this.reading(run.quietRule.sample);
+        Object.assign(r, (run.hook('reading before the start', {}) as Answer | undefined) ?? {});
+        seen.push(core.readQuiet(r, []).quiet);
+        last.push({
+          quiet: seen.at(-1),
+          busy_pct: r.busy_pct,
+          // Names only: a command line can hold private data, and these programs decide nothing.
+          programs: [...new Set([...r.listed, ...r.others].map((p) => path.basename(p.command.split(' ')[0])))],
+          open: r.open.length,
+        });
+        const now = core.steady(seen, performance.now() - begin, rule);
+        if (now !== 'wait') {
+          run.waiting = {
+            readings: seen.length,
+            not_quiet: seen.filter((q) => !q).length,
+            ...(REAL ? { waited_ms: performance.now() - begin, all: last } : {}),
+          };
+          return now === 'start';
+        }
+        await sleep(rule.pause);
+      }
+    } finally {
+      await this.admin.end();
+    }
+  }
+  /** Waits for a quiet computer (§7). Returns the readings. If another user's program is the cause, the block follows. */
   async quiet() {
     const { run } = this;
     await sleep(run.quietRule.wait);
@@ -1072,19 +1172,19 @@ class Measurement {
       if (v.fault) throw new Fault(v.fault.case, v.fault.detail, { reading: r });
       if (v.quiet) return seen;
       if (!v.waiting) tries++;
-      if (tries === 6) this.disturbed(r);
+      if (tries === 6) {
+        this.disturbed(r);
+        return seen;
+      }
       await sleep(run.quietRule.pause);
     }
     throw new Fault('FC-10', 'unreachable');
   }
-  disturbed(r: Awaited<ReturnType<Measurement['reading']>>): never {
+  /** Who disturbed (§6.6): IV-1 is recorded and the run goes on; every other answer is a FAIL and stops it. */
+  disturbed(r: Awaited<ReturnType<Measurement['reading']>>) {
     const d = core.disturbance(r, this.run.starter) as Reason;
-    if (d.case.startsWith('IV')) {
-      this.run.invalids.push({ ...this.run.where, ...d });
-      this.run.stop = true;
-      throw new Stopped();
-    }
-    throw new Fault(d.case, d.detail as string, d);
+    if (!d.case.startsWith('IV')) throw new Fault(d.case, d.detail as string, d);
+    this.run.disturbed(d);
   }
   async watchdogWorks() {
     const { run } = this;
@@ -1121,20 +1221,43 @@ class Measurement {
     await this.watchdogWorks();
     if (step.block) run.progress('block prepared', step);
     await run.hook('block prepared', { step, measurement: this });
+    // Fixed work without the database, before the readings, so that it is over when the block begins (§7.4).
+    const fixed_work = REAL ? host.fixedWork() : { invented: true };
+    const known = run.invalids.length;
     const checks = await this.quiet();
+    const began_quiet = run.invalids.length === known;
     run.say(
       `round ${step.round}, ${step.mode === 'single' ? 'one session' : 'several sessions'}, ${step.phase}, ${step.block ? `block ${step.block}` : 'warm-up'}, ${step.side}`,
     );
     const own = [...run.own, run.watchdog.pid!];
     const c0 = await this.counters(step.side);
+    const m0 = run.machine();
     const u0: [ReturnType<typeof host.processes>, ReturnType<typeof host.cpu>] = [host.processes(own), host.cpu()];
     const start = run.at();
+    const t0 = REAL ? performance.now() : 0;
     const unrecorded = await this.work(step.side, plan, cycle);
+    const took = REAL ? performance.now() - t0 : 0;
     const end = run.at();
     const p1 = host.processes(own);
     const use = host.usage(u0, [p1, host.cpu()]);
+    const m1 = run.machine();
     const c1 = await this.counters(step.side);
-    const listed = host.listedPrograms(p1);
+    const cycles = unrecorded.reduce((x, n) => x + n + plan.recorded, 0);
+    // A trial has no real duration: one unit per cycle, unless the trial is about a slowdown.
+    const duration_ms = REAL ? took : cycles * Number(run.hook('invented duration', { step }) ?? 1);
+    const o = Object.assign(use, (run.hook('use of a block', {}) as object | undefined) ?? {});
+    run.others.ticks += o.ticks.other;
+    run.others.unclear += o.ticks.unclear;
+    run.others.total += o.total;
+    for (const p of o.others) {
+      const known = run.others.programs.find((x) => x.pid === p.pid && x.started === p.started);
+      if (known) known.ticks = (known.ticks as number) + p.ticks;
+      else run.others.programs.push({ ...p });
+    }
+    const listed = [
+      ...host.listedPrograms(p1),
+      ...((run.hook('programs after a block', { step }) as ReturnType<typeof host.listedPrograms> | undefined) ?? []),
+    ];
     const { rows } = await this.admin.query(`select pid, state from pg_stat_activity where pid = any ($1)`, [
       this.sessions[step.side].map((s) => s.pid),
     ]);
@@ -1152,11 +1275,15 @@ class Measurement {
       ...step,
       start,
       end,
+      duration_ms,
+      cycles,
       unrecorded_cycles: unrecorded,
       spare_cycles: { allowed: plan.spare, used: unrecorded.map((n) => n - plan.lead) },
       connections: this.sessions[step.side].map((s) => s.pid),
+      began_quiet,
       quiet: REAL ? checks : { readings: checks.length },
-      ...(REAL ? { processor: use, before: c0, after: c1 } : {}),
+      ...(REAL ? { processor: use, before: { ...c0, computer: m0 }, after: { ...c1, computer: m1 } } : {}),
+      fixed_work,
       listed,
     });
     if (step.block) run.progress('block finished', step);
@@ -1219,7 +1346,6 @@ class Measurement {
         await this.endPart(start);
         await run.hook('part finished', { round, mode, measurement: this });
         await this.check(`after round ${round}, ${mode}`);
-        if (run.invalids.length) return;
       }
   }
 }
@@ -1270,6 +1396,7 @@ async function serverFacts(run: Run) {
         await one(`select name, setting from pg_settings where name in ('fsync', 'synchronous_commit', 'autovacuum')`)
       ).map((r) => [r.name, r.setting]),
     );
+    const postgresql = (await one(`select current_setting('server_version') as v`))[0].v.split(' ')[0];
     const databases = (
       await one(`select datname from pg_database where datname = any ($1)`, [
         Object.values(run.names).map((n) => `m7_${n}`),
@@ -1278,9 +1405,18 @@ async function serverFacts(run: Run) {
     let template = false;
     if ((await one(`select 1 from pg_database where datname = 'm7_base'`)).length) {
       const t = await connect(host.ADMIN('m7_base'));
+      // Every migration of the template is the file of this checkout, not only its last version number.
+      const done = (await t.query('select version, statements from supabase_migrations.schema_migrations order by 1'))
+        .rows as { version: string; statements: string[] }[];
+      const dir = path.join(host.ROOT, 'supabase/migrations');
+      const files = readdirSync(dir).filter((f) => f.endsWith('.sql') && f.slice(0, 14) <= BASE_VERSION);
       template =
-        (await t.query('select max(version) as v from supabase_migrations.schema_migrations')).rows[0].v ===
-        BASE_VERSION;
+        done.map((m) => m.version).join() ===
+          files
+            .sort()
+            .map((f) => f.slice(0, 14))
+            .join() &&
+        done.every((m, i) => core.sameStatements(readFileSync(path.join(dir, files[i]), 'utf8'), m.statements));
       await t.end();
     }
     // The server that answers is the container that is inspected: both name the same start of the server process.
@@ -1288,6 +1424,7 @@ async function serverFacts(run: Run) {
     const box = host.containerState();
     return {
       settings,
+      versions: { postgresql },
       databases,
       template,
       container: box.running && Math.abs(Date.parse(box.started) - start) < 120_000,
@@ -1359,7 +1496,9 @@ async function build(run: Run) {
   if (refused.length) throw new Fault('FC-6', `building the history: ${refused.join(', ')}`);
   const c = await connect(base.url);
   try {
-    const wrong = await historyDifferences(c, run.scale);
+    const totals = await historyTotals(c, run.scale);
+    run.history.totals = totals;
+    const wrong = different(totals);
     if (wrong.length)
       throw new Fault('FC-5', 'the history differs from the totals of scale.ts', { differences: wrong });
   } finally {
@@ -1367,6 +1506,10 @@ async function build(run: Run) {
   }
   run.progress('history finished');
   const files = await filesAfterBase();
+  await run.hook('migrations read', { files });
+  // What is applied is what was approved: the content in memory is compared, not only the files (§1).
+  const pinned = core.pinnedContent(files) as string | null;
+  if (pinned) throw new Fault('FC-10', pinned);
   const { [M3930]: added, ...before } = files;
   if (!added || Object.keys(files).at(-1) !== M3930) throw new Fault('FC-10', 'migration 3930 is not the last one');
   for (const [side, set] of [
@@ -1381,11 +1524,23 @@ async function build(run: Run) {
     const r = await applyWithCli(db, set);
     if (r.code !== 0) throw new Fault('FC-6', `the migrations failed: ${r.output.slice(-500)}`);
     await db.setGenerationEnabled(true);
+    await run.hook('database migrated', { side, db });
     // Jobs of the history never compete with the measured ones.
     await db.sql(`update public.jobs set run_after = '2090-01-01' where status in ('queued', 'retry_scheduled')`);
     await db.close();
     const d = await connect(db.url);
     try {
+      const state = {
+        version: (await d.query('select max(version) as v from supabase_migrations.schema_migrations')).rows[0].v,
+        switches: Object.fromEntries(
+          (await d.query('select key, enabled from app.feature_flags order by key')).rows.map((r) => [
+            r.key,
+            r.enabled,
+          ]),
+        ),
+      };
+      const wrong = core.sideWrong(side, state) as string | null;
+      if (wrong) throw new Fault('FC-10', `side "${side}": ${wrong}`);
       const { history } = await readBooks(d);
       run.books[side].add({ history });
       run.notes.push(JSON.stringify({ s: side, history }));
@@ -1417,6 +1572,7 @@ async function supplementary(run: Run, resultSha: string) {
     run.line('supplementary.jsonl', { kind, ...v });
   });
   const [fails, invalids] = [run.fails.length, run.invalids.length];
+  run.after_result = true;
   run.spare = {};
   let finished = false;
   try {
@@ -1571,7 +1727,7 @@ async function supplementary(run: Run, resultSha: string) {
     blocks_acceptance_of_3930: !complete,
     reasons,
     spare_cycles: run.spare,
-    rows,
+    rows: run.rehearsal ? rows.map((r) => withoutTimes(r as Answer)) : rows,
     text_sizes: Object.fromEntries(
       Object.entries(sizes).map(([op, s]) => [
         op,
@@ -1642,24 +1798,50 @@ async function plans(run: Run): Promise<boolean> {
   return ok;
 }
 
+/** What a rehearsal keeps of a row: that every sample arrived, and nothing calculated from the invented times. */
+const withoutTimes = ({ mode, op, samples }: Answer) => ({ mode, op, samples });
+
 /** The watchdog has ended this run: store what is still known and wait to be stopped. */
 async function leaveToWatchdog(run: Run) {
   run.flushNotes(true);
   await sleep(24 * 3_600_000);
 }
 
+/** The outcome as it is shown. A PASS is never shown without its reservation (§9.1). */
+const headline = (r: Answer) => `${r.outcome}${r.owner_review ? ', NOT ACCEPTED BY THE OWNER' : ''}`;
+
+function ownerReviewText(review: Answer) {
+  return [
+    '**NOT ACCEPTED. This result counts only after the explicit written acceptance of the owner (section 9.1).**',
+    '',
+    ...((review.findings as Answer[]).length
+      ? [
+          '**FRAGILE:** the limits may have been met only because of a disturbance:',
+          '',
+          ...(review.findings as Answer[]).map((f) => `- ${f.text}`),
+        ]
+      : ['- No sign of a fragile result was found. Section 9.1 names what these signs cannot see.']),
+  ];
+}
+
 function readable(result: Answer) {
-  const rows = result.rows as Answer[];
+  // A rehearsal has no table: none of its rows was judged.
+  const rows = (result.rows as Answer[]).filter((r) => r.p95);
   const n = (x: unknown) => (x === null || x === undefined ? 'none' : (x as number).toFixed(3));
   return [
-    `# WP3 replacement performance measurement: ${result.outcome}`,
+    `# WP3 replacement performance measurement: ${headline(result)}`,
     '',
     ...(REAL
       ? [`Run ${result.run}, commit ${result.commit}.`]
       : ['Trial of the instrument with invented times. This is not a result about migration 3930.']),
     '',
-    ...(result.reasons as Reason[]).map(
-      (r) => `- ${r.case}: ${r.detail ?? r.what ?? ''}${r.op ? ` (${r.mode}, ${r.op})` : ''}`,
+    `**${(result.assessment as Answer).text}**`,
+    '',
+    ...(result.owner_review ? [...ownerReviewText(result.owner_review as Answer), ''] : []),
+    ...core.counted(
+      (result.reasons as Reason[]).map(
+        (r) => `- ${r.case}: ${r.detail ?? r.what ?? ''}${r.op ? ` (${r.mode}, ${r.op})` : ''}`,
+      ),
     ),
     '',
     ...Object.entries(result.spare_cycles as Spare).map(
@@ -1667,8 +1849,33 @@ function readable(result: Answer) {
         `- Spare cycles, ${phase}: at most ${x.allowed_per_session_and_block} per session and block; largest use ${x.before.largest_in_one_session} before and ${x.after.largest_in_one_session} after.`,
     ),
     '',
-    '| Group | Sessions | Call | Samples | p95 before | p95 after | Added ms | Added % | Within the limits |',
-    '|---|---|---|---|---|---|---|---|---|',
+    ...(result.stability
+      ? [
+          `- Speed of the computer: ${(result.stability as Answer).slow} of ${((result.stability as Answer).groups as unknown[]).length} groups of blocks slow on both sides, at most ${(result.stability as Answer).longest} in a row; ${(result.stability as Answer).one_side} slow on one side only.`,
+          ...((result.stability as Answer).groups as Answer[])
+            .filter((g) => g.one_side)
+            .map((g) => {
+              const ratio = g.ratio as Record<string, number>;
+              const against = g.one_side === 'before' ? 'makes a pass easier' : 'makes a pass harder';
+              return `  - Only “${g.one_side}” was slow: round ${g.round}, ${g.mode}, ${g.phase}, blocks ${(g.blocks as number[]).join(' to ')}, ${ratio[g.one_side as string].toFixed(2)} times its usual value. This ${against}.`;
+            }),
+          '',
+        ]
+      : []),
+    ...(REAL
+      ? [
+          '- Earlier official results, all unchanged: first measurement FAIL, 43 of 49; run 1 FAIL, 0 of 49 measured; run 2 FAIL, 48 of 49.',
+          `- ${result.about_a_pass}`,
+          '- Attempts to start: see environment.json, and wp3-perf-2-attempts.jsonl beside the start marker.',
+          '',
+        ]
+      : []),
+    ...(rows.length
+      ? [
+          '| Group | Sessions | Call | Samples | p95 before | p95 after | Added ms | Added % | Within the limits |',
+          '|---|---|---|---|---|---|---|---|---|',
+        ]
+      : []),
     ...rows.map((r) => {
       const p = r.p95 as unknown[];
       return `| ${r.group} | ${r.mode} | ${r.op} | ${(r.samples as number[]).join(' / ')} | ${n(p[0])} | ${n(p[1])} | ${n(r.added_ms)} | ${n(r.added_pct)} | ${r.pass ? 'yes' : 'NO'} |`;
@@ -1682,12 +1889,43 @@ describe.skipIf(!MODE)('WP3 replacement performance protocol', () => {
     if (MODE !== 'measure' && MODE !== 'trial') throw new Error('WP3_PERF2 is "measure" or "trial"');
     const run = new Run();
     // -- may it start? (§8) ------------------------------------------------------------------------
-    const why = core.refusals(host.facts({ own: run.own, pid: process.pid, db: await serverFacts(run) })) as string[];
-    if (REAL && why.length)
-      throw new Error(`REFUSED TO START. Nothing was measured, this is not a run.\n- ${why.join('\n- ')}`);
+    const attempt = `${run.at()} ${process.pid}`;
+    const noteAttempt = (step: string) => {
+      if (REAL)
+        host.addAttempt(host.gitDir(), {
+          run: run.number,
+          attempt,
+          step,
+          at: run.at(),
+          checkout: host.ROOT,
+          ...run.waiting,
+        });
+    };
+    const mayStart = async () => {
+      const no = core.refusals(
+        host.facts({ own: run.own, pid: process.pid, db: await serverFacts(run), attempt }),
+      ) as string[];
+      if (REAL && no.length)
+        throw new Error(`REFUSED TO START. Nothing was measured, this is not a run.\n- ${no.join('\n- ')}`);
+      return no;
+    };
+    if (run.trial?.hook) run.hook = ((await import(/* @vite-ignore */ run.trial.hook)) as { default: Hook }).default;
+    await mayStart();
+    // §7.1: a quiet computer for some minutes, before anything exists that a run would leave behind.
+    noteAttempt('waiting begins');
+    if (!(await new Measurement(run, () => {}).steady())) {
+      noteAttempt('not quiet in time');
+      throw new Error(
+        'REFUSED TO START. Nothing was measured, this is not a run.\n- the computer was not quiet for long enough',
+      );
+    }
+    const why = await mayStart().catch((e) => {
+      noteAttempt(`refused after the waiting: ${(e as Error).message}`);
+      throw e;
+    }); // the wait can take an hour: everything is read again
     if (!REAL && (existsSync(run.dir) || existsSync(run.marker))) throw new Error('the folder of this trial exists');
     run.started = host.checkout(host.ROOT, run.number);
-    if (run.trial?.hook) run.hook = ((await import(/* @vite-ignore */ run.trial.hook)) as { default: Hook }).default;
+    run.machine0 = run.machine();
     await startWatchdog(run);
 
     // -- the run begins ----------------------------------------------------------------------------
@@ -1695,6 +1933,7 @@ describe.skipIf(!MODE)('WP3 replacement performance protocol', () => {
     writeFileSync(run.marker, `${JSON.stringify({ run: run.number, at: run.startedAt, checkout: host.ROOT })}\n`, {
       flag: 'wx',
     });
+    noteAttempt('started');
     mkdirSync(run.dir, { recursive: true });
     const interrupted = (how: string) => {
       if (run.fails.some((f) => f.case === 'FC-12')) return;
@@ -1751,6 +1990,9 @@ describe.skipIf(!MODE)('WP3 replacement performance protocol', () => {
       await admin.end();
       host.writeWhole(run.file('environment.json'), {
         ...host.computer(),
+        counters_at_the_start: run.machine0,
+        waited_before_the_start: run.waiting,
+        attempts_to_start_in_vain: REAL ? host.attempts(host.gitDir(), run.number, attempt) : 0,
         postgresql: version,
         database_settings_that_differ_from_the_default: settings,
       });
@@ -1811,6 +2053,24 @@ describe.skipIf(!MODE)('WP3 replacement performance protocol', () => {
         run.fail({ case: 'FC-10', detail: `analysis: ${(e as Error).message}` });
       }
     await run.hook('before the decision', { run });
+    // §7.4: only for a complete run, from stored facts. Nothing is left out, and a FAIL stays a FAIL.
+    let stability: ReturnType<typeof core.slowdown> | null = null;
+    if (complete)
+      try {
+        const lines = readFileSync(run.file('blocks.jsonl'), 'utf8').trim().split('\n');
+        stability = core.slowdown(
+          lines.map((l) => JSON.parse(l)),
+          run.size,
+        );
+        if (stability.errors.length) run.fail({ case: 'FC-15', detail: `blocks.jsonl: ${stability.errors[0]}` });
+        if (stability.breach)
+          run.disturbed({
+            case: 'IV-3',
+            detail: `both sides were at least ${core.STABLE.slow} times slower than usual in ${stability.longest} groups of blocks in a row`,
+          });
+      } catch (e) {
+        run.fail({ case: 'FC-10', detail: `stability: ${(e as Error).message}` });
+      }
     try {
       writeFileSync(run.file('server.log'), host.serverLog(run.startedAt));
     } catch (e) {
@@ -1849,19 +2109,33 @@ describe.skipIf(!MODE)('WP3 replacement performance protocol', () => {
       commit: run.started.commit,
       protocol_sha256: run.started.protocolSha,
       first_result: 'FAIL, 43 of 49: unchanged',
-      complete: Boolean(complete),
+      earlier_official_runs: {
+        1: 'FAIL, 0 of 49 rows measured: unchanged',
+        2: 'FAIL, 48 of 49, with an earlier 3930: unchanged',
+      },
+      complete: core.assessment(analysis).complete,
+      // §6.7: a run that ended early assesses no row, and a row without an assessment never counts as passed.
+      assessment: core.assessment(analysis),
+      // §9.1: a PASS counts only after the owner has accepted it.
+      owner_review: core.ownerReview(decision.outcome, analysis, stability),
       samples: run.samples,
       spare_cycles: run.spare,
+      stability,
+      processor_time_of_parts: run.parts,
       checks_of_correctness: run.checks.length,
       history: { this_run: counts, first_run: firstCounts, databases: run.history },
-      rows: (analysis?.rows ?? []).map((r) => ({
-        ...r,
-        rounded: {
-          p95: r.p95.map((x) => (x === null ? null : Math.round(x * 1000) / 1000)),
-          added_ms: Math.round(r.added_ms * 1000) / 1000,
-          added_pct: r.added_pct === null ? null : Math.round(r.added_pct * 1000) / 1000,
-        },
-      })),
+      rows: (analysis?.rows ?? []).map((r) =>
+        run.rehearsal
+          ? withoutTimes(r)
+          : {
+              ...r,
+              rounded: {
+                p95: r.p95.map((x) => (x === null ? null : Math.round(x * 1000) / 1000)),
+                added_ms: Math.round(r.added_ms * 1000) / 1000,
+                added_pct: r.added_pct === null ? null : Math.round(r.added_pct * 1000) / 1000,
+              },
+            },
+      ),
       ...(analysis
         ? {}
         : {
@@ -1870,14 +2144,20 @@ describe.skipIf(!MODE)('WP3 replacement performance protocol', () => {
           }),
       ...(analysis?.errors.length ? { analysis_errors: analysis.errors } : {}),
       about_a_pass:
-        'A pass alone does not accept migration 3930. OPT-7a makes a query faster that is older than 3930 and so offsets part of its cost.',
+        'A pass alone does not accept migration 3930. OPT-7a and option B make queries faster that are older than 3930 and so offset part of its cost.',
     };
     host.writeWhole(run.file('result.json'), result);
     writeFileSync(run.file('result.md'), readable(result));
     const resultSha = core.sha256(readFileSync(run.file('result.json'))) as string;
     run.progress('result closed', { sha256: resultSha });
-    run.say(`${result.outcome}${run.trial ? ` (${(result.trial as Answer).rules_would_say})` : ''}`);
-    for (const r of decision.reasons as Reason[]) run.say(`  ${r.case}: ${r.detail ?? r.what ?? ''}`);
+    run.say((result.assessment as Answer).text as string);
+    if (result.owner_review)
+      run.say(
+        `NOT ACCEPTED: the owner must accept this result explicitly${(result.owner_review as Answer).fragile ? '. It is FRAGILE' : ''}`,
+      );
+    run.say(`${headline(result)}${run.trial ? ` (${(result.trial as Answer).rules_would_say})` : ''}`);
+    for (const l of core.counted((decision.reasons as Reason[]).map((r) => `  ${r.case}: ${r.detail ?? r.what ?? ''}`)))
+      run.say(l);
 
     await run.hook('result stored', { run });
     // -- only after a complete run: supplementary cases, plans ---------------------------------------

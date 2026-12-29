@@ -2,12 +2,13 @@
  * The rules of the second WP3 performance instrument, with invented numbers only
  * (docs/reviews/wp3-performance-protocol-2.md; scripts/wp3-perf-2/core.mjs). Nothing here measures anything.
  */
-import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Books, EFFECT, FIELDS, readNotes } from '../../scripts/wp3-perf-2/check.mjs';
+import { Books, different, EFFECT, FIELDS, historyTotals, readNotes } from '../../scripts/wp3-perf-2/check.mjs';
 import * as core from '../../scripts/wp3-perf-2/core.mjs';
+import { addAttempt, attempts, fixedWork, machine } from '../../scripts/wp3-perf-2/host.mjs';
 import { differences, history, isOn, pending, recorder } from '../../scripts/wp3-perf-2/maintenance.mjs';
 
 type Row = { mode: string; op: string; pass: boolean; samples: number[]; p95: (number | null)[]; added_ms: number };
@@ -228,13 +229,122 @@ describe('outcome: FAIL before INVALID before PASS', () => {
     }
   });
   it('is INVALID only without any FAIL case', () => {
-    expect(core.decide({ ...base(), invalids: iv, analysis: null })).toEqual({ outcome: 'INVALID', reasons: iv });
     expect(core.decide({ ...base(), invalids: iv, analysis: slow }).outcome).toBe('FAIL');
-    expect(core.decide({ ...base(), invalids: iv, analysis: good }).outcome).toBe('INVALID');
+    expect(core.decide({ ...base(), invalids: iv, analysis: good })).toEqual({ outcome: 'INVALID', reasons: iv });
     const bad = [...okChecks(), { at: 'x', side: 'after', complete: true, ok: false }];
     expect(cases(core.decide({ ...base(), invalids: iv, analysis: null, checks: bad }))).toContain('FC-4');
     const open = [...okChecks(), { at: 'x', side: 'after', complete: false, ok: false }];
     expect(core.decide({ ...base(), invalids: iv, analysis: null, checks: open }).outcome).toBe('FAIL');
+  });
+});
+
+describe('measured to the end after an outside disturbance (§6.6, §6.7)', () => {
+  const all = (ms: number) => analysed(samples((l) => (l.op === core.LOOKUP ? 1 : l.side === 'after' ? ms : 100)));
+  const [inside, outside] = [all(101), all(106)];
+  const both = [{ case: 'IV-1' }, { case: 'IV-2' }, { case: 'IV-3' }];
+  it('INVALID needs a complete run: an incomplete one is a FAIL, whatever disturbed it', () => {
+    for (const iv of both) {
+      expect(cases(core.decide({ ...base(), invalids: [iv], analysis: null }))).toEqual(['FC-15', iv.case]);
+      expect(core.decide({ ...base(), invalids: [iv], analysis: inside }).outcome).toBe('INVALID');
+    }
+  });
+  it('every row is judged, and one row outside its limits makes the disturbed run a FAIL', () => {
+    const d = core.decide({ ...base(), invalids: both, analysis: outside });
+    expect(d.outcome).toBe('FAIL');
+    expect((d.reasons as { case: string }[]).filter((r) => r.case === 'FC-16').length).toBe(47); // all but the two look-ups
+    const one = { ...inside, rows: inside.rows.map((r: Row, i: number) => (i === 7 ? { ...r, pass: false } : r)) };
+    expect(cases(core.decide({ ...base(), invalids: both, analysis: one }))).toEqual(['FC-16', 'IV-1', 'IV-2', 'IV-3']);
+  });
+  it('a missing or failed check of correctness is a FAIL, not INVALID', () => {
+    for (const checks of [
+      okChecks().slice(2), // one planned check was not made
+      okChecks().slice(0, -1), // the last one is missing on one side
+      okChecks().map((c, i) => (i === 3 ? { ...c, ok: false } : c)),
+      okChecks().map((c, i) => (i === 3 ? { ...c, complete: false } : c)),
+    ])
+      for (const iv of both)
+        expect(core.decide({ ...base(), invalids: [iv], analysis: inside, checks }).outcome).toBe('FAIL');
+  });
+  it('no FAIL case can become INVALID or PASS by a disturbance', () => {
+    for (let n = 1; n <= 16; n++)
+      for (const analysis of [inside, outside, null])
+        expect(core.decide({ ...base(), fails: [{ case: `FC-${n}` }], invalids: both, analysis }).outcome).toBe('FAIL');
+  });
+  it('says whether the rows were assessed; a row that was not never counts as passed', () => {
+    expect(core.assessment(inside)).toMatchObject({ complete: true, rows_assessed: 49, rows_not_assessed: 0 });
+    expect(core.assessment(outside).complete).toBe(true);
+    for (const a of [null, { errors: ['x'], rows: [] }]) {
+      expect(core.assessment(a)).toMatchObject({ complete: false, rows_assessed: 0, rows_not_assessed: 49 });
+      expect(core.assessment(a).text).toContain('None of them passed');
+    }
+  });
+  it('names a lasting disturbance once, with its number', () =>
+    expect(core.counted(['a', 'b', 'a', 'a'])).toEqual(['a (3 times)', 'b']));
+});
+
+describe('the review of a PASS by the owner (§9.1)', () => {
+  type Finding = { sign: string; op: string; text: string; rounds: number[][] };
+  /** One row that is outside its limits, except in the rounds in which “before” was very slow. */
+  const hidden = (rounds: number[]) =>
+    analysed(
+      samples((l) =>
+        l.op === core.LOOKUP
+          ? 1
+          : l.op !== 'request, one organisation'
+            ? 100
+            : l.side === 'after'
+              ? 106
+              : rounds.includes(l.round)
+                ? 200
+                : 100,
+      ),
+    );
+  const review = (a: ReturnType<typeof analysed>, s: object | null = null) =>
+    core.ownerReview(core.decide({ ...base(), analysis: a }).outcome, a, s)!;
+  it('every PASS needs the explicit acceptance, also one without a sign', () =>
+    expect(review(analysed(samples((l) => (l.op === core.LOOKUP ? 1 : 100))))).toEqual({
+      ...{ required: true, accepted: false },
+      ...{ fragile: false, findings: [] },
+    }));
+  it('names a row that passes only because of one round, or only because of two', () => {
+    const [one, two] = [review(hidden([2])), review(hidden([1, 4]))];
+    for (const [r, sign, rounds] of [
+      [one, 'one round', [[2]]],
+      [two, 'two rounds', [[1, 4]]],
+    ] as const) {
+      expect([r.required, r.accepted, r.fragile]).toEqual([true, false, true]);
+      expect((r.findings as Finding[]).map((f) => [f.sign, f.op, f.rounds])).toEqual([
+        [sign, 'request, one organisation', rounds],
+      ]);
+    }
+    expect((two.findings as Finding[])[0].text).toContain('rounds 1 and 4');
+  });
+  it('sees the example of §7.4: two neighbouring blocks of “before” that were 20 % slower', () => {
+    const a = analysed(
+      samples((l, i) =>
+        l.op === core.LOOKUP
+          ? 1
+          : l.op === 'request, one organisation' && l.mode === 'concurrent'
+            ? (l.side === 'after' ? 33.5 : l.round === 4 && [4, 5].includes(l.block) ? 32.4 : 27) - (i % 5) / 10
+            : 100,
+      ),
+    );
+    expect((review(a).findings as Finding[]).map((f) => f.sign)).toEqual(['one round']);
+  });
+  it('names groups in which only “before” was slow, and not those of “after”', () => {
+    const g = { round: 1, mode: 'single', phase: 'generation', blocks: [1, 4] };
+    const good = analysed(samples((l) => (l.op === core.LOOKUP ? 1 : 100)));
+    const s = { groups: ['before', 'after', null].map((one_side) => ({ ...g, one_side })) };
+    expect((review(good, s).findings as Finding[]).map((f) => f.sign)).toEqual(['slow group']);
+  });
+  it('exists only for a PASS and changes no outcome', () => {
+    const a = hidden([2]);
+    const before = JSON.stringify(a);
+    expect(core.ownerReview('FAIL', a, null)).toBeNull();
+    expect(core.ownerReview('INVALID', a, null)).toBeNull();
+    review(a);
+    expect(JSON.stringify(a)).toBe(before);
+    expect((a.rows as Row[]).every((r) => r.pass)).toBe(true);
   });
 });
 
@@ -357,8 +467,10 @@ describe('a quiet computer (§7) and who disturbed it (§6.6)', () => {
 
 describe('refusals (§8)', () => {
   const sha = 'a'.repeat(64);
-  const migrations = ['supabase/migrations/1.sql'];
-  const listed = [...core.MUST_BE_LISTED, ...migrations].map((file) => ({ file, sha }));
+  const { baseline, migration, rollback } = core.PINNED;
+  const migrations = ['supabase/migrations/1.sql', baseline.file, migration.file];
+  const pinned = Object.fromEntries(Object.values(core.PINNED).map((p) => [p.file, p.sha]));
+  const listed = [...core.MUST_BE_LISTED, ...migrations].map((file) => ({ file, sha: pinned[file] ?? sha }));
   const facts = (x: object = {}) => ({
     approval: { run: '1', protocol: 'b'.repeat(64), commit: 'c'.repeat(40), gitDir: '/g', review: null },
     protocolSha: 'b'.repeat(64),
@@ -374,6 +486,8 @@ describe('refusals (§8)', () => {
     listedPrograms: [],
     strangers: [] as object[],
     settings: { fsync: 'on', synchronous_commit: 'on', autovacuum: 'on' },
+    versions: { ...core.VERSIONS },
+    attempts: 0,
     environment: [],
     databases: [],
     template: true,
@@ -381,7 +495,12 @@ describe('refusals (§8)', () => {
     ...x,
   });
   const approval = (x: object) => ({ approval: { ...facts().approval, ...x } });
-  const invalid = (run: number) => ({ run, outcome: 'INVALID', intact: true });
+  const invalid = (run: number) => ({
+    run,
+    outcome: 'INVALID',
+    intact: true,
+    sums: (core.EARLIER as Record<number, string>)[run],
+  });
   it('starts when every condition is met', () => expect(core.refusals(facts())).toEqual([]));
   it.each([
     ['another protocol', approval({ protocol: 'd'.repeat(64) })],
@@ -393,7 +512,40 @@ describe('refusals (§8)', () => {
     ['no run number', approval({ run: undefined })],
     ['a run number that is not one', approval({ run: '1e0' })],
     ['a changed listed file', { actual: { ...facts().actual, [core.MUST_BE_LISTED[0]]: 'e'.repeat(64) } }],
-    ['an unlisted migration', { migrations: [...migrations, 'supabase/migrations/2.sql'] }],
+    ['an unlisted migration', { migrations: ['supabase/migrations/0.sql', ...migrations] }],
+    // Also when the protocol lists the wrong content, so that the list and the file agree.
+    ...Object.values(core.PINNED).map(
+      (p) =>
+        [
+          `other content, listed: ${p.file}`,
+          {
+            listed: listed.map((l) => (l.file === p.file ? { ...l, sha } : l)),
+            actual: { ...facts().actual, [p.file]: sha },
+          },
+        ] as [string, object],
+    ),
+    ['no 3930', { migrations: migrations.slice(0, -1) }],
+    [
+      'a migration after 3930',
+      {
+        migrations: [...migrations, 'supabase/migrations/9.sql'],
+        listed: [...listed, { file: 'supabase/migrations/9.sql', sha }],
+        actual: { ...facts().actual, 'supabase/migrations/9.sql': sha },
+      },
+    ],
+    ['another baseline: no 3920', { migrations: migrations.filter((m) => m !== baseline.file) }],
+    ['the rollback is not listed', { listed: listed.filter((l) => l.file !== rollback.file) }],
+    ...Object.keys(core.VERSIONS).flatMap(
+      (k) =>
+        [
+          [`another version: ${k}`, { versions: { ...core.VERSIONS, [k]: '0' } }],
+          [`a version that cannot be read: ${k}`, { versions: { ...core.VERSIONS, [k]: undefined } }],
+        ] as [string, object][],
+    ),
+    ['no versions', { versions: undefined }],
+    ['a setting that cannot be read', { settings: { fsync: 'on', synchronous_commit: 'on' } }],
+    ['no settings', { settings: undefined }],
+    ['three attempts without a quiet computer', { attempts: 3 }],
     ['an empty list', { listed: [] }],
     ['a changed file', { status: [{ code: ' M', path: 'lib/x.ts' }] }],
     ['a file that is not committed', { untracked: ['tests/migration/perf-3930-2.test.ts'] }],
@@ -403,7 +555,7 @@ describe('refusals (§8)', () => {
     ['a missing earlier folder', approval({ run: '2' })],
     [
       'an earlier run without an outcome',
-      { ...approval({ run: '2' }), markers: [1], folders: [{ run: 1, outcome: null, intact: true }] },
+      { ...approval({ run: '2' }), markers: [1], folders: [{ ...invalid(1), outcome: null }] },
     ],
     [
       'a changed earlier folder',
@@ -416,12 +568,41 @@ describe('refusals (§8)', () => {
     ['a listed program', { listedPrograms: [{ command: 'tsc' }] }],
     ['a stranger in the process group', { strangers: [{ command: 'sleep' }] }],
     ['automatic maintenance left off', { settings: { fsync: 'on', synchronous_commit: 'on', autovacuum: 'off' } }],
-    ['no safe writing', { settings: { fsync: 'off', synchronous_commit: 'on' } }],
+    ['no safe writing', { settings: { fsync: 'off', synchronous_commit: 'on', autovacuum: 'on' } }],
+    [
+      'an earlier folder with new checksums for changed files',
+      { ...approval({ run: '2' }), markers: [1], folders: [{ ...invalid(1), sums: sha }] },
+    ],
     ['a trial setting', { environment: ['WP3_PERF2_TRIAL'] }],
     ['databases of an earlier run', { databases: ['m7_wp3p2_r1_3920'] }],
     ['no template', { template: false }],
     ['another server', { container: false }],
   ])('refuses: %s', (_, x) => expect(core.refusals(facts(x)).length).toBeGreaterThan(0));
+  it('names the reason, and only this one', () => {
+    const only = (x: object, reason: RegExp) => {
+      const no = core.refusals(facts(x)) as string[];
+      expect(no).toHaveLength(1);
+      expect(no[0]).toMatch(reason);
+    };
+    const other = (p: { file: string }) => ({
+      listed: listed.map((l) => (l.file === p.file ? { ...l, sha } : l)),
+      actual: { ...facts().actual, [p.file]: sha },
+    });
+    for (const p of Object.values(core.PINNED)) only(other(p), new RegExp(`^not the approved content: ${p.file}$`));
+    for (const k of Object.keys(core.VERSIONS))
+      only({ versions: { ...core.VERSIONS, [k]: '0' } }, new RegExp(`^version of ${k}`));
+    const on = { fsync: 'on', synchronous_commit: 'on', autovacuum: 'on' };
+    for (const k of Object.keys(on))
+      for (const v of ['off', undefined]) only({ settings: { ...on, [k]: v } }, new RegExp(`^${k} is not on$`));
+    only({ attempts: 3 }, /3 attempts to start/);
+    only({ databases: ['m7_wp3p2_r1_3920'] }, /earlier run exists/);
+    only(
+      { ...approval({ run: '2' }), markers: [1], folders: [{ ...invalid(1), sums: sha }] },
+      /folder of run 1 was changed/,
+    );
+    only({ ...approval({ run: '2' }), markers: [1] }, /folder of run 1 is missing/);
+    only({ markers: [1] }, /start marker for run 1/);
+  });
   it('allows the next number after a closed run, and a third only with a review', () => {
     expect(core.refusals(facts({ ...approval({ run: '2' }), markers: [1], folders: [invalid(1)] }))).toEqual([]);
     const third = { markers: [1, 2], folders: [invalid(1), invalid(2)] };
@@ -445,6 +626,213 @@ describe('refusals (§8)', () => {
     expect(change({ status: [{ code: '??', path: `${folder}0/raw.jsonl` }] })).toHaveLength(1);
     expect(core.changedSince(at({ status: [{ code: ' M', path: 'x' }] }), at(), folder)).toHaveLength(1);
   });
+});
+
+describe('what run 3 compares (§1)', () => {
+  const { baseline, migration } = core.PINNED;
+  const name = (p: { file: string }) => p.file.split('/').at(-1)!;
+  const text = (p: { file: string }) => readFileSync(p.file, 'utf8');
+  const files = () => ({ '1.sql': 'x', [name(baseline)]: text(baseline), [name(migration)]: text(migration) });
+  it('has the approved checksums, and the files of this checkout are these', () => {
+    expect(migration.sha).toBe('db5a03eafe1a609f0cbbf5419c21aca49424e27f09f20f64d27b6ae74d02be08');
+    expect(core.PINNED.rollback.sha).toBe('e479907cbce6f83b1ac3538e251d47015e19270559f29d15ac9d0ee5b353c927');
+    for (const p of Object.values(core.PINNED)) expect(core.sha256(text(p))).toBe(p.sha);
+  });
+  it('compares the content that is applied', () => {
+    expect(core.pinnedContent(files())).toBeNull();
+    expect(core.pinnedContent({ ...files(), [name(migration)]: `${text(migration)} ` })).toMatch(/3930/);
+    expect(core.pinnedContent({ ...files(), [name(baseline)]: `${text(baseline)} ` })).toMatch(/3920/);
+    expect(core.pinnedContent({ ...files(), '9.sql': 'x' })).toMatch(/last two/);
+    expect(core.pinnedContent({ '1.sql': 'x', [name(migration)]: text(migration) })).toMatch(/last two/);
+    expect(core.pinnedContent({})).toMatch(/last two/);
+  });
+  it('refuses the frozen 3930 of run 2', () => {
+    const old = readFileSync(
+      'docs/reviews/evidence/wp3-reference-frozen/20261225003930_generation_charging.sql.txt',
+      'utf8',
+    );
+    expect(core.sha256(old)).toBe('adbfef3feabcf2277dde256a50df47483101a80151445b3e294e894ad0f48086');
+    expect(core.pinnedContent({ ...files(), [name(migration)]: old })).toMatch(/3930/);
+  });
+  it('compares a migration in the template with its file, statement by statement', () => {
+    const file = '-- a; b\nselect 1;\n\n/* c */\nselect 2;\n';
+    expect(core.sameStatements(file, ['-- a; b\nselect 1', '/* c */\nselect 2'])).toBe(true);
+    expect(core.sameStatements(file, ['select 1', 'select 2'])).toBe(true);
+    for (const wrong of [
+      ['select 1'],
+      ['select 2', 'select 1'],
+      ['select 1', 'select 3'],
+      ['select', 'select 2'],
+      [],
+      null,
+    ])
+      expect(core.sameStatements(file, wrong)).toBe(false);
+  });
+  it('checks the last migration and every switch of a side', () => {
+    const ok = { version: '20261223003920', switches: { ...core.SWITCHES } as Record<string, boolean> };
+    expect(core.sideWrong('before', ok)).toBeNull();
+    expect(core.sideWrong('after', { ...ok, version: '20261225003930' })).toBeNull();
+    expect(core.sideWrong('after', ok)).toMatch(/last migration/);
+    expect(core.sideWrong('before', { ...ok, version: '20261225003930' })).toMatch(/last migration/);
+    for (const k of Object.keys(core.SWITCHES)) {
+      expect(core.sideWrong('before', { ...ok, switches: { ...ok.switches, [k]: !ok.switches[k] } })).toMatch(k);
+      const rest = Object.fromEntries(Object.entries(ok.switches).filter(([x]) => x !== k));
+      expect(core.sideWrong('before', { ...ok, switches: rest })).toMatch(/missing/);
+    }
+    expect(core.sideWrong('before', { ...ok, switches: { ...ok.switches, other: true } })).toMatch(/other/);
+  });
+  it('the protocol names the same files, versions and thresholds', () => {
+    const protocol = readFileSync(core.PROTOCOL, 'utf8');
+    const listed = core.listedFiles(protocol) as { file: string; sha: string }[];
+    for (const p of Object.values(core.PINNED)) expect(listed).toContainEqual({ file: p.file, sha: p.sha });
+    const versions = protocol.slice(protocol.indexOf('**Versions:**'), protocol.indexOf('## 9.'));
+    for (const v of Object.values(core.VERSIONS)) expect(versions).toContain(v);
+  });
+});
+
+describe('stability of the computer (§7.1 to §7.4)', () => {
+  type Block = Step & { duration_ms: number; cycles: number };
+  /** Every planned block with an invented time per cycle. */
+  const blocks = (per: (b: Step, group: number) => number = () => 1): Block[] =>
+    (core.blockPlan(core.MEASURE) as Step[]).map((b, i) => ({
+      ...b,
+      cycles: 41,
+      duration_ms: 41 * per(b, Math.floor(i / 4)),
+    }));
+  const slowdown = (b: Block[]) => core.slowdown(b, core.MEASURE);
+
+  it('starts only after enough quiet readings in a row, and refuses after the time limit', () => {
+    const q = (n: number) => Array.from({ length: n }, () => true);
+    expect(core.STABLE.start).toEqual({ readings: 30, limit_ms: 3_600_000, attempts: 3 });
+    expect(core.steady(q(29), 0)).toBe('wait');
+    expect(core.steady(q(30), 0)).toBe('start');
+    expect(core.steady([...q(29), false], 0)).toBe('wait');
+    expect(core.steady([...q(29), false, ...q(29)], 0)).toBe('wait');
+    expect(core.steady([...q(100), false], 3_600_000)).toBe('refuse');
+    expect(core.steady([], 3_600_000)).toBe('refuse');
+    expect(core.steady([false, ...q(30)], 3_600_000)).toBe('start');
+  });
+  it('counts every attempt that did not become a run, however it ended', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'attempts-'));
+    const note = (run: number, attempt: string, ...steps: string[]) =>
+      steps.forEach((step) => addAttempt(dir, { run, attempt, step }));
+    try {
+      expect(attempts(dir, 3)).toBe(0);
+      note(3, 'a', 'waiting begins', 'not quiet in time');
+      note(3, 'b', 'waiting begins'); // ended by hand, or refused after the waiting
+      note(3, 'c', 'waiting begins', 'started');
+      note(4, 'd', 'waiting begins');
+      expect([attempts(dir, 3), attempts(dir, 4)]).toEqual([2, 1]);
+      expect(attempts(dir, 3, 'b')).toBe(1); // the present attempt does not count against itself
+      appendFileSync(path.join(dir, 'wp3-perf-2-attempts.jsonl'), '{"run":\n');
+      expect(attempts(dir, 3)).toBe(3);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+  it('other programs: more than 5 % of the blocks of a part', () => {
+    expect(core.othersTookTime(50, 1000)).toBe(false);
+    expect(core.othersTookTime(51, 1000)).toBe(true);
+  });
+  it('memory: any swapping and any program ended for memory is a FAIL, and so is a missing reading', () => {
+    const m = { oom_kills: 3, pages_swapped_in: 5, pages_swapped_out: 7 };
+    expect(core.memoryFindings(m, m)).toEqual([]);
+    const found = (x: object) => core.memoryFindings(m, { ...m, ...x }).map((f: { case: string }) => f.case);
+    expect(found({ oom_kills: 4 })).toEqual(['FC-8']);
+    expect(found({ pages_swapped_in: 6 })).toEqual(['FC-7']);
+    expect(found({ pages_swapped_out: 8 })).toEqual(['FC-7']);
+    expect(found({ oom_kills: 0 })).toEqual(['FC-8']); // a counter that went back: the computer was started again
+    for (const k of Object.keys(m)) expect(() => found({ [k]: null })).toThrow(/no reading/);
+  });
+  it('reads the counters that these rules need', () => {
+    const m = machine() as Record<string, unknown>;
+    for (const k of ['oom_kills', 'pages_swapped_in', 'pages_swapped_out', 'memory_available_kb'])
+      expect(typeof m[k]).toBe('number');
+  });
+  it('the fixed work always does the same', () => expect(fixedWork().check).toBe(fixedWork().check));
+
+  it('has 148 groups of two blocks of each side, whatever the round begins with', () => {
+    const s = slowdown(blocks());
+    expect(s).toMatchObject({ errors: [], slow: 0, one_side: 0, longest: 0, breach: false });
+    expect(s.groups).toHaveLength(148);
+  });
+  it('is a breach from three groups in a row on, slow on both sides, exactly from 1.25 on', () => {
+    const from = (n: number, ratio = 1.25) => slowdown(blocks((_, g) => (g >= 60 && g < 60 + n ? ratio : 1)));
+    expect(from(2)).toMatchObject({ slow: 2, longest: 2, breach: false });
+    expect(from(3)).toMatchObject({ slow: 3, longest: 3, breach: true });
+    expect(from(3, 1.249)).toMatchObject({ slow: 0, breach: false });
+    // Three slow groups that are not in a row.
+    expect(slowdown(blocks((_, g) => ([10, 12, 14].includes(g) ? 2 : 1)))).toMatchObject({ slow: 3, breach: false });
+  });
+  it('a slowdown of one side only never makes a run invalid, whichever side it is', () => {
+    for (const side of ['before', 'after'] as const) {
+      const s = slowdown(blocks((b, g) => (b.side === side && g >= 60 ? 5 : 1)));
+      expect(s).toMatchObject({ slow: 0, breach: false });
+      expect(s.one_side).toBeGreaterThan(0);
+    }
+  });
+  it('a side that is always slower by the same share changes nothing', () => {
+    const noise = (b: Step, g: number) => 1 + ((g * 7 + b.block * 3) % 10) / 20 + (g > 100 ? 0.4 : 0);
+    const a = slowdown(blocks((b, g) => noise(b, g) * (b.side === 'after' ? 1.3 : 1)));
+    const b = slowdown(blocks(noise));
+    expect([a.slow, a.longest, a.breach]).toEqual([b.slow, b.longest, b.breach]);
+  });
+  it('sees a slowdown of up to three quarters of a run, and says nothing about a longer one', () => {
+    // 148 groups: rounds of 37.
+    expect(slowdown(blocks((b) => (b.round > 1 ? 1.5 : 1))).breach).toBe(true);
+    expect(slowdown(blocks(() => 1.5)).breach).toBe(false);
+  });
+  it('a missing, doubled or moved block, or one without a duration, is an error and no decision', () => {
+    const broken = (f: (b: Block[]) => void) => {
+      const b = blocks();
+      f(b);
+      const s = slowdown(b);
+      expect(s.errors.length).toBeGreaterThan(0);
+      expect(s.breach).toBe(false);
+    };
+    broken((b) => void b.splice(5, 1));
+    broken((b) => void b.splice(5, 0, b[5]));
+    broken((b) => void ([b[4], b[5]] = [b[5], b[4]]));
+    for (const x of [0, -1, NaN, Infinity]) broken((b) => void (b[5].duration_ms = x));
+    broken((b) => void (b[5].cycles = 0));
+    broken((b) => void delete (b[5] as Partial<Block>).duration_ms);
+  });
+  it('a breach takes a PASS away, and never a FAIL', { timeout: 120_000 }, () => {
+    const slow = { invalids: [{ case: 'IV-3' }] };
+    const all = (after: number) =>
+      analysed(samples((l) => (l.op === core.LOOKUP ? 1 : l.side === 'after' ? after : 100)));
+    const inside = all(100);
+    const d = (x: object) => core.decide({ ...base(), analysis: inside, ...x });
+    expect(d({}).outcome).toBe('PASS');
+    expect(d(slow).outcome).toBe('INVALID');
+    const outside = { analysis: all(106) };
+    expect(d({ ...outside, ...slow }).outcome).toBe('FAIL');
+    expect(cases(d({ ...outside, ...slow }))).toEqual(['FC-16', 'IV-3']);
+    for (const c of ['FC-1', 'FC-4', 'FC-6', 'FC-9', 'FC-13'])
+      expect(d({ ...slow, fails: [{ case: c }] }).outcome).toBe('FAIL');
+  });
+  it(
+    'the row “request, one organisation” alone decides, with the 5 ms and the 25 % limit',
+    { timeout: 120_000 },
+    () => {
+      const one = (ms: number, before: number) =>
+        core.decide({
+          ...base(),
+          analysis: analysed(
+            samples((l) =>
+              l.op === core.LOOKUP ? 1 : l.op !== 'request, one organisation' ? 100 : l.side === 'after' ? ms : before,
+            ),
+          ),
+        });
+      expect(one(32, 27).outcome).toBe('PASS'); // 5 ms, 18.5 %
+      expect(one(32.001, 27).outcome).toBe('FAIL');
+      expect(one(12.5, 10).outcome).toBe('PASS'); // 25 %
+      expect(one(12.501, 10).outcome).toBe('FAIL');
+      expect(one(33.545, 27.043).reasons).toMatchObject([
+        { case: 'FC-16', mode: 'concurrent', op: 'request, one organisation' },
+      ]); // the values of run 2
+    },
+  );
 });
 
 describe('the books (§6.4)', () => {
@@ -542,5 +930,137 @@ describe('automatic maintenance during a copy (protocol §8.1)', () => {
       false,
       false,
     ]);
+  });
+});
+
+describe('expected totals of the history (protocol §6.3 and §6.4)', () => {
+  type Sub = { index: number; interval: 'month' | 'year'; months: number; invoiceDispute: string | null };
+  type Plan = ReturnType<typeof core.historyPlan>;
+  const n = (interval: string, months: number, invoiceDispute: string | null = null) =>
+    core.allowanceMonths({ interval, months, invoiceDispute } as never).length;
+
+  it('annual plan, first invoice lost: nothing until the next yearly payment', () => {
+    expect(core.allowanceMonths({ interval: 'year', months: 24, invoiceDispute: 'lost' } as never)).toEqual([
+      0, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+    ]);
+    expect(n('year', 12, 'lost')).toBe(1);
+    expect(n('year', 1, 'lost')).toBe(1); // nothing left to lose
+  });
+  it('two annual plans lose different numbers of months', () => {
+    expect(24 - n('year', 24, 'lost')).toBe(11);
+    expect(11 - n('year', 11, 'lost')).toBe(10);
+  });
+  it('monthly plan, first invoice lost: the next month is paid again', () => {
+    for (const months of [1, 2, 8, 24]) expect(n('month', months, 'lost')).toBe(months);
+  });
+  it('no lost dispute: every planned month', () => {
+    for (const interval of ['month', 'year'])
+      for (const dispute of [null, 'won', 'needs_response'])
+        for (let months = 1; months <= 24; months++) expect(n(interval, months, dispute)).toBe(months);
+  });
+  it('refuses what it does not know', () => {
+    expect(() => n('week', 3)).toThrow('unknown interval');
+    expect(() => n('year', 3, 'other')).toThrow('unknown end');
+  });
+
+  it('full size: 6,452 planned months, 21 taken away by two lost annual disputes', () => {
+    const p = core.historyPlan(core.MEASURE.orgs);
+    // The decisions, as the first run of 25 December 2026 reported them.
+    expect(p.profiles).toEqual({ monthly: 364, annual: 357, packs: 127, none: 152 });
+    expect(p.packs).toBe(672);
+    expect(p.invoiceDisputes).toEqual({ needs_response: 0, won: 1, lost: 3 });
+    expect(p.planned).toBe(6452);
+    const lost = (p.subscriptions as unknown as Sub[]).filter((s) => s.invoiceDispute === 'lost');
+    expect(lost.map((s) => [s.index, s.interval, s.months, s.months - n(s.interval, s.months, 'lost')])).toEqual([
+      [319, 'month', 8, 0],
+      [881, 'year', 24, 11],
+      [905, 'year', 11, 10],
+    ]);
+    expect(p.allowances).toBe(6452 - 11 - 10);
+    expect(core.historyPlan(core.MEASURE.orgs)).toEqual(p); // deterministic
+    expect(core.historyPlan(core.MEASURE.orgs, 1).allowances).not.toBe(p.allowances); // and not a constant
+  });
+
+  /** A database that holds exactly what the plan says, unless `rows` or `counts` changes it. */
+  const check = (
+    change: {
+      rows?: (r: { name: string; interval: string; n: number }[]) => void;
+      scale?: object;
+      months?: (name: string, m: number[]) => number[] | undefined;
+    } = {},
+  ) => {
+    const p: Plan = core.historyPlan(1000);
+    const scale = {
+      ...{ organisations: 1000, profiles: p.profiles, allowances: p.planned, packs: p.packs },
+      invoiceDisputes: p.invoiceDisputes,
+      ...{
+        orgsWithPurchasedLedger: 7,
+        reservations: { consumed: 7, released: 7, held: 7 },
+        refunds: 7,
+        adjustments: 7,
+      },
+      disputes: { needs_response: 7, won: 7, lost: 7 },
+      ...change.scale,
+    };
+    const rows = p.subscriptions.map((s) => ({ name: `M7 scale ${s.index}`, interval: s.interval!, n: s.allowances }));
+    change.rows?.(rows);
+    const query = async (sql: string) => {
+      if (/select o\.name/.test(sql))
+        return {
+          rows: rows.map((r) => {
+            const s = p.subscriptions.find((x) => `M7 scale ${x.index}` === r.name)!;
+            const months = core.allowanceMonths(s as never);
+            const all = [...months, ...Array.from({ length: 30 }, (_, i) => 30 + i)];
+            return { ...r, months: (change.months?.(r.name, months) ?? all.slice(0, r.n)).join() };
+          }),
+        };
+      const count = () => {
+        if (/public\.organisations /.test(sql)) return 1001;
+        if (/public\.subscriptions /.test(sql)) return rows.length;
+        if (/status = 'voided'/.test(sql)) return p.invoiceDisputes.lost;
+        if (/public\.subscription_allowances /.test(sql)) return rows.reduce((x, r) => x + r.n, 0);
+        if (/kind = 'credit_pack'$/.test(sql)) return p.packs;
+        if (/subscription_invoice.*'open'/.test(sql)) return p.invoiceDisputes.needs_response;
+        if (/subscription_invoice.*'won'/.test(sql)) return p.invoiceDisputes.won;
+        if (/subscription_invoice.*'lost'/.test(sql)) return p.invoiceDisputes.lost;
+        return 7;
+      };
+      return { rows: [{ n: String(count()) }] };
+    };
+    return historyTotals({ query } as never, scale as never).then((t) =>
+      different(t).map((x: { what: string }) => x.what),
+    );
+  };
+  it('finds no difference in a correct history', async () => expect(await check()).toEqual([]));
+  it('finds a wrong total, one too many or one missing', async () => {
+    for (const d of [1, -1])
+      expect(await check({ rows: (r) => void (r[5].n += d) })).toEqual([
+        'subscriptions_with_other_allowances',
+        'allowances',
+      ]);
+  });
+  it('finds the planned months in place of the earned ones: the error of run 1 the other way round', async () => {
+    const all = (r: { name: string; n: number }[]) => void (r.find((x) => x.name === 'M7 scale 881')!.n = 24);
+    expect(await check({ rows: all as never })).toContain('allowances');
+  });
+  it('finds two errors that cancel each other out in the total', async () => {
+    expect(await check({ rows: (r) => void (r[5].n++, r[6].n--) })).toEqual(['subscriptions_with_other_allowances']);
+  });
+  it('finds the right number of allowances for the wrong months', async () => {
+    const months = (name: string, m: number[]) => (name === 'M7 scale 881' ? m.map((_, i) => i) : undefined);
+    expect(await check({ months })).toEqual(['subscriptions_with_other_allowances']);
+  });
+  it('finds a missing subscription and a changed plan', async () => {
+    expect(await check({ rows: (r) => void r.pop() })).toContain('subscriptions');
+    expect(await check({ rows: (r) => void (r[5].interval = r[5].interval === 'year' ? 'month' : 'year') })).toEqual([
+      'subscriptions_with_other_allowances',
+    ]);
+  });
+  it('finds a generator that no longer decides what the replay says', async () => {
+    expect(await check({ scale: { allowances: 6431 } })).toEqual(['replay_planned_months']);
+    expect(await check({ scale: { invoiceDisputes: { needs_response: 0, won: 2, lost: 2 } } })).toContain(
+      'replay_invoice_disputes',
+    );
+    expect(await check({ scale: { profiles: { monthly: 1000 } } })).toEqual(['replay_profiles']);
   });
 });

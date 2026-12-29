@@ -33,3 +33,4 @@ docs/reviews/evidence/wp3-perf-2/
 scripts/wp3-perf-2/
 tests/migration/perf-3930-2.test.ts
 tests/unit/wp3-perf-2.test.ts
+tests/migration/wp3-perf-2-history.test.ts

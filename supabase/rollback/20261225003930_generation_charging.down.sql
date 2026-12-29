@@ -1,7 +1,7 @@
 -- Rollback of 20261225003930_generation_charging. DEVELOPMENT ONLY.
 --
--- It restores the functions of migrations 700, 1100 and 1900 word for word, which RE-OPENS every charging defect
--- that migration 3930 closes: the same product details can cost two credits, and a failed version can decide what a
+-- It restores the functions of migrations 600, 700, 1100, 1800 and 1900 word for word, which RE-OPENS every charging
+-- defect that migration 3930 closes: the same product details can cost two credits, and a failed version can decide what a
 -- later request costs.
 --
 -- * It deletes the request fingerprints and the PIF id of the attempts. No other row is changed.
@@ -76,7 +76,86 @@ begin
   alter table public.pif_versions drop constraint pif_versions_id_organisation_id_pif_record_id_key;
   alter table public.generation_jobs drop column request_fingerprint, drop column pif_record_id;
 
--- Not indented: the definitions below are those of migrations 700, 1100 and 1900, word for word.
+-- Not indented: the definitions below are those of migrations 600, 700, 1100, 1800 and 1900, word for word. The
+-- allowance is that of 1800: the one of 600 would count credits that are on hold for a dispute.
+
+create or replace function app.entitled_subscription(p_org uuid) returns public.subscriptions
+language sql stable security definer set search_path = ''
+as $$
+  select s.* from public.subscriptions s
+  where s.organisation_id = p_org
+    and s.status in ('active', 'trialing')
+    and s.paid_through is not null and s.paid_through > app.now()
+  order by s.created_at desc limit 1;
+$$;
+
+create or replace function app.refresh_allowance_cache(p_org uuid)
+ RETURNS void
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+  update public.credit_balances b
+     set allowance_available = coalesce((
+       select sum(a.granted - a.consumed - a.held - a.expired - a.restricted)
+       from public.subscription_allowances a
+       where a.organisation_id = p_org and a.status = 'active'), 0)
+   where b.organisation_id = p_org;
+$$;
+
+create or replace function app.generation_ineligibility(
+  r public.pif_records, p_snapshot jsonb, p_document_ids uuid[]
+) returns text
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  v_checked timestamptz;
+  v_changed timestamptz;
+  v_cpsr public.pif_documents;
+  v_profile public.regulatory_profiles;
+  v_snapshot_docs uuid[];
+  v_ids uuid[] := coalesce(p_document_ids, '{}');
+begin
+  select checked_at into v_checked from app.completeness_checks where pif_record_id = r.id;
+  v_changed := greatest(
+    r.updated_at,
+    (select max(updated_at) from public.pif_sections where pif_record_id = r.id),
+    (select updated_at from public.product_formulations where id = r.formulation_id),
+    (select max(updated_at) from public.ingredients where formulation_id = r.formulation_id),
+    (select updated_at from public.responsible_persons where id = r.responsible_person_id),
+    (select max(updated_at) from public.pif_documents where pif_record_id = r.id and kind <> 'generated_pif'));
+  if v_checked is null or v_checked < v_changed then
+    return 'stale_completeness';
+  end if;
+  if r.documentation_status <> 'documentation_supplied' then
+    return 'documentation_incomplete';
+  end if;
+  if r.cpsr_status <> 'uploaded_declared_signed' then
+    return 'cpsr_not_declared';
+  end if;
+  v_cpsr := app.current_cpsr(r.id);
+  if v_cpsr.id is null or not v_cpsr.cpsr_signed_declaration or not (v_cpsr.id = any (v_ids)) then
+    return 'cpsr_not_included';
+  end if;
+  select * into v_profile from public.regulatory_profiles where id = r.regulatory_profile_id;
+  if p_snapshot ->> 'market' is distinct from r.market::text
+     or p_snapshot ->> 'regulatoryProfileId' is distinct from r.regulatory_profile_id::text
+     or p_snapshot ->> 'regulatoryProfileVersion' is distinct from v_profile.version::text then
+    return 'snapshot_mismatch';
+  end if;
+  select coalesce(array_agg(distinct e.v::uuid order by e.v::uuid), '{}'::uuid[]) into v_snapshot_docs
+    from jsonb_array_elements_text(jsonb_path_query_array(p_snapshot, '$.documents[*].id')) as e(v);
+  if v_snapshot_docs is distinct from
+     (select coalesce(array_agg(distinct u.id order by u.id), '{}'::uuid[]) from unnest(v_ids) as u(id)) then
+    return 'snapshot_mismatch';
+  end if;
+  if exists (select 1 from public.pif_documents d where d.id = any (v_ids)
+              and (d.sha256 is null or d.deletion_requested_at is not null)) then
+    return 'documents_unavailable';
+  end if;
+  return null;
+end;
+$$;
 
 create or replace function app.current_cpsr(p_record uuid) returns public.pif_documents
 language sql stable security definer set search_path = ''

@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Client } from 'pg';
 import { expect, vi } from 'vitest';
-import { REFERENCE, REFERENCE_SHA } from './reference-3930';
+import { FROZEN, FROZEN_SHA, REFERENCE, REFERENCE_SHA } from './reference-3930';
 
 const HOST = '127.0.0.1:54322';
 const CONTAINER = 'supabase_db_pif-studio';
@@ -20,17 +20,21 @@ export const ALLOW = `set pif.allow_pre_3930_rollback = 'development'`;
 const source = new URL(process.env.TEST_DATABASE_URL ?? `postgresql://x@${HOST}/postgres`).pathname.slice(1);
 export const url = (db: string, role = 'postgres') => `postgresql://${role}:postgres@${HOST}/${db}`;
 
-/** The reference migration; refused when a byte of either reference file changed. */
-export function referenceMigration(): string {
-  for (const [f, sha] of Object.entries(REFERENCE_SHA)) {
-    if (!existsSync(`${REFERENCE}/${f}`)) throw new Error(`the reference copy ${f} is missing`);
+/** A reference migration; refused when a byte of either file of the copy changed. */
+function reference(folder: string, sums: Record<string, string>): string {
+  for (const [f, sha] of Object.entries(sums)) {
+    if (!existsSync(`${folder}/${f}`)) throw new Error(`the reference copy ${f} is missing`);
     const found = createHash('sha256')
-      .update(readFileSync(`${REFERENCE}/${f}`))
+      .update(readFileSync(`${folder}/${f}`))
       .digest('hex');
     if (found !== sha) throw new Error(`the reference copy ${f} changed: ${found}`);
   }
-  return readFileSync(`${REFERENCE}/20261225003930_generation_charging.sql.txt`, 'utf8');
+  return readFileSync(`${folder}/20261225003930_generation_charging.sql.txt`, 'utf8');
 }
+/** 3930 before revision 6. */
+export const referenceMigration = () => reference(REFERENCE, REFERENCE_SHA);
+/** 3930 as it was frozen for the official performance runs, before options A and B. */
+export const frozenMigration = () => reference(FROZEN, FROZEN_SHA);
 /** The text of one `create function` statement of a migration. */
 export function definition(text: string, name: string): string {
   const found = [

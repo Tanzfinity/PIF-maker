@@ -1,9 +1,9 @@
 /**
  * WP3, migration 3930, revision 6: the new functions beside the former ones (approved specification, sections 19.5 and
  * 20.7). Same answers (T-120 to T-123, T-126, T-127, T-130, T-132, T-133), kept and suitable plans (T-128, T-129,
- * T-136, T-137), no shortcut (T-135), the same end-of-transaction checks (T-160 to T-163), and exactly seven changed
+ * T-136, T-137), no shortcut (T-135), the same end-of-transaction checks (T-160 to T-163), and exactly ten changed
  * functions (T-164, T-173, T-175). The former migration comes from the reference copy, whose checksum is verified
- * first. Throwaway local databases with synthetic data; no time is measured.
+ * first. Options A and B beside the frozen 3930: exactly five (T-251, T-252) and the rollback (T-254). Throwaway local databases with synthetic data; no time is measured.
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -11,10 +11,12 @@ import { Client, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Scene } from '@/tests/support/charging';
 import {
+  ALLOW,
   apply,
   connect,
   connected,
   definition,
+  frozenMigration,
   query,
   referenceMigration,
   rollBack,
@@ -23,6 +25,7 @@ import {
   url,
   type Tools,
 } from '@/tests/support/databases';
+import { FROZEN } from '@/tests/support/reference-3930';
 
 const own = throwaway('o');
 const DOCUMENTS = readFileSync('supabase/migrations/20261215001100_documents_lifecycle.sql', 'utf8');
@@ -790,7 +793,7 @@ describe('INV-7 and INV-8 with less reading: the former and the new check', { ti
   });
 });
 
-describe('exactly the seven functions changed', { timeout: 120_000 }, () => {
+describe('exactly the ten functions changed', { timeout: 120_000 }, () => {
   type Entry = Record<string, unknown>;
   /** Every function with all its attributes, and every trigger, constraint and index, of `app` and `public`. */
   async function catalogue(db: string) {
@@ -830,25 +833,31 @@ describe('exactly the seven functions changed', { timeout: 120_000 }, () => {
       .filter((k) => JSON.stringify(x[k]) !== JSON.stringify(y[k]))
       .sort();
   };
-  const SEVEN = [
+  const TEN = [
     'app.check_generated_charge',
     'app.classify_generation',
     'app.current_cpsr',
+    'app.entitled_subscription',
+    'app.generation_ineligibility',
     'app.next_credit_source',
+    'app.refresh_allowance_cache',
     'app.request_generation_impl',
     'app.request_rerender_impl',
     'app.start_generation_job',
   ];
 
-  it('T-164, T-173 the seven, each only as stated; every other function, trigger, constraint and index is the same', async () => {
+  it('T-164, T-173 the ten, each only as stated; every other function, trigger, constraint and index is the same', async () => {
     const [n, f] = [await catalogue(base), await catalogue(former)];
-    expect(differences(n, f)).toEqual(SEVEN.map((x) => `function ${x}`));
-    const changed = Object.fromEntries(SEVEN.map((x) => [x, attributes(n[`function ${x}`], f[`function ${x}`])]));
+    expect(differences(n, f)).toEqual(TEN.map((x) => `function ${x}`));
+    const changed = Object.fromEntries(TEN.map((x) => [x, attributes(n[`function ${x}`], f[`function ${x}`])]));
     expect(changed).toEqual({
       'app.check_generated_charge': ['prosrc'],
       'app.classify_generation': ['prosrc'],
       'app.current_cpsr': ['language', 'prosrc'],
+      'app.entitled_subscription': ['language', 'prosrc'],
+      'app.generation_ineligibility': ['prosrc'],
       'app.next_credit_source': ['language', 'prosrc'],
+      'app.refresh_allowance_cache': ['language', 'prosrc'],
       'app.request_generation_impl': ['prosrc'],
       'app.request_rerender_impl': ['prosrc'],
       'app.start_generation_job': ['arguments', 'proargnames', 'pronargs', 'prosrc'],
@@ -857,7 +866,6 @@ describe('exactly the seven functions changed', { timeout: 120_000 }, () => {
       'function app.preview_generation_impl',
       'function app.hold_credit',
       'function app.check_live_credit',
-      'function app.generation_ineligibility',
       'trigger pif_versions.pif_versions_generated_charge',
       'trigger credit_reservations.credit_reservations_used_credit_kept',
       'trigger credit_reservations.credit_reservations_live_credit',
@@ -880,7 +888,84 @@ describe('exactly the seven functions changed', { timeout: 120_000 }, () => {
     expect(text(x.prosrc)).toContain(`${inner} into v_cpsr;`);
   });
 
-  it('T-175 another search path or a removed permission outside the seven would be found', async () => {
+  const FIVE = [
+    'app.classify_generation',
+    'app.entitled_subscription',
+    'app.generation_ineligibility',
+    'app.refresh_allowance_cache',
+    'app.request_generation_impl',
+  ];
+
+  it('T-251 beside the frozen 3930: exactly five functions, A in text only, B in text and language', async () => {
+    const frozen = await own.copy(base, 'frozen');
+    for (const r of [rollBack(frozen), apply(frozen, frozenMigration())]) expect(r.code, r.output).toBe(0);
+    const [n, f] = [await catalogue(base), await catalogue(frozen)];
+    expect(Object.keys(n).length).toBeGreaterThan(500);
+    expect(differences(n, f)).toEqual(FIVE.map((x) => `function ${x}`));
+    expect(Object.fromEntries(FIVE.map((x) => [x, attributes(n[`function ${x}`], f[`function ${x}`])]))).toEqual({
+      'app.classify_generation': ['prosrc'],
+      'app.entitled_subscription': ['language', 'prosrc'],
+      'app.generation_ineligibility': ['prosrc'],
+      'app.refresh_allowance_cache': ['language', 'prosrc'],
+      'app.request_generation_impl': ['prosrc'],
+    });
+  });
+
+  it('T-252 the five stay closed to customers and the server, and keep owner, rights and search path', async () => {
+    const at3920 = await own.copy(base);
+    expect(rollBack(at3920).code).toBe(0);
+    for (const db of [base, at3920]) {
+      const found = await query(
+        db,
+        `select p.oid::regproc::text as f, p.provolatile::text as volatility, p.prosecdef as definer, p.proconfig as config,
+                p.proowner::regrole::text as owner,
+                (select array_agg(r order by r) from unnest(array['anon', 'authenticated', 'service_role']) r
+                  where has_function_privilege(r, p.oid, 'execute')) as open_to,
+                exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0) or p.proacl is null as public
+           from pg_proc p where p.oid::regproc::text = any (array[${FIVE.map((x) => `'${x}'`)}]) order by 1`,
+      );
+      const same = { definer: true, config: ['search_path=""'], owner: 'postgres', open_to: null, public: false };
+      expect(found).toEqual([
+        { f: 'app.classify_generation', volatility: 's', ...same },
+        { f: 'app.entitled_subscription', volatility: 's', ...same },
+        { f: 'app.generation_ineligibility', volatility: 's', ...same },
+        { f: 'app.refresh_allowance_cache', volatility: 'v', ...same },
+        { f: 'app.request_generation_impl', volatility: 'v', ...same },
+      ]);
+    }
+    for (const role of ['anon', 'authenticated', 'service_role'])
+      for (const f of ['entitled_subscription', 'refresh_allowance_cache'])
+        await expect(query(base, `set role ${role}; select app.${f}(gen_random_uuid())`)).rejects.toThrow(
+          /permission denied/,
+        );
+  });
+
+  it('T-254 the rollback restores the three added functions completely, also what disputes restrict', async () => {
+    const back = await own.copy(base);
+    expect(rollBack(back).code).toBe(0);
+    const c = await catalogue(back);
+    const from = (f: string) => readFileSync(`supabase/migrations/${f}.sql`, 'utf8');
+    for (const [f, text, language] of [
+      ['app.generation_ineligibility', from('20261215001900_pdf_engine'), 'plpgsql'],
+      ['app.entitled_subscription', from('20261215000600_credit_functions'), 'sql'],
+      ['app.refresh_allowance_cache', from('20261215001800_disputes_and_billing_email'), 'sql'],
+    ])
+      expect(Object.values(c[`function ${f}`])[0], f).toMatchObject({
+        language,
+        prosrc: definition(text, f).split('$$')[1],
+      });
+    expect(Object.values(c['function app.refresh_allowance_cache'])[0]).toMatchObject({
+      prosrc: expect.stringContaining('- a.restricted'),
+    });
+    // The whole catalogue of 3920 is that of the rollback of the frozen 3930.
+    const frozen = await own.copy(base);
+    for (const r of [rollBack(frozen), apply(frozen, frozenMigration())]) expect(r.code, r.output).toBe(0);
+    const text = readFileSync(`${FROZEN}/20261225003930_generation_charging.down.sql.txt`, 'utf8');
+    await query(frozen, `${ALLOW}; ${text}`);
+    expect(differences(c, await catalogue(frozen))).toEqual([]);
+  });
+
+  it('T-175 another search path or a removed permission outside the ten would be found', async () => {
     const db = await own.copy(base);
     const before = await catalogue(db);
     await query(db, `alter function app.hold_credit set search_path = 'pg_temp'`);

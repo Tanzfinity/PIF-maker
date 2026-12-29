@@ -5,11 +5,55 @@
  */
 import { createHash } from 'node:crypto';
 
+/** What run 3 compares (protocol §1): level 3920, and the 3930 with options A and B. Any other content is refused. */
+export const PINNED = Object.freeze({
+  baseline: Object.freeze({
+    file: 'supabase/migrations/20261223003920_job_recovery_isolation.sql',
+    sha: 'a5ac3d7cfb56b07e7482b01f3ddb9437f604fb6bb97ae19a4d67ce010b148e94',
+  }),
+  migration: Object.freeze({
+    file: 'supabase/migrations/20261225003930_generation_charging.sql',
+    sha: 'db5a03eafe1a609f0cbbf5419c21aca49424e27f09f20f64d27b6ae74d02be08',
+  }),
+  rollback: Object.freeze({
+    file: 'supabase/rollback/20261225003930_generation_charging.down.sql',
+    sha: 'e479907cbce6f83b1ac3538e251d47015e19270559f29d15ac9d0ee5b353c927',
+  }),
+});
+/** SHA-256 of the SHA256SUMS of the earlier official runs (§15). Their folders must be exactly these. */
+export const EARLIER = Object.freeze({
+  1: '38fdda1ec66538efc3c1b4a38b372b109c99ac3e8ae627269a9779f03e17589a',
+  2: 'e9ce06ac45108cf764320dd4ef52c4b37a2c89231379898c154820a2d1ad10a8',
+});
+/** The versions of protocol §8.2. A measurement with others is refused. */
+export const VERSIONS = Object.freeze({
+  database_image: 'sha256:1fe65f6411963e7aee04b9bbf4dbec784879cf179e447ca54b040454bb01e6a7',
+  postgresql: '17.12',
+  supabase_tool: '3.6.0',
+  node: 'v22.23.5',
+  npm: '10.9.9',
+  vitest: '5.1.2',
+  pg: '8.23.1',
+  docker: '29.9.3',
+});
+/** Every switch of a measured database (§1). Final generation is on only there; the others are as the migrations leave them. */
+export const SWITCHES = Object.freeze({
+  pdf_generation: true,
+  storage_object_guard: true,
+  strict_claim_filter: true,
+  inline_reap: true,
+  billing_fanout: true,
+  job_lanes: true,
+  credit_rollover: false,
+  signup_credits: false,
+  plan_changes: false,
+});
+
 /** Limits of D-R3-4 (protocol §9). The look-up of a request key has the 5 ms limit only. */
 export const LIMIT = Object.freeze({ ms: 5, pct: 25 });
 export const LOOKUP = 'request_key_lookup';
 
-/** Sizes of a measurement (protocol §2 and §4). Trials use tiny sizes and can never reach these. */
+/** Sizes of a measurement (protocol §2 and §4). Trials never reach the numbers of recorded samples. */
 export const MEASURE = Object.freeze({
   orgs: 1000,
   rounds: 4,
@@ -28,6 +72,94 @@ export const MEASURE = Object.freeze({
     concurrent: Object.freeze({ blocks: 2, recorded: 4 }),
   }),
 });
+
+/**
+ * Months of the history for which a subscription really gets an allowance (protocol §6.3). The first invoice pays at
+ * month 0, a monthly plan again every month and an annual plan every 12 months. A month that is paid when it begins
+ * gives one allowance. In the history only the first invoice is ever disputed, in month 0. A LOST dispute ends the
+ * paid time at once: the allowance of month 0 stays as a (voided) row, and nothing follows until the next paid invoice.
+ * An open or won dispute ends no paid time.
+ */
+export function allowanceMonths({ interval, months, invoiceDispute = null }) {
+  const paid = { month: 1, year: 12 }[interval];
+  if (!paid) throw new Error(`unknown interval: ${interval}`);
+  if (![null, 'needs_response', 'won', 'lost'].includes(invoiceDispute))
+    throw new Error(`unknown end of a dispute: ${invoiceDispute}`);
+  const out = [];
+  let paidUntil = 0;
+  for (let k = 0; k < months; k++) {
+    if (k % paid === 0) paidUntil = k + paid;
+    if (k < paidUntil) out.push(k);
+    if (k === 0 && invoiceDispute === 'lost') paidUntil = 0;
+  }
+  return out;
+}
+
+/**
+ * The subscriptions and invoice disputes that scale.ts decides for `n` organisations, from the same fixed random
+ * sequence, WITHOUT the database and without the counts of scale.ts. Every draw of scale.ts is repeated in its order.
+ * If scale.ts or its seed ever changes, the figures no longer agree and the run is a FAIL.
+ */
+export function historyPlan(n, seed = 20261216) {
+  let a = seed >>> 0;
+  const rnd = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const pick = (xs) => xs[Math.floor(rnd() * xs.length)];
+  const MONTHS = 24;
+  const profiles = {};
+  const invoiceDisputes = { needs_response: 0, won: 0, lost: 0 };
+  let packs = 0;
+  const orgs = [];
+  for (let i = 0; i < n; i++) {
+    const r = rnd();
+    const profile = r < 0.15 ? 'none' : r < 0.3 ? 'packs' : r < 0.65 ? 'monthly' : 'annual';
+    profiles[profile] = (profiles[profile] ?? 0) + 1;
+    const org = { index: i, profile, interval: null, start: 0, months: 0, invoiceDispute: null };
+    if (profile === 'monthly' || profile === 'annual') {
+      const full = rnd() < 0.03;
+      org.interval = profile === 'monthly' ? 'month' : 'year';
+      org.start = full ? 0 : Math.floor(rnd() * MONTHS);
+      org.months = full ? MONTHS : 1 + Math.floor(rnd() * (MONTHS - org.start));
+      if (profile === 'annual') org.months = Math.min(12 * Math.ceil(org.months / 12), MONTHS - org.start);
+    }
+    orgs.push(org);
+  }
+  for (let m = 0; m < MONTHS; m++)
+    for (const o of orgs) {
+      const active = o.interval !== null && m >= o.start && m < o.start + o.months;
+      if ((o.profile === 'packs' && (m === 0 || rnd() < 0.08)) || (active && rnd() < 0.04)) packs++;
+      pick([1, 5, 10, 25]); // size of the pack
+      if (active)
+        pick([0, 1, 1, 2, 3]); // uses
+      else if (o.profile === 'packs') pick([0, 0, 1, 2]);
+      rnd(); // a failed generation
+      rnd(); // a refund
+      rnd(); // a dispute about a pack
+      const end = pick(['needs_response', 'won', 'lost']);
+      // scale.ts draws this for every active month, but disputes only the first invoice.
+      if (active && rnd() < 0.004 && m === o.start) {
+        o.invoiceDispute = end;
+        invoiceDisputes[end]++;
+      }
+      if (o.profile !== 'none' && rnd() < 0.01) pick([2, 1, -1]); // an adjustment
+      if (m === MONTHS - 1 && o.profile !== 'none') rnd(); // a credit held at the end
+    }
+  const subscriptions = orgs.filter((o) => o.interval).map((o) => ({ ...o, allowances: allowanceMonths(o).length }));
+  const sum = (f) => subscriptions.reduce((x, s) => x + f(s), 0);
+  return {
+    profiles,
+    packs,
+    invoiceDisputes,
+    subscriptions,
+    planned: sum((s) => s.months),
+    allowances: sum((s) => s.allowances),
+  };
+}
 
 /** Timed calls of one cycle of each phase: name -> how often. */
 export const PHASES = Object.freeze({
@@ -186,12 +318,12 @@ export function analyse(lines, size, plan = blockPlan(size), rows = expectedRows
     errors: [],
     error_count: 0,
     rows: out.map((row) => {
-      const all = (s, skip) =>
-        row.sides.includes(s) ? row.blocks[s].filter((b) => b.round !== skip).flatMap((b) => b.values) : null;
+      const all = (s, skip = []) =>
+        row.sides.includes(s) ? row.blocks[s].filter((b) => !skip.includes(b.round)).flatMap((b) => b.values) : null;
       const main = judge(all('before'), all('after'));
       const rounds = [...new Set(plan.map((b) => b.round))];
       const without =
-        rounds.length < 2 ? [] : rounds.map((r) => ({ round: r, ...judge(all('before', r), all('after', r)) }));
+        rounds.length < 2 ? [] : rounds.map((r) => ({ round: r, ...judge(all('before', [r]), all('after', [r])) }));
       return {
         group: row.group,
         mode: row.mode,
@@ -209,6 +341,12 @@ export function analyse(lines, size, plan = blockPlan(size), rows = expectedRows
           }),
           without_one_round: without,
           passes_but_not_without_a_round: main.pass && without.some((w) => !w.pass),
+          // §9.1: the signs of a fragile pass. Both sides are left out, so that it is the same comparison with less data.
+          fails_without_rounds: main.pass
+            ? [...rounds.map((r) => [r]), ...rounds.flatMap((a) => rounds.filter((b) => b > a).map((b) => [a, b]))]
+                .filter((skip) => skip.length < rounds.length)
+                .filter((skip) => !judge(all('before', skip), all('after', skip)).pass)
+            : [],
           interval_95: interval(row.blocks),
         },
       };
@@ -296,15 +434,65 @@ export function decide({ fails, invalids, analysis, checks, plannedChecks }) {
       for (const r of analysis.rows)
         if (r.pass !== true) reasons.push({ case: 'FC-16', mode: r.mode, op: r.op, detail: 'outside the limits' });
     }
-  } else if (!invalids.length && !reasons.length) add('FC-15', 'the planned samples are not complete');
+  } else if (!reasons.length) add('FC-15', 'the planned samples are not complete');
+  if (!reasons.length && checks.length !== plannedChecks)
+    add('FC-13', `${checks.length} of ${plannedChecks} checks of correctness`);
+  // INVALID only for a complete run: all rows assessed and inside their limits, all checks made and without a difference.
   if (reasons.length) return { outcome: 'FAIL', reasons: [...reasons, ...invalids] };
   if (invalids.length) return { outcome: 'INVALID', reasons: invalids };
-  if (checks.length !== plannedChecks)
-    return {
-      outcome: 'FAIL',
-      reasons: [{ case: 'FC-13', detail: `${checks.length} of ${plannedChecks} checks of correctness` }],
-    };
   return { outcome: 'PASS', reasons: [] };
+}
+
+/** §6.7: were the 49 rows assessed? `analysis`: null if the planned samples do not exist. */
+export function assessment(analysis) {
+  const assessed = analysis && !analysis.errors.length ? analysis.rows.length : 0;
+  const complete = assessed === 49;
+  return {
+    complete,
+    rows_assessed: assessed,
+    rows_not_assessed: 49 - assessed,
+    text: complete
+      ? 'Complete: all 49 official rows were measured and assessed.'
+      : `INCOMPLETE MEASUREMENT, NOT AN ASSESSMENT: ${49 - assessed} of 49 official rows were not assessed. None of them passed.`,
+  };
+}
+
+/** Equal lines once, with their number: a lasting disturbance is recorded at every block. */
+export function counted(lines) {
+  const n = new Map();
+  for (const l of lines) n.set(l, (n.get(l) ?? 0) + 1);
+  return [...n].map(([l, k]) => (k > 1 ? `${l} (${k} times)` : l));
+}
+
+/**
+ * §9.1: every PASS needs the owner's explicit acceptance. `findings` names the signs that it may hang on a disturbance.
+ * It never changes the outcome, and no sample is left out of the result.
+ */
+export function ownerReview(outcome, analysis, stability) {
+  if (outcome !== 'PASS') return null;
+  const findings = [];
+  for (const r of analysis.rows) {
+    const name = `${r.op} (${r.mode}): passes, but not without`;
+    const row = { mode: r.mode, op: r.op };
+    const [one, two] = [1, 2].map((k) => r.info.fails_without_rounds.filter((x) => x.length === k));
+    if (one.length)
+      findings.push({ sign: 'one round', ...row, rounds: one, text: `${name} round ${one.flat().join(' or ')}` });
+    else if (two.length)
+      findings.push({
+        sign: 'two rounds',
+        ...row,
+        rounds: two,
+        text: `${name} rounds ${two.map((x) => x.join(' and ')).join(', or ')}`,
+      });
+  }
+  for (const g of stability?.groups ?? [])
+    if (g.one_side === 'before')
+      findings.push({
+        sign: 'slow group',
+        ...{ round: g.round, mode: g.mode, phase: g.phase, blocks: g.blocks },
+        text: `only “before” was slow in round ${g.round}, ${g.mode}, ${g.phase}, blocks ${g.blocks.join(' to ')}: this makes a pass easier`,
+      });
+  return { required: true, accepted: false, fragile: findings.length > 0, findings };
 }
 
 /** Which case a failed database call is (§6.2). `server` says whether the server was restarted or crashed. */
@@ -412,6 +600,136 @@ export function disturbance(r, starter) {
 /** IV-2: more than 5 % of the processor time of a whole part was taken by the host. */
 export const hostTookTime = (steal, total) => total > 0 && steal / total > 0.05;
 
+// ---------------------------------------------------------------------------
+// Stability of the computer (§7.1 to §7.4). None of these rules knows a row, a limit or which side is the new one.
+// ---------------------------------------------------------------------------
+export const STABLE = Object.freeze({
+  /** §7.1: so many quiet readings in a row before the start, within this time, and at most so many attempts. */
+  start: Object.freeze({ readings: 30, limit_ms: 60 * 60_000, attempts: 3 }),
+  /** §7.2: share of the processor time of all blocks of a part that other programs may use. */
+  others: 0.05,
+  /** §7.4: a group is slow from this ratio on, and so many slow groups in a row are a sustained slowdown. */
+  slow: 1.25,
+  in_a_row: 3,
+});
+
+/**
+ * §7.1: may the run start, must it go on waiting, or is the time over? `quiet`: one true or false per reading.
+ * @param {boolean[]} quiet
+ * @param {number} waited_ms
+ * @param {{ readings: number, limit_ms: number }} rule
+ */
+export function steady(quiet, waited_ms, rule = STABLE.start) {
+  let n = 0;
+  while (n < quiet.length && quiet[quiet.length - 1 - n] === true) n++;
+  return n >= rule.readings ? 'start' : waited_ms >= rule.limit_ms ? 'refuse' : 'wait';
+}
+
+/** §7.2: other programs used too much of the blocks of a part. Kernel work and ended programs are not "other". */
+export const othersTookTime = (other, total) => total > 0 && other / total > STABLE.others;
+
+/** §7.3: what may not have grown since the start of the run. A missing counter is a missing reading (FC-13). */
+export function memoryFindings(start, now) {
+  const out = [];
+  const grown = (k) => {
+    if (!Number.isFinite(start?.[k]) || !Number.isFinite(now?.[k])) throw new Error(`no reading of ${k}`);
+    return now[k] - start[k];
+  };
+  if (grown('oom_kills') !== 0) out.push({ case: 'FC-8', detail: 'the computer ended a program for lack of memory' });
+  const [written, read] = [grown('pages_swapped_out'), grown('pages_swapped_in')];
+  if (written !== 0 || read !== 0)
+    out.push({ case: 'FC-7', detail: 'memory was swapped to disk or back', pages: { written, read } });
+  return out;
+}
+
+/**
+ * §7.4: a sustained slowdown (IV-3), from blocks.jsonl. A group is four blocks in a row of one phase: two of each side.
+ * Its value per side is the time per cycle. It is compared with the lower quartile of the same side, phase and number of
+ * sessions over all rounds. A group is slow only if BOTH sides are: a slowdown of one side belongs to its version and
+ * never makes a run invalid. Blocks are never left out, and nothing here reads a sample or a limit.
+ */
+export function slowdown(blocks, size) {
+  const errors = [];
+  const key = (b) => [b.round, b.mode, b.phase, b.block, b.side].join('|');
+  const measured = blocks.filter((b) => b.block > 0);
+  const planned = blockPlan(size);
+  if (measured.length !== planned.length || planned.some((p, i) => key(p) !== key(measured[i])))
+    errors.push(`the blocks differ from the plan (${measured.length} of ${planned.length})`);
+  const bad = measured.find((b) => !(b.duration_ms > 0) || !(b.cycles > 0) || !Number.isFinite(b.duration_ms));
+  if (bad) errors.push(`no duration: ${key(bad)}`);
+  if (errors.length) return { errors, groups: [], slow: 0, one_side: 0, longest: 0, breach: false };
+  const groups = [];
+  for (let i = 0; i < measured.length; i += 4) {
+    const four = measured.slice(i, i + 4);
+    const { round, mode, phase, block } = four[0];
+    const value = Object.fromEntries(
+      SIDES.map((s) => {
+        const mine = four.filter((b) => b.side === s);
+        return [s, mine.reduce((x, b) => x + b.duration_ms / b.cycles, 0) / mine.length];
+      }),
+    );
+    groups.push({ round, mode, phase, blocks: [block, four[3].block], value });
+  }
+  let longest = 0;
+  let row = 0;
+  for (const g of groups) {
+    const same = groups.filter((x) => x.mode === g.mode && x.phase === g.phase);
+    g.ratio = Object.fromEntries(
+      SIDES.map((s) => {
+        const usual = percentile(
+          same.map((x) => x.value[s]),
+          25,
+        );
+        return [s, g.value[s] / usual];
+      }),
+    );
+    const slow = SIDES.filter((s) => g.ratio[s] >= STABLE.slow);
+    g.slow = slow.length === 2;
+    g.one_side = slow.length === 1 ? slow[0] : null;
+    row = g.slow ? row + 1 : 0;
+    longest = Math.max(longest, row);
+  }
+  return {
+    errors,
+    groups,
+    slow: groups.filter((g) => g.slow).length,
+    one_side: groups.filter((g) => g.one_side).length,
+    longest,
+    breach: longest >= STABLE.in_a_row,
+  };
+}
+
+/** Migrations as they are applied: every file up to 3920 before, the same and 3930 after. Content is compared again. */
+export function pinnedContent(files) {
+  const names = Object.keys(files);
+  const base = (p) => p.file.split('/').at(-1);
+  const [b, m] = [base(PINNED.baseline), base(PINNED.migration)];
+  if (names.at(-1) !== m || names.at(-2) !== b) return 'the last two migrations are not 3920 and 3930';
+  if (sha256(files[b]) !== PINNED.baseline.sha) return 'the content of migration 3920 is not the approved one';
+  if (sha256(files[m]) !== PINNED.migration.sha) return 'the content of migration 3930 is not the approved one';
+  return null;
+}
+/** Were exactly these statements stored when the file was applied? Between them only comments, blanks and semicolons. */
+export function sameStatements(text, statements) {
+  let at = 0;
+  let rest = '';
+  for (const s of statements ?? []) {
+    const i = text.indexOf(s, at);
+    if (i < 0) return false;
+    rest += text.slice(at, i);
+    at = i + s.length;
+  }
+  return (rest + text.slice(at)).replace(/--[^\n]*|\/\*[\s\S]*?\*\/|[\s;]/g, '') === '';
+}
+/** What a migrated database must say about itself: its last migration and every switch. Null: as it must be. */
+export function sideWrong(side, { version, switches }) {
+  const expected = PINNED[side === 'before' ? 'baseline' : 'migration'].file.split('/').at(-1).slice(0, 14);
+  if (version !== expected) return `the last migration is ${version} and not ${expected}`;
+  for (const k of new Set([...Object.keys(SWITCHES), ...Object.keys(switches)]))
+    if (switches[k] !== SWITCHES[k]) return `switch ${k} is ${switches[k] ?? 'missing'}`;
+  return null;
+}
+
 export const sha256 = (x) => createHash('sha256').update(x).digest('hex');
 /** Files listed with their SHA-256 in the protocol. */
 export const listedFiles = (text) =>
@@ -430,6 +748,7 @@ export const MUST_BE_LISTED = [
   'scripts/wp3-perf-2/trial.mjs',
   'scripts/wp3-perf-2/trial-faults.mjs',
   'tests/unit/wp3-perf-2.test.ts',
+  'tests/migration/wp3-perf-2-history.test.ts',
   'tests/migration/harness.ts',
   'tests/migration/scale.ts',
   'scripts/m7-template.sh',
@@ -437,6 +756,7 @@ export const MUST_BE_LISTED = [
   'vitest.config.mts',
   'supabase/config.jsonc',
   'supabase/seed.sql',
+  PINNED.rollback.file,
   'docs/reviews/wp3-performance-protocol.md',
   'tests/migration/perf-3930.test.ts',
   'docs/reviews/evidence/wp3-perf/started.json',
@@ -459,6 +779,12 @@ export function refusals(f) {
   for (const { file, sha } of f.listed) if (f.actual[file] !== sha) no.push(`listed file differs: ${file}`);
   for (const file of [...MUST_BE_LISTED, ...f.migrations])
     if (!f.listed.some((l) => l.file === file)) no.push(`not in the frozen list: ${file}`);
+  for (const p of Object.values(PINNED)) if (f.actual[p.file] !== p.sha) no.push(`not the approved content: ${p.file}`);
+  if (f.migrations.at(-2) !== PINNED.baseline.file || f.migrations.at(-1) !== PINNED.migration.file)
+    no.push('the last two migrations are not 3920 and 3930');
+  for (const [k, v] of Object.entries(VERSIONS))
+    if (f.versions?.[k] !== v) no.push(`version of ${k}: ${f.versions?.[k] ?? 'missing'} and not ${v}`);
+  if (f.attempts >= STABLE.start.attempts) no.push(`the computer was not quiet in ${f.attempts} attempts to start`);
   for (const s of f.status) if (!s.path.startsWith(`${EVIDENCE}/`)) no.push(`changed or new file: ${s.path}`);
   for (const file of f.untracked) no.push(`needed file is not in the approved commit: ${file}`);
   for (const m of f.markers) if (m >= run) no.push(`a start marker for run ${m} exists`);
@@ -468,14 +794,15 @@ export function refusals(f) {
     if (!x) no.push(`the folder of run ${n} is missing`);
     else {
       if (!['PASS', 'FAIL', 'INVALID'].includes(x.outcome)) no.push(`run ${n} has no stored outcome`);
-      if (!x.intact) no.push(`the folder of run ${n} was changed`);
+      if (!x.intact || (EARLIER[n] && x.sums !== EARLIER[n])) no.push(`the folder of run ${n} was changed`);
     }
   }
   if (f.folders.filter((x) => x.outcome === 'INVALID').length >= 2 && !f.approval.review)
     no.push('two runs were INVALID and the approval names no completed review of the method');
   if (f.listedPrograms.length) no.push(`a program of the list is running: ${f.listedPrograms[0].command.slice(0, 80)}`);
   if (f.strangers.length) no.push(`another program in the same process group: ${f.strangers[0].command.slice(0, 80)}`);
-  for (const [k, v] of Object.entries(f.settings)) if (v !== 'on') no.push(`${k} is not on`);
+  for (const k of ['fsync', 'synchronous_commit', 'autovacuum'])
+    if (f.settings?.[k] !== 'on') no.push(`${k} is not on`);
   for (const e of f.environment) no.push(`setting not allowed in a measurement: ${e}`);
   for (const d of f.databases) no.push(`a database of an earlier run exists: ${d}`);
   if (!f.template) no.push('the template database m7_base is missing or at another version');

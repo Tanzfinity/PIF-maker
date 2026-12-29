@@ -24,7 +24,10 @@ const body = (s: string, name: string) => {
 const CHANGED = [
   'app.classify_generation',
   'app.current_cpsr',
+  'app.entitled_subscription',
+  'app.generation_ineligibility',
   'app.preview_generation_impl',
+  'app.refresh_allowance_cache',
   'app.request_generation_impl',
   'app.request_rerender_impl',
   'app.start_generation_job',
@@ -39,9 +42,9 @@ const NEW = [
 ];
 
 describe('migration 3930 (static)', () => {
-  it('defines exactly the seven changed and five new functions, all with a fixed search_path', () => {
+  it('defines exactly the ten changed and five new functions, all with a fixed search_path', () => {
     expect(functions(M)).toEqual([...CHANGED, ...NEW].sort());
-    expect(code(M).match(/set search_path = ''/g)).toHaveLength(12);
+    expect(code(M).match(/set search_path = ''/g)).toHaveLength(15);
     expect([...code(M).matchAll(/drop function ([\w.]+)/g)].map((m) => m[1])).toEqual(['app.start_generation_job']);
   });
 
@@ -54,6 +57,7 @@ describe('migration 3930 (static)', () => {
       (m) => m[1],
     );
     expect([...new Set(written)].sort()).toEqual([
+      'public.credit_balances', // refresh_allowance_cache: the query of migration 1800
       'public.generation_jobs',
       'public.pif_records',
       'public.pif_versions',
@@ -90,11 +94,13 @@ describe('migration 3930 (static)', () => {
     expect(code(P)).not.toMatch(/\b(?:update|insert|delete|alter|create|drop|lock)\b/i);
   });
 
-  it('the rollback is guarded and restores the definitions of 700, 1100 and 1900 word for word', () => {
+  it('the rollback is guarded and restores the definitions of 600, 700, 1100, 1800 and 1900 word for word', () => {
     expect(R).toMatch(/pif\.allow_pre_3930_rollback', true\), ''\) <> 'development'/);
     const earlier = [
+      '20261215000600_credit_functions',
       '20261215000700_jobs_generation',
       '20261215001100_documents_lifecycle',
+      '20261215001800_disputes_and_billing_email', // the last definition of refresh_allowance_cache
       '20261215001900_pdf_engine',
     ].map((f) => read(`supabase/migrations/${f}.sql`));
     // Migration 800 moved these from `public` to `app` under a new name; their text stands in 700 under the old one.
@@ -103,7 +109,7 @@ describe('migration 3930 (static)', () => {
     for (const f of CHANGED) {
       const last = earlier.filter((s) => functions(s).includes(f)).at(-1);
       const name = last ? f : before800(f);
-      expect(text(R, f), f).toBe(text(last ?? earlier[0], name)); // fails when there is no earlier definition
+      expect(text(R, f), f).toBe(text(last ?? earlier[1], name)); // fails when there is no earlier definition
     }
     expect(functions(R)).toEqual(CHANGED);
   });

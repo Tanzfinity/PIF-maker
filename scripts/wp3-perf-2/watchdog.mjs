@@ -8,7 +8,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { checkSide, connect, readNotes } from './check.mjs';
-import { SIDES } from './core.mjs';
+import { assessment, SIDES } from './core.mjs';
 import { ADMIN, OWNER, processStat, serverLog, sums, writeWhole } from './host.mjs';
 import * as maintenance from './maintenance.mjs';
 
@@ -87,6 +87,8 @@ async function close(reasons, main) {
         reasons,
         check_of_correctness,
         last_step: lastStep(),
+        assessment: assessment(null),
+        outside_disturbances_recorded: text('disturbances.jsonl').split('\n').length - 1,
         blocks_finished: text('progress.jsonl').split('"block finished"').length - 1,
         note: 'No p95 is calculated for a run without a complete set of samples.',
       });

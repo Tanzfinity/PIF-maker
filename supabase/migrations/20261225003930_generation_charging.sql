@@ -1,8 +1,9 @@
 -- WP3: permanent charging safeguards for PIF generations.
 --
 -- Approved specification: "Permanent Charging Safeguards", revision 6 (owner approval of 25 December 2026, local
--- implementation only, with C-1 to C-4 and the performance changes of sections 19 and 20). Number 3900 stays
--- reserved (OD-2b).
+-- implementation only, with C-1 to C-4 and the performance changes of sections 19 and 20), and "Same-organisation
+-- concurrency performance", revision 2 (options A and B, 27 December 2026, local implementation only). Number 3900
+-- stays reserved (OD-2b).
 --
 -- * Only a GENERATED version pays for product details. A failed version never decides whether a request is free.
 -- * One active version attempt per PIF. The same content and decision joins it, anything else waits.
@@ -11,7 +12,9 @@
 -- * INV-1 to INV-8 hold for every writer, also outside the functions below.
 --
 -- Unchanged: hold_credit, consume and release of reservations, commit_generation, claim_jobs, fail_job, the R-1
--- recovery and sweep functions, both requeue functions, cancel_job, refunds, disputes, lot triggers and PL001.
+-- recovery and sweep functions, both requeue functions, cancel_job, refunds, disputes, lot triggers and PL001. Two
+-- small functions that they call, entitled_subscription and refresh_allowance_cache, keep their queries word for word
+-- and change only their language.
 --
 -- Apply with the worker paused. The Supabase tool runs this file as one transaction: a refusal, a lock timeout or
 -- any other error changes nothing, and the file can be run again.
@@ -40,8 +43,16 @@ begin
            'hold_credit', 'ensure_allowance_locked', 'consume_reservation_locked', 'release_reservation_locked',
            'commit_generation', 'claim_jobs', 'fail_job', 'fail_job_internal', 'lock_job_ordered', 'on_job_dead',
            'dead_letter_unrecoverable', 'recover_expired_job', 'sweep_expired_reservations', 'requeue_job_impl',
-           'requeue_job_gate_impl', 'cancel_job_impl', 'generation_ineligibility', 'current_cpsr')
-     ) is distinct from 'b76a397c799dd027ab7a9f0987d3ec4c'
+           'requeue_job_gate_impl', 'cancel_job_impl', 'generation_ineligibility', 'current_cpsr',
+           'entitled_subscription', 'refresh_allowance_cache')
+     ) is distinct from 'f64ac069929c0432da4960a5661a7fd5'
+     -- The text says nothing about how these three run: language, volatility, owner's rights and search path too.
+     or (select count(*)
+           from pg_catalog.pg_proc p join pg_catalog.pg_language l on l.oid = p.prolang
+           join (values ('generation_ineligibility', 'plpgsql', 's'), ('entitled_subscription', 'sql', 's'),
+                        ('refresh_allowance_cache', 'sql', 'v')) as e(name, language, volatility)
+             on e.name = p.proname and e.language = l.lanname and e.volatility = p.provolatile::text
+          where p.pronamespace = 'app'::regnamespace and p.prosecdef and p.proconfig = array['search_path=""']) <> 3
      or to_regclass('public.credit_reservations_one_held_per_version') is null
      or to_regclass('public.generation_jobs_one_active_per_version') is null
      or to_regclass('public.generation_jobs_pif_version_id_organisation_id_fk_idx') is null
@@ -228,17 +239,18 @@ begin
    where pif_record_id = p_record and kind = 'version' and status in ('queued', 'running');
   -- C-4 (Q5): a free attempt that nothing can finish any more. Its queue job has ended, it holds no credit, and no
   -- other queue job names it. It does not count as active; the next request closes it under the locks.
-  if v_attempt.id is not null and v_attempt.reservation_id is null
-     and exists (select 1 from public.pif_versions v where v.id = v_attempt.pif_version_id and v.charge_type <> 'credit')
-     and not exists (select 1 from public.credit_reservations r
-                      where r.pif_version_id = v_attempt.pif_version_id and r.status in ('held', 'consumed'))
-     and exists (select 1 from public.jobs j
-                  where j.id = v_attempt.job_id and j.status in ('succeeded', 'dead', 'cancelled'))
-     and not exists (select 1 from public.jobs j
-                      where j.status in ('queued', 'running', 'retry_scheduled') and j.kind = 'pif_generation'
-                        and lower(j.payload ->> 'generation_job_id') = v_attempt.id::text) then
-    v_stranded := v_attempt.id;
-    v_attempt := null;
+  if v_attempt.id is not null and v_attempt.reservation_id is null then
+    if exists (select 1 from public.pif_versions v where v.id = v_attempt.pif_version_id and v.charge_type <> 'credit')
+       and not exists (select 1 from public.credit_reservations r
+                        where r.pif_version_id = v_attempt.pif_version_id and r.status in ('held', 'consumed'))
+       and exists (select 1 from public.jobs j
+                    where j.id = v_attempt.job_id and j.status in ('succeeded', 'dead', 'cancelled'))
+       and not exists (select 1 from public.jobs j
+                        where j.status in ('queued', 'running', 'retry_scheduled') and j.kind = 'pif_generation'
+                          and lower(j.payload ->> 'generation_job_id') = v_attempt.id::text) then
+      v_stranded := v_attempt.id;
+      v_attempt := null;
+    end if;
   end if;
 
   -- The failed version whose attempt ended last, whatever its decision was.
@@ -332,6 +344,96 @@ begin
     return null; -- as the SQL function did, and not a row of empty fields
   end if;
   return v_cpsr;
+end;
+$$;
+
+-- The check of migration 1900. Only its last query changed, as its comment says.
+create or replace function app.generation_ineligibility(
+  r public.pif_records, p_snapshot jsonb, p_document_ids uuid[]
+) returns text
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  v_checked timestamptz;
+  v_changed timestamptz;
+  v_cpsr public.pif_documents;
+  v_profile public.regulatory_profiles;
+  v_snapshot_docs uuid[];
+  v_ids uuid[] := coalesce(p_document_ids, '{}');
+begin
+  select checked_at into v_checked from app.completeness_checks where pif_record_id = r.id;
+  v_changed := greatest(
+    r.updated_at,
+    (select max(updated_at) from public.pif_sections where pif_record_id = r.id),
+    (select updated_at from public.product_formulations where id = r.formulation_id),
+    (select max(updated_at) from public.ingredients where formulation_id = r.formulation_id),
+    (select updated_at from public.responsible_persons where id = r.responsible_person_id),
+    (select max(updated_at) from public.pif_documents where pif_record_id = r.id and kind <> 'generated_pif'));
+  if v_checked is null or v_checked < v_changed then
+    return 'stale_completeness';
+  end if;
+  if r.documentation_status <> 'documentation_supplied' then
+    return 'documentation_incomplete';
+  end if;
+  if r.cpsr_status <> 'uploaded_declared_signed' then
+    return 'cpsr_not_declared';
+  end if;
+  v_cpsr := app.current_cpsr(r.id);
+  if v_cpsr.id is null or not v_cpsr.cpsr_signed_declaration or not (v_cpsr.id = any (v_ids)) then
+    return 'cpsr_not_included';
+  end if;
+  select * into v_profile from public.regulatory_profiles where id = r.regulatory_profile_id;
+  if p_snapshot ->> 'market' is distinct from r.market::text
+     or p_snapshot ->> 'regulatoryProfileId' is distinct from r.regulatory_profile_id::text
+     or p_snapshot ->> 'regulatoryProfileVersion' is distinct from v_profile.version::text then
+    return 'snapshot_mismatch';
+  end if;
+  select coalesce(array_agg(distinct e.v::uuid order by e.v::uuid), '{}'::uuid[]) into v_snapshot_docs
+    from jsonb_array_elements_text(jsonb_path_query_array(p_snapshot, '$.documents[*].id')) as e(v);
+  if v_snapshot_docs is distinct from
+     (select coalesce(array_agg(distinct u.id order by u.id), '{}'::uuid[]) from unnest(v_ids) as u(id)) then
+    return 'snapshot_mismatch';
+  end if;
+  -- (select v_ids) hides the number of ids from the planner, so that the plan can be kept. Same ids, same answer.
+  if exists (select 1 from public.pif_documents d where d.id = any ((select v_ids)::uuid[])
+              and (d.sha256 is null or d.deletion_requested_at is not null)) then
+    return 'documents_unavailable';
+  end if;
+  return null;
+end;
+$$;
+
+-- The two queries of migrations 600 and 1800, word for word, in PL/pgSQL for the same reason as above: the plan can be
+-- kept. Billing, refunds and disputes reach them too.
+create or replace function app.entitled_subscription(p_org uuid) returns public.subscriptions
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  v_subscription public.subscriptions;
+begin
+  select s.* from public.subscriptions s
+  where s.organisation_id = p_org
+    and s.status in ('active', 'trialing')
+    and s.paid_through is not null and s.paid_through > app.now()
+  order by s.created_at desc limit 1
+    into v_subscription;
+  if not found then
+    return null; -- as the SQL function did, and not a row of empty fields
+  end if;
+  return v_subscription;
+end;
+$$;
+
+create or replace function app.refresh_allowance_cache(p_org uuid) returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  update public.credit_balances b
+     set allowance_available = coalesce((
+       select sum(a.granted - a.consumed - a.held - a.expired - a.restricted)
+       from public.subscription_allowances a
+       where a.organisation_id = p_org and a.status = 'active'), 0)
+   where b.organisation_id = p_org;
 end;
 $$;
 
@@ -544,9 +646,11 @@ begin
 
   if v_outcome = 'credit' then
     -- 13: a version created by this call is seen by nobody else and has no credit yet; INV-5 guards it.
-    if not v_new and exists (select 1 from public.credit_reservations
-                              where pif_version_id = v_version and status in ('held', 'consumed')) then
-      raise exception 'CREDIT_SETTLING: the credit of the last attempt has not been returned yet' using errcode = 'P0001';
+    if not v_new then
+      if exists (select 1 from public.credit_reservations
+                  where pif_version_id = v_version and status in ('held', 'consumed')) then
+        raise exception 'CREDIT_SETTLING: the credit of the last attempt has not been returned yet' using errcode = 'P0001';
+      end if;
     end if;
     perform app.ensure_allowance_locked(p_org); -- 14
     v_res := app.hold_credit(p_org, p_actor, v_version, 'generation:' || p_key,

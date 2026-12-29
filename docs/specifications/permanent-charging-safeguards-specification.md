@@ -1542,7 +1542,7 @@ A separate stage, **not authorised by this document**. It comes after the implem
 
 | # | Decision | Recommendation |
 |---|---|---|
-| 1 | Implementation of the six changes, including the reference copy as its first step | **Approved and done locally** (section 22). Commit not approved |
+| 1 | Implementation of the six changes, including the reference copy as its first step | **Approved and done locally** (section 22). Committed locally as `feb89f1aac14d142c95c38795b6803d2a27088c6`; not pushed, no pull request, not merged, not deployed, no hosted migration applied or verified. The first performance result stays FAIL; the replacement protocol is a draft and was not run. The WP2 check stays on and D37 stays off |
 | 2 | Confirmation that 3930 is on no hosted database | **Open.** It was never pushed, but no hosted database was looked at |
 | 3 | Change of `.prettierignore` (section 20.10) | **Approved and done**; the three checksums are unchanged |
 | 4 | Short local diagnosis (section 20.12) | **Approved**; result in the implementation report, section 10 |

@@ -210,11 +210,14 @@ describe('migration 3930', { timeout: 60_000 }, () => {
     ['after the PIF of each attempt was filled in', '-- INV-2: the PIF of an attempt'],
     ['between the functions', '-- 5. INV-6 to INV-8, for every writer'],
     ['after everything', ''],
-    // T-171: after each function that revision 6 changed.
+    // T-171: after each function that revision 6 or options A and B changed.
     ...[
       'classify_generation',
       'next_credit_source',
       'current_cpsr',
+      'generation_ineligibility',
+      'entitled_subscription',
+      'refresh_allowance_cache',
       'start_generation_job',
       'request_generation_impl',
       'request_rerender_impl',

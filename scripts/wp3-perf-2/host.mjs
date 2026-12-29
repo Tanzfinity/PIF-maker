@@ -1,6 +1,15 @@
 /** WP3 replacement performance protocol: what the instrument and its watchdog read from the computer, Git and Docker. */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EVIDENCE, isListed, listedFiles, MUST_BE_LISTED, PROTOCOL, sha256 } from './core.mjs';
@@ -162,6 +171,65 @@ export function usage([a, ca], [b, cb]) {
 }
 
 // ---------------------------------------------------------------------------
+// Stability of the computer (protocol §7.2 to §7.4)
+// ---------------------------------------------------------------------------
+/** Number after a name in a text of the kernel, or null. */
+const counter = (text, name) => {
+  const m = new RegExp(`^${name}:?\\s+(\\d+)`, 'm').exec(text ?? '');
+  return m ? Number(m[1]) : null;
+};
+/** Time in microseconds that programs waited for this resource, or null when the kernel does not say. */
+const waited = (what, kind) => {
+  const m = new RegExp(`^${kind} .*total=(\\d+)`, 'm').exec(read(`/proc/pressure/${what}`) ?? '');
+  return m ? Number(m[1]) : null;
+};
+/** Counters of the computer. What it does not show is null and is reported as not observable. */
+export function machine() {
+  const [vm, mem] = [read('/proc/vmstat'), read('/proc/meminfo')];
+  const cpus = readdirSync('/sys/devices/system/cpu').filter((d) => /^cpu\d+$/.test(d));
+  const each = (f) => cpus.map((c) => read(`/sys/devices/system/cpu/${c}/${f}`)).filter((x) => x !== null);
+  const [core, pack, speed] = [
+    each('thermal_throttle/core_throttle_count'),
+    each('thermal_throttle/package_throttle_count'),
+    each('cpufreq/scaling_cur_freq'),
+  ];
+  const sum = (xs) => (xs.length ? xs.reduce((a, x) => a + Number(x), 0) : null);
+  return {
+    pages_swapped_in: counter(vm, 'pswpin'),
+    pages_swapped_out: counter(vm, 'pswpout'),
+    oom_kills: counter(vm, 'oom_kill'),
+    memory_available_kb: counter(mem, 'MemAvailable'),
+    swap_total_kb: counter(mem, 'SwapTotal'),
+    waited_us: {
+      cpu: waited('cpu', 'some'),
+      memory: waited('memory', 'some'),
+      io: waited('io', 'some'),
+    },
+    thermal_throttling: core.length || pack.length ? { core: sum(core), package: sum(pack) } : null,
+    processor_khz: speed.length ? speed.map(Number) : null,
+  };
+}
+
+let area = null;
+/**
+ * A fixed piece of work without the database: arithmetic, then jumps through 32 MB of memory. It shows how fast the
+ * computer is by itself. For information only: no rule uses it (§7.4).
+ */
+export function fixedWork() {
+  if (!area) {
+    area = new Uint32Array(1 << 23);
+    for (let i = 0; i < area.length; i++) area[i] = i;
+  }
+  const t0 = performance.now();
+  let a = 20261227;
+  for (let i = 0; i < 20_000_000; i++) a = (Math.imul(a ^ (a >>> 15), 0x2c1b3c6d) + i) >>> 0;
+  const t1 = performance.now();
+  let at = a & (area.length - 1);
+  for (let i = 0; i < 1_000_000; i++) at = (Math.imul(area[at] ^ i, 0x9e3779b1) >>> 9) & (area.length - 1);
+  return { arithmetic_ms: t1 - t0, memory_ms: performance.now() - t1, check: (a ^ at) >>> 0 };
+}
+
+// ---------------------------------------------------------------------------
 // Docker
 // ---------------------------------------------------------------------------
 export function containerState() {
@@ -223,6 +291,7 @@ export function folders(root = ROOT) {
         run: Number(d.slice(4)),
         outcome: outcomes.includes('FAIL') ? 'FAIL' : (outcomes[0] ?? null),
         intact: sums(here) === read(path.join(here, 'SHA256SUMS')),
+        sums: sha256(read(path.join(here, 'SHA256SUMS')) ?? ''),
       };
     });
 }
@@ -234,8 +303,52 @@ export const sums = (dir) =>
     .map((f) => `${sha256(readFileSync(path.join(dir, f)))}  ${f}\n`)
     .join('');
 
-/** Everything refusals() needs. `db` holds what was read from the database server. */
-export function facts({ root = ROOT, env = process.env, own, pid = process.pid, db }) {
+/**
+ * Attempts to start (§7.1), kept beside the start markers, so that every worktree sees them. A line is written when the
+ * waiting begins and another when it ends, except when the instrument itself was ended. An attempt without the line "started" was in vain: also one that was
+ * ended by hand, by an error or by a refusal after the waiting.
+ */
+const ATTEMPTS = 'wp3-perf-2-attempts.jsonl';
+export const addAttempt = (dir, x) => appendFileSync(path.join(dir, ATTEMPTS), `${JSON.stringify(x)}\n`);
+/**
+ * Attempts in vain for this run, without the present one. A line that cannot be read counts for every run.
+ * @param {string} dir
+ * @param {number} run
+ * @param {string | null} present
+ */
+export function attempts(dir, run, present = null) {
+  const open = new Set();
+  let unclear = 0;
+  for (const l of (read(path.join(dir, ATTEMPTS)) ?? '').split('\n').filter(Boolean))
+    try {
+      const x = JSON.parse(l);
+      if (x.run !== run || x.attempt === present) continue;
+      if (x.step === 'started') open.delete(x.attempt);
+      else open.add(x.attempt);
+    } catch {
+      unclear++;
+    }
+  return open.size + unclear;
+}
+
+/** The versions of core.VERSIONS that can be read here; the version of PostgreSQL comes from the server. */
+export function versions(c = computer()) {
+  return {
+    database_image: /sha256:[0-9a-f]{64}/.exec(c.database_image.digest)?.[0] ?? null,
+    supabase_tool: c.supabase_tool,
+    node: c.node,
+    npm: c.npm,
+    vitest: c.vitest,
+    pg: c.pg,
+    docker: c.docker,
+  };
+}
+
+/**
+ * Everything refusals() needs. `db` holds what was read from the database server.
+ * @param {any} _
+ */
+export function facts({ root = ROOT, env = process.env, own, pid = process.pid, db, attempt = null }) {
   const c = checkout(root);
   const dir = gitDir(root);
   const tracked = new Set(git(['ls-tree', '-r', '--name-only', 'HEAD'], root).split('\n'));
@@ -274,7 +387,9 @@ export function facts({ root = ROOT, env = process.env, own, pid = process.pid, 
     listedPrograms: listedPrograms(all),
     strangers: strangers(all, pid),
     environment,
+    attempts: attempts(dir, Number(env.WP3_PERF2_RUN), attempt),
     ...db,
+    versions: { ...versions(), ...db.versions },
   };
 }
 

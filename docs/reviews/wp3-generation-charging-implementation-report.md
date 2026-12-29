@@ -365,3 +365,168 @@ That is six plans per connection. One plan costs about 0.2 to 0.3 ms, about ten 
 D37, `credit_rollover`, `signup_credits` and `plan_changes` are off. No hosted system, live Stripe or AI service was used.
 That 3930 is absent from every hosted database still needs your confirmation: it was never pushed, but I
 have no permission to look.
+
+## 11. Options A and B: less work under the credit lock
+
+**27 December 2026. Owner decision: approved together, conditionally, for local implementation and tests.** Committed locally with the freeze for
+official Run 3 (owner decision of 27 December 2026). Not pushed, not accepted, **no official measurement**. The three official results stay: 43 of 49 (FAIL), 0 of 49 measured (FAIL), 48 of 49 (FAIL).
+Specification: `docs/specifications/wp3-same-organisation-concurrency-performance-specification.md`, revision 2.
+
+### 11.1 Is 3930 in a hosted database?
+
+Read-only check on 27 December 2026, before any file was changed. **No hosted PIF Studio database was found, and 3930 was found nowhere.**
+
+- Supabase, connected account: two projects, both of another product. Neither has 3930.
+- Vercel, connected account: two projects, neither linked to this repository.
+- GitHub: no deployments, and no hosted database named in the workflows. The lists of environments and secrets could not be read (403).
+- Limit: accounts that are not connected to the session cannot be seen.
+
+### 11.2 What changed
+
+| Change | Effect |
+|---|---|
+| A1, `app.generation_ineligibility` | The query for unavailable documents hides the length of the list, so its plan can be kept |
+| A2, `app.request_generation_impl` | Step 13 is skipped only when this request inserted the version itself |
+| A3, `app.classify_generation` | Two simple conditions are tested before the four queries |
+| B1, `app.entitled_subscription`; B2, `app.refresh_allowance_cache` | PL/pgSQL instead of SQL. The queries are the same word for word |
+| Start check `M3930_LEVEL` | Also covers both functions of B, and language, volatility, rights and search path of three functions |
+| Rollback | Also restores three functions, from migrations 600, **1800** and 1900 |
+
+- Exactly five functions differ from the 3930 before this change, and ten from the first version (T-251, T-164). Tables, indexes, keys, triggers,
+  permissions and owners are the same (T-251, T-252). After the rollback the database equals level 3920 (T-254).
+- SHA-256: migration `db5a03eafe1a609f0cbbf5419c21aca49424e27f09f20f64d27b6ae74d02be08`, rollback
+  `e479907cbce6f83b1ac3538e251d47015e19270559f29d15ac9d0ee5b353c927`. The versions before are kept in
+  `docs/reviews/evidence/wp3-reference-frozen/`.
+- No application code, price, credit rule, lock or older migration changed.
+- The checksums in the replacement protocol and instrument name the earlier 3930. They need a new freeze with written owner approval.
+
+**Deviation from the specification:** its section 9.1 also lists the permanent charging specification as a file to update. That file has other uncommitted
+changes that must stay as they are, so it was not touched. No deviation in the database code.
+
+### 11.3 Tests
+
+| Check | Result |
+|---|---|
+| Unit | 783 of 783 |
+| Database, storage, jobs and PDF, one complete run on a fresh database | **1,133 of 1,133** |
+| Afterwards T-232 was corrected and, after the owner's decision, split into several cases; its complete file | 19 of 19 |
+| T-232 alone in its final form, 10 repetitions | 5 of 5 each |
+| Browser (Chromium) | 79 of 79 |
+| Migration set of CI (35) and rollback of 3920 and 3930 | 37 of 37 |
+| Audit, lint (one old warning), formatting, TypeScript, build, fault-switch check | Passed |
+
+New files: `same-org-decisions`, `same-org-credits`, `same-org-parallel` and `same-org-migration` in `tests/integration/jobs/`, 64 tests. Only
+the expectations listed in section 6.4 changed in older tests.
+
+**Failures on the way:** the first complete run was started without the path of the browser. PDF tests failed, and so did chaos tests
+(among them B5, storage outage). It was stopped and does not count. In the two complete runs after it, everything passed. All other failures
+were mistakes in new tests, corrected there.
+
+### 11.4 Accepted exception: the plan of `app.refresh_allowance_cache`
+
+T-212 and T-230 pass: both functions of B and the query of A1 keep their plans. In T-232 the independent recheck found one exception.
+
+**Owner decision, 27 December 2026: accepted**, for `app.refresh_allowance_cache` alone and only within these limits. The same
+day it was extended to certain new connections (section 11.4b).
+
+| The accepted case | In the test |
+|---|---|
+| The connection was already open and had used the function | 40 calls |
+| The tables were small | 8 organisations |
+| One organisation has very many credit periods | One with 300 periods before the growth and one after it; all others one or none |
+| The tables then grow strongly | 20,000 more organisations |
+| The statistics are renewed only after PostgreSQL has made a general plan for the grown tables | Both functions used for six organisations before `analyze` |
+
+- **What happens:** that connection plans the refresh again on every call (200 of 200 in the test, 5,000 of 5,000 in a reviewer's run), also after
+  further statistics. How long this can last is not known.
+- **Effect:** the gain of B2 is lost on that connection. The function before this change was planned on every call too.
+- **What stays right:** answers and balances are those of the former function and of fixed values, before and after. Every plan uses the
+  indexes. A connection opened **after** the new statistics keeps its plan. For one opened earlier, see 11.4b.
+- **Likely reason:** PostgreSQL goes on comparing with the high cost of the last general plan. This was derived from the behaviour, not checked in
+  the source.
+
+**Conditions of the owner**
+
+- Charging decisions, balances, isolation, database integrity and rollback stay unchanged.
+- No forced plan: no `force_custom_plan`, `force_generic_plan`, `plan_cache_mode` or session setting.
+- The exception covers no other function and weakens no other test.
+
+**How T-232 is built now**
+
+| Case | Required |
+|---|---|
+| Evenly spread periods | The open connection keeps both plans after the new statistics: no planning in 200 calls. Both use the indexes |
+| 300 periods, statistics renewed before the next use | The same |
+| Accepted exception | The refresh is planned in 200 of 200 calls; answers, balances and index use are right; `app.entitled_subscription` keeps its plan; a connection opened after the new statistics keeps both plans |
+| Accepted exception, connection opened after the growth, 20 calls before the new statistics (11.4b) | The same as the accepted exception above, on the new connection |
+| The same with 4 calls before the new statistics | Both plans are kept, and both use the indexes |
+
+If the exception stops occurring, its test fails on purpose, so that the exception is withdrawn and not forgotten.
+
+### 11.4a Not covered: the document query of A1
+
+**This stays a separate, open performance risk.** After strong growth, a reviewer saw this query planned 36 times and then no more. With an old
+full-read plan and 60,000 new rows, single readings were 16 to 33 ms **under the credit lock**, until the statistics were renewed. No decision has been taken on it.
+
+### 11.4b Extension of the exception: connections opened after the growth
+
+The focused review found, after the first decision, that a new connection can be affected too.
+
+**Owner decision, 27 December 2026: the exception of 11.4 is extended to this case.** It now covers `app.refresh_allowance_cache` only, when all of these
+are true:
+
+1. The credit periods are spread very unevenly.
+2. The tables have grown strongly, and their statistics are out of date.
+3. The function is called often enough before the statistics are renewed to cause the repeated planning.
+
+It covers connections that were open before the growth, and connections opened after the growth but before the statistics are renewed.
+
+**Evidence** (T-232, 20,000 added organisations, one of them with 300 periods)
+
+| Connection | Refresh planned again |
+|---|---|
+| Open before the growth | 200 of 200 calls |
+| Opened after the growth, 20 calls before the new statistics | 200 of 200 calls; 1,000 of 1,000 in the reviewer's run |
+| Opened after the growth, 4 calls before the new statistics | 0 of 200 calls |
+| Opened after the new statistics | At most 6 of 200 calls, then none |
+| Open before the growth, evenly spread periods | 0 of 200 calls |
+
+The exact number of calls between 4 and 20 at which it starts was not determined. In every case the answers and balances were right and the plans used the indexes.
+Only the time saved by B2 is lost.
+
+**Not covered, and still tested strictly**
+
+- Every other function. `app.entitled_subscription` keeps its plan in all these cases.
+- Every case in which `app.refresh_allowance_cache` keeps its plan: evenly spread periods, statistics renewed before the next use, few calls before the renewal,
+  and connections opened after it.
+- The document query of A1 (section 11.4a), which stays **open**.
+
+The owner's conditions of 11.4 apply here too: nothing about charging, balances, isolation, integrity or rollback changes, and no plan setting is
+forced. Migration 3930 and its rollback were not changed for either decision.
+
+### 11.5 Independent review
+
+| Reviewer | Critical | High | Medium | Low | Result |
+|---|---:|---:|---:|---:|---|
+| A: plans, locks, concurrency | 0 | 0 | 0 | 4 | Approve with conditions |
+| B: credits, billing, rollback | 0 | 0 | 0 | 2 | Approve with conditions |
+| C: recheck of the corrections | 0 | 0 | 1 | 2 | Corrected test checked: no Medium or higher finding left |
+
+- A and B found no defect in the migration or the rollback. All findings of A and B concerned tests and were corrected: connections are warmed up first, a queue that
+  does not form is an error, T-227 uses a credit through the real function, and T-232 counts plannings.
+- The Medium finding of C: T-232 as first corrected hid the case of 11.4. The test now records it. After its last check one Low point was
+  added to the test: the index use of a new connection.
+- **Focused review after the owner's decision (T-232 in its final form, with that addition):** approve with conditions. No
+  Critical or High finding, one Medium, three Low, one information point. The Medium one is section 11.4b, decided afterwards. The Low ones are corrected: a balance
+  changed meanwhile is checked, the phase before the new statistics is printed again, and the number of large organisations is stated right.
+  **Final check of these corrections: approve**, no finding left. After the extension, the new-connection test was renamed and
+  extended (index use, all kinds of organisation, the other function). Those additions were run, but not reviewed again.
+
+### 11.6 What is still needed
+
+- The owner's acceptance of this implementation. Sections 11.4 and 11.4b are decided; section 11.4a is open.
+- The freeze is authorised (owner decision of 27 December 2026): frozen for official Run 3, not approved to execute, not run, not accepted for production.
+- Separate approval for any official measurement and for a push.
+- All release blockers of section 7. None is closed.
+
+D37, `credit_rollover`, `signup_credits` and `plan_changes` are off. The saving is an estimate until it is measured.

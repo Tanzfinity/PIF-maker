@@ -4,6 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import pg from 'pg';
+import { allowanceMonths, historyPlan } from './core.mjs';
 
 /** Every number compared per organisation. A field that no call has changed must be 0. */
 export const FIELDS = [
@@ -313,18 +314,47 @@ export async function checkSide({ url, side, books, at, final = false }) {
   }
 }
 
-/** The totals of scale.ts, against the database it built (§6.4, point 2). Returns the differences. */
-export async function historyDifferences(c, scale) {
+/**
+ * The totals of the history, against the database that scale.ts built (§6.4, point 2): every expected and found value.
+ *
+ * `scale.allowances` counts the PLANNED months, also those that a lost dispute about the first invoice takes away.
+ * The expected allowances therefore come from historyPlan(), which repeats the decisions of scale.ts without the
+ * database. The replay must also agree with every figure that scale.ts itself reports about its decisions, and the
+ * months of the allowances must agree for each organisation, so that two differences cannot cancel each other out.
+ * The remaining totals are the successful calls that scale.ts counted.
+ */
+export async function historyTotals(c, scale) {
   const one = async (sql) => Number((await c.query(sql)).rows[0].n);
   const count = (table, where) => one(`select count(*) as n from public.${table} where ${where}`);
   const pack = (s) => count('payments', `kind = 'credit_pack' and dispute_status = '${s}'`);
   const invoice = (s) => count('payments', `kind = 'subscription_invoice' and dispute_status = '${s}'`);
+  const plan = historyPlan(scale.organisations);
+  const text = (x) => JSON.stringify(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const found = new Map(
+    (
+      await c.query(`select o.name, s.interval::text as interval, coalesce(string_agg(a.period_index::text, ',' order by a.period_index), '') as months
+                       from public.subscriptions s join public.organisations o on o.id = s.organisation_id
+                       left join public.subscription_allowances a on a.subscription_id = s.id
+                      group by o.name, s.id`)
+    ).rows.map((r) => [r.name, `${r.interval} ${r.months}`]),
+  );
+  const wrongSubscriptions = plan.subscriptions
+    .map((s) => ({ name: `M7 scale ${s.index}`, expected: `${s.interval} ${allowanceMonths(s).join()}` }))
+    .filter((s) => found.get(s.name) !== s.expected)
+    .map((s) => ({ ...s, found: found.get(s.name) ?? 'no subscription' }));
   const pairs = {
+    replay_profiles: [text(plan.profiles), text(scale.profiles)],
+    replay_packs: [plan.packs, scale.packs],
+    replay_invoice_disputes: [text(plan.invoiceDisputes), text(scale.invoiceDisputes)],
+    replay_planned_months: [plan.planned, scale.allowances],
+    subscriptions: [plan.subscriptions.length, await count('subscriptions', 'true')],
+    subscriptions_with_other_allowances: [0, wrongSubscriptions.length],
     organisations: [
       scale.organisations + (scale.adjustments ? 1 : 0), // the staff account of the adjustments has one too
       await count('organisations', 'true'),
     ],
-    allowances: [scale.allowances, await count('subscription_allowances', 'true')],
+    allowances: [plan.allowances, await count('subscription_allowances', 'true')],
+    allowances_voided: [plan.invoiceDisputes.lost, await count('subscription_allowances', `status = 'voided'`)],
     used: [scale.reservations.consumed, await count('credit_reservations', `status = 'consumed'`)],
     returned: [scale.reservations.released, await count('credit_reservations', `status = 'released'`)],
     held: [scale.reservations.held, await count('credit_reservations', `status = 'held'`)],
@@ -346,7 +376,13 @@ export async function historyDifferences(c, scale) {
     invoice_disputes_won: [scale.invoiceDisputes.won, await invoice('won')],
     invoice_disputes_lost: [scale.invoiceDisputes.lost, await invoice('lost')],
   };
-  return Object.entries(pairs)
-    .filter(([, [a, b]]) => a !== b)
-    .map(([k, [expected, found]]) => ({ what: k, expected, found }));
+  return Object.entries(pairs).map(([what, [expected, found]]) => ({
+    what,
+    expected,
+    found,
+    ...(what === 'subscriptions_with_other_allowances' && found ? { examples: wrongSubscriptions.slice(0, 5) } : {}),
+  }));
 }
+
+/** Only what differs. Anything here makes the run a FAIL (FC-5). */
+export const different = (totals) => totals.filter((p) => p.expected !== p.found);
