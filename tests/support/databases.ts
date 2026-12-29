@@ -1,7 +1,7 @@
 /**
  * Throwaway LOCAL databases for the tests of migration 3930 (WP3): each file copies the schema and settings of the
- * local test database into databases of its own and drops them afterwards. Final PDF generation (D37) is switched on
- * only inside these copies. Nothing here can reach a hosted project.
+ * local test database into databases of its own; ./temporary-databases.ts deletes them. Final PDF generation (D37) is
+ * switched on only inside these copies. Nothing here can reach a hosted project.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { Client } from 'pg';
 import { expect, vi } from 'vitest';
 import { FROZEN, FROZEN_SHA, REFERENCE, REFERENCE_SHA } from './reference-3930';
+import { temporaryDatabases } from './temporary-databases';
 
 const HOST = '127.0.0.1:54322';
 const CONTAINER = 'supabase_db_pif-studio';
@@ -129,22 +130,17 @@ export function suite(db: string, files: string[], filter?: string) {
 
 /** Databases of one test file, all with the same random name. */
 export function throwaway(label: string) {
-  const run = `wp3_${label}_${randomUUID().slice(0, 8)}`;
-  const databases: string[] = [];
-  const own = (name: string) => {
-    databases.push(`${run}_${name}`);
-    return `${run}_${name}`;
-  };
+  const own = temporaryDatabases(`wp3_${label}_${randomUUID().slice(0, 8)}`);
   return {
-    /** A copy of `from`, which must not be in use. */
-    async copy(from: string, name = String(databases.length)) {
-      const db = own(name);
+    /** A copy of `from`, which must not be in use. A copy made within a test is deleted when that test ends. */
+    async copy(from: string, name?: string) {
+      const db = own.name(name);
       await query('postgres', `create database ${db} template ${from} owner postgres`, 'supabase_admin');
       return db;
     },
     /** The schema of the local test database without its rows, with generation switched on. */
     async base() {
-      const db = own('base');
+      const db = own.name('base');
       await query('postgres', `create database ${db} owner postgres`, 'supabase_admin');
       const restore = (text: string) => {
         const r = program(
@@ -163,20 +159,9 @@ export function throwaway(label: string) {
       await query(db, `update app.feature_flags set enabled = true where key = 'pdf_generation'`, 'supabase_admin');
       return db;
     },
-    async drop() {
-      // A pool reports its end before its connections are closed; dropping the database would end them with an error.
-      for (let i = 0; i < 100; i++) {
-        const [{ n }] = await query<{ n: number }>(
-          'postgres',
-          `select count(*)::int as n from pg_stat_activity where datname = any (array[${databases.map((d) => `'${d}'`)}]::text[])`,
-          'supabase_admin',
-        );
-        if (!n) break;
-        await new Promise((done) => setTimeout(done, 50));
-      }
-      for (const db of databases.reverse())
-        await query('postgres', `drop database if exists ${db} with (force)`, 'supabase_admin');
-    },
+    /** Deletes a copy before its test ends. */
+    remove: own.remove,
+    drop: own.drop,
   };
 }
 

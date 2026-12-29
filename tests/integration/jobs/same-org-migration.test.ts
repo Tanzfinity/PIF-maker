@@ -52,12 +52,16 @@ describe('T-253 the check before the migration', { timeout: 120_000 }, () => {
 
   const refused = async (change: string) => {
     const db = await own.copy(at3920);
-    await query(db, change);
-    const before = everything(db);
-    const r = apply(db);
-    expect(r.output, change.slice(0, 80)).toContain('M3930_LEVEL');
-    expect(r.code).not.toBe(0);
-    expect(everything(db)).toBe(before);
+    try {
+      await query(db, change);
+      const before = everything(db);
+      const r = apply(db);
+      expect(r.output, change.slice(0, 80)).toContain('M3930_LEVEL');
+      expect(r.code).not.toBe(0);
+      expect(everything(db)).toBe(before);
+    } finally {
+      await own.remove(db); // one test makes up to 25 of them
+    }
   };
   it.each(['generation_ineligibility', 'entitled_subscription', 'refresh_allowance_cache'])(
     'refuses another text of %s, and another attribute; nothing changes',
@@ -264,7 +268,7 @@ describe('T-256 open connections', { timeout: 180_000 }, () => {
           }
           expect(await s.usedCredits(x.u.orgId)).toBe(1);
           await s.reconciled(x.u.orgId);
-        });
+        }).finally(() => own.remove(db));
       }
       console.log(`T-256 ${label}: ${JSON.stringify(seen)}`);
     },

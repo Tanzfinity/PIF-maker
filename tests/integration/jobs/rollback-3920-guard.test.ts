@@ -10,15 +10,15 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { temporaryDatabases } from '@/tests/support/temporary-databases';
 
 const HOST = '127.0.0.1:54322';
 const CONTAINER = 'supabase_db_pif-studio';
 const FILE = 'supabase/rollback/20261223003920_job_recovery_isolation.down.sql';
 const ALLOW = `set pif.allow_pre_3920_rollback = 'development'`;
 const url = (db: string, role = 'postgres') => `postgresql://${role}:postgres@${HOST}/${db}`;
-const run = `r1_guard_${randomUUID().slice(0, 8)}`;
-const template = `${run}_template`;
-const databases: string[] = [];
+const own = temporaryDatabases(`r1_guard_${randomUUID().slice(0, 8)}`);
+let template: string;
 
 function program(command: string, args: string[], input?: string) {
   // No psqlrc and no inherited psql settings: the ordinary defaults.
@@ -59,14 +59,13 @@ const state = async (db: string) => ({
 });
 
 async function database(from = template) {
-  const db = `${run}_${databases.length}`;
-  databases.push(db);
+  const db = own.name(); // deleted when the test ends
   await query('postgres', `create database ${db} template ${from} owner postgres`, 'supabase_admin');
   return db;
 }
 
 beforeAll(async () => {
-  databases.push(template);
+  template = own.name('template');
   await query('postgres', `create database ${template} owner postgres`, 'supabase_admin');
   const all = schema('postgres', ['extensions', 'vault', 'auth', 'storage', 'app', 'public']);
   const restored = program(
@@ -82,10 +81,7 @@ beforeAll(async () => {
      select 'job', id, 'lease_recovery', '22P02' from public.jobs;`,
   );
 }, 60_000);
-afterAll(async () => {
-  for (const db of databases.reverse())
-    await query('postgres', `drop database if exists ${db} with (force)`, 'supabase_admin');
-});
+afterAll(() => own.drop());
 
 describe('the rollback of migration 3920, run with psql', { timeout: 60_000 }, () => {
   const refusals: [string, string[]][] = [
