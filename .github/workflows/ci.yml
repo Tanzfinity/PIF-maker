@@ -12,6 +12,18 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# The seven long WP3 database test files. `quality` leaves out exactly the files that `long-database-tests`
+# runs, so every other file under tests/integration, a new or renamed one included, stays in `quality`.
+env:
+  LONG_DATABASE_TESTS: >-
+    tests/integration/jobs/charging-decisions.test.ts
+    tests/integration/jobs/charging-old-new.test.ts
+    tests/integration/jobs/migration-3930.test.ts
+    tests/integration/jobs/same-org-credits.test.ts
+    tests/integration/jobs/same-org-decisions.test.ts
+    tests/integration/jobs/same-org-migration.test.ts
+    tests/integration/jobs/same-org-parallel.test.ts
+
 jobs:
   quality:
     runs-on: ubuntu-latest
@@ -62,7 +74,7 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - name: Database, storage and PDF tests (RLS, isolation, credits, jobs, uploads, generation, export, veraPDF, golden, visual)
-        run: npm run test:db
+        run: npm run test:db -- $(printf -- '--exclude %s ' $LONG_DATABASE_TESTS)
         env:
           PDF_SAMPLE_DIR: ${{ runner.temp }}/pif-samples
       - name: Production build
@@ -83,6 +95,28 @@ jobs:
           path: ${{ runner.temp }}/pif-samples
           if-no-files-found: warn
           retention-days: 30
+
+  # The WP3 charging, migration 3930 and same-organisation tests, on a runner and local database of their own.
+  # As mandatory as `quality`: together they are the complete database suite. These files render no PDF and scan
+  # no upload, so the job has no Chromium, ClamAV, stripe-mock, veraPDF or poppler. Synthetic data only.
+  long-database-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Start local Supabase (migrations + seed, local only)
+        run: npx supabase start -x realtime,imgproxy,edge-runtime,logflare,vector,supavisor,studio,postgres-meta
+      - name: Write local environment (AI off)
+        run: ./scripts/local-env.sh
+      - name: Long database tests (WP3 charging, migration 3930, same-organisation concurrency)
+        run: npm run test:db -- $LONG_DATABASE_TESTS
 
   # FR-Q5 (owner decision 5-A, 2026-12-18): O-1 migration, rollback, race and atomicity coverage.
   # A separate job on its own runner, so the `quality` job's budget and local database are
