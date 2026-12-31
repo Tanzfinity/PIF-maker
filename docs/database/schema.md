@@ -243,6 +243,12 @@ use 60-second signed URLs issued after a SHA-256 re-check.
   later tables via postgres's default privileges) and EXECUTE on `app.is_platform_admin`. Trigger
   `audit_logs_no_delete` (row-level, `app.reject_mutation`). Owner-only snapshot table
   `app.m3890_service_role_grants` used by the development rollback.
+- Explicit server reads (migration 3925, `20261224003925_service_role_explicit_reads.sql`; implemented
+  locally, not committed or accepted, not applied to any hosted database): no new object. `service_role`
+  has SELECT only on `pif_exports`, and no direct access to `ai_suggestions`, `checkout_sessions`,
+  `credit_grants` and `signup_credit_grants`, which SECURITY DEFINER functions use. With
+  `platform_admin_changes` (3880), these are the five tables that `service_role` cannot read. A new
+  table must state its `service_role` access in its own migration.
 - Operations: `consume_rate_limit`.
 - Milestone 6 Stage 2 (migrations 2200, 2300; service role only): `integrity_sweep_batch` (documents
   due for re-verification, oldest first), `integrity_orphan_report` (counts only; deletes nothing),

@@ -40,6 +40,12 @@ non-local connection string.
 
 **Milestone 6 Stage 2 (data integrity):** DB `integrity-guards.test.ts` (TRUNCATE refused for the server and, by trigger, the owner; audit, history and ledger rows unchangeable; two-session owner races; no PUBLIC EXECUTE in `app`, also for a new function; every foreign key indexed); `rls.test.ts` permission matrix (every table × six actors × four commands, probed in rolled-back transactions, compared with a declared matrix); `reconciliation.test.ts` (balances, ledger, reservations, settlement entries, purchased chain and generation outputs agree after a concurrent workload); storage `integrity-sweep.test.ts` (corrupted, missing and intact objects, rotation, orphan and stale-quarantine report, organisation scope, daily enqueue; D54 tiers, flagged-report-only, metrics, deadline). Archive integrity (Stage 2 follow-up): unit `archive-integrity.test.ts` (unexpected, missing, changed and forged files, SHA256SUMS, manifest, unsafe and duplicate paths, data-export layout) and the download checks in the pipeline and storage tests. Destructive probes always run inside a transaction that is rolled back.
 
+**Explicit server reads (migration 3925, `20261224003925_service_role_explicit_reads.sql`):** unit `migration-3925-static.test.ts` (place in the order, the recorded checksums of the 45 other migrations, one REVOKE and one GRANT) and `service-role-reads-static.test.ts` (every public table, and every table that application code reads, has a stated `service_role` access; the closed tables are not named in application code); DB `migration-3925.test.ts` (effective, direct and column rights, grant options, PUBLIC and memberships; both known starting states; refused wrong states; nothing outside the scope changes; the guarded rollback; real reads through the Data API) and the `service_role` part of `rls.test.ts`. The manual test `tests/migration/clean-install-3925.test.ts` starts a second, disposable local project without automatic grants on ports 553xx, applies the 44 accepted migrations and then 3925 with the Supabase tool, and removes the project again. It needs no template and leaves the ordinary local database alone:
+
+```bash
+M7_MIGRATION=1 npx vitest run --project migration tests/migration/clean-install-3925.test.ts
+```
+
 Database tests impersonate roles the way PostgREST does: `set local role authenticated` with
 `request.jwt.claims`, or `service_role`. Time-dependent tests (allowance periods) use
 `app.clock_override`, writable only by the database owner; database test files therefore run

@@ -192,7 +192,7 @@ describe('M-1, M-2, M-3: service_role and audit integrity', () => {
     expect((await privilegedCalls(A.id)).length).toBe(before + 1);
   });
 
-  it('M-1: service_role cannot insert, update or delete public tables; SELECT still works', async () => {
+  it('M-1: service_role cannot insert, update or delete public tables; it reads only what is granted', async () => {
     const org = await one<{ organisation_id: string }>(
       `select organisation_id from public.organisation_members where user_id = $1`,
       [A.id],
@@ -206,6 +206,8 @@ describe('M-1, M-2, M-3: service_role and audit integrity', () => {
     ];
     for (const w of writes) expect((await attempt('service_role', w))?.code, w).toBe('42501');
     expect(await attempt('service_role', `select 1 from public.credit_balances limit 1`)).toBeNull();
+    // Closed since migration 20261224003925.
+    expect((await attempt('service_role', `select 1 from public.credit_grants limit 1`))?.code).toBe('42501');
     // Through the API as well.
     const res = await fetch(
       `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/credit_balances?organisation_id=eq.${org.organisation_id}`,

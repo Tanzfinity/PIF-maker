@@ -1,6 +1,6 @@
 /**
- * WP3: the rollback of migration 3930, run with `psql -f`, restores the schema of migration 3920 byte for byte. The
- * expected schema comes from a database built by the Supabase CLI and never migrated past 3920. LOCAL stack only
+ * WP3: the rollback of migration 3930, run with `psql -f`, restores the schema of migration 3925 byte for byte. The
+ * expected schema comes from a database built by the Supabase CLI and never migrated past 3925. LOCAL stack only
  * (M7_MIGRATION=1, after scripts/m7-template.sh); not part of CI. Guard, data checks and refusals are tested in CI:
  * tests/integration/jobs/migration-3930.test.ts.
  */
@@ -25,25 +25,25 @@ const psql = (db: Db, ...args: string[]) => {
   return r.stdout + r.stderr;
 };
 
-it('psql -f: refused without a change by default; allowed, the schema is that of 3920; the CLI applies 3930 whole or not at all', async () => {
+it('psql -f: refused without a change by default; allowed, the schema is that of 3925; the CLI applies 3930 whole or not at all', async () => {
   const all = await filesAfterBase();
-  const upTo3920 = Object.fromEntries(Object.entries(all).filter(([f]) => f < M3930));
-  expect(Object.keys(upTo3920).at(-1)).toMatch(/^20261223003920_/);
+  const upTo3925 = Object.fromEntries(Object.entries(all).filter(([f]) => f < M3930));
+  expect(Object.keys(upTo3925).at(-1)).toMatch(/^20261224003925_/);
   const expected = await createDb('wp3_rollback_expected');
   const target = await createDb('wp3_rollback_target');
   open.push(expected, target);
   const built = await Promise.all([
-    applyWithCli(expected, upTo3920),
-    applyWithCli(target, { ...upTo3920, [M3930]: all[M3930] }),
+    applyWithCli(expected, upTo3925),
+    applyWithCli(target, { ...upTo3925, [M3930]: all[M3930] }),
   ]);
   for (const r of built) expect(r.code, r.output).toBe(0);
-  const [at3920, at3930] = [await schemaDump(expected), await schemaDump(target)];
-  expect(at3930).not.toBe(at3920);
+  const [at3925, at3930] = [await schemaDump(expected), await schemaDump(target)];
+  expect(at3930).not.toBe(at3925);
 
   expect(psql(target, '-f', FILE)).toContain('M3930_ROLLBACK_REFUSED');
   expect(await schemaDump(target)).toBe(at3930);
   expect(psql(target, '-c', `set pif.allow_pre_3930_rollback = 'development'`, '-f', FILE)).not.toContain('ERROR');
-  expect(await schemaDump(target)).toBe(at3920);
+  expect(await schemaDump(target)).toBe(at3925);
   // T-172, by name: the new function is gone, and the two replaced ones have their former text and parameters.
   const functions = async (db: Db) =>
     (
@@ -65,10 +65,10 @@ it('psql -f: refused without a change by default; allowed, the schema is that of
   expect(await schemaDump(target)).toBe(at3930);
 
   const failing = await applyWithCli(expected, {
-    ...upTo3920,
+    ...upTo3925,
     [M3930]: `${all[M3930]}\ndo $x$ begin raise exception 'INJECTED'; end $x$;\n`,
   });
   expect(failing.code).not.toBe(0);
   expect(failing.output).toContain('INJECTED');
-  expect(await schemaDump(expected)).toBe(at3920);
+  expect(await schemaDump(expected)).toBe(at3925);
 });
