@@ -4,6 +4,8 @@
 - **Date:** 2026-12-15
 - **Decided by:** product owner, after architecture review of the initial proposal
 - **Supersedes:** items 1–4 of [0001](0001-open-decisions.md)
+- **Amended by:** [Amendment 1 to §3](#amendment-1-to-3) at the end of this record. It sets the
+  region of the current staging environment only; the original text of §3 is kept unchanged.
 
 ## Context
 
@@ -86,3 +88,53 @@ accepted as justified (30 tables in total; ADR 0003 adds `organisation_ai_consen
 - The content-hash rule is simple and predictable, but it charges for trivial edits. Revisit after
   launch (open decision D2).
 - Application development waits for the owner's go-ahead on Milestone 1.
+
+## Amendment 1 to §3
+
+**Region of the staging environment: London**
+
+| | |
+|---|---|
+| **Decided by** | Product owner |
+| **Date** | 2026-12-31 |
+| **Applies to** | The current staging environment only: the Supabase project "PIF Studio Staging" on the Free plan |
+| **Effect on §3** | Supersedes it for that environment. §3 stays above, unchanged, as the record of what was decided on 2026-12-15 |
+
+### A. Decision
+
+1. **London, United Kingdom (`eu-west-2`)** is the approved Supabase region for the current staging
+   environment.
+2. Frankfurt is no longer required for this staging environment.
+3. This does not change the approved production region. For production, §3 stands: Supabase
+   Frankfurt (`eu-central-1`).
+4. Any decision about the production region needs separate owner approval. The choice of London for
+   staging is not a precedent for it.
+
+### B. What this does not decide
+
+- **Data residency and compliance.** No assumption changes, and none may be inferred from this
+  amendment. §3 still applies: regional hosting alone is not treated as proof of GDPR compliance.
+  Staging holds invented data only, never customer data. Transfers, processor terms and lawful
+  bases stay as recorded in `docs/security/security-model.md` §6 and still need review before
+  launch.
+- **Vercel.** The function region stays `fra1` (`vercel.json`). No Vercel project for PIF Studio
+  is created or approved here.
+- **Implementation.** This is a documentation decision. It does not authorise access to the hosted
+  database, hosted migrations, hosted Auth settings (D51), AV-4 or a deployment.
+
+### C. Consequences
+
+- If Vercel functions in `fra1` use this project, each database request travels between Frankfurt
+  and London. Response times measured on staging therefore do not represent a production setup with
+  both in Frankfurt. This must be stated wherever staging measurements are used, including the
+  calibration of the A1 thresholds (`docs/operations/generation-monitoring.md`).
+- Staging and production would run in different regions. Checks that depend on the region must be
+  repeated for production.
+
+### D. Effect on other records
+
+| Record | Effect |
+|---|---|
+| [0001](0001-open-decisions.md), item 3 (hosting region) | Production unchanged; staging is London |
+| D16 | Supabase staging part: the project exists. Vercel and Sentry stay open |
+| Earlier review documents that place staging in Frankfurt | Superseded on that point only. They keep their wording as dated records |

@@ -7,7 +7,7 @@ Stage 4. Items marked *planned* do not exist yet. The job queue's operating proc
 ## 1. Shape of the system
 
 One Next.js 16 application on **Vercel (commercial/Pro plan)** and one **Supabase project in
-Frankfurt (`eu-central-1`)**: Postgres, Auth and Storage. The external services are Stripe,
+Frankfurt (`eu-central-1`)**: Postgres, Auth and Storage. The staging project is in London (§4). The external services are Stripe,
 Resend, Sentry and a malware-scanning provider (to be chosen). No AI provider is connected (§6). *Planned:* Resend and Sentry
 are not integrated yet (e-mail goes only to a local test mailbox; errors go to the function log;
 paid alerting is open, D47). Long-running work runs
@@ -61,9 +61,9 @@ Browser ──► Next.js on Vercel (functions pinned to fra1)
 
 - Vercel **Pro** (the Hobby plan does not allow commercial use). Functions are pinned to `fra1`
   (Frankfurt), next to Supabase. Static assets are served from Vercel's global CDN.
-- Supabase **Frankfurt `eu-central-1`**, on a paid plan with point-in-time recovery (PITR).
+- Supabase **Frankfurt `eu-central-1`**, on a paid plan with point-in-time recovery (PITR), for production.
 - Environments: `local` (Supabase CLI, Stripe CLI), `preview` (Vercel preview plus a staging
-  Supabase project in Frankfurt, Stripe test mode) and `production` (deployed only with explicit
+  Supabase project in **London `eu-west-2`**, Free plan, ADR 0002 Amendment 1 to §3; Stripe test mode) and `production` (deployed only with explicit
   approval).
 - Service locations and international transfers are listed in `docs/security/security-model.md`
   §6. Regional hosting alone does not make the service GDPR-compliant.
