@@ -22,7 +22,8 @@ accepted by the owner on 2026-12-15.
 1. Scaffold Next.js 16 (App Router, TS strict, Tailwind, shadcn/ui), ESLint, Prettier, Vitest,
    Playwright, `lib/config.ts` (including validation that job timeouts fit route `maxDuration`),
    `.env.example` and a CI workflow (lint, typecheck, tests, build).
-2. Local Supabase stack for development and tests. A staging Supabase project in **Frankfurt** and
+2. Local Supabase stack for development and tests. A staging Supabase project in **Frankfurt**
+   (since 2026-12-31: London, ADR 0002 Amendment 1 to §3) and
    the Vercel project (Pro, `fra1`) are created **only with the owner's approval**, as they are
    accounts and costs.
 3. Migrations for **all 32 tables**, with enums, constraints, immutability triggers (ledger,

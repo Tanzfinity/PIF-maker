@@ -13,6 +13,8 @@ Phase 1: independent assessment (read-only). Prepared 2026-12-21.
 - the migration 3890 row in §2 no longer says that the register calls it "not accepted";
 - **errata, code references:** the refusal of a scanner on Vercel is at `lib/config.ts:182` (not 249-255), the production refusal of the mock AI provider is at `lib/config.ts:173` (not 240-246), and the report-only CSP header is at `proxy.ts:21,48` (not 22,49). "§3A" and "§3A.1" mean the headings "A." and "A.1" in section 3. The findings are unchanged.
 
+**Revision 4 (2026-12-31; documentation only).** The owner approved London (`eu-west-2`) on the Free plan for the current staging Supabase project (ADR 0002, Amendment 1 to §3). Where this document places **staging** in Frankfurt or `eu-central-1`, or on a Pro plan (§3, §6, §7 stage 2C-1, §8, §9), that is superseded for this project. The text there is not changed. The production region is unchanged.
+
 The evidence, findings and risk IDs R-01 to R-27 are unchanged. Where Revision 1 recommended something the owner has now decided, the text says so. The wording "I" refers to the assessor of Revision 1. The decisions are recorded in `docs/decisions/0001-open-decisions.md` ("Batch 2C-0 owner decisions"). **No decision here authorises implementation**: each stage needs its own authorisation.
 
 Baseline: `Tanzfinity/PIF-maker`, branch `batch-2b-app-ui`, commit `fe5145123b2715eb91491df187ce3c3b721a0278`, CI run 50797731908. Inspected read-only in the existing worktree `/home/user/pif-batch2b`, which is clean at that commit. Nothing in the repository, GitHub, Supabase, Vercel or Stripe was changed. No infrastructure was started. No hosted system (Supabase, Vercel, Stripe dashboard) was inspected: I have no access, and none was requested.

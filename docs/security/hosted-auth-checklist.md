@@ -4,8 +4,9 @@
 has **not** been changed and no production e-mail provider is active. Applying it needs separate
 owner authorisation, then a test on a non-production hosted project first.
 
-The local reference is `supabase/config.jsonc` and `supabase/templates/`. The hosted project
-(Frankfurt, `eu-central-1`) must match it except where noted.
+The local reference is `supabase/config.jsonc` and `supabase/templates/`. Each hosted project
+(staging: London, `eu-west-2`; production: Frankfurt, `eu-central-1`) must match it except where
+noted.
 
 ## 1. URLs
 

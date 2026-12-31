@@ -208,7 +208,7 @@ before launch.
 
 | Service | Data processed | Primary location (planned) | Transfer considerations |
 |---|---|---|---|
-| Supabase | All application data, files, auth | **Frankfurt, `eu-central-1`** (on AWS) | Supabase's support staff and sub-processors may be outside the UK/EEA. DPA plus SCCs / UK IDTA or Addendum. |
+| Supabase | All application data, files, auth | **Frankfurt, `eu-central-1`** (on AWS). Staging only: London, `eu-west-2`, invented data only (ADR 0002 Amendment 1 to §3) | Supabase's support staff and sub-processors may be outside the UK/EEA. DPA plus SCCs / UK IDTA or Addendum. |
 | Vercel | Requests, rendered pages, function execution, logs | Functions **`fra1` (Frankfurt)**; CDN edge global | US company. Build infrastructure, logs and the dashboard may be outside the EU. DPA, SCCs / UK Addendum, DPF where certified. Keep document content out of logs. |
 | Stripe | Payment, billing identity, tax IDs, addresses | Stripe UK/EU entity (to confirm for the account) | Processes in the US as well. Partly an independent controller for payment data. |
 | AI provider | **None. No customer data** | — | Not a sub-processor: customer documents and formulation information are never sent (ADR 0003, Amendment 1 to §3). |
