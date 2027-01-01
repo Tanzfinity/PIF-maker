@@ -19,7 +19,11 @@ const files = readdirSync(DIR).sort((a, b) => Buffer.compare(Buffer.from(a), Buf
 const at = files.indexOf(`${NAME}.sql`);
 const M3930 = '20261225003930_generation_charging.sql';
 /** Later migrations, which the protocol does not cover. */
-const LATER = ['20270101003970_invitation_session_wrappers.sql'];
+const LATER = [
+  '20270101003970_invitation_session_wrappers.sql',
+  '20270101003975_owner_only_admins_and_history_actor.sql',
+  '20270101003980_cpsr_selection_and_generation_limits.sql',
+];
 const FROM_PUBLIC_TABLES = `public.${CLOSED.join(', public.')}, public.${EXPORTS}`;
 
 describe('migration 3925 (static)', () => {

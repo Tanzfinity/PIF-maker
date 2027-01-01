@@ -68,6 +68,7 @@ export const GENERATION_ERROR_STATES: Record<string, 'cancelled' | 'integrity' |
   DOCUMENT_CHANGED: 'document_changed',
   NOT_ELIGIBLE: 'document_changed',
   CANCELLED: 'cancelled',
+  GENERATION_OFF: 'cancelled',
   LOAD_FAILED: 'technical',
   NOT_FOUND: 'technical',
   SNAPSHOT_UNSUPPORTED: 'technical',

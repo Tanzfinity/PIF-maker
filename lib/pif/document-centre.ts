@@ -157,12 +157,13 @@ export async function loadDocumentPage(
   if (error) return null;
   const rows = data as unknown as CentreRow[];
   if (!rows.length) return { rows, total, replaced: new Set() };
-  // The same rule as the wizard: an available newer upload that is not requested for deletion.
+  // The same rule as the wizard (./documents.ts): a newer upload that was in use, also if it is withheld now.
   const newer = await db
     .from('pif_documents')
     .select('supersedes_id')
     .eq('organisation_id', organisationId)
-    .eq('status', 'available')
+    .eq('storage_bucket', 'documents')
+    .in('status', ['available', 'integrity_failed'])
     .is('deletion_requested_at', null)
     .in(
       'supersedes_id',

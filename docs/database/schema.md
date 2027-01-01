@@ -195,6 +195,13 @@ use 60-second signed URLs issued after a SHA-256 re-check.
   three functions above, whose checks are unchanged, and add owner-only administrator invitations,
   20 new invitations an hour for each organisation, and a lock so that one address has one open
   invitation (N8).
+- Migration 3975: `app.require_role` keeps the person it checked for the rest of the transaction
+  (`app.verified_actor`), and `app.record_change` records that person when there is no session.
+- Migration 3980 (needs 3930): `app.current_cpsr` returns the newest CPSR that was ever in use, or nothing
+  while that one is withheld; `app.cpsr_formula_declarations` (schema `app`, no API access) holds the
+  fingerprint of the formula a declaration was made for, and triggers clear a declaration that no longer
+  matches; `generation_jobs_attempt_limit` allows five attempts for one version in 24 hours;
+  `generation_switched_on` (service role only) tells the worker whether generation is on.
 - Uploads (migration 2100, service role only): `reject_upload` (declared size differs from the
   stored size; records the real size and audits `document.rejected`).
 - Credits and generation: `ensure_current_allowance`, `preview_generation` (read-only classification), `request_generation` (re-check token, version, reserve if charged), `request_rerender`, `commit_generation`,

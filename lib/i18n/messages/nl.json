@@ -471,7 +471,6 @@
   "If all ten items are present, does my product meet the law?": "Voldoet mijn product aan de wet als alle tien onderdelen aanwezig zijn?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Als er een account voor dit adres bestaat, hebben we een link gestuurd om het wachtwoord opnieuw in te stellen. Deze verloopt over een uur.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Als elke hierboven vermelde wijziging alleen een invoerfout corrigeert, markeer dan elke wijziging als correctie: voor een correctie wordt geen credit gebruikt.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Als dit niet het juiste is, gebruik dan Vervangen om het juiste CPSR-bestand te uploaden.",
   "If it is still needed, upload the original file again.": "Als het nog nodig is, upload dan het originele bestand opnieuw.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Als deze formuleringsversie vergrendeld is, maak er dan een nieuwe versie van en corrigeer het ingrediënt daar.",
   "If you make claims, upload the evidence for them.": "Als u beweringen doet, upload dan het bewijs daarvoor.",
@@ -1023,7 +1022,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "De nieuwe kopie van versie {label} kon niet worden gemaakt, omdat een opgeslagen document de controle niet heeft doorstaan.",
   "The new copy of version {label} could not be made.": "De nieuwe kopie van versie {label} kon niet worden gemaakt.",
   "The new copy of version {label} is ready. You can download it below.": "De nieuwe kopie van versie {label} is klaar. U kunt die hieronder downloaden.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "Het nieuwere CPSR komt niet meer overeen met het bestand dat u hebt geüpload. Het wordt daarom achtergehouden en ongewijzigd bewaard. Voor dit PIF wordt weer het eerdere CPSR gebruikt.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "De kennisgevingsreferentie past niet bij {where}, waar {system} geldt. Controleer en corrigeer deze.",
   "The payment amount did not match the price.": "Het betaalde bedrag kwam niet overeen met de prijs.",
   "The product": "Het product",
@@ -1516,5 +1514,7 @@
   "Your safety assessor": "Uw veiligheidsbeoordelaar",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "Er is een CPSR geüpload, maar u hebt nog niet bevestigd dat het een volledige beoordeling is die door een gekwalificeerde veiligheidsbeoordelaar is ondertekend.",
   "No CPSR has been uploaded for this PIF.": "Er is geen CPSR geüpload voor dit PIF.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "U hebt verklaard dat het geüploade CPSR een volledige beoordeling is die door een gekwalificeerde veiligheidsbeoordelaar is ondertekend. PIF Studio heeft de inhoud niet beoordeeld."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "U hebt verklaard dat het geüploade CPSR een volledige beoordeling is die door een gekwalificeerde veiligheidsbeoordelaar is ondertekend. PIF Studio heeft de inhoud niet beoordeeld.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Deze versie is de afgelopen 24 uur meerdere keren zonder resultaat geprobeerd. Probeer het morgen opnieuw. Voor dit verzoek is geen credit gebruikt.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "De formule is gewijzigd nadat dit CPSR is verklaard. Controleer of het CPSR de huidige formule dekt en bevestig daarna opnieuw. Zo niet, upload dan het juiste CPSR."
 }

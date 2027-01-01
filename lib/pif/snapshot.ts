@@ -14,6 +14,7 @@ import type { CpsrStatus, DocumentationStatus } from '@/lib/regulatory/status';
 import { assessNotification, type NotificationAssessment } from '@/lib/regulatory/notification';
 import { safeFilename } from '@/lib/storage/inspect';
 import { CLAIM_LABEL, parseClaimCategories } from './claims';
+import { currentDocuments } from './documents';
 import { activeDocuments, evaluateBundle, type DocumentRow, type RecordBundle } from './records';
 import { DOCUMENT_KIND_LABEL, STEP_DOCUMENTS } from './steps';
 
@@ -88,25 +89,18 @@ export type FinalSnapshot = Omit<PifSnapshot, 'documents' | 'claims' | 'product'
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
-/** A document is current unless an available replacement supersedes it. */
-export function currentDocuments(docs: DocumentRow[]): DocumentRow[] {
-  const active = activeDocuments(docs).filter((d) => d.sha256);
-  const superseded = new Set(active.map((d) => d.supersedes_id).filter(Boolean));
-  return active.filter((d) => !superseded.has(d.id));
-}
-
 /**
  * Originals withheld after a failed integrity check that nothing available stands in for (WP2). The
  * rows are never changed: this only decides whether the customer still needs to be told. Resolved:
- *   - a CPSR, once the only current CPSR was uploaded after it. An earlier CPSR that is used again does
- *     not resolve it, and neither does a choice between several current ones (a separate open defect);
+ *   - a CPSR, once the current CPSR was uploaded after it. An earlier CPSR never counts again in its
+ *     place (./documents.ts);
  *   - any other document, once it was replaced, or the same file (same SHA-256) was uploaded again. A
  *     different file of the same kind proves nothing: a PIF can hold several.
  */
 export function withheldDocuments(docs: DocumentRow[]): DocumentRow[] {
   const active = activeDocuments(docs);
   const current = currentDocuments(docs);
-  const cpsrs = current.filter((d) => d.kind === 'cpsr');
+  const cpsr = current.find((d) => d.kind === 'cpsr');
   // Also when the replacement was withheld in turn and replaced itself.
   const replaced = (id: string): boolean =>
     docs.some((d) => d.supersedes_id === id && (active.includes(d) || replaced(d.id)));
@@ -121,7 +115,7 @@ export function withheldDocuments(docs: DocumentRow[]): DocumentRow[] {
     );
   const resolved = (w: DocumentRow) =>
     w.kind === 'cpsr'
-      ? cpsrs.length === 1 && Date.parse(cpsrs[0].uploaded_at) > Date.parse(w.uploaded_at)
+      ? cpsr !== undefined && Date.parse(cpsr.uploaded_at) > Date.parse(w.uploaded_at)
       : replaced(w.id) || again(w);
   return docs.filter((d) => d.status === 'integrity_failed' && !d.deletion_requested_at && !resolved(d));
 }
@@ -171,7 +165,7 @@ function ingredient(i: NonNullable<RecordBundle['ingredients']>[number]): Snapsh
 export function buildSnapshot(b: RecordBundle, organisationName: string): FinalSnapshot {
   const sec = Object.fromEntries(b.sections.map((x) => [x.step, x.data])) as Record<number, Record<string, unknown>>;
   const ev = evaluateBundle(b);
-  const documents = sortDocuments(currentDocuments(b.documents)).map((d): SnapshotDocument => ({
+  const documents = sortDocuments(currentDocuments(b.documents).filter((d) => d.sha256)).map((d): SnapshotDocument => ({
     id: d.id,
     kind: d.kind,
     kindLabel: DOCUMENT_KIND_LABEL[d.kind] ?? d.kind,

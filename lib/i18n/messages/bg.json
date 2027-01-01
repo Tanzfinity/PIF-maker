@@ -471,7 +471,6 @@
   "If all ten items are present, does my product meet the law?": "Ако и десетте елемента са налице, продуктът ми отговаря ли на закона?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Ако съществува профил за този адрес, изпратихме връзка за нова парола. Тя изтича след един час.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Ако всяка промяна по-горе само коригира грешка при въвеждане, отбележете всяка като корекция: корекцията не използва кредит.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Ако не е правилният, използвайте „Замяна“, за да качите верния CPSR файл.",
   "If it is still needed, upload the original file again.": "Ако все още е необходим, качете отново оригиналния файл.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Ако тази версия на формулата е заключена, създайте нова версия от нея и коригирайте съставката там.",
   "If you make claims, upload the evidence for them.": "Ако използвате претенции, качете доказателствата за тях.",
@@ -1023,7 +1022,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Новото копие на версия {label} не можа да бъде направено, защото съхранен документ не премина проверката.",
   "The new copy of version {label} could not be made.": "Новото копие на версия {label} не можа да бъде направено.",
   "The new copy of version {label} is ready. You can download it below.": "Новото копие на версия {label} е готово. Можете да го изтеглите по-долу.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "По-новият CPSR вече не съответства на файла, който сте качили, затова е задържан и се пази непроменен. За това PIF досие отново се използва по-ранният CPSR.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "Референтният номер на нотификацията не съответства на пазара: {where}, където се прилага {system}. Проверете го и го коригирайте.",
   "The payment amount did not match the price.": "Платената сума не съответства на цената.",
   "The product": "Продуктът",
@@ -1516,5 +1514,7 @@
   "Your safety assessor": "Вашият оценител на безопасността",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "CPSR е качен, но все още не сте потвърдили, че това е пълна оценка, подписана от квалифициран оценител на безопасността.",
   "No CPSR has been uploaded for this PIF.": "За това PIF досие не е качен CPSR.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Декларирали сте, че каченият CPSR е пълна оценка, подписана от квалифициран оценител на безопасността. PIF Studio не е преглеждало съдържанието му."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Декларирали сте, че каченият CPSR е пълна оценка, подписана от квалифициран оценител на безопасността. PIF Studio не е преглеждало съдържанието му.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Тази версия беше опитана няколко пъти през последните 24 часа без резултат. Опитайте отново утре. Тази заявка не е използвала кредит.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "Формулата е променена, след като е дадена декларация за този CPSR. Проверете дали CPSR обхваща текущата формула и потвърдете отново. Ако не я обхваща, качете правилния CPSR."
 }

@@ -13,7 +13,7 @@ import { getT } from '@/lib/i18n/server';
 import { dispatchWorker } from '@/lib/jobs/dispatch';
 import { actingAs } from '@/lib/pif/context';
 import { check, runAction } from '@/lib/pif/action';
-import { recomputeCompleteness } from '@/lib/pif/records';
+import { currentFormula, recomputeCompleteness } from '@/lib/pif/records';
 import { STEP_DOCUMENTS } from '@/lib/pif/steps';
 import { withinLimit } from '@/lib/security/action-limits';
 import { assertPifText } from '@/lib/validation/pif-text';
@@ -170,6 +170,7 @@ export async function declareCpsr(_: ActionState, form: FormData): Promise<Actio
       .object({
         document_id: z.uuid(),
         record_id: z.uuid(),
+        formula: z.string().max(200),
         assessor_name: z.string().trim().min(2).max(200),
         confirm: z.literal('on').optional(),
       })
@@ -177,6 +178,10 @@ export async function declareCpsr(_: ActionState, form: FormData): Promise<Actio
     if (!r.success) throw new DocumentError('INVALID_INPUT');
     assertPifText({ assessor_name: r.data.assessor_name });
     const db = serviceClient();
+    // The declaration is for the formula the customer saw, not for one a colleague saved meanwhile.
+    if ((await currentFormula(db, organisationId, r.data.record_id)) !== r.data.formula) {
+      throw new DocumentError('CONFLICT');
+    }
     const { error } = await db.rpc('declare_cpsr', {
       p_org: organisationId,
       p_actor: user.id,

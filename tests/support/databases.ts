@@ -138,7 +138,10 @@ export function throwaway(label: string) {
       await query('postgres', `create database ${db} template ${from} owner postgres`, 'supabase_admin');
       return db;
     },
-    /** The schema of the local test database without its rows, with generation switched on. */
+    /**
+     * The schema of the local test database without its rows, with generation switched on, at the level of the
+     * migration under test: 3980 builds on 3930 and has its own tests (../integration/db/release-blockers.test.ts).
+     */
     async base() {
       const db = own.name('base');
       await query('postgres', `create database ${db} owner postgres`, 'supabase_admin');
@@ -155,6 +158,10 @@ export function throwaway(label: string) {
       restore('create extension pgcrypto schema extensions'); // not part of a dump of schemas
       const settings = ['app.feature_flags', 'public.regulatory_profiles', 'public.regulatory_rules'];
       const catalogue = ['public.credit_products', 'public.retention_policies'];
+      const later = `set pif.allow_pre_3980_rollback = 'development';`;
+      restore(
+        later + readFileSync('supabase/rollback/20270101003980_cpsr_selection_and_generation_limits.down.sql', 'utf8'),
+      );
       restore(dump(source, '-a', '--disable-triggers', ...[...settings, ...catalogue].flatMap((t) => ['-t', t])));
       await query(db, `update app.feature_flags set enabled = true where key = 'pdf_generation'`, 'supabase_admin');
       return db;

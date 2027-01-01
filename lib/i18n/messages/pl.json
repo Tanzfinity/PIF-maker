@@ -479,7 +479,6 @@
   "If all ten items are present, does my product meet the law?": "Czy jeśli obecnych jest wszystkich dziesięć pozycji, mój produkt spełnia wymogi prawa?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Jeśli dla tego adresu istnieje konto, wysłaliśmy link do zresetowania hasła. Wygaśnie za godzinę.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Jeśli każda z wymienionych powyżej zmian poprawia tylko błąd we wpisie, oznacz każdą jako korektę: korekta nie zużywa kredytu.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Jeśli to nie ten plik, użyj opcji „Zastąp”, aby przesłać właściwy plik CPSR.",
   "If it is still needed, upload the original file again.": "Jeśli nadal jest potrzebny, prześlij oryginalny plik ponownie.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Jeśli ta wersja receptury jest zablokowana, utwórz na jej podstawie nową wersję i tam popraw składnik.",
   "If you make claims, upload the evidence for them.": "Jeśli składasz oświadczenia o produkcie, prześlij dowody na ich poparcie.",
@@ -1033,7 +1032,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Nie udało się utworzyć nowej kopii wersji {label}, ponieważ zapisany dokument nie przeszedł kontroli.",
   "The new copy of version {label} could not be made.": "Nie udało się utworzyć nowej kopii wersji {label}.",
   "The new copy of version {label} is ready. You can download it below.": "Nowa kopia wersji {label} jest gotowa. Możesz ją pobrać poniżej.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "Nowszy CPSR nie zgadza się już z przesłanym plikiem, dlatego został wstrzymany i jest przechowywany bez zmian. Dla tego PIF znów używany jest wcześniejszy CPSR.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "Numer zgłoszenia nie pasuje do rynku: {where}. Obowiązuje na nim system {system}. Sprawdź numer i popraw go.",
   "The payment amount did not match the price.": "Kwota płatności nie zgadza się z ceną.",
   "The product": "Produkt",
@@ -1572,5 +1570,7 @@
   "Your safety assessor": "Twoja osoba przeprowadzająca ocenę bezpieczeństwa",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "CPSR jest przesłany, ale nie potwierdzono jeszcze z twojej strony, że jest to pełna ocena podpisana przez wykwalifikowaną osobę przeprowadzającą ocenę bezpieczeństwa.",
   "No CPSR has been uploaded for this PIF.": "Do tego PIF nie przesłano żadnego CPSR.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Zgodnie z twoją deklaracją przesłany CPSR jest pełną oceną podpisaną przez wykwalifikowaną osobę przeprowadzającą ocenę bezpieczeństwa. PIF Studio nie sprawdziło jego treści."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Zgodnie z twoją deklaracją przesłany CPSR jest pełną oceną podpisaną przez wykwalifikowaną osobę przeprowadzającą ocenę bezpieczeństwa. PIF Studio nie sprawdziło jego treści.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "W ciągu ostatnich 24 godzin kilkakrotnie próbowano wygenerować tę wersję bez rezultatu. Spróbuj ponownie jutro. To żądanie nie zużyło kredytu.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "Receptura została zmieniona po złożeniu deklaracji dla tego CPSR. Sprawdź, czy CPSR obejmuje aktualną recepturę, a następnie potwierdź ponownie. Jeśli nie, prześlij właściwy CPSR."
 }

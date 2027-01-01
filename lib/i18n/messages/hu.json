@@ -471,7 +471,6 @@
   "If all ten items are present, does my product meet the law?": "Ha mind a tíz elem megvan, a termékem megfelel a jogszabályoknak?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Ha van fiók ehhez a címhez, elküldtük a jelszó-visszaállítási hivatkozást. Egy óra múlva lejár.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Ha minden fenti módosítás csak beviteli hibát javít, jelölje meg mindegyiket javításként: a javítás nem használ fel kreditet.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Ha nem ez a megfelelő, a Csere gombbal töltse fel a helyes CPSR-fájlt.",
   "If it is still needed, upload the original file again.": "Ha még szükség van rá, töltse fel újra az eredeti fájlt.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Ha ez az összetételverzió zárolva van, hozzon létre belőle új verziót, és ott javítsa az összetevőt.",
   "If you make claims, upload the evidence for them.": "Ha állításokat tesz, töltse fel a bizonyítékaikat.",
@@ -1023,7 +1022,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Nem sikerült új másolatot készíteni, mert egy tárolt dokumentum nem ment át az ellenőrzésen. Verzió: {label}.",
   "The new copy of version {label} could not be made.": "Nem sikerült új másolatot készíteni a következő verzióról: {label}.",
   "The new copy of version {label} is ready. You can download it below.": "Elkészült az új másolat a következő verzióról: {label}. Alább letöltheti.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "Az újabb CPSR már nem egyezik az Ön által feltöltött fájllal, ezért visszatartjuk, és változatlanul megőrizzük. Ehhez a PIF-hez ismét a korábbi CPSR-t használjuk.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "A bejelentési hivatkozás nem felel meg ennek a piacnak: {where}, ahol a következő rendszer érvényes: {system}. Ellenőrizze és javítsa.",
   "The payment amount did not match the price.": "A fizetett összeg nem egyezett az árral.",
   "The product": "A termék",
@@ -1516,5 +1514,7 @@
   "Your safety assessor": "Az Ön biztonsági értékelője",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "A CPSR fel van töltve, de Ön még nem erősítette meg, hogy ez képesített biztonsági értékelő által aláírt, teljes értékelés.",
   "No CPSR has been uploaded for this PIF.": "Ehhez a PIF-hez nincs feltöltve CPSR.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Ön kijelentette, hogy a feltöltött CPSR képesített biztonsági értékelő által aláírt, teljes értékelés. A PIF Studio a tartalmát nem vizsgálta."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Ön kijelentette, hogy a feltöltött CPSR képesített biztonsági értékelő által aláírt, teljes értékelés. A PIF Studio a tartalmát nem vizsgálta.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Ezt a verziót az elmúlt 24 órában többször is eredménytelenül próbálták elkészíteni. Próbálja újra holnap. Ez a kérés nem használt fel kreditet.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "A receptúra a CPSR-hez tett nyilatkozat után megváltozott. Ellenőrizze, hogy a CPSR lefedi-e a jelenlegi receptúrát, majd erősítse meg újra. Ha nem, töltse fel a megfelelő CPSR-t."
 }

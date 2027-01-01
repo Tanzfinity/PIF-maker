@@ -475,7 +475,6 @@
   "If all ten items are present, does my product meet the law?": "Dacă toate cele zece elemente sunt prezente, produsul meu respectă legea?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Dacă există un cont pentru această adresă, am trimis un link de resetare a parolei. Expiră într-o oră.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Dacă fiecare modificare de mai sus corectează doar o eroare de introducere, marcați-o pe fiecare ca corectură: o corectură nu folosește niciun credit.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Dacă nu este cel potrivit, folosiți Înlocuiți pentru a încărca fișierul CPSR corect.",
   "If it is still needed, upload the original file again.": "Dacă este încă necesar, încărcați din nou fișierul original.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Dacă această versiune a formulei este blocată, creați o versiune nouă din ea și corectați ingredientul acolo.",
   "If you make claims, upload the evidence for them.": "Dacă faceți mențiuni, încărcați dovezile pentru ele.",
@@ -1028,7 +1027,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Copia nouă a versiunii {label} nu a putut fi făcută, deoarece un document stocat nu a trecut verificarea.",
   "The new copy of version {label} could not be made.": "Copia nouă a versiunii {label} nu a putut fi făcută.",
   "The new copy of version {label} is ready. You can download it below.": "Copia nouă a versiunii {label} este gata. O puteți descărca mai jos.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "CPSR-ul mai nou nu mai corespunde fișierului pe care l-ați încărcat, așa că este reținut și păstrat neschimbat. Pentru acest PIF se folosește din nou CPSR-ul anterior.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "Referința de notificare nu corespunde pieței: {where}, unde se aplică {system}. Verificați-o și corectați-o.",
   "The payment amount did not match the price.": "Suma plătită nu a corespuns prețului.",
   "The product": "Produsul",
@@ -1544,5 +1542,7 @@
   "Your safety assessor": "Evaluatorul dvs. al siguranței",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "Un CPSR a fost încărcat, dar nu ați confirmat încă faptul că este o evaluare completă, semnată de un evaluator calificat al siguranței.",
   "No CPSR has been uploaded for this PIF.": "Nu a fost încărcat niciun CPSR pentru acest PIF.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Ați declarat că CPSR-ul încărcat este o evaluare completă, semnată de un evaluator calificat al siguranței. PIF Studio nu a analizat conținutul acestuia."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Ați declarat că CPSR-ul încărcat este o evaluare completă, semnată de un evaluator calificat al siguranței. PIF Studio nu a analizat conținutul acestuia.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Această versiune a fost încercată de mai multe ori în ultimele 24 de ore, fără rezultat. Încercați din nou mâine. Această cerere nu a folosit niciun credit.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "Formula a fost modificată după declararea acestui CPSR. Verificați dacă CPSR-ul acoperă formula actuală, apoi confirmați din nou. Dacă nu o acoperă, încărcați CPSR-ul corect."
 }

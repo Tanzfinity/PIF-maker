@@ -471,7 +471,6 @@
   "If all ten items are present, does my product meet the law?": "Jos kaikki kymmenen kohtaa ovat mukana, täyttääkö tuotteeni lain vaatimukset?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Jos tälle osoitteelle on olemassa tili, olemme lähettäneet linkin salasanan nollaamiseen. Se vanhenee tunnin kuluttua.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Jos jokainen yllä lueteltu muutos vain korjaa syöttövirheen, merkitse jokainen korjaukseksi: korjaus ei käytä krediittiä.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Jos se ei ole oikea, lähetä oikea CPSR-tiedosto valitsemalla Korvaa.",
   "If it is still needed, upload the original file again.": "Jos sitä tarvitaan yhä, lähetä alkuperäinen tiedosto uudelleen.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Jos tämä koostumusversio on lukittu, luo siitä uusi versio ja korjaa ainesosa siinä.",
   "If you make claims, upload the evidence for them.": "Jos esität väittämiä, lähetä niitä tukeva näyttö.",
@@ -1023,7 +1022,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Versiosta {label} ei voitu tehdä uutta kopiota, koska tallennettu asiakirja ei läpäissyt tarkistusta.",
   "The new copy of version {label} could not be made.": "Versiosta {label} ei voitu tehdä uutta kopiota.",
   "The new copy of version {label} is ready. You can download it below.": "Version {label} uusi kopio on valmis. Voit ladata sen alta.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "Uudempi CPSR ei enää vastaa lähettämääsi tiedostoa, joten sen käyttö on estetty ja se säilytetään muuttumattomana. Tässä PIF-tiedostossa käytetään taas aiempaa CPSR-tiedostoa.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "Ilmoitusviite ei vastaa markkina-aluetta ({where}), jolla käytetään järjestelmää {system}. Tarkista ja korjaa se.",
   "The payment amount did not match the price.": "Maksun summa ei vastannut hintaa.",
   "The product": "Tuote",
@@ -1516,5 +1514,7 @@
   "Your safety assessor": "Turvallisuuden arvioijasi",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "CPSR on lähetetty, mutta et ole vielä vahvistanut, että se on täydellinen arviointi, jonka pätevä turvallisuuden arvioija on allekirjoittanut.",
   "No CPSR has been uploaded for this PIF.": "Tälle PIF-tiedostolle ei ole lähetetty CPSR:ää.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Olet vakuuttanut, että lähetetty CPSR on täydellinen arviointi, jonka pätevä turvallisuuden arvioija on allekirjoittanut. PIF Studio ei ole tarkastanut sen sisältöä."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Olet vakuuttanut, että lähetetty CPSR on täydellinen arviointi, jonka pätevä turvallisuuden arvioija on allekirjoittanut. PIF Studio ei ole tarkastanut sen sisältöä.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Tätä versiota on yritetty useita kertoja viimeisten 24 tunnin aikana tuloksetta. Yritä uudelleen huomenna. Tähän pyyntöön ei käytetty krediittiä.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "Koostumusta muutettiin tämän CPSR:n vakuutuksen jälkeen. Tarkista, että CPSR kattaa nykyisen koostumuksen, ja vahvista sitten uudelleen. Jos se ei kata, lataa oikea CPSR."
 }

@@ -471,7 +471,6 @@
   "If all ten items are present, does my product meet the law?": "Opfylder mit produkt loven, hvis alle ti punkter er til stede?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Hvis der findes en konto for denne adresse, har vi sendt et link til nulstilling af adgangskoden. Det udløber om en time.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Hvis hver ændring ovenfor kun retter en indtastningsfejl, skal du markere hver af dem som en rettelse: En rettelse bruger ikke en kredit.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Hvis det ikke er den rigtige, skal du bruge Erstat til at uploade den korrekte CPSR-fil.",
   "If it is still needed, upload the original file again.": "Hvis det stadig er nødvendigt, skal du uploade originalfilen igen.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Hvis denne formuleringsversion er låst, skal du oprette en ny version ud fra den og rette ingrediensen der.",
   "If you make claims, upload the evidence for them.": "Hvis du bruger anprisninger, skal du uploade dokumentationen for dem.",
@@ -1023,7 +1022,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Den nye kopi af version {label} kunne ikke laves, fordi et gemt dokument ikke bestod sin kontrol.",
   "The new copy of version {label} could not be made.": "Den nye kopi af version {label} kunne ikke laves.",
   "The new copy of version {label} is ready. You can download it below.": "Den nye kopi af version {label} er klar. Du kan downloade den nedenfor.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "Den nyere CPSR svarer ikke længere til den fil, du uploadede. Den tilbageholdes derfor og bevares uændret. Den tidligere CPSR bruges igen til denne PIF.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "Anmeldelsesreferencen passer ikke til {where}, hvor {system} gælder. Kontrollér og ret den.",
   "The payment amount did not match the price.": "Det betalte beløb svarede ikke til prisen.",
   "The product": "Produktet",
@@ -1516,5 +1514,7 @@
   "Your safety assessor": "Din sikkerhedsvurderer",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "Der er uploadet en CPSR, men du har endnu ikke bekræftet, at det er en fuldstændig vurdering, der er underskrevet af en kvalificeret sikkerhedsvurderer.",
   "No CPSR has been uploaded for this PIF.": "Der er ikke uploadet en CPSR til denne PIF.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Du har erklæret, at den uploadede CPSR er en fuldstændig vurdering, der er underskrevet af en kvalificeret sikkerhedsvurderer. PIF Studio har ikke gennemgået indholdet."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Du har erklæret, at den uploadede CPSR er en fuldstændig vurdering, der er underskrevet af en kvalificeret sikkerhedsvurderer. PIF Studio har ikke gennemgået indholdet.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Denne version er blevet forsøgt flere gange inden for de seneste 24 timer uden resultat. Prøv igen i morgen. Denne anmodning brugte ikke en kredit.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "Formlen er ændret, efter at denne CPSR blev erklæret. Kontrollér, at CPSR’en dækker den nuværende formel, og bekræft derefter igen. Hvis den ikke gør det, skal du uploade den rigtige CPSR."
 }

@@ -479,7 +479,6 @@
   "If all ten items are present, does my product meet the law?": "Če je prisotnih vseh deset postavk, ali moj izdelek izpolnjuje zakonske zahteve?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Če za ta naslov obstaja račun, smo poslali povezavo za ponastavitev gesla. Poteče čez eno uro.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Če vsaka od zgoraj navedenih sprememb samo popravlja napako pri vnosu, vsako označite kot popravek: popravek ne porabi kredita.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Če ni pravo, uporabite »Zamenjaj« in naložite pravo datoteko CPSR.",
   "If it is still needed, upload the original file again.": "Če jo še potrebujete, znova naložite izvirno datoteko.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Če je ta različica recepture zaklenjena, iz nje ustvarite novo različico in sestavino popravite tam.",
   "If you make claims, upload the evidence for them.": "Če navajate trditve, naložite dokaze zanje.",
@@ -1033,7 +1032,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Nove kopije različice {label} ni bilo mogoče izdelati, ker shranjeni dokument ni prestal preverjanja.",
   "The new copy of version {label} could not be made.": "Nove kopije različice {label} ni bilo mogoče izdelati.",
   "The new copy of version {label} is ready. You can download it below.": "Nova kopija različice {label} je pripravljena. Prenesete jo lahko spodaj.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "Novejše poročilo CPSR se ne ujema več z datoteko, ki ste jo naložili, zato je zadržano in se hrani nespremenjeno. Za ta PIF se znova uporablja prejšnje poročilo CPSR.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "Številka priglasitve se ne ujema s trgom: {where}. Zanj velja sistem {system}. Preverite in popravite jo.",
   "The payment amount did not match the price.": "Znesek plačila se ni ujemal s ceno.",
   "The product": "Izdelek",
@@ -1572,5 +1570,7 @@
   "Your safety assessor": "Vaš ocenjevalec varnosti",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "Poročilo CPSR je naloženo, vendar še niste potrdili, da gre za popolno oceno, ki jo je podpisal usposobljen ocenjevalec varnosti.",
   "No CPSR has been uploaded for this PIF.": "Za ta PIF ni naloženo nobeno poročilo CPSR.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Podali ste izjavo, da je naloženo poročilo CPSR popolna ocena, ki jo je podpisal usposobljen ocenjevalec varnosti. PIF Studio njegove vsebine ni pregledal."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Podali ste izjavo, da je naloženo poročilo CPSR popolna ocena, ki jo je podpisal usposobljen ocenjevalec varnosti. PIF Studio njegove vsebine ni pregledal.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "To različico ste v zadnjih 24 urah večkrat poskusili ustvariti brez rezultata. Poskusite znova jutri. Ta zahteva ni porabila kredita.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "Receptura je bila spremenjena po izjavi za to poročilo CPSR. Preverite, ali poročilo CPSR zajema trenutno recepturo, nato znova potrdite. Če je ne zajema, naložite pravo poročilo CPSR."
 }

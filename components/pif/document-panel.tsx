@@ -14,6 +14,7 @@ import {
   requestDocumentDeletion,
 } from '@/app/(dashboard)/dashboard/_actions/documents';
 import { uploadToQuarantine } from '@/lib/storage/browser';
+import { replacedIds } from '@/lib/pif/documents';
 import type { DocumentRow } from '@/lib/pif/records';
 import { formatDateTime } from '@/components/dashboard/format';
 import { buttonClass, controlClass } from '@/components/ui/form';
@@ -166,6 +167,7 @@ export function DocumentPanel({
   label,
   documents,
   currentCpsrId,
+  formula,
   editable,
   textIssues = {},
   notes = [],
@@ -175,6 +177,8 @@ export function DocumentPanel({
   label: string;
   documents: DocumentRow[];
   currentCpsrId: string | null;
+  /** The formula on this page (formulaShown): a declaration is refused if it has changed since. */
+  formula: string;
   editable: boolean;
   /** D44 / S3-U4: per document, saved details a PIF cannot print (blocks final generation). */
   textIssues?: Record<string, string[]>;
@@ -206,29 +210,18 @@ export function DocumentPanel({
       ? t('Declared by you on {date} as a complete assessment signed by {name}.', vars)
       : t('Declared on {date} as a complete assessment signed by {name}.', vars);
   };
-  const supersededIds = new Set(
-    documents
-      .filter((d) => d.supersedes_id && d.status === 'available' && !d.deletion_requested_at)
-      .map((d) => d.supersedes_id),
-  );
+  const supersededIds = replacedIds(documents);
+  // Of several CPSRs only the current one counts; an earlier one never comes back by itself.
+  if (isCpsr) {
+    for (const d of documents) if (d.status === 'available' && d.id !== currentCpsrId) supersededIds.add(d.id);
+  }
   const pendingReplacement = new Set(
     documents.filter((d) => d.supersedes_id && d.status === 'quarantined').map((d) => d.supersedes_id),
   );
   // A withheld CPSR is kept and stays in the list, but no longer blocks a new upload (WP2, decision 1).
   const activeCpsr =
-    isCpsr &&
-    documents.some(
-      (d) =>
-        d.status !== 'rejected' &&
-        d.status !== 'integrity_failed' &&
-        !d.deletion_requested_at &&
-        !supersededIds.has(d.id),
-    );
+    isCpsr && (currentCpsrId !== null || documents.some((d) => d.status === 'quarantined' && !d.deletion_requested_at));
   const withheld = isCpsr ? documents.filter((d) => d.status === 'integrity_failed' && !d.deletion_requested_at) : [];
-  // A later CPSR is withheld: the database uses the earlier one again, so say so.
-  const current = documents.find((d) => d.id === currentCpsrId);
-  const earlierCpsrInUse =
-    current !== undefined && withheld.some((d) => Date.parse(d.uploaded_at) > Date.parse(current.uploaded_at));
 
   return (
     <section
@@ -242,14 +235,6 @@ export function DocumentPanel({
         {documents.length === 0 && notes.length === 0 && <p className="text-sm text-muted">{t('Nothing uploaded.')}</p>}
       </div>
       <div className="flex min-w-0 flex-col gap-4">
-        {earlierCpsrInUse && (
-          <p role="alert" className="text-sm text-red-800" data-testid="cpsr-earlier-in-use">
-            {t(
-              'The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.',
-            )}
-            {editable && ` ${t('If it is not the right one, use Replace to upload the correct CPSR file.')}`}
-          </p>
-        )}
         {documents.length > 0 && (
           <ul className="flex flex-col divide-y divide-line">
             {documents.map((d) => (
@@ -345,9 +330,25 @@ export function DocumentPanel({
                     >
                       <input type="hidden" name="document_id" value={d.id} />
                       <input type="hidden" name="record_id" value={recordId} />
+                      <input type="hidden" name="formula" value={formula} />
+                      {/* The name stays on the document when a declaration is cleared (migration 3980). */}
+                      {d.cpsr_assessor_name && (
+                        <p className="max-w-[75ch] font-medium" data-testid="cpsr-confirm-again">
+                          {t(
+                            'The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.',
+                          )}
+                        </p>
+                      )}
                       <label className="flex max-w-md flex-col gap-1.5 font-medium">
                         {t('Safety assessor’s name (as shown in the report)')}
-                        <input name="assessor_name" required minLength={2} maxLength={200} className={controlClass} />
+                        <input
+                          name="assessor_name"
+                          required
+                          minLength={2}
+                          maxLength={200}
+                          defaultValue={d.cpsr_assessor_name ?? ''}
+                          className={controlClass}
+                        />
                       </label>
                       <label className="flex max-w-[75ch] items-start gap-2.5">
                         <input type="checkbox" name="confirm" required className="mt-0.5" />

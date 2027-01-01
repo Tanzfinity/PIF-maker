@@ -86,6 +86,7 @@ vi.mock('@/lib/pif/charge-guard', async (original) => {
 
 const { planGeneration } = await import('@/lib/pif/generation');
 const { generatePif, rerenderPif } = await import('@/app/(dashboard)/dashboard/_actions/generation');
+const { declareCpsr } = await import('@/app/(dashboard)/dashboard/_actions/documents');
 const { GenerateCard, GenerateCredits } = await import('@/components/pif/generate-card');
 const { default: StepPage } = await import('@/app/(dashboard)/dashboard/pifs/[recordId]/[step]/page');
 const { default: VersionsPage } = await import('@/app/(dashboard)/dashboard/pifs/[recordId]/versions/page');
@@ -640,6 +641,12 @@ describe('P17: empty and unrecognised replies', { timeout: 120_000 }, () => {
       expect(await counts(ann.orgId), name).toEqual(accepted);
       await runGeneration((await lastJob(recordId)).id, 'fatal');
     }
+    // Five attempts in 24 hours is the limit for one version (migration 3980); a day later it works.
+    expect((await press(ann, recordId)).error).toBe(CREDIT_ERROR_MESSAGES.ATTEMPT_LIMIT);
+    await pool.query(
+      `update public.generation_jobs set created_at = created_at - interval '25 hours' where pif_record_id = $1`,
+      [recordId],
+    );
     await press(ann, recordId);
     await runGeneration((await lastJob(recordId)).id);
     const { id } = await one<{ id: string }>(`select id from public.pif_versions where pif_record_id = $1`, [recordId]);
@@ -818,7 +825,7 @@ describe('P5: a document problem offers no retry of the same content', { timeout
 });
 
 describe('P21: an integrity failure is never hidden by an existing copy', { timeout: 120_000 }, () => {
-  it('step 7 shows the failure, the existing copy and that there is nothing new to generate', async () => {
+  it('step 7 shows the failure; nothing can be generated; the existing copy stays', async () => {
     const recordId = await sample(ann);
     await press(ann, recordId);
     await runGeneration((await lastJob(recordId)).id);
@@ -841,19 +848,15 @@ describe('P21: an integrity failure is never hidden by an existing copy', { time
     await svc('record_integrity_check', [newer.id, false, 'generation']);
     await failWith(recordId, 'INTEGRITY_FAILED');
 
-    // The earlier CPSR is used again (existing rule), so the content is that of version 1.0.
+    // The earlier CPSR does not count again (migration 3980): nothing can be generated until one is uploaded.
     expect(await as(ann, () => planGeneration(ann.orgId, recordId))).toMatchObject({
-      eligible: true,
-      outcome: 'identical',
-      existingGenerated: true,
+      eligible: false,
       withheld: [{ filename: 'newer-cpsr.pdf', step: 5 }],
     });
     const html = await step7(ann, recordId);
     const shown = text(html);
     expect(text(await stepPage(ann, recordId))).toContain(`${WITHHELD} and not used for a new PIF: “newer-cpsr.pdf”.`);
     expect(shown).toContain('Version 1.1 was not generated. A stored document no longer matches');
-    expect(shown).toMatch(/already generated as version 1\.0\. No credit is used\. +Download it/);
-    expect(shown).toContain(GENERATION_TEXT.sameContent);
     expect(has(html, 'retry-form') || has(html, 'generate-form')).toBe(false);
 
     // Nor by generation being switched off.
@@ -979,9 +982,9 @@ describe('P24, P25: a withheld document on the review step', { timeout: 120_000 
     const page = text(await versionsPage(vic, recordId, false, ann.orgId));
     expect(page).toContain('Version 1.0 was not generated. A stored document no longer matches');
     expect(page).not.toMatch(INSTRUCTIONS);
-    expect(text(await stepPage(ann, recordId, ann.orgId, '5'))).toContain('use Replace to upload');
     const documents = text(await stepPage(vic, recordId, ann.orgId, '5'));
-    expect(documents).toContain('The earlier CPSR is used for this PIF again.');
+    expect(documents).toContain('newer-cpsr.pdf');
+    expect(documents).not.toContain('The earlier CPSR');
     expect(documents).not.toMatch(INSTRUCTIONS);
   });
 });
@@ -1762,6 +1765,12 @@ describe('WP3: permanent charging safeguards, through the page', { timeout: 180_
       revision,
       JSON.stringify(corrected),
     ]);
+    // The declaration was made for the earlier formula (migration 3980); the customer confirms it again.
+    const status = () =>
+      one<{ s: string }>(`select cpsr_status::text as s from public.pif_records where id = $1`, [recordId]);
+    expect((await status()).s).toBe('uploaded_pending_declaration');
+    expect((await planOf(recordId)).eligible).toBe(false);
+    await svc('declare_cpsr', [ann.orgId, ann.userId, cpsrId, 'Dr Imogen Vale (fictional)', true]);
     const start = await counts(ann.orgId);
     const plan = await planOf(recordId);
     expect(plan.items).toMatchObject([{ area: 'formulation', classification: 'material_change' }]);
@@ -1770,22 +1779,57 @@ describe('WP3: permanent charging safeguards, through the page', { timeout: 180_
     breakSecondLookup();
     expect((await press(ann, recordId, same)).error).toBe(CREDIT_ERROR_MESSAGES.OUTCOME_UNKNOWN);
     vi.unstubAllGlobals();
-    // The accepted correction reset the CPSR declaration, so a new request would be refused now.
-    const status = () =>
-      one<{ s: string }>(`select cpsr_status::text as s from public.pif_records where id = $1`, [recordId]);
-    expect((await status()).s).toBe('uploaded_pending_declaration');
+    // The declaration was made for the corrected formula, so the accepted correction does not clear it again.
+    expect((await status()).s).toBe('uploaded_declared_signed');
     const accepted = await counts(ann.orgId);
     expect((await press(ann, recordId, same)).to).toMatch(STARTED);
     expect(await counts(ann.orgId)).toEqual(accepted);
 
     await end(recordId, 'fatal');
-    await svc('declare_cpsr', [ann.orgId, ann.userId, cpsrId, 'Dr Imogen Vale (fictional)', true]);
     expect((await press(ann, recordId, { declare: REASON, confirm: false })).to).toMatch(STARTED);
-    expect((await status()).s).toBe('uploaded_pending_declaration');
+    expect((await status()).s).toBe('uploaded_declared_signed');
     await end(recordId);
-    // The new declaration date is part of the content, so this is a new row. It is free as well.
-    expect(await charges(recordId)).toEqual(['1.0 credit', '1.1 free_correction -', '1.2 free_correction']);
+    // The same content, so the same version is tried again. It is free.
+    expect(await charges(recordId)).toEqual(['1.0 credit', '1.1 free_correction']);
     expect((await counts(ann.orgId)).used).toBe(start.used);
+  });
+
+  it('a CPSR is declared for the formula the page showed, not for one a colleague saved meanwhile', async () => {
+    const { recordId, formulationId, cpsrId } = await buildSampleRecord(service, browser, ann, { market: 'GB' });
+    const save = async (value: number) => {
+      const { revision } = await one<{ revision: number }>(
+        `select revision from public.product_formulations where id = $1`,
+        [formulationId],
+      );
+      const items = SAMPLE_FORMULA.map((i, n) =>
+        n === 1 ? { ...i, concentration_value: value, concentration_original: String(value) } : i,
+      );
+      await svc('save_formulation_ingredients', [
+        ann.orgId,
+        ann.userId,
+        formulationId,
+        revision,
+        JSON.stringify(items),
+      ]);
+    };
+    const shown = async () => {
+      const html = await stepPage(ann, recordId, ann.orgId, '5');
+      expect(has(html, 'cpsr-confirm-again')).toBe(true);
+      const f = new FormData();
+      f.set('document_id', cpsrId);
+      f.set('record_id', recordId);
+      f.set('formula', /name="formula" value="([^"]+)"/.exec(html)![1]);
+      f.set('assessor_name', 'Dr Imogen Vale (fictional)');
+      f.set('confirm', 'on');
+      return f;
+    };
+    await save(21);
+    const old = await shown();
+    await save(22);
+    expect((await as(ann, () => declareCpsr(undefined, old)))?.error).toContain('changed in another window');
+    expect(await as(ann, async () => declareCpsr(undefined, await shown()))).toEqual({
+      message: 'Declaration recorded.',
+    });
   });
 
   it('T-14 after a document problem in the last attempt nothing is offered, whatever the content would cost', async () => {

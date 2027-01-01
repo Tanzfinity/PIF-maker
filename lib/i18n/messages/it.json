@@ -475,7 +475,6 @@
   "If all ten items are present, does my product meet the law?": "Se tutti e dieci gli elementi sono presenti, il mio prodotto rispetta la legge?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Se esiste un account per questo indirizzo, abbiamo inviato un link per reimpostare la password. Scade tra un’ora.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Se ogni modifica elencata sopra corregge solo un errore di inserimento, contrassegnarle tutte come correzioni: una correzione non utilizza crediti.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Se non è quello giusto, usare Sostituisci per caricare il file CPSR corretto.",
   "If it is still needed, upload the original file again.": "Se è ancora necessario, caricare di nuovo il file originale.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Se questa versione della formulazione è bloccata, crearne una nuova a partire da essa e correggere lì l’ingrediente.",
   "If you make claims, upload the evidence for them.": "Se si fanno dichiarazioni relative al prodotto, caricare le relative prove.",
@@ -1028,7 +1027,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Non è stato possibile creare la nuova copia della versione {label}, perché un documento archiviato non ha superato il controllo.",
   "The new copy of version {label} could not be made.": "Non è stato possibile creare la nuova copia della versione {label}.",
   "The new copy of version {label} is ready. You can download it below.": "La nuova copia della versione {label} è pronta. È possibile scaricarla qui sotto.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "Il CPSR più recente non corrisponde più al file caricato, quindi è bloccato e conservato invariato. Per questo PIF viene di nuovo utilizzato il CPSR precedente.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "Il riferimento della notifica non corrisponde a questo mercato: {where}. Il sistema applicabile è: {system}. Controllarlo e correggerlo.",
   "The payment amount did not match the price.": "L’importo del pagamento non corrispondeva al prezzo.",
   "The product": "Il prodotto",
@@ -1544,5 +1542,7 @@
   "Your safety assessor": "Il Suo valutatore della sicurezza",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "È stato caricato un CPSR, ma non è ancora stato confermato che si tratta di una valutazione completa firmata da un valutatore della sicurezza qualificato.",
   "No CPSR has been uploaded for this PIF.": "Non è stato caricato alcun CPSR per questo PIF.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Ha dichiarato che il CPSR caricato è una valutazione completa firmata da un valutatore della sicurezza qualificato. PIF Studio non ne ha esaminato il contenuto."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Ha dichiarato che il CPSR caricato è una valutazione completa firmata da un valutatore della sicurezza qualificato. PIF Studio non ne ha esaminato il contenuto.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Questa versione è stata tentata più volte nelle ultime 24 ore senza risultato. Riprovare domani. Questa richiesta non ha utilizzato crediti.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "La formula è stata modificata dopo la dichiarazione di questo CPSR. Verificare che il CPSR copra la formula attuale, quindi confermare di nuovo. In caso contrario, caricare il CPSR corretto."
 }

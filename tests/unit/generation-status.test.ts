@@ -410,6 +410,7 @@ describe('which withheld documents still need attention (P24)', () => {
       id: `d${++n}`,
       kind: 'cpsr',
       status,
+      storage_bucket: ['available', 'integrity_failed'].includes(status) ? 'documents' : 'quarantine',
       original_filename: `${status}-${day}.pdf`,
       sha256: `sha-${n}`,
       uploaded_at: `2026-12-0${day}T10:00:00+00:00`,
@@ -419,7 +420,7 @@ describe('which withheld documents still need attention (P24)', () => {
     }) as DocumentRow;
   const names = (...docs: DocumentRow[]) => withheldFiles(docs).map((f) => f.filename);
 
-  it('a CPSR: until the only current one was uploaded after it', () => {
+  it('a CPSR: until the current one was uploaded after it', () => {
     const bad = doc('integrity_failed', 2);
     expect(names(bad)).toEqual(['integrity_failed-2.pdf']);
     expect(names(bad, doc('available', 3))).toEqual([]);
@@ -427,12 +428,12 @@ describe('which withheld documents still need attention (P24)', () => {
     for (const status of ['quarantined', 'rejected']) expect(names(bad, doc(status, 3))).toHaveLength(1);
     expect(names(bad, doc('integrity_failed', 3))).toHaveLength(2);
     expect(names(bad, doc('available', 3, { deletion_requested_at: '2026-12-04T10:00:00Z' }))).toHaveLength(1);
-    // An earlier CPSR that is used again does not resolve it; replacing that one does.
+    // An earlier CPSR does not resolve it; replacing that one does.
     const earlier = doc('available', 1);
     expect(names(earlier, bad)).toHaveLength(1);
     expect(names(earlier, bad, doc('available', 3, { supersedes_id: earlier.id }))).toEqual([]);
-    // Several current CPSRs: which one is used is a separate open defect, so the notice stays.
-    expect(names(earlier, bad, doc('available', 3))).toHaveLength(1);
+    // Several CPSRs that do not replace each other: the newest counts.
+    expect(names(earlier, bad, doc('available', 3))).toEqual([]);
   });
 
   it('another document: until it was replaced or the same file is available again', () => {

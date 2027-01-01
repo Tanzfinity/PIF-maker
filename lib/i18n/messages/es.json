@@ -475,7 +475,6 @@
   "If all ten items are present, does my product meet the law?": "Si los diez elementos están presentes, ¿cumple mi producto la ley?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Si existe una cuenta para esta dirección, hemos enviado un enlace para restablecer la contraseña. Caduca en una hora.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Si todos los cambios indicados arriba solo corrigen un error de introducción, márquelos uno a uno como corrección: una corrección no usa crédito.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Si no es el correcto, use Reemplazar para subir el archivo CPSR correcto.",
   "If it is still needed, upload the original file again.": "Si todavía lo necesita, suba de nuevo el archivo original.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Si esta versión de la formulación está bloqueada, cree una nueva versión a partir de ella y corrija allí el ingrediente.",
   "If you make claims, upload the evidence for them.": "Si hace reivindicaciones, suba las pruebas correspondientes.",
@@ -1028,7 +1027,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "No se ha podido crear la copia nueva de la versión {label} porque un documento almacenado no superó su control.",
   "The new copy of version {label} could not be made.": "No se ha podido crear la copia nueva de la versión {label}.",
   "The new copy of version {label} is ready. You can download it below.": "La copia nueva de la versión {label} está lista. Puede descargarla a continuación.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "El CPSR más reciente ya no coincide con el archivo que usted subió, por lo que está bloqueado y se conserva sin cambios. Para este PIF se vuelve a usar el CPSR anterior.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "La referencia de notificación no corresponde a este mercado: {where}. El sistema aplicable es: {system}. Compruébela y corríjala.",
   "The payment amount did not match the price.": "El importe del pago no coincidía con el precio.",
   "The product": "El producto",
@@ -1544,5 +1542,7 @@
   "Your safety assessor": "Su evaluador de la seguridad",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "Se ha subido un CPSR, pero usted aún no ha confirmado que se trata de una evaluación completa firmada por un evaluador de la seguridad cualificado.",
   "No CPSR has been uploaded for this PIF.": "No se ha subido ningún CPSR para este PIF.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Usted ha declarado que el CPSR subido es una evaluación completa firmada por un evaluador de la seguridad cualificado. PIF Studio no ha revisado su contenido."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Usted ha declarado que el CPSR subido es una evaluación completa firmada por un evaluador de la seguridad cualificado. PIF Studio no ha revisado su contenido.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Esta versión se ha intentado varias veces en las últimas 24 horas sin resultado. Vuelva a intentarlo mañana. Esta solicitud no ha usado ningún crédito.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "La fórmula se modificó después de declarar este CPSR. Compruebe que el CPSR cubre la fórmula actual y vuelva a confirmarlo. Si no es así, suba el CPSR correcto."
 }

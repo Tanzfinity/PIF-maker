@@ -26,6 +26,8 @@ export const CREDIT_ERROR_CODES = [
   'RULES_VERSION_CHANGED',
   'CREDIT_SETTLING',
   'CREDIT_SOURCE_CHANGED',
+  // Migration 3980.
+  'ATTEMPT_LIMIT',
 ] as const;
 
 /**
@@ -92,6 +94,8 @@ export const CREDIT_ERROR_MESSAGES: Record<CreditErrorCode, string> = /* i18n */
     'The credit of the last attempt has not been returned yet. Please try again in about an hour. This request did not use a credit.',
   CREDIT_SOURCE_CHANGED:
     'A different kind of credit would be used now than the one shown, so this request was not started and did not use a credit. Please review and confirm again.',
+  ATTEMPT_LIMIT:
+    'This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.',
   UNSUPPORTED_TEXT:
     'Some saved text contains characters a PIF cannot print. Please correct the fields listed on the Review and Generate step. This request did not use a credit.',
   CHARGE_UNRESOLVED:

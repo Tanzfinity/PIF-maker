@@ -471,7 +471,6 @@
   "If all ten items are present, does my product meet the law?": "Uppfyller min produkt lagen om alla tio punkter finns?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Om det finns ett konto för den här adressen har vi skickat en länk för att återställa lösenordet. Den går ut om en timme.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Om varje ändring ovan bara rättar ett inmatningsfel, markera var och en som en rättelse: en rättelse använder ingen kredit.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Om det inte är rätt fil, använd Ersätt för att ladda upp rätt CPSR-fil.",
   "If it is still needed, upload the original file again.": "Om det fortfarande behövs, ladda upp originalfilen igen.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Om den här formuleringsversionen är låst, skapa en ny version från den och rätta ingrediensen där.",
   "If you make claims, upload the evidence for them.": "Om du gör påståenden, ladda upp underlaget för dem.",
@@ -1023,7 +1022,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Den nya kopian av version {label} kunde inte skapas, eftersom ett lagrat dokument inte klarade sin kontroll.",
   "The new copy of version {label} could not be made.": "Den nya kopian av version {label} kunde inte skapas.",
   "The new copy of version {label} is ready. You can download it below.": "Den nya kopian av version {label} är klar. Du kan ladda ned den nedan.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "Den nyare CPSR:en stämmer inte längre överens med filen du laddade upp. Den hålls därför inne och bevaras oförändrad. Den tidigare CPSR:en används åter för denna PIF.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "Anmälningsreferensen stämmer inte för {where}, där {system} gäller. Kontrollera och rätta den.",
   "The payment amount did not match the price.": "Det betalda beloppet stämde inte överens med priset.",
   "The product": "Produkten",
@@ -1516,5 +1514,7 @@
   "Your safety assessor": "Din säkerhetsbedömare",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "En CPSR har laddats upp, men du har ännu inte bekräftat att det är en fullständig bedömning som är undertecknad av en kvalificerad säkerhetsbedömare.",
   "No CPSR has been uploaded for this PIF.": "Ingen CPSR har laddats upp för denna PIF.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Du har försäkrat att den uppladdade CPSR:en är en fullständig bedömning som är undertecknad av en kvalificerad säkerhetsbedömare. PIF Studio har inte granskat innehållet."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Du har försäkrat att den uppladdade CPSR:en är en fullständig bedömning som är undertecknad av en kvalificerad säkerhetsbedömare. PIF Studio har inte granskat innehållet.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Den här versionen har försökts flera gånger under de senaste 24 timmarna utan resultat. Försök igen i morgon. Denna begäran använde ingen kredit.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "Formeln ändrades efter att denna CPSR försäkrades. Kontrollera att CPSR:en omfattar den aktuella formeln och bekräfta sedan igen. Om den inte gör det, ladda upp rätt CPSR."
 }

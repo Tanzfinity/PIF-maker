@@ -475,7 +475,6 @@
   "If all ten items are present, does my product meet the law?": "Se os dez elementos estiverem presentes, o meu produto cumpre a lei?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Se existir uma conta para este endereço, enviámos uma ligação para repor a palavra-passe. Expira dentro de uma hora.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Se todas as alterações acima corrigem apenas um erro de introdução, assinale cada uma como correção: uma correção não utiliza crédito.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Se não for o correto, use Substituir para carregar o ficheiro CPSR correto.",
   "If it is still needed, upload the original file again.": "Se ainda for necessário, carregue novamente o ficheiro original.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Se esta versão da formulação estiver bloqueada, crie uma nova versão a partir dela e corrija aí o ingrediente.",
   "If you make claims, upload the evidence for them.": "Se fizer alegações, carregue as respetivas provas.",
@@ -1028,7 +1027,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Não foi possível criar a nova cópia da versão {label}, porque um documento armazenado não passou a verificação.",
   "The new copy of version {label} could not be made.": "Não foi possível criar a nova cópia da versão {label}.",
   "The new copy of version {label} is ready. You can download it below.": "A nova cópia da versão {label} está pronta. Pode descarregá-la abaixo.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "O CPSR mais recente já não corresponde ao ficheiro que carregou, pelo que está bloqueado e é mantido sem alterações. O CPSR anterior volta a ser utilizado neste PIF.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "A referência da notificação não corresponde a este mercado: {where}. O sistema aplicável é: {system}. Verifique-a e corrija-a.",
   "The payment amount did not match the price.": "O montante do pagamento não correspondia ao preço.",
   "The product": "O produto",
@@ -1544,5 +1542,7 @@
   "Your safety assessor": "O seu avaliador da segurança",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "Foi carregado um CPSR, mas ainda não confirmou que se trata de uma avaliação completa assinada por um avaliador da segurança qualificado.",
   "No CPSR has been uploaded for this PIF.": "Não foi carregado nenhum CPSR para este PIF.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Declarou que o CPSR carregado é uma avaliação completa assinada por um avaliador da segurança qualificado. O PIF Studio não analisou o seu conteúdo."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Declarou que o CPSR carregado é uma avaliação completa assinada por um avaliador da segurança qualificado. O PIF Studio não analisou o seu conteúdo.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Esta versão foi tentada várias vezes nas últimas 24 horas sem resultado. Tente novamente amanhã. Este pedido não utilizou nenhum crédito.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "A fórmula foi alterada depois da declaração deste CPSR. Verifique se o CPSR abrange a fórmula atual e confirme novamente. Caso contrário, carregue o CPSR correto."
 }

@@ -16,7 +16,8 @@ import { unzipSync, zipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ClaimedJob } from '@/lib/jobs/errors';
 import { JobError } from '@/lib/jobs/errors';
-import { pifGenerationHandler } from '@/lib/pdf/generate';
+import { pifGenerationHandler, verifyOriginals } from '@/lib/pdf/generate';
+import { requireGenerationOn } from '@/lib/pdf/jobs';
 import { pifExportHandler, verifyPackage } from '@/lib/pdf/package';
 import { pdfPageTexts } from '@/lib/pdf/render';
 import { buildGenerationInput } from '@/lib/pif/generation';
@@ -383,6 +384,68 @@ describe('final PIF generation pipeline', { timeout: 120_000 }, () => {
     expect((await one(`select status from public.pif_documents where id = $1`, [stab.id])).status).toBe(
       'integrity_failed',
     );
+  });
+
+  it('switched off while an attempt waits, or just before the commit: no PDF, and the credit is returned', async () => {
+    const u = await createUser();
+    await buyPack(u.orgId, 'credits_1', 129);
+    const other = await buildSampleRecord(db, browser, u);
+    try {
+      for (const offAt of [1, 2]) {
+        const r = await (await generate(u, other.recordId)).request();
+        expect(r).toMatchObject({ outcome: 'credit', charged: true });
+        expect(await balance(u.orgId)).toMatchObject({ purchased_available: 0, purchased_held: 1 });
+        const g = await one<{ job_id: string }>(`select job_id from public.generation_jobs where id = $1`, [
+          r.generation_job_id,
+        ]);
+        const job = await claimed(g.job_id);
+        let asked = 0;
+        const error = await pifGenerationHandler(job, {
+          db,
+          executablePath,
+          timeoutSeconds: 30,
+          checkSwitch: async () => {
+            if (++asked === offAt) await setGenerationEnabled(false);
+            await requireGenerationOn(db);
+          },
+        }).then(
+          () => null,
+          (e: JobError) => e,
+        );
+        expect(asked).toBe(offAt);
+        expect(error).toMatchObject({ code: 'GENERATION_OFF', retryable: false });
+        await svc('fail_job', [job.id, job.lease_token, error!.code, error!.message, error!.retryable]);
+        expect(await balance(u.orgId)).toMatchObject({ purchased_available: 1, purchased_held: 0 });
+        expect(
+          await sql(`select 1 from public.pif_documents where pif_record_id = $1 and kind = 'generated_pif'`, [
+            other.recordId,
+          ]),
+        ).toHaveLength(0);
+        await setGenerationEnabled(true);
+      }
+    } finally {
+      await setGenerationEnabled(true);
+    }
+  });
+
+  it('checks the originals of a PIF with several hundred documents', async () => {
+    const u = await createUser();
+    const other = await buildSampleRecord(db, browser, u);
+    await pool.query(
+      `insert into public.pif_documents (organisation_id, pif_record_id, kind, storage_bucket, storage_path,
+         original_filename, mime_type, size_bytes, sha256, status)
+       select $1::uuid, $2::uuid, 'other', 'documents', $1::text || '/many-' || n || '.pdf', 'many-' || n || '.pdf', 'application/pdf', 10,
+              encode(extensions.digest(n::text, 'sha256'), 'hex'), 'available' from generate_series(1, 450) n`,
+      [u.orgId, other.recordId],
+    );
+    const { snapshot } = await buildGenerationInput(db, u.orgId, other.recordId);
+    expect(snapshot.documents.length).toBeGreaterThan(450);
+    await verifyOriginals(db, snapshot, { rehash: 'cpsr', context: 'generation' });
+    // One that is missing is found wherever it is in the list.
+    const missing = { ...snapshot, documents: [...snapshot.documents, { ...snapshot.documents[0], id: randomUUID() }] };
+    await expect(verifyOriginals(db, missing, { rehash: 'cpsr', context: 'generation' })).rejects.toMatchObject({
+      code: 'DOCUMENT_CHANGED',
+    });
   });
 
   it('T-100, T-101 the printed history lists only generated versions, for a correction and for a new copy', async () => {

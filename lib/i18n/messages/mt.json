@@ -483,7 +483,6 @@
   "If all ten items are present, does my product meet the law?": "Jekk l-għaxar elementi kollha jkunu preżenti, il-prodott tiegħi jissodisfa l-liġi?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Jekk jeżisti kont għal dan l-indirizz, bgħatna link biex tirrisettja l-password. Jiskadi f’siegħa.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Jekk kull bidla elenkata hawn fuq tikkoreġi biss żball fid-dħul tad-data, immarka kull waħda bħala korrezzjoni: korrezzjoni ma tużax kreditu.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Jekk mhux it-tajjeb, uża “Ibdel” biex ittella’ l-fajl korrett tas-CPSR.",
   "If it is still needed, upload the original file again.": "Jekk għadu meħtieġ, erġa’ tella’ l-fajl oriġinali.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Jekk din il-verżjoni tal-formulazzjoni hija msakkra, oħloq verżjoni ġdida minnha u kkoreġi l-ingredjent hemm.",
   "If you make claims, upload the evidence for them.": "Jekk tagħmel stqarrijiet, tella’ l-evidenza għalihom.",
@@ -1038,7 +1037,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Il-kopja l-ġdida tal-verżjoni {label} ma setgħetx issir, għax dokument maħżun ma għaddiex mill-kontroll tiegħu.",
   "The new copy of version {label} could not be made.": "Il-kopja l-ġdida tal-verżjoni {label} ma setgħetx issir.",
   "The new copy of version {label} is ready. You can download it below.": "Il-kopja l-ġdida tal-verżjoni {label} hija lesta. Tista’ tniżżilha hawn taħt.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "Is-CPSR l-aktar ġdid ma għadux jaqbel mal-fajl li tellajt, u għalhekk inżamm lura u jinżamm mingħajr tibdil. Għal dan il-PIF reġa’ qed jintuża s-CPSR ta’ qabel.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "Ir-referenza tan-notifika ma taqbilx mas-suq ({where}), fejn tapplika {system}. Iċċekkjaha u kkoreġiha.",
   "The payment amount did not match the price.": "L-ammont tal-ħlas ma qabilx mal-prezz.",
   "The product": "Il-prodott",
@@ -1600,5 +1598,7 @@
   "Your safety assessor": "L-assessur tas-sikurezza tiegħek",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "Ittella’ CPSR, iżda għadek ma kkonfermajtx li huwa valutazzjoni kompluta ffirmata minn assessur tas-sikurezza kwalifikat.",
   "No CPSR has been uploaded for this PIF.": "Ma ttella’ l-ebda CPSR għal dan il-PIF.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Iddikjarajt li s-CPSR li ttella’ huwa valutazzjoni kompluta ffirmata minn assessur tas-sikurezza kwalifikat. PIF Studio ma eżaminax il-kontenut tiegħu."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Iddikjarajt li s-CPSR li ttella’ huwa valutazzjoni kompluta ffirmata minn assessur tas-sikurezza kwalifikat. PIF Studio ma eżaminax il-kontenut tiegħu.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Din il-verżjoni ġiet ippruvata diversi drabi fl-aħħar 24 siegħa mingħajr riżultat. Erġa’ pprova għada. Din it-talba ma użat l-ebda kreditu.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "Il-formula nbidlet wara li ġie ddikjarat dan is-CPSR. Iċċekkja li s-CPSR ikopri l-formula attwali, imbagħad ikkonferma mill-ġdid. Jekk le, tella’ s-CPSR it-tajjeb."
 }

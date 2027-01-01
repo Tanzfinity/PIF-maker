@@ -26,8 +26,9 @@ invitations with the signed-in user's own client, through `invite_member`, `with
 `auth.uid()`; the migration 2100 functions behind them stay closed to customers.
 
 - Owners invite viewers, editors and administrators; administrators invite viewers and editors. Nobody
-  invites an owner. This limits invitations only: an administrator can still change an existing
-  member's role to administrator (`members_update`).
+  invites an owner. Changing a role follows the same rule from migration 3975 (`members_update`): an
+  administrator can make someone a viewer or editor, and only an owner can make someone an administrator.
+  Without 3975 the database still lets an administrator do it; the application refuses.
 - Administrators and owners withdraw any open invitation of their organisation.
 - At most 20 new invitations an hour for each organisation. Refused calls are not counted, and there is
   no limit on accepting: the token has 256 bits.

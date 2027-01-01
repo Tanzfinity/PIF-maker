@@ -9,6 +9,7 @@ import { evaluate, type Rule } from '@/lib/regulatory/completeness/v1';
 import type { CpsrStatus, DocumentationStatus, LifecycleStatus } from '@/lib/regulatory/status';
 import { readAll } from '@/lib/database/read-all';
 import { DocumentError, toDocumentError } from '@/lib/documents/errors';
+import { currentDocuments } from './documents';
 
 export type RecordRow = {
   id: string;
@@ -52,6 +53,7 @@ export type DocumentRow = {
   mime_type: string;
   size_bytes: number;
   sha256: string | null;
+  storage_bucket: string;
   status: 'quarantined' | 'available' | 'rejected' | 'integrity_failed';
   scan_result: Record<string, unknown> | null;
   uploaded_at: string;
@@ -72,7 +74,7 @@ export type DocumentRow = {
 };
 
 export const DOCUMENT_COLUMNS =
-  'id, kind, original_filename, mime_type, size_bytes, sha256, status, scan_result, uploaded_at, source_type, source_name, source_reference, signature_present, signature_integrity, supersedes_id, pif_version_id, cpsr_signed_declaration, cpsr_assessor_name, cpsr_declared_at, deletion_requested_at, deletion_reason, confidentiality, ai_excluded';
+  'id, kind, original_filename, mime_type, size_bytes, sha256, storage_bucket, status, scan_result, uploaded_at, source_type, source_name, source_reference, signature_present, signature_integrity, supersedes_id, pif_version_id, cpsr_signed_declaration, cpsr_assessor_name, cpsr_declared_at, deletion_requested_at, deletion_reason, confidentiality, ai_excluded';
 
 /**
  * Every document of a PIF except its generated PDFs, newest first. Read in pages up to a fixed limit
@@ -151,7 +153,7 @@ export async function loadRecordBundle(db: SupabaseClient, organisationId: strin
     record.formulation_id
       ? db
           .from('product_formulations')
-          .select('id, version_no, version_label, status')
+          .select('id, version_no, version_label, status, updated_at')
           .eq('id', record.formulation_id)
           .eq('organisation_id', organisationId)
           .maybeSingle()
@@ -191,8 +193,23 @@ export async function loadRecordBundle(db: SupabaseClient, organisationId: strin
       version_no: number;
       version_label: string | null;
       status: string;
+      updated_at: string;
     } | null,
   };
+}
+
+/** The formula as a page showed it. Empty: the PIF has none. A CPSR is declared for exactly this one. */
+export const formulaShown = (f: { id: string; updated_at: string } | null) => (f ? `${f.id} ${f.updated_at}` : '');
+
+export async function currentFormula(db: SupabaseClient, organisationId: string, recordId: string) {
+  const { data, error } = await db
+    .from('pif_records')
+    .select('product_formulations(id, updated_at)')
+    .eq('id', recordId)
+    .eq('organisation_id', organisationId)
+    .single();
+  if (error) throw new DocumentError('NOT_FOUND');
+  return formulaShown(data.product_formulations as unknown as { id: string; updated_at: string } | null);
 }
 
 export type RecordBundle = Awaited<ReturnType<typeof loadRecordBundle>>;
@@ -207,7 +224,7 @@ export function evaluateBundle(b: RecordBundle) {
     sections: Object.fromEntries(b.sections.map((s) => [s.step, s.data])),
     responsiblePerson: b.responsiblePerson,
     formulation: b.ingredients ? { ingredients: b.ingredients } : null,
-    documents: activeDocuments(b.documents),
+    documents: currentDocuments(b.documents),
     cpsrStatus: b.record.cpsr_status,
     rules: b.rules,
     market: b.record.market,

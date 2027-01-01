@@ -471,7 +471,6 @@
   "If all ten items are present, does my product meet the law?": "Kui kõik kümme punkti on olemas, kas minu toode vastab siis seadusele?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Kui selle aadressiga konto on olemas, oleme saatnud lingi parooli lähtestamiseks. See aegub ühe tunni pärast.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Kui iga ülaltoodud muudatus parandab ainult sisestusviga, märkige igaüks neist paranduseks: parandus ei kasuta krediiti.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Kui see ei ole õige, laadige õige CPSRi fail üles valikuga „Asenda“.",
   "If it is still needed, upload the original file again.": "Kui seda on endiselt vaja, laadige originaalfail uuesti üles.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Kui see retseptuuri versioon on lukustatud, looge selle põhjal uus versioon ja parandage koostisosa seal.",
   "If you make claims, upload the evidence for them.": "Kui esitate väiteid, laadige üles neid toetav tõendusmaterjal.",
@@ -1023,7 +1022,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Versioonist {label} ei saanud uut koopiat teha, sest talletatud dokument ei läbinud kontrolli.",
   "The new copy of version {label} could not be made.": "Versioonist {label} ei saanud uut koopiat teha.",
   "The new copy of version {label} is ready. You can download it below.": "Versiooni {label} uus koopia on valmis. Saate selle allpool alla laadida.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "Uuem CPSR ei vasta enam teie üles laaditud failile, seega on see blokeeritud ja säilib muutmata. Selle PIFi jaoks kasutatakse taas varasemat CPSRi.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "Teavituse viitenumber ei vasta turule ({where}), kus kehtib {system}. Kontrollige ja parandage see.",
   "The payment amount did not match the price.": "Makse summa ei vastanud hinnale.",
   "The product": "Toode",
@@ -1516,5 +1514,7 @@
   "Your safety assessor": "Teie ohutuse hindaja",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "CPSR on üles laaditud, kuid te ei ole veel kinnitanud, et see on täielik hinnang, mille on allkirjastanud kvalifitseeritud ohutuse hindaja.",
   "No CPSR has been uploaded for this PIF.": "Selle PIFi jaoks ei ole CPSRi üles laaditud.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Olete deklareerinud, et üles laaditud CPSR on täielik hinnang, mille on allkirjastanud kvalifitseeritud ohutuse hindaja. PIF Studio ei ole selle sisu üle vaadanud."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Olete deklareerinud, et üles laaditud CPSR on täielik hinnang, mille on allkirjastanud kvalifitseeritud ohutuse hindaja. PIF Studio ei ole selle sisu üle vaadanud.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Seda versiooni on viimase 24 tunni jooksul mitu korda tulemuseta proovitud. Proovige homme uuesti. Selle taotluse jaoks krediiti ei kasutatud.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "Retseptuuri muudeti pärast selle CPSRi deklareerimist. Kontrollige, et CPSR hõlmab praegust retseptuuri, ja kinnitage uuesti. Kui ei hõlma, laadige üles õige CPSR."
 }

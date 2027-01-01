@@ -8,7 +8,8 @@ import { serviceClient } from '@/lib/database/service';
 import { getT } from '@/lib/i18n/server';
 import { currentOrg } from '@/lib/pif/context';
 import { GENERATION_TEXT } from '@/lib/pif/generation-status';
-import { activeDocuments, evaluateBundle, loadRecordBundle } from '@/lib/pif/records';
+import { currentDocuments } from '@/lib/pif/documents';
+import { evaluateBundle, loadRecordBundle } from '@/lib/pif/records';
 import { DOCUMENT_KIND_LABEL } from '@/lib/pif/steps';
 import { assessNotification, notificationLabel, notificationNote } from '@/lib/regulatory/notification';
 import { CPSR_DETAIL, PLATFORM_DISCLAIMER, PREVIEW_WATERMARK, recordStatuses } from '@/lib/regulatory/status';
@@ -56,7 +57,7 @@ export default async function PreviewPage({ params }: PageProps<'/dashboard/pifs
   }
   const ev = evaluateBundle(b);
   const sec = Object.fromEntries(b.sections.map((x) => [x.step, x.data])) as Record<number, Record<string, unknown>>;
-  const docs = activeDocuments(b.documents);
+  const docs = currentDocuments(b.documents);
   const now = new Date().toISOString();
 
   return (

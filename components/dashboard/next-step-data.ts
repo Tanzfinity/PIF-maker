@@ -6,6 +6,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { readAll } from '@/lib/database/read-all';
 import { bySaved, checkRequired, type DashboardPif, type Market } from '@/lib/pif/next-step';
+import type { DocumentRow } from '@/lib/pif/records';
 import type { CompletenessInput, Rule } from '@/lib/regulatory/completeness/v1';
 import type { CpsrStatus } from '@/lib/regulatory/status';
 
@@ -100,15 +101,17 @@ async function loadInputs(db: SupabaseClient, organisationId: string, rows: Reco
       .in('id', unique(rows.map((r) => r.formulation_id)))
       .filter('ingredients.inci_name', 'match', '\\S')
       .limit(1, { referencedTable: 'ingredients' }),
-    // Documents that count as supplied: the same test as activeDocuments() in lib/pif/records.ts.
-    readAll<{ id: string; pif_record_id: string; kind: string }>((from, to) =>
+    // Documents that count as supplied: currentDocuments() in lib/pif/documents.ts decides.
+    readAll<DocumentRow & { pif_record_id: string }>((from, to) =>
       db
         .from('pif_documents')
-        .select('id, pif_record_id, kind', { count: 'exact' })
+        .select('id, pif_record_id, kind, status, storage_bucket, uploaded_at, supersedes_id, deletion_requested_at', {
+          count: 'exact',
+        })
         .eq('organisation_id', organisationId)
         .in('pif_record_id', ids)
         .neq('kind', 'generated_pif')
-        .eq('status', 'available')
+        .in('status', ['available', 'integrity_failed'])
         .is('deletion_requested_at', null)
         .order('id')
         .range(from, to),

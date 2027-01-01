@@ -475,7 +475,6 @@
   "If all ten items are present, does my product meet the law?": "Ja visi desmit punkti ir klāt, vai mans produkts atbilst tiesību aktiem?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Ja šai adresei ir konts, esam nosūtījuši saiti paroles atiestatīšanai. Tā beidzas pēc vienas stundas.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Ja katra iepriekš minētā izmaiņa tikai izlabo ievades kļūdu, atzīmējiet katru kā labojumu: labojumam kredīts netiek izmantots.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Ja tas nav īstais, izmantojiet “Aizstāt”, lai augšupielādētu pareizo CPSR failu.",
   "If it is still needed, upload the original file again.": "Ja tas joprojām ir vajadzīgs, augšupielādējiet oriģinālo failu vēlreiz.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Ja šī receptūras versija ir bloķēta labošanai, izveidojiet no tās jaunu versiju un izlabojiet sastāvdaļu tajā.",
   "If you make claims, upload the evidence for them.": "Ja izsakāt apgalvojumus, augšupielādējiet to pierādījumus.",
@@ -1028,7 +1027,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Jaunu versijas {label} kopiju nevarēja izveidot, jo saglabāts dokuments neizturēja pārbaudi.",
   "The new copy of version {label} could not be made.": "Jaunu versijas {label} kopiju nevarēja izveidot.",
   "The new copy of version {label} is ready. You can download it below.": "Jaunā versijas {label} kopija ir gatava. Varat to lejupielādēt tālāk.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "Jaunākais CPSR vairs neatbilst jūsu augšupielādētajam failam, tāpēc tas ir bloķēts un tiek glabāts nemainīts. Šai PIF atkal tiek izmantots iepriekšējais CPSR.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "Paziņojuma atsauce neatbilst tirgum ({where}), kurā piemēro {system}. Pārbaudiet un izlabojiet to.",
   "The payment amount did not match the price.": "Maksājuma summa neatbilda cenai.",
   "The product": "Produkts",
@@ -1544,5 +1542,7 @@
   "Your safety assessor": "Jūsu drošuma novērtētājs",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "CPSR ir augšupielādēts, bet jūs vēl neesat apstiprinājis, ka tas ir pilnīgs novērtējums, ko parakstījis kvalificēts drošuma novērtētājs.",
   "No CPSR has been uploaded for this PIF.": "Šai PIF nav augšupielādēts CPSR.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Jūs esat deklarējis, ka augšupielādētais CPSR ir pilnīgs novērtējums, ko parakstījis kvalificēts drošuma novērtētājs. PIF Studio nav pārskatījusi tā saturu."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Jūs esat deklarējis, ka augšupielādētais CPSR ir pilnīgs novērtējums, ko parakstījis kvalificēts drošuma novērtētājs. PIF Studio nav pārskatījusi tā saturu.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Šī versija pēdējo 24 stundu laikā vairākas reizes mēģināta bez rezultāta. Mēģiniet vēlreiz rīt. Šim pieprasījumam kredīts netika izmantots.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "Receptūra tika mainīta pēc šīs CPSR deklarēšanas. Pārbaudiet, vai CPSR aptver pašreizējo receptūru, un apstipriniet vēlreiz. Ja neaptver, augšupielādējiet pareizo CPSR."
 }

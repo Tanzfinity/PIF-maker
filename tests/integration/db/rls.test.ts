@@ -774,7 +774,9 @@ const MATRIX: Record<string, string> = {
   jobs: '---- ---- ---- ---- ---- ----',
   organisation_ai_consents: '---- ---- r--- r--- r--- r---',
   organisation_invitations: '---- ---- ---- ---- r--- r---',
-  organisation_members: '---- ---- r--- r--- r-ud r-ud',
+  // Admin update: the probe also writes the rows of administrators, which only an owner may write as such
+  // (migration 3975). What an administrator can change: release-blockers.test.ts, batch2-members-profile.test.ts.
+  organisation_members: '---- ---- r--- r--- r--d r-ud',
   organisations: '---- ---- r--- r--- r-u- r-u-',
   payments: '---- ---- ---- ---- r--- r---',
   pif_documents: '---- ---- r--- r-u- r-u- r-u-',

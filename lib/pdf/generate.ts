@@ -85,12 +85,17 @@ export async function verifyOriginals(
 ) {
   const ids = s.documents.map((d) => d.id);
   if (!ids.length) return;
-  const { data, error } = await db
-    .from('pif_documents')
-    .select('id, status, storage_bucket, storage_path, sha256, deletion_requested_at')
-    .in('id', ids);
-  if (error) throw new JobError('LOAD_FAILED', 'could not load documents');
-  const rows = new Map((data ?? []).map((r) => [r.id as string, r]));
+  const found = [];
+  // In parts: the ids travel in the address of the request, which has a length limit.
+  for (let n = 0; n < ids.length; n += 100) {
+    const { data, error } = await db
+      .from('pif_documents')
+      .select('id, status, storage_bucket, storage_path, sha256, deletion_requested_at')
+      .in('id', ids.slice(n, n + 100));
+    if (error) throw new JobError('LOAD_FAILED', 'could not load documents');
+    found.push(...data);
+  }
+  const rows = new Map(found.map((r) => [r.id as string, r]));
   for (const d of s.documents) {
     const row = rows.get(d.id);
     if (!row || row.status !== 'available' || row.sha256 !== d.sha256) {
@@ -119,10 +124,17 @@ export async function verifyOriginals(
 
 export async function pifGenerationHandler(
   job: ClaimedJob,
-  deps: { db: SupabaseClient; executablePath?: string; timeoutSeconds: number },
+  deps: {
+    db: SupabaseClient;
+    executablePath?: string;
+    timeoutSeconds: number;
+    /** Throws when generation is switched off (./jobs.ts). Asked first, and again before the commit. */
+    checkSwitch?: () => Promise<void>;
+  },
   ctx?: JobContext,
 ) {
   const signal = ctx?.signal;
+  await deps.checkSwitch?.();
   const genId = job.payload.generation_job_id;
   if (typeof genId !== 'string') throw new JobError('BAD_PAYLOAD', 'generation_job_id missing', false);
   const { db } = deps;
@@ -217,6 +229,7 @@ export async function pifGenerationHandler(
   await fault('generation:before-commit');
   // Never start the commit after the deadline: the lease may be about to expire.
   checkDeadline(signal);
+  await deps.checkSwitch?.();
   const { data: docId, error: commitError } = await db.rpc('commit_generation', {
     p_generation_job_id: genId,
     p_lease: job.lease_token,

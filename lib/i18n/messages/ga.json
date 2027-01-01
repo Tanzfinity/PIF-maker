@@ -483,7 +483,6 @@
   "If all ten items are present, does my product meet the law?": "Má tá na deich mír go léir i láthair, an gcomhlíonann mo tháirge an dlí?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Má tá cuntas ann don seoladh seo, tá nasc seolta againn chun an pasfhocal a athshocrú. Téann sé in éag i gceann uair an chloig.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Mura bhfuil i ngach athrú atá liostaithe thuas ach ceartú ar earráid iontrála, marcáil gach ceann acu mar cheartúchán: ní úsáideann ceartúchán creidmheas.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Mura é an ceann ceart é, úsáid “Cuir ceann eile ina áit” chun an comhad CPSR ceart a uaslódáil.",
   "If it is still needed, upload the original file again.": "Má tá sé fós ag teastáil, uaslódáil an bunchomhad arís.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Má tá an leagan foirmlithe seo faoi ghlas, cruthaigh leagan nua uaidh agus ceartaigh an comhábhar ansin.",
   "If you make claims, upload the evidence for them.": "Má dhéanann tú maímh, uaslódáil an fhianaise dóibh.",
@@ -1038,7 +1037,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Níorbh fhéidir an chóip nua de leagan {label} a dhéanamh, toisc nár éirigh le doiciméad stóráilte ina sheiceáil.",
   "The new copy of version {label} could not be made.": "Níorbh fhéidir an chóip nua de leagan {label} a dhéanamh.",
   "The new copy of version {label} is ready. You can download it below.": "Tá an chóip nua de leagan {label} réidh. Is féidir leat í a íoslódáil thíos.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "Ní hionann an CPSR is nuaí a thuilleadh agus an comhad a d’uaslódáil tú, mar sin coinníodh siar é agus coimeádtar gan athrú é. Tá an CPSR níos luaithe in úsáid arís don PIF seo.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "Níl an tagairt fógra ag teacht leis an margadh ({where}), áit a bhfuil feidhm ag {system}. Seiceáil agus ceartaigh í.",
   "The payment amount did not match the price.": "Níorbh ionann méid na híocaíochta agus an praghas.",
   "The product": "An táirge",
@@ -1600,5 +1598,7 @@
   "Your safety assessor": "Do mheasúnóir sábháilteachta",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "Tá CPSR uaslódáilte, ach níor dheimhnigh tú fós gur measúnú iomlán é atá sínithe ag measúnóir sábháilteachta cáilithe.",
   "No CPSR has been uploaded for this PIF.": "Níor uaslódáladh aon CPSR don PIF seo.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Dhearbhaigh tú gur measúnú iomlán é an CPSR uaslódáilte atá sínithe ag measúnóir sábháilteachta cáilithe. Níl athbhreithniú déanta ag PIF Studio ar a bhfuil ann."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Dhearbhaigh tú gur measúnú iomlán é an CPSR uaslódáilte atá sínithe ag measúnóir sábháilteachta cáilithe. Níl athbhreithniú déanta ag PIF Studio ar a bhfuil ann.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Rinneadh iarracht ar an leagan seo roinnt uaireanta le 24 uair an chloig anuas gan toradh. Bain triail eile as amárach. Níor úsáid an t-iarratas seo creidmheas.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "Athraíodh an fhoirmle tar éis an CPSR seo a dhearbhú. Seiceáil go gclúdaíonn an CPSR an fhoirmle reatha, ansin deimhnigh arís. Mura gclúdaíonn, uaslódáil an CPSR ceart."
 }

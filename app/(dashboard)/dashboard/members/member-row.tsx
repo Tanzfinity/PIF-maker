@@ -10,7 +10,7 @@ export type Member = { id: string; user_id: string; role: Role; created_at: stri
 
 /**
  * One person in the member list. Same rule as the RLS policies: admins manage non-owners, only
- * owners manage owners, and nobody changes their own membership here.
+ * owners manage owners and make someone an administrator, and nobody changes their own membership here.
  */
 export async function MemberRow({
   member: m,
@@ -29,7 +29,11 @@ export async function MemberRow({
   const isOwner = viewerRole === 'owner';
   const isAdmin = isOwner || viewerRole === 'admin';
   const manageable = isAdmin && !self && (m.role !== 'owner' || isOwner);
-  const roles: Role[] = isOwner ? ['viewer', 'editor', 'admin', 'owner'] : ['viewer', 'editor', 'admin'];
+  const roles: Role[] = isOwner
+    ? ['viewer', 'editor', 'admin', 'owner']
+    : m.role === 'admin'
+      ? ['viewer', 'editor', 'admin'] // the role they have now, so that it can be shown
+      : ['viewer', 'editor'];
   return (
     <li
       data-testid="member"

@@ -2,7 +2,8 @@
 /**
  * Member management (Batch 2). Only existing back-end capabilities are used: the RLS policies
  * members_update and members_delete on organisation_members (migration 0500: admins manage
- * members; only owners may grant, change or remove the owner role) and the deferred last-owner
+ * members; only owners may grant, change or remove the owner role; migration 3975: only owners may
+ * make someone an administrator) and the deferred last-owner
  * trigger (migrations 0200 and 2200, SEC-L4). Every write goes through the RLS-scoped user client
  * for the explicitly selected organisation; the role is checked here and again by the policies.
  * Invitations are not created here: create_invitation and revoke_invitation are service-role
@@ -43,9 +44,9 @@ export async function changeMemberRole(_: ActionState, form: FormData): Promise<
     if (!role.success) throw new DocumentError('INVALID_INPUT');
     const { db, member } = await target(organisationId, user.id, form.get('member_id'));
     // Mirrors the policy so the customer gets a clear answer; the policy decides regardless.
-    if ((member.role === 'owner' || role.data === 'owner') && org.role !== 'owner') {
-      throw new DocumentError('FORBIDDEN');
-    }
+    const ownerOnly =
+      member.role === 'owner' || role.data === 'owner' || (role.data === 'admin' && member.role !== 'admin');
+    if (ownerOnly && org.role !== 'owner') throw new DocumentError('FORBIDDEN');
     if (member.role === role.data) return (await getT())('No change: the member already has this role.');
     const { data, error } = await db
       .from('organisation_members')

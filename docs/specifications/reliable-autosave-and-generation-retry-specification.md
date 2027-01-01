@@ -277,6 +277,8 @@ The expiry entry is written in the same transaction as the release (M3300 `app.r
 
 **Implemented under decision 1.** A withheld CPSR no longer hides the upload control. The withheld row stays in the list, unchanged. The new file is uploaded without a link to the withheld one, because the database accepts replacement of an available document only; it is scanned and must be declared as usual.
 
+**Changed by migration 3980 (section 18): the next paragraphs describe WP2 as it was merged.**
+
 **A withheld replacement.** If the withheld CPSR had replaced an earlier one, the database uses the earlier CPSR again (existing rule, unchanged), and the PIF can stay eligible. The documents panel now says so and points to Replace. Whether final generation should stop until the customer confirms the earlier CPSR is a separate question for the owner.
 
 **When the notice on step 7 ends.** The stored row, its file and its status never change, and the documents step always shows them. The notice on step 7 ends when something available stands in for the withheld file:
@@ -793,3 +795,27 @@ The final independent review of `260a881` found no blocking regression and named
 - The draft preview still shows "Page not found" when a read fails. The authorisation covered the wizard steps.
 
 F1, F2 and F3 and every open point of section 15 are unchanged. This is not acceptance of WP2.
+
+## 18. Work on the open points of section 15 (1 January 2027)
+
+Built at the owner's request in migration 20270101003980 (`..._cpsr_selection_and_generation_limits.sql`, needs 3930) and the application. Tested locally. Not accepted, not applied to any hosted database; final generation stays off (D37). No open point is closed by this section.
+
+| Open point | What was built |
+|---|---|
+| Which CPSR is used | One rule in the database (`app.current_cpsr`) and the application (`lib/pif/documents.ts`): the newest CPSR that was ever in use. Only that one can be in a new PIF |
+| A withheld replacement brings the earlier file back | No longer: while the newest CPSR is withheld, no CPSR counts. The customer uploads one, or asks for the withheld one to be deleted. The same for other documents |
+| Declaration after a real formula change (G11) | The declaration belongs to a fingerprint of the formula (ingredient names, concentrations, units). When the formula differs, the declaration is cleared and the customer confirms again, also after a spelling correction. Free |
+| Declaration for a formula the customer did not see | The step 5 form names the formula it showed. If a colleague saved another one meanwhile, the declaration is refused and the page asks to reload |
+| No retry limit | At most five attempts for the same version in 24 hours (`ATTEMPT_LIMIT`). **Provisional number, for the owner.** It does not count towards the daily limit for free generations |
+| Attempts already queued at switch-off | The worker asks before it starts and again before the commit. If generation is off, the attempt ends without a PDF and the credit is returned |
+| More than about 400 documents in one PIF | The worker reads the document list in parts; before, the request was too long and the generation failed |
+
+**Existing PIFs.** When 3980 is applied, a CPSR declared before the last save of its formula must be confirmed once more, and a PIF whose newest CPSR is withheld shows the CPSR as missing.
+
+**Not measured.** 3980 replaces `app.current_cpsr` and `app.generation_ineligibility` and adds triggers. The performance results for 3930 (A1, D-R3-4) do not cover them.
+
+**Still open:** acceptance of 3930 and A1; staff requeue after a customer retry; a deletion request for a CPSR that a version refers to is refused, so there only a new upload helps; Chromium on the hosting platform (D36); D13; D30; a credit refunded or disputed while it is held.
+
+**Independent review.** A separate read-only review found no Critical or High problem. Its three Medium findings (an earlier declaration coming back during a formula save, a declaration for a formula the customer did not see, a deadlock between a formula save and a deletion or integrity check) are corrected and tested. Its Low finding stays: on a database without 3980, a withheld replacement CPSR must be deleted before a new one can be uploaded.
+
+Tests: `tests/integration/db/release-blockers.test.ts`, `tests/integration/pdf/pipeline.test.ts`, `tests/unit/current-documents.test.ts`, `tests/unit/migration-3975-3980-static.test.ts`.

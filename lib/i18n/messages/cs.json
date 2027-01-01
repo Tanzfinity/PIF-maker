@@ -479,7 +479,6 @@
   "If all ten items are present, does my product meet the law?": "Pokud je přítomno všech deset položek, splňuje můj přípravek zákonné požadavky?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Pokud pro tuto adresu existuje účet, poslali jsme odkaz k obnovení hesla. Vyprší za hodinu.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Pokud každá z výše uvedených změn pouze opravuje chybu v zápisu, označte každou jako opravu: oprava nespotřebuje kredit.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Pokud to není ten správný, použijte „Nahradit“ a nahrajte správný soubor CPSR.",
   "If it is still needed, upload the original file again.": "Pokud je stále potřeba, nahrajte původní soubor znovu.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Pokud je tato verze receptury uzamčena, vytvořte z ní novou verzi a složku opravte v ní.",
   "If you make claims, upload the evidence for them.": "Pokud uvádíte tvrzení, nahrajte k nim důkazy.",
@@ -1033,7 +1032,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Novou kopii verze {label} se nepodařilo vytvořit, protože uložený dokument neprošel kontrolou.",
   "The new copy of version {label} could not be made.": "Novou kopii verze {label} se nepodařilo vytvořit.",
   "The new copy of version {label} is ready. You can download it below.": "Nová kopie verze {label} je připravena. Můžete si ji stáhnout níže.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "Novější CPSR již neodpovídá souboru, který jste nahráli, proto je zadržena a uchovává se beze změny. Pro tento PIF se opět používá dřívější CPSR.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "Číslo oznámení neodpovídá trhu: {where}. Platí pro něj systém {system}. Zkontrolujte ho a opravte.",
   "The payment amount did not match the price.": "Částka platby neodpovídala ceně.",
   "The product": "Přípravek",
@@ -1572,5 +1570,7 @@
   "Your safety assessor": "Váš posuzovatel bezpečnosti",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "CPSR je nahraná, ale zatím jste nepotvrdili, že jde o úplné posouzení podepsané kvalifikovaným posuzovatelem bezpečnosti.",
   "No CPSR has been uploaded for this PIF.": "K tomuto PIF nebyla nahrána žádná CPSR.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Prohlásili jste, že nahraná CPSR je úplné posouzení podepsané kvalifikovaným posuzovatelem bezpečnosti. PIF Studio její obsah nekontrolovalo."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Prohlásili jste, že nahraná CPSR je úplné posouzení podepsané kvalifikovaným posuzovatelem bezpečnosti. PIF Studio její obsah nekontrolovalo.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Tato verze byla za posledních 24 hodin několikrát zkoušena bez výsledku. Zkuste to znovu zítra. Tento požadavek nespotřeboval kredit.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "Receptura byla změněna po prohlášení k této CPSR. Zkontrolujte, zda CPSR odpovídá současné receptuře, a znovu ji potvrďte. Pokud ne, nahrajte správnou CPSR."
 }

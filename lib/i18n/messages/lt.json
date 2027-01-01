@@ -479,7 +479,6 @@
   "If all ten items are present, does my product meet the law?": "Jei yra visi dešimt punktų, ar mano gaminys atitinka teisės aktus?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Jei su šiuo adresu susieta paskyra yra, išsiuntėme nuorodą slaptažodžiui nustatyti iš naujo. Ji galioja vieną valandą.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Jei kiekvienas aukščiau nurodytas pakeitimas tik ištaiso įvedimo klaidą, kiekvieną pažymėkite kaip pataisymą: pataisymui kreditas nenaudojamas.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Jei tai ne tas failas, pasirinkite „Pakeisti“ ir įkelkite tinkamą CPSR failą.",
   "If it is still needed, upload the original file again.": "Jei jo vis dar reikia, dar kartą įkelkite originalų failą.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Jei ši receptūros versija užrakinta, sukurkite iš jos naują versiją ir sudedamąją dalį pataisykite ten.",
   "If you make claims, upload the evidence for them.": "Jei pateikiate teiginių, įkelkite jų įrodymus.",
@@ -1033,7 +1032,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Naujos versijos {label} kopijos sukurti nepavyko, nes saugomas dokumentas nepraėjo patikros.",
   "The new copy of version {label} could not be made.": "Naujos versijos {label} kopijos sukurti nepavyko.",
   "The new copy of version {label} is ready. You can download it below.": "Nauja versijos {label} kopija parengta. Ją galite atsisiųsti toliau.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "Naujesnė CPSR nebeatitinka jūsų įkelto failo, todėl ji užblokuota ir saugoma nepakeista. Šiai PIF vėl naudojama ankstesnė CPSR.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "Pranešimo nuoroda neatitinka rinkos ({where}), kurioje taikoma {system}. Patikrinkite ir pataisykite ją.",
   "The payment amount did not match the price.": "Mokėjimo suma neatitiko kainos.",
   "The product": "Gaminys",
@@ -1572,5 +1570,7 @@
   "Your safety assessor": "Jūsų saugos vertintojas",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "CPSR įkelta, bet dar nepatvirtinote, kad tai išsamus vertinimas, pasirašytas kvalifikuoto saugos vertintojo.",
   "No CPSR has been uploaded for this PIF.": "Šiai PIF CPSR neįkelta.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Deklaravote, kad įkelta CPSR yra išsamus vertinimas, pasirašytas kvalifikuoto saugos vertintojo. PIF Studio jos turinio neperžiūrėjo."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Deklaravote, kad įkelta CPSR yra išsamus vertinimas, pasirašytas kvalifikuoto saugos vertintojo. PIF Studio jos turinio neperžiūrėjo.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Per pastarąsias 24 valandas šią versiją kelis kartus bandyta sukurti be rezultato. Bandykite dar kartą rytoj. Šiam prašymui kreditas nepanaudotas.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "Receptūra buvo pakeista po šios CPSR deklaracijos. Patikrinkite, ar CPSR apima dabartinę receptūrą, ir patvirtinkite dar kartą. Jei neapima, įkelkite tinkamą CPSR."
 }

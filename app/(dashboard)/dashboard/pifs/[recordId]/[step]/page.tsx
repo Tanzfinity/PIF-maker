@@ -24,7 +24,7 @@ import { getT } from '@/lib/i18n/server';
 import type { Translate } from '@/lib/i18n/translate';
 import { currentOrg } from '@/lib/pif/context';
 import { currentCpsrId } from '@/lib/pif/documents';
-import { evaluateBundle, loadRecordBundle, type RecordBundle } from '@/lib/pif/records';
+import { evaluateBundle, loadRecordBundle, type RecordBundle, formulaShown } from '@/lib/pif/records';
 import { DOCUMENT_MESSAGES, DocumentError } from '@/lib/documents/errors';
 import { GENERATION_TEXT } from '@/lib/pif/generation-status';
 import { MARKET_LABEL } from '@/lib/pif/next-step';
@@ -341,6 +341,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
                       label={t(d.label)}
                       documents={bundle.documents.filter((x) => x.kind === d.kind)}
                       currentCpsrId={cpsrId}
+                      formula={formulaShown(bundle.formulation)}
                       editable={editable}
                       textIssues={docIssues}
                       notes={notes[d.kind]}

@@ -204,6 +204,10 @@ describe('B2-L1 member management (changeMemberRole, removeMember)', () => {
     ).toEqual({
       error: MSG.FORBIDDEN,
     });
+    // Nor make someone an administrator (migration 3975).
+    expect(
+      await inRequest(working(admin, A), () => changeMemberRole(undefined, form({ member_id: id, role: 'admin' }))),
+    ).toEqual({ error: MSG.FORBIDDEN });
     const ownerId = await memberId(A, owner.id);
     expect(
       await inRequest(working(admin, A), () =>

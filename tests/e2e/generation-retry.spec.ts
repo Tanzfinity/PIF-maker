@@ -580,7 +580,7 @@ test('a withheld CPSR is explained, kept, and can be uploaded and declared again
   await page.getByRole('link', { name: 'Try again' }).click();
   await expect(page.getByTestId('generate-form')).toBeVisible();
 
-  // A withheld replacement: the database uses the earlier CPSR again, and the page says so.
+  // A withheld replacement: the earlier CPSR does not count again (migration 3980); the customer can upload one.
   const current = await one<{ id: string }>(
     `select id from pif_documents where pif_record_id = $1 and kind = 'cpsr' and status = 'available'`,
     [recordId],
@@ -595,11 +595,12 @@ test('a withheld CPSR is explained, kept, and can be uploaded and declared again
   const newer = await one<{ id: string }>(`select id from pif_documents where supersedes_id = $1`, [current.id]);
   await db.query(`select public.record_integrity_check($1, false, 'generation')`, [newer.id]);
   await page.goto(`/dashboard/pifs/${recordId}/5`);
-  await expect(page.getByTestId('cpsr-earlier-in-use')).toContainText('The earlier CPSR is used for this PIF again.');
-  // P21: the review step names the withheld document too, although the PIF can be generated.
+  await expect(page.getByTestId('cpsr-withheld')).toBeVisible();
+  await expect(page.getByLabel('Upload CPSR: file')).toBeVisible();
+  // P21: the review step names the withheld document, and the PIF cannot be generated.
   await open(page, '7');
   await expect(page.getByTestId('generation-withheld')).toContainText('newer.pdf');
-  await expect(page.getByTestId('generate-form')).toBeVisible();
+  await expect(page.getByTestId('generate-form')).toHaveCount(0);
   // P25: and when the PIF is archived, without asking for something that is no longer possible.
   await db.query(`update pif_records set lifecycle_status = 'archived' where id = $1`, [recordId]);
   await open(page, '7');

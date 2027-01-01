@@ -471,7 +471,6 @@
   "If all ten items are present, does my product meet the law?": "Αν υπάρχουν και τα δέκα στοιχεία, πληροί το προϊόν μου τη νομοθεσία;",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Αν υπάρχει λογαριασμός για αυτή τη διεύθυνση, έχουμε στείλει σύνδεσμο επαναφοράς του κωδικού πρόσβασης. Λήγει σε μία ώρα.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Αν κάθε αλλαγή που αναφέρεται παραπάνω διορθώνει μόνο σφάλμα καταχώρισης, επισημάνετε την καθεμία ως διόρθωση: οι διορθώσεις δεν χρησιμοποιούν πίστωση.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Αν δεν είναι το σωστό, χρησιμοποιήστε την «Αντικατάσταση» για να μεταφορτώσετε το σωστό αρχείο CPSR.",
   "If it is still needed, upload the original file again.": "Αν εξακολουθεί να χρειάζεται, μεταφορτώστε ξανά το πρωτότυπο αρχείο.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Αν αυτή η έκδοση σύνθεσης είναι κλειδωμένη, δημιουργήστε από αυτήν μια νέα έκδοση και διορθώστε εκεί το συστατικό.",
   "If you make claims, upload the evidence for them.": "Αν διατυπώνετε ισχυρισμούς, μεταφορτώστε τα αποδεικτικά τους στοιχεία.",
@@ -1023,7 +1022,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Δεν ήταν δυνατή η δημιουργία του νέου αντιγράφου της έκδοσης {label}, επειδή ένα αποθηκευμένο έγγραφο δεν πέρασε τον έλεγχό του.",
   "The new copy of version {label} could not be made.": "Δεν ήταν δυνατή η δημιουργία του νέου αντιγράφου της έκδοσης {label}.",
   "The new copy of version {label} is ready. You can download it below.": "Το νέο αντίγραφο της έκδοσης {label} είναι έτοιμο. Μπορείτε να το λάβετε παρακάτω.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "Η νεότερη CPSR δεν ταιριάζει πλέον με το αρχείο που μεταφορτώσατε, επομένως έχει δεσμευτεί και διατηρείται αμετάβλητη. Για αυτό το PIF χρησιμοποιείται ξανά η προηγούμενη CPSR.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "Η αναφορά κοινοποίησης δεν ταιριάζει με την αγορά ({where}), όπου ισχύει το {system}. Ελέγξτε την και διορθώστε την.",
   "The payment amount did not match the price.": "Το ποσό της πληρωμής δεν ταίριαζε με την τιμή.",
   "The product": "Το προϊόν",
@@ -1516,5 +1514,7 @@
   "Your safety assessor": "Ο αξιολογητής ασφάλειας",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "Έχει μεταφορτωθεί CPSR, αλλά δεν έχετε επιβεβαιώσει ακόμη ότι πρόκειται για πλήρη αξιολόγηση, υπογεγραμμένη από αξιολογητή ασφάλειας με τα κατάλληλα προσόντα.",
   "No CPSR has been uploaded for this PIF.": "Δεν έχει μεταφορτωθεί CPSR για αυτό το PIF.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Έχετε δηλώσει ότι η CPSR που μεταφορτώθηκε είναι πλήρης αξιολόγηση, υπογεγραμμένη από αξιολογητή ασφάλειας με τα κατάλληλα προσόντα. Το PIF Studio δεν έχει εξετάσει το περιεχόμενό της."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Έχετε δηλώσει ότι η CPSR που μεταφορτώθηκε είναι πλήρης αξιολόγηση, υπογεγραμμένη από αξιολογητή ασφάλειας με τα κατάλληλα προσόντα. Το PIF Studio δεν έχει εξετάσει το περιεχόμενό της.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Αυτή η έκδοση δοκιμάστηκε αρκετές φορές τις τελευταίες 24 ώρες χωρίς αποτέλεσμα. Δοκιμάστε ξανά αύριο. Αυτό το αίτημα δεν χρησιμοποίησε πίστωση.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "Η σύνθεση άλλαξε μετά τη δήλωση αυτής της CPSR. Ελέγξτε ότι η CPSR καλύπτει την τρέχουσα σύνθεση και επιβεβαιώστε ξανά. Αν δεν την καλύπτει, ανεβάστε τη σωστή CPSR."
 }

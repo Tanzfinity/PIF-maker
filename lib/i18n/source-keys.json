@@ -2399,11 +2399,6 @@
     "client": false
   },
   {
-    "key": "If it is not the right one, use Replace to upload the correct CPSR file.",
-    "plural": false,
-    "client": true
-  },
-  {
     "key": "If it is still needed, upload the original file again.",
     "plural": false,
     "client": false
@@ -5205,6 +5200,11 @@
     "client": false
   },
   {
+    "key": "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "The generated PIF organises the information and documents you supplied. It is not a safety assessment, an approval or a confirmation of legal compliance.",
     "plural": false,
     "client": false
@@ -5271,11 +5271,6 @@
   },
   {
     "key": "The new copy of version {label} is ready. You can download it below.",
-    "plural": false,
-    "client": true
-  },
-  {
-    "key": "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.",
     "plural": false,
     "client": true
   },
@@ -5733,6 +5728,11 @@
   },
   {
     "key": "This version is locked because a generated PIF uses it. Create a new version to make changes.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.",
     "plural": false,
     "client": false
   },

@@ -475,7 +475,6 @@
   "If all ten items are present, does my product meet the law?": "Ako je prisutno svih deset stavki, ispunjava li moj proizvod zakonske zahtjeve?",
   "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.": "Ako za ovu adresu postoji račun, poslali smo poveznicu za ponovno postavljanje lozinke. Istječe za jedan sat.",
   "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.": "Ako svaka gore navedena promjena samo ispravlja pogrešku pri unosu, označite svaku kao ispravak: ispravak ne koristi kredit.",
-  "If it is not the right one, use Replace to upload the correct CPSR file.": "Ako nije prava, upotrijebite Zamijeni i učitajte ispravnu CPSR datoteku.",
   "If it is still needed, upload the original file again.": "Ako je još potrebna, ponovno učitajte izvornu datoteku.",
   "If this formulation version is locked, create a new version from it and correct the ingredient there.": "Ako je ova verzija formulacije zaključana, iz nje izradite novu verziju i ondje ispravite sastojak.",
   "If you make claims, upload the evidence for them.": "Ako iznosite tvrdnje, učitajte dokaze za njih.",
@@ -1028,7 +1027,6 @@
   "The new copy of version {label} could not be made, because a stored document did not pass its check.": "Nova kopija verzije {label} nije se mogla izraditi jer pohranjeni dokument nije prošao provjeru.",
   "The new copy of version {label} could not be made.": "Nova kopija verzije {label} nije se mogla izraditi.",
   "The new copy of version {label} is ready. You can download it below.": "Nova kopija verzije {label} je spremna. Možete je preuzeti u nastavku.",
-  "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.": "Noviji CPSR više ne odgovara datoteci koju ste učitali pa je zadržan i čuva se nepromijenjen. Za ovaj PIF ponovno se koristi raniji CPSR.",
   "The notification reference does not match {where}, where the {system} applies. Check and correct it.": "Referenca prijave proizvoda ne odgovara tržištu: {where}, gdje se primjenjuje {system}. Provjerite je i ispravite.",
   "The payment amount did not match the price.": "Plaćeni iznos nije odgovarao cijeni.",
   "The product": "Proizvod",
@@ -1544,5 +1542,7 @@
   "Your safety assessor": "Vaš procjenitelj sigurnosti",
   "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.": "CPSR je učitan, ali još niste potvrdili da je to potpuna procjena koju je potpisao kvalificirani procjenitelj sigurnosti.",
   "No CPSR has been uploaded for this PIF.": "Za ovaj PIF nije učitan nijedan CPSR.",
-  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Izjavili ste da je učitani CPSR potpuna procjena koju je potpisao kvalificirani procjenitelj sigurnosti. PIF Studio nije pregledao njegov sadržaj."
+  "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.": "Izjavili ste da je učitani CPSR potpuna procjena koju je potpisao kvalificirani procjenitelj sigurnosti. PIF Studio nije pregledao njegov sadržaj.",
+  "This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.": "Ova je verzija pokušana nekoliko puta u posljednja 24 sata bez rezultata. Pokušajte ponovno sutra. Ovaj zahtjev nije iskoristio kredit.",
+  "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.": "Formula je promijenjena nakon davanja izjave za ovaj CPSR. Provjerite obuhvaća li CPSR trenutačnu formulu, a zatim ponovno potvrdite. Ako je ne obuhvaća, prenesite ispravan CPSR."
 }
