@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useT } from '@/lib/i18n/client';
 import { DashboardNav } from './nav';
 import { CloseIcon, MenuIcon } from '@/components/ui/icons';
 import { Emblem, Logo } from '@/components/ui/logo';
@@ -9,13 +10,14 @@ import { Emblem, Logo } from '@/components/ui/logo';
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * Responsive dashboard frame (references R4.1, R5): from the lg breakpoint the 240 px plum sidebar
- * with the reverse logo is always visible. Below it,
+ * Responsive dashboard frame (references R4.1, R5): from the lg breakpoint the 232 px white sidebar
+ * with the compact logo is always visible. Below it,
  * the same navigation opens as a modal drawer from the menu button: focus moves into it, Tab is
  * kept inside, Escape or the close button closes it and focus returns to the menu button.
  * There is one navigation in the DOM at any time.
  */
 export function DashboardShell({ topBar, children }: { topBar: ReactNode; children: ReactNode }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLElement>(null);
@@ -65,26 +67,22 @@ export function DashboardShell({ topBar, children }: { topBar: ReactNode; childr
         id="dashboard-sidebar"
         ref={drawer}
         onKeyDown={onKeyDown}
-        {...(open ? { role: 'dialog', 'aria-modal': true, 'aria-label': 'Navigation' } : {})}
+        {...(open ? { role: 'dialog', 'aria-modal': true, 'aria-label': t('Navigation') } : {})}
         className={`${
           open ? 'fixed inset-y-0 left-0 z-40 flex shadow-xl' : 'hidden'
-        } w-72 max-w-[85vw] shrink-0 flex-col overflow-y-auto bg-plum-700 text-white lg:flex lg:w-60 lg:overflow-visible lg:shadow-none`}
+        } w-72 max-w-[85vw] shrink-0 flex-col overflow-y-auto border-r border-line bg-surface lg:flex lg:w-58 lg:overflow-visible lg:shadow-none`}
       >
-        <div className="flex flex-col gap-8 px-3 py-6 lg:sticky lg:top-0 lg:max-h-screen lg:overflow-y-auto">
+        <div className="flex flex-col gap-6 px-3.5 py-6 lg:sticky lg:top-0 lg:max-h-screen lg:overflow-y-auto">
           <div className="flex items-center justify-between px-2">
-            <Link
-              href="/dashboard"
-              onClick={() => open && close(false)}
-              className="rounded-sm focus-visible:outline-lavender"
-            >
-              <Logo tone="reverse" variant="compact" className="h-10 w-auto" priority />
+            <Link href="/dashboard" onClick={() => open && close(false)} className="rounded-sm">
+              <Logo variant="compact" className="h-10 w-auto" priority />
             </Link>
             {open && (
               <button
                 type="button"
                 onClick={() => close()}
-                className="rounded-md p-1.5 text-white/80 hover:bg-white/10 hover:text-white focus-visible:outline-lavender lg:hidden"
-                aria-label="Close navigation"
+                className="rounded-md p-1.5 text-muted hover:bg-lavender-100 hover:text-plum-900 lg:hidden"
+                aria-label={t('Close navigation')}
               >
                 <CloseIcon />
               </button>
@@ -94,7 +92,7 @@ export function DashboardShell({ topBar, children }: { topBar: ReactNode; childr
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex min-h-16 items-center gap-3 border-b border-line bg-ivory px-4 py-3 sm:px-6 lg:px-10">
+        <header className="flex min-h-16 items-center gap-3 px-4 py-3 sm:px-6 lg:px-11">
           <button
             ref={menuButton}
             type="button"
@@ -104,14 +102,18 @@ export function DashboardShell({ topBar, children }: { topBar: ReactNode; childr
             className="rounded-md p-2 text-plum-900 hover:bg-plum-50 lg:hidden"
           >
             <MenuIcon />
-            <span className="sr-only">Menu</span>
+            <span className="sr-only">{t('Menu')}</span>
           </button>
           <Link href="/dashboard" className="shrink-0 rounded-sm lg:hidden">
             <Emblem className="h-8 w-auto" />
           </Link>
           <div className="min-w-0 flex-1">{topBar}</div>
         </header>
-        <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-6 outline-none sm:px-6 sm:py-8 lg:px-10">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="w-full max-w-[1720px] flex-1 px-4 pt-3 pb-12 outline-none sm:px-6 lg:px-11"
+        >
           {children}
         </main>
       </div>

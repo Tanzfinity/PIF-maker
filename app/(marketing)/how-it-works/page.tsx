@@ -32,7 +32,7 @@ export default function HowItWorksPage() {
       <ol className="grid gap-4 lg:grid-cols-2">
         {STEPS.map(([title, text], i) => (
           <li key={title} className="flex gap-4 rounded-lg border border-line bg-surface p-6">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-lavender-100 font-serif text-lg text-plum-800">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-lavender-100 font-semibold tracking-tight text-lg text-plum-800">
               {i + 1}
             </span>
             <div className="flex flex-col gap-1">

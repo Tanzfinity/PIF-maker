@@ -59,7 +59,7 @@ export default async function ProductsPage() {
           </thead>
           <tbody>
             {products.map((p) => (
-              <tr key={p.id} className="hover:bg-ivory/50">
+              <tr key={p.id} className="hover:bg-canvas/50">
                 <Td className="align-middle">
                   <div className="flex items-center gap-3">
                     <ProductThumbnail />

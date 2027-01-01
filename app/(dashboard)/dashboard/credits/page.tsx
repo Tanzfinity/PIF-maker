@@ -209,7 +209,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
         <p
           role="note"
           data-testid="billing-unavailable"
-          className="rounded-md border border-line bg-ivory px-3 py-2 text-sm text-muted"
+          className="rounded-md border border-line bg-canvas px-3 py-2 text-sm text-muted"
         >
           Payments are not available yet. Your records and documents are not affected.
         </p>
@@ -229,7 +229,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
         <p
           role="status"
           data-testid="checkout-cancelled"
-          className="rounded-md border border-line bg-ivory px-3 py-2 text-sm"
+          className="rounded-md border border-line bg-canvas px-3 py-2 text-sm"
         >
           Checkout cancelled. Nothing has been charged.
         </p>
@@ -259,7 +259,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
             )
           }
         >
-          <p className="font-serif text-2xl text-plum-900">
+          <p className="font-semibold tracking-tight text-2xl text-plum-900">
             {subscribed ? `${planLabel(currentKey)} plan` : 'Free account'}
           </p>
           <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm">

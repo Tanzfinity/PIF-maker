@@ -36,8 +36,8 @@ export default function PricingPage() {
         </h2>
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5" data-testid="pricing-plans">
           <li className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-6">
-            <h3 className="font-serif text-xl text-plum-900">Free</h3>
-            <p className="font-serif text-3xl text-plum-900">£0</p>
+            <h3 className="font-semibold tracking-tight text-xl text-plum-900">Free</h3>
+            <p className="font-semibold tracking-tight text-3xl text-plum-900">£0</p>
             <p className="text-sm text-muted">
               Register, create product drafts, store documents and download what you have saved. No monthly credits: buy
               a credit pack when you need a final PDF.
@@ -45,8 +45,8 @@ export default function PricingPage() {
           </li>
           {plans.map((p) => (
             <li key={p.key} className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-6">
-              <h3 className="font-serif text-xl text-plum-900">{p.name}</h3>
-              <p className="font-serif text-3xl text-plum-900">
+              <h3 className="font-semibold tracking-tight text-xl text-plum-900">{p.name}</h3>
+              <p className="font-semibold tracking-tight text-3xl text-plum-900">
                 {formatGBP(p.amountMinor)}
                 <span className="font-sans text-sm text-muted"> / month</span>
               </p>

@@ -179,7 +179,7 @@ export default async function DashboardPage() {
             <div className="flex items-center gap-6">
               <div className="relative">
                 <ProgressRing value={supplied ?? 0} max={pifs} />
-                <span className="absolute inset-0 flex items-center justify-center font-serif text-2xl text-plum-900">
+                <span className="absolute inset-0 flex items-center justify-center font-semibold tracking-tight text-2xl text-plum-900">
                   {Math.round(((supplied ?? 0) / pifs) * 100)}%
                 </span>
               </div>

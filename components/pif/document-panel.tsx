@@ -220,7 +220,7 @@ export function DocumentPanel({
       )}
       <ul className="flex flex-col gap-3">
         {documents.map((d) => (
-          <li key={d.id} className="rounded border border-line bg-ivory p-3 text-sm" data-testid="document">
+          <li key={d.id} className="rounded border border-line bg-canvas p-3 text-sm" data-testid="document">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="font-medium break-all">{d.original_filename}</span>
               <span className="text-xs text-muted">Uploaded {date(d.uploaded_at)}</span>

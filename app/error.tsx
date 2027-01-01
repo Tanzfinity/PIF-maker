@@ -15,7 +15,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
   }, [error.digest]);
   return (
     <main id="main-content" className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-5 px-6 py-24">
-      <p className="font-serif text-xl text-plum-700">PIF Studio</p>
+      <p className="font-semibold tracking-tight text-xl text-plum-700">PIF Studio</p>
       <h1 className="text-3xl sm:text-4xl">Something went wrong</h1>
       <p className="text-muted">
         We could not show this page. Nothing you saved has been lost. Please try again; if the problem continues, sign

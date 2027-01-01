@@ -69,7 +69,7 @@ export default async function LibraryPage() {
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} className="hover:bg-ivory/50">
+              <tr key={r.id} className="hover:bg-canvas/50">
                 <Td className="align-middle">
                   <div className="flex items-center gap-3">
                     <ProductThumbnail />

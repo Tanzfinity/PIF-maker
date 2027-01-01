@@ -24,10 +24,8 @@ export function Table({
     >
       <table
         {...props}
-        className={`w-full border-collapse text-left text-sm ${
-          flush
-            ? '[&_td:first-child]:pl-5 [&_th]:bg-ivory/60 [&_th:first-child]:pl-5 [&_tr:last-child>td]:border-b-0'
-            : ''
+        className={`w-full border-collapse text-left text-[0.9375rem] ${
+          flush ? '[&_td:first-child]:pl-5 [&_th:first-child]:pl-5 [&_tr:last-child>td]:border-b-0' : ''
         } ${className}`}
       />
     </div>
@@ -39,13 +37,13 @@ export function Th({ className = '', ...props }: ComponentProps<'th'>) {
     <th
       scope="col"
       {...props}
-      className={`border-b border-line py-2 pr-4 text-xs font-medium whitespace-nowrap text-muted ${className}`}
+      className={`border-b border-line-strong py-2 pr-4 text-[0.8125rem] font-medium whitespace-nowrap text-muted ${className}`}
     />
   );
 }
 
 export function Td({ className = '', ...props }: ComponentProps<'td'>) {
-  return <td {...props} className={`border-b border-line py-3 pr-4 align-top ${className}`} />;
+  return <td {...props} className={`border-b border-line py-3.5 pr-4 align-middle ${className}`} />;
 }
 
 /**
@@ -64,7 +62,7 @@ export function DataTableCard({
   className?: string;
 }) {
   return (
-    <section className={`overflow-hidden rounded-lg border border-line bg-surface ${className}`}>
+    <section className={`overflow-hidden rounded-2xl border border-line bg-surface ${className}`}>
       {(title || actions) && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
           {title && <h2 className="text-xl">{title}</h2>}
@@ -79,7 +77,7 @@ export function DataTableCard({
 /** One row of a small-screen card list: a white bordered block. */
 export function MobileCard({ children, testId }: { children: ReactNode; testId?: string }) {
   return (
-    <li data-testid={testId} className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
+    <li data-testid={testId} className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4">
       {children}
     </li>
   );

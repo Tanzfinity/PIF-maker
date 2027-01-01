@@ -3,14 +3,14 @@ import { Logo } from '@/components/ui/logo';
 
 /**
  * Sign-in, registration and password pages: "Centred Luxury" (owner decision, Option A). One
- * centred column on warm ivory: the approved compact logo, then a single white card holding the
+ * centred column on warm canvas: the approved compact logo, then a single white card holding the
  * page. The same layout on every screen size. Presentation only: the forms and actions are unchanged.
  */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <main
       id="main-content"
-      className="flex min-h-full flex-1 flex-col items-center justify-center bg-ivory px-4 py-10 sm:px-6 sm:py-16"
+      className="flex min-h-full flex-1 flex-col items-center justify-center bg-canvas px-4 py-10 sm:px-6 sm:py-16"
     >
       <div className="flex w-full max-w-[460px] flex-col items-center gap-8">
         <Link href="/" className="rounded-sm focus-visible:outline-plum-600">

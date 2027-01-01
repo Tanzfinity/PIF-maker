@@ -455,7 +455,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
                     <span className="text-muted">
                       {totals.done} of {totals.required} required items present
                     </span>
-                    <span className="font-serif text-3xl text-plum-900">{pct}%</span>
+                    <span className="font-semibold tracking-tight text-3xl text-plum-900">{pct}%</span>
                   </div>
                   <ProgressBar value={totals.done} max={totals.required} />
                 </div>
@@ -564,7 +564,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
           <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-5">
             <div className="flex items-baseline justify-between gap-3">
               <h2 className="text-lg">PIF Completeness</h2>
-              <span data-testid="completeness-percent" className="font-serif text-2xl text-plum-900">
+              <span data-testid="completeness-percent" className="font-semibold tracking-tight text-2xl text-plum-900">
                 {pct}%
               </span>
             </div>

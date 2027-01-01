@@ -24,9 +24,9 @@ const FOOTER = [
 /** Public site header. The small-screen menu is a native disclosure (keyboard and screen-reader ready). */
 export function SiteHeader() {
   return (
-    <header className="border-b border-line bg-ivory">
+    <header className="border-b border-line bg-canvas">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-6 py-4">
-        <Link href="/" className="font-serif text-2xl tracking-tight text-plum-900">
+        <Link href="/" className="font-semibold tracking-tight text-2xl tracking-tight text-plum-900">
           PIF Studio
         </Link>
         <nav aria-label="Main" className="hidden lg:block">
@@ -78,7 +78,7 @@ export function SiteFooter() {
     <footer className="mt-auto border-t border-line bg-plum-700 text-white">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-10">
         <div className="flex flex-wrap items-start justify-between gap-6">
-          <p className="font-serif text-2xl">PIF Studio</p>
+          <p className="font-semibold tracking-tight text-2xl">PIF Studio</p>
           <nav aria-label="Footer">
             <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
               {FOOTER.map((f) => (

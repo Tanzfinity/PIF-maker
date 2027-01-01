@@ -1,16 +1,18 @@
 import type { Metadata } from 'next';
 import { connection } from 'next/server';
-import { Inter, Playfair_Display } from 'next/font/google';
+import { Hanken_Grotesk, Manrope } from 'next/font/google';
+import { I18nProvider } from '@/lib/i18n/client';
+import { clientMessages, getLocale, getT } from '@/lib/i18n/server';
 import './globals.css';
 
-// Editorial Luxury typography (docs/design/visual-identity.md): Inter for the interface and body
-// text, Playfair Display for page titles and section headings. Self-hosted by next/font at build.
-const inter = Inter({ variable: '--font-inter', subsets: ['latin', 'latin-ext'], display: 'swap' });
-const playfair = Playfair_Display({
-  variable: '--font-playfair',
-  subsets: ['latin', 'latin-ext'],
-  weight: ['400', '500', '600'],
+// Hanken Grotesk for everything; Manrope only for Greek and Cyrillic, which Hanken Grotesk does not
+// cover (docs/design/visual-identity.md). Self-hosted by next/font at build.
+const hanken = Hanken_Grotesk({ variable: '--font-hanken', subsets: ['latin', 'latin-ext'], display: 'swap' });
+const manrope = Manrope({
+  variable: '--font-manrope',
+  subsets: ['greek', 'cyrillic'],
   display: 'swap',
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -28,17 +30,23 @@ export const metadata: Metadata = {
  */
 export default async function RootLayout({ children }: LayoutProps<'/'>) {
   await connection();
+  const [locale, t] = await Promise.all([getLocale(), getT()]);
   return (
-    <html lang="en-GB" className={`${inter.variable} ${playfair.variable} h-full antialiased`}>
+    <html
+      lang={locale === 'en' ? 'en-GB' : locale}
+      className={`${hanken.variable} ${manrope.variable} h-full antialiased`}
+    >
       <body className="flex min-h-full flex-col font-sans">
         {/* Every layout gives its main region id="main-content". */}
         <a
           href="#main-content"
           className="sr-only z-50 rounded-md bg-plum-700 px-4 py-2 text-sm text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
         >
-          Skip to main content
+          {t('Skip to main content')}
         </a>
-        {children}
+        <I18nProvider locale={locale} messages={await clientMessages(locale)}>
+          {children}
+        </I18nProvider>
       </body>
     </html>
   );

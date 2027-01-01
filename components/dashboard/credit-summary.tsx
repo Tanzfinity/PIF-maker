@@ -25,13 +25,13 @@ export async function CreditSummaryCard({
         </div>
         <div>
           <dt className="text-xs text-muted">Included credits remaining</dt>
-          <dd data-testid="allowance" className="font-serif text-3xl text-plum-900">
+          <dd data-testid="allowance" className="font-semibold tracking-tight text-3xl text-plum-900">
             {s.allowance_available}
           </dd>
         </div>
         <div>
           <dt className="text-xs text-muted">Purchased credits</dt>
-          <dd data-testid="purchased" className="font-serif text-3xl text-plum-900">
+          <dd data-testid="purchased" className="font-semibold tracking-tight text-3xl text-plum-900">
             {s.purchased_available}
           </dd>
         </div>

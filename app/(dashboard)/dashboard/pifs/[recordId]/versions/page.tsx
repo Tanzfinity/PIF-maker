@@ -315,7 +315,7 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
             title={`Version ${v.major_no}.${v.minor_no}`}
             actions={<Badge tone={BADGE[v.state].tone}>{BADGE[v.state].text}</Badge>}
           >
-            <dl className="mb-4 grid grid-cols-2 gap-x-6 gap-y-3 rounded-md bg-ivory px-4 py-3 text-sm sm:grid-cols-4">
+            <dl className="mb-4 grid grid-cols-2 gap-x-6 gap-y-3 rounded-md bg-canvas px-4 py-3 text-sm sm:grid-cols-4">
               <div>
                 <dt className="text-xs text-muted">Version</dt>
                 <dd className="font-medium text-plum-900">

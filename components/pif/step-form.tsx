@@ -18,7 +18,7 @@ export type FieldDef = {
 };
 
 const control =
-  'rounded-md border border-line-strong bg-white px-3 py-2 text-sm font-normal outline-none focus:border-plum-600 focus:ring-2 focus:ring-lavender disabled:bg-ivory disabled:text-muted';
+  'rounded-md border border-line-strong bg-white px-3 py-2 text-sm font-normal outline-none focus:border-plum-600 focus:ring-2 focus:ring-lavender disabled:bg-canvas disabled:text-muted';
 
 const send = (a: SaveAttempt, repeat: boolean) => saveSection({ ...a, repeat });
 const time = (at: string) =>

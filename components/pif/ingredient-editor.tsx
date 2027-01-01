@@ -147,10 +147,10 @@ export function IngredientEditor({
         <table className="w-full min-w-[960px] border-collapse text-left text-sm" data-testid="ingredients-table">
           <thead className="text-xs text-muted">
             <tr className="border-b border-line">
-              <th scope="col" className={`${stickyNo} bg-ivory py-2.5 pl-4 font-medium`}>
+              <th scope="col" className={`${stickyNo} bg-canvas py-2.5 pl-4 font-medium`}>
                 #
               </th>
-              <th scope="col" className={`${stickyInci} bg-ivory px-1 py-2.5 font-medium`}>
+              <th scope="col" className={`${stickyInci} bg-canvas px-1 py-2.5 font-medium`}>
                 INCI name
               </th>
               <th scope="col" className="px-1 py-2.5 font-medium">
