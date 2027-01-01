@@ -811,8 +811,9 @@ const MATRIX: Record<string, string> = {
 // Batch 1 (migration 20261220003890, N10 finding M-1): service_role is read-only on every public
 // table. Cells: SELECT privilege, then INSERT, UPDATE, DELETE observed by actually trying each
 // command as service_role (PostgREST's role and claims) in a rolled-back transaction. Every write
-// must be refused by grants ("permission denied"); SELECT stays (except the registry history, closed
-// to every API role since 3880). Server writes go through SECURITY DEFINER functions only.
+// must be refused by grants ("permission denied"); SELECT stays, with five exceptions: the registry
+// history, closed to every API role since 3880, and the four tables closed since 20261224003925. Server
+// writes go through SECURITY DEFINER functions only.
 // ---------------------------------------------------------------------------
 async function asServiceRole(stmt: string, params: unknown[] = []) {
   const c = await pool.connect();
@@ -863,15 +864,24 @@ async function observeService(t: string): Promise<string> {
   return [sel.ok ? 'r' : '-', cell(ins, 'i'), cell(upd, 'u'), cell(del, 'd')].join('');
 }
 
-describe('service_role least privilege (Batch 1, M-1)', () => {
-  it('service_role may read but not insert, update or delete any public table', { timeout: 120_000 }, async () => {
+/** No direct access at all, not even SELECT. */
+const CLOSED_TO_SERVICE_ROLE = [
+  'ai_suggestions',
+  'checkout_sessions',
+  'credit_grants',
+  'platform_admin_changes',
+  'signup_credit_grants',
+];
+
+describe('service_role least privilege (Batch 1, M-1; explicit reads, 3925)', () => {
+  it('service_role writes no public table and reads all but five', { timeout: 120_000 }, async () => {
     const tables = (
       await sql<{ tablename: string }>(`select tablename from pg_tables where schemaname = 'public' order by 1`)
     ).map((r) => r.tablename);
     const observed: Record<string, string> = {};
     for (const t of tables) observed[t] = await observeService(t);
     const expected = Object.fromEntries(
-      Object.keys(MATRIX).map((t) => [t, t === 'platform_admin_changes' ? '----' : 'r---']),
+      Object.keys(MATRIX).map((t) => [t, CLOSED_TO_SERVICE_ROLE.includes(t) ? '----' : 'r---']),
     );
     expect(observed).toEqual(expected);
     // No column-level write privilege either.

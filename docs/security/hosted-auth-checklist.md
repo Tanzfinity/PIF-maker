@@ -72,6 +72,10 @@ noted.
 - [ ] After 3880: confirm effective privileges (wrappers executable by `authenticated` only;
       `service_role` SELECT only on `platform_admins`; no API role on `platform_admin_changes` or
       any `app.*_impl`).
+- [ ] After 3925 (`20261224003925_service_role_explicit_reads.sql`; not applied to the hosted
+      project): confirm that `service_role` has SELECT only on `pif_exports` and no right on
+      `ai_suggestions`, `checkout_sessions`, `credit_grants` and `signup_credit_grants`. How a hosted
+      result is accepted is a separate owner decision.
 
 ## 8. Keys
 

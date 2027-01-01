@@ -324,6 +324,7 @@ This is a requirement for the Admin Console. It is not implemented, and no table
 
 **Migration numbering.**
 - In use: 3850, 3860, 3880, 3890. Reserved: 3900 (OD-2b).
+  *Update, 2026-12-31:* also in use: 3910, 3920, 3925 (`20261224003925_service_role_explicit_reads.sql`; local implementation, not accepted) and 3930 (not accepted). The full file name decides the order, not the last four digits.
 - Supabase CLI refuses to apply a migration timestamped **before** the latest applied one unless `--include-all` is used.
 - Invitations will very likely ship before OD-2b, whose R-D4b is not approved. **Recommendation: a timestamp version between 3890 and 3900, for example `2026122x003895_invitation_wrappers.sql`.** 3900 then stays later in order.
 - Owner decision required.
@@ -766,7 +767,7 @@ Severity reflects production impact if launched as-is.
 | R-15 | Signup-credit sentence shown while `signup_credits` is off | Medium | Misleading offer | `credits/page.tsx:332-337` | Remove or gate (2C-6) |
 | R-16 | Marketing site indexable while "not published", with test prices | Medium | Search engines show test prices and draft pages | No robots/noindex on most pages | Site-wide noindex now (2C-6) |
 | R-17 | Invitation functions trust a caller-supplied actor; acceptance uses the service client; N8 duplicates | Medium | Privilege confusion if misused; duplicates | Migration 2100:76-226; `_actions/organisation.ts:45-55` | Authenticated wrappers (2C-3) |
-| R-18 | Service role can still read every table and run billing and grant functions; no key-rotation runbook | Medium | Key leak equals full read and credit grant | `security-model.md:156` | Restricted usage, rotation runbook, secret hygiene (2C-1/2C-7) |
+| R-18 | Service role can still read every table and run billing and grant functions; no key-rotation runbook. *Update, 2026-12-31: with migration 3925 (local implementation, not accepted) it can read 39 of 44 public tables; the risk stays open* | Medium | Key leak equals full read and credit grant | `security-model.md:156` | Restricted usage, rotation runbook, secret hygiene (2C-1/2C-7) |
 | R-19 | AI gate environment-only; no platform spend cap; mock allowed with gate open on preview | Low (AI off) | Cost or confidentiality if misconfigured | `lib/config.ts:240-246` | Before activation only |
 | R-20 | Default branch `claude/trusting-newton-z6kose` at `0cbccae`; accepted baseline on `batch-2b-app-ui`; no branch protection | Medium | Future work branched from the wrong base; unreviewed pushes possible | `gh api` compare: ahead 1; protection 404 | Owner decision: fast-forward the default branch to `fe51451`; protection (2C-0/2C-1) |
 | R-21 | Documentation drift on acceptance status (3880, 3890 "not accepted"; register :146; `security-model.md:74,95`; `admin-recovery.md:3`; `repository-protection.md`; `credit-engine.md:313`; `overview.md:252`; `tax-questions.md` uses £2/£18) | Medium | Wrong decisions taken from stale docs | Cited files | 2C-0 reconciliation |
