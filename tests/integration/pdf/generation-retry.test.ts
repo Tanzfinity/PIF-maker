@@ -8,7 +8,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
-import { renderToStaticMarkup } from 'react-dom/server';
+import type { ReactNode } from 'react';
+import { prerender } from 'react-dom/static';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CREDIT_ERROR_MESSAGES } from '@/lib/credits/errors';
 import { loadGeneratedFiles } from '@/lib/pif/generated-files';
@@ -196,26 +197,29 @@ const text = (html: string) =>
     .replace(/&#x27;/g, "'")
     .replace(/\s+/g, ' ');
 const has = (html: string, testId: string) => html.includes(`data-testid="${testId}"`);
+/** The page as HTML. Its async server components need the prerender API; React's own comments are left out. */
+async function renderPage(node: ReactNode) {
+  const html = await new Response((await prerender(node)).prelude).text();
+  return html.replace(/<!--.*?-->/g, '');
+}
 /** The whole step as this person sees it; the "Generate PIF" card is still loading in it. */
 const stepPage = (p: Person, recordId: string, org = p.orgId, step = '7') =>
   as(
     p,
     async () =>
-      renderToStaticMarkup(
-        await StepPage({ params: Promise.resolve({ recordId, step }), searchParams: Promise.resolve({}) }),
-      ),
+      renderPage(await StepPage({ params: Promise.resolve({ recordId, step }), searchParams: Promise.resolve({}) })),
     org,
   );
 const WITHHELD = 'A stored document no longer matches the file you uploaded, so it is withheld';
 /** Instructions that only an editor of this PIF can follow. */
 const INSTRUCTIONS = /upload the original|use Replace|check the documents|you can request|open the review step/i;
 const step7 = (p: Person, recordId: string) =>
-  as(p, async () => renderToStaticMarkup(await GenerateCard({ orgId: p.orgId, recordId, canEdit: true })));
+  as(p, async () => renderPage(await GenerateCard({ orgId: p.orgId, recordId, canEdit: true })));
 const versionsPage = (p: Person, recordId: string, started = false, org = p.orgId) =>
   as(
     p,
     async () =>
-      renderToStaticMarkup(
+      renderPage(
         await VersionsPage({
           params: Promise.resolve({ recordId }),
           searchParams: Promise.resolve(started ? { started: '1' } : {}),
@@ -898,7 +902,7 @@ describe('P24, P25: a withheld document on the review step', { timeout: 120_000 
     vi.unstubAllGlobals();
     // The balance beside it really fails too: said there, and the page does not fail.
     breakRequests((u) => u.endsWith('/rpc/get_credit_summary'), 'before');
-    const credits = await as(ann, async () => renderToStaticMarkup(await GenerateCredits()));
+    const credits = await as(ann, async () => renderPage(await GenerateCredits()));
     expect(text(credits)).toContain('We could not load your credit balance. Please try again later.');
     vi.unstubAllGlobals();
 
@@ -913,7 +917,7 @@ describe('P24, P25: a withheld document on the review step', { timeout: 120_000 
       expect(archived).not.toMatch(INSTRUCTIONS);
     }
     const closed = await as(ann, async () =>
-      renderToStaticMarkup(await GenerateCard({ orgId: ann.orgId, recordId, canEdit: false, archived: true })),
+      renderPage(await GenerateCard({ orgId: ann.orgId, recordId, canEdit: false, archived: true })),
     );
     expect(text(closed)).toContain('This PIF is archived, so a new version is not offered here.');
     expect(text(closed)).not.toContain('Only owners');

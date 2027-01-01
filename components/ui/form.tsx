@@ -10,7 +10,7 @@ export const controlClass =
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
-    <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
+    <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-ink">
       {label}
       {children}
       {hint && <span className="text-[0.8125rem] font-normal text-muted">{hint}</span>}

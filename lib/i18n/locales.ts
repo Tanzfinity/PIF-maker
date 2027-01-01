@@ -44,4 +44,4 @@ export const htmlLang = (l: Locale) => (l === 'en' ? 'en-GB' : l);
  * Written dates can then differ between server and browser: format those in server components.
  */
 export const intlLocale = (l: Locale): string | string[] =>
-  l === 'ga' ? ['ga', 'en-GB'] : l === 'mt' ? ['mt', 'en-GB'] : htmlLang(l);
+  l === 'ga' ? ['ga', 'en-GB'] : l === 'mt' ? ['mt', 'en-GB'] : l === 'pt' ? 'pt-PT' : htmlLang(l);

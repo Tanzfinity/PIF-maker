@@ -349,7 +349,7 @@ test('double click, two tabs and a stale tab: one attempt, one credit, one versi
   await expect(stale.getByTestId('renditions-1.0').getByText('PIF v1.0 — copy 1')).toBeVisible();
   await open(stale, '7');
   await expect(stale.getByTestId('generation-identical')).toHaveText(
-    'This content was already generated as version 1.0. No credit is used. Download it.',
+    'This content was already generated as version 1.0. No credit is used. Download it',
   );
   expect(await credits()).toEqual([4, 0]);
   expect(await versionLabels()).toEqual(['1.0']);

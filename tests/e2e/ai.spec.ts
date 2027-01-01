@@ -15,7 +15,7 @@ test.afterAll(() => db.end());
 async function register(page: Page) {
   const email = `e2e-ai-${randomUUID()}@example.test`;
   await page.goto('/register');
-  await page.getByRole('textbox', { name: 'Business name' }).fill('E2E Assistant');
+  await page.getByRole('textbox', { name: 'Business name' }).fill('E2E Earlier Consent');
   await page.getByRole('textbox', { name: 'Email' }).fill(email);
   await page
     .getByLabel(/Password/)

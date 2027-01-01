@@ -41,7 +41,7 @@ export function Checklist() {
             key={group.title}
             role="group"
             aria-labelledby={`checklist-group-${i}`}
-            className="grid border-t border-line py-2.5 md:grid-cols-[9.5rem_1fr] md:gap-x-4"
+            className="grid border-t border-line py-2.5 md:grid-cols-[9.5rem_minmax(0,1fr)] md:gap-x-4"
           >
             <h3 id={`checklist-group-${i}`} className="pt-2.5 text-[0.9375rem] tracking-normal">
               {t(group.title)}
@@ -85,7 +85,7 @@ export function Checklist() {
 function Item({ item, checked, onChange }: { item: ChecklistItem; checked: boolean; onChange: () => void }) {
   const t = useT();
   return (
-    <label className="grid min-h-11 cursor-pointer grid-cols-[1.5rem_1fr] items-center gap-x-3 rounded-lg px-2 py-1.5 hover:bg-plum-50 @md:grid-cols-[1.5rem_1fr_auto]">
+    <label className="grid min-h-11 cursor-pointer grid-cols-[1.5rem_minmax(0,1fr)] items-center gap-x-3 rounded-lg px-2 py-1.5 hover:bg-plum-50 @md:grid-cols-[1.5rem_minmax(0,1fr)_auto]">
       <span className="relative row-span-2 flex h-6 w-6 @md:row-span-1">
         <input
           type="checkbox"

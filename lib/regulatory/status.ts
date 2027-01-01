@@ -18,7 +18,7 @@ export const STATUS_TEXT = /* i18n */ {
   cpsr_missing: { label: 'Professional CPSR assessment missing', tone: 'alert' },
 } as const;
 
-export const CPSR_DETAIL: Record<CpsrStatus, string> = {
+export const CPSR_DETAIL: Record<CpsrStatus, string> = /* i18n */ {
   missing: 'No CPSR has been uploaded for this PIF.',
   uploaded_pending_declaration:
     'A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.',

@@ -26,7 +26,7 @@ export default async function Home() {
 
   return (
     <div className={`${frameClass} pb-12`}>
-      <div className="grid items-start gap-x-16 gap-y-10 py-10 sm:py-14 lg:grid-cols-[5fr_7fr] lg:py-16">
+      <div className="grid items-start gap-x-16 gap-y-10 py-10 sm:py-14 *:min-w-0 lg:grid-cols-[5fr_7fr] lg:py-16">
         <div className="flex flex-col items-start gap-6 lg:sticky lg:top-10">
           <h1 className="text-[2.25rem] leading-[1.08] text-pretty sm:text-5xl 2xl:text-6xl 2xl:leading-[1.06]">
             {t('How much of your Product Information File do you already have?')}

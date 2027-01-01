@@ -67,6 +67,8 @@ function markedLiteral(sf, pos) {
     if (n.getFullStart() <= pos && pos < n.end) ts.forEachChild(n, visit);
   };
   visit(sf);
+  // `[ /* i18n */ { … }, { … } ]`: the whole list or object, not its first entry.
+  if (inside && !ts.isStringLiteralLike(inside) && !sf.text.slice(inside.getStart(sf) + 1, pos).trim()) return inside;
   // `before` also matches the first value inside a marked literal: `{ /* i18n */ 'a': …`.
   if (inside && (!before || (before.pos >= inside.getStart(sf) && ts.isStringLiteralLike(before)))) return inside;
   if (before) return before;
@@ -88,8 +90,12 @@ function textsIn(node, out = []) {
   const n = unwrap(node);
   const found = literals(n);
   if (found) out.push(...found.filter(isText));
-  else if (ts.isArrayLiteralExpression(n)) n.elements.forEach((e) => textsIn(e, out));
-  else if (ts.isObjectLiteralExpression(n))
+  else if (ts.isArrayLiteralExpression(n)) {
+    // In a `['code', 'Label']` pair only the label is text.
+    const [first, second] = n.elements.map((e) => literals(e)?.[0]);
+    const pair = n.elements.length === 2 && /^[a-z_]+$/.test(first ?? '') && /^\p{Lu}/u.test(second ?? '');
+    n.elements.slice(pair ? 1 : 0).forEach((e) => textsIn(e, out));
+  } else if (ts.isObjectLiteralExpression(n))
     for (const p of n.properties) {
       if (!ts.isPropertyAssignment(p)) continue;
       const name = ts.isStringLiteralLike(p.name) || ts.isIdentifier(p.name) ? p.name.text : '';

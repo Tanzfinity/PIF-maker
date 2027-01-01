@@ -13,6 +13,7 @@ import { hasRole } from '@/lib/auth/session';
 import { serviceClient } from '@/lib/database/service';
 import { userClient } from '@/lib/database/server';
 import { getCreditSummary } from '@/lib/credits';
+import { planText } from '@/lib/i18n/pinned-strings';
 import { getT } from '@/lib/i18n/server';
 import { billingConfigured } from '@/lib/payments/checkout';
 import { loadPricing, planLabel, type PriceEntry, type ProductKey } from '@/lib/payments/pricing';
@@ -194,7 +195,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
     const row = (products ?? []).find((p) => p.key === key);
     if (!row) return t('Payment');
     return row.kind === 'subscription'
-      ? t('{plan} subscription', { plan: t(planLabel(key)) })
+      ? t('{plan} subscription', { plan: planText(t, planLabel(key)) })
       : creditPack(row.credits as number);
   };
   const subscribed = summary.subscription_status !== null;
@@ -269,7 +270,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
       <div className="grid gap-x-14 gap-y-10 xl:grid-cols-2">
         <Section
           id="plan"
-          title={subscribed ? t('{plan} plan', { plan: t(planLabel(currentKey)) }) : t('Plans')}
+          title={subscribed ? t('{plan} plan', { plan: planText(t, planLabel(currentKey)) }) : t('Plans')}
           actions={
             subscribed && (
               <Badge tone={status === 'past_due' ? 'alert' : summary.cancel_at_period_end ? 'warning' : 'info'}>
@@ -346,7 +347,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
                   <OfferRow
                     key={p.key}
                     testId={`plan-${p.key}`}
-                    name={t(planLabel(p.key))}
+                    name={planText(t, planLabel(p.key))}
                     detail={t('{count} PIF credits every month', { count: p.credits })}
                     price={t('{price} a month', { price: money(p.amountMinor) })}
                   >
@@ -354,7 +355,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
                       <BuyButton
                         entry={p.entry}
                         organisationId={orgId}
-                        label={t('Subscribe to {plan}', { plan: t(planLabel(p.key)) })}
+                        label={t('Subscribe to {plan}', { plan: planText(t, planLabel(p.key)) })}
                       />
                     )}
                   </OfferRow>

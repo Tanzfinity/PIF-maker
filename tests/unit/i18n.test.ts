@@ -1,4 +1,4 @@
-import { PINNED_STRINGS } from '@/lib/i18n/pinned-strings';
+import { planText } from '@/lib/i18n/pinned-strings';
 import { planLabel, PRODUCT_KEYS } from '@/lib/payments/pricing';
 import { describe, expect, it } from 'vitest';
 import { COUNTRIES, COUNTRY_LANGUAGES, isCountry, languagesOf } from '@/lib/i18n/countries';
@@ -145,8 +145,13 @@ it('formats numbers the same in Irish and Maltese when the browser only has the 
 });
 
 describe('texts in pinned files', () => {
-  it('lists every plan name for the translators', () => {
-    const names = [...PRODUCT_KEYS.filter((k) => k.startsWith('plan_')).map(planLabel), planLabel(null)];
-    expect(PINNED_STRINGS).toEqual(expect.arrayContaining(names));
+  it('lists the plan texts to translate, and keeps the plan names as they are', () => {
+    const t = Object.assign((x: string) => `[${x}]`, { n: () => '', locale: 'de' as const });
+    expect(
+      PRODUCT_KEYS.filter((k) => k.startsWith('plan_'))
+        .map((k) => planText(t, planLabel(k)))
+        .sort(),
+    ).toEqual(['Basic', 'Business', 'Professional', 'Starter', '[Annual (legacy)]', '[Monthly (legacy)]']);
+    expect(planText(t, planLabel(null))).toBe('[Subscription]');
   });
 });

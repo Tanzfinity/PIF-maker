@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ActionForm, type ActionState } from '@/components/forms/action-form';
 import { formatDate, formatMoney } from '@/components/dashboard/format';
 import { Button, controlClass } from '@/components/ui/form';
+import { planText } from '@/lib/i18n/pinned-strings';
 import { getT } from '@/lib/i18n/server';
 import { planLabel } from '@/lib/payments/pricing';
 import { mayRequest, planSectionState, type PlanRequestRow } from '@/lib/payments/plan-change-view';
@@ -44,7 +45,7 @@ export async function PlanChangeSection({
 }) {
   const t = await getT();
   const day = (iso: string) => formatDate(t.locale, iso, 'long');
-  const plan = (key: string | undefined) => t(planLabel(key));
+  const plan = (key: string | undefined) => planText(t, planLabel(key));
   const state = planSectionState(requests, now);
   const keyOf = (id: string) => productKeys.get(id);
   const targets = options.filter((o) => o.key !== currentKey);

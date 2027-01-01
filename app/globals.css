@@ -51,6 +51,13 @@
     font-weight: 650;
     letter-spacing: -0.015em;
     text-wrap: balance;
+    /* Long compounds (German, Finnish…) break on narrow screens instead of widening the page. */
+    overflow-wrap: anywhere;
+  }
+
+  :is(h1, h2, h3):not(:lang(en)) {
+    hyphens: auto;
+    hyphenate-limit-chars: 14 5 5;
   }
 
   h1 {

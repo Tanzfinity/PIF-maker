@@ -39,6 +39,18 @@ describe('extraction', () => {
     expect(keysOf(`const L = ['One', 'Two'] as const; /* i18n */\nconst M = ['Three'];`)).toEqual(['One', 'Two']);
   });
 
+  it('reads every entry of a marked list, also when the marker stands inside it', () => {
+    for (const list of ['[ /* i18n */', '/* i18n */ ['])
+      expect(keysOf(`const STEPS = ${list} { step: 1, title: 'One' }, { step: 2, title: 'Two' }];`)).toEqual([
+        'One',
+        'Two',
+      ]);
+    expect(keysOf(`const SOURCES = [ /* i18n */ ['lab', 'Laboratory'], ['own', 'My business']];`)).toEqual([
+      'Laboratory',
+      'My business',
+    ]);
+  });
+
   it('reads the text beside a value it cannot read', () => {
     const r = extractFromSource(`t(LABEL[x] ?? 'Other')`);
     expect(r.keys).toEqual([{ key: 'Other' }]);

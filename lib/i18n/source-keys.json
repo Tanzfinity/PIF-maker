@@ -15,6 +15,11 @@
     "client": false
   },
   {
+    "key": "A CPSR has been uploaded, but you have not yet confirmed that it is a complete assessment signed by a qualified safety assessor.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "A CPSR is uploaded, but the declaration has not been confirmed.",
     "plural": false,
     "client": true
@@ -463,7 +468,7 @@
   {
     "key": "Animal testing information",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Animal testing statements",
@@ -601,11 +606,6 @@
     "client": false
   },
   {
-    "key": "Basic",
-    "plural": false,
-    "client": false
-  },
-  {
     "key": "Being prepared",
     "plural": false,
     "client": false
@@ -613,7 +613,7 @@
   {
     "key": "Billing & Credits",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Billing and credits",
@@ -656,6 +656,11 @@
     "client": false
   },
   {
+    "key": "Business information",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Business name",
     "plural": false,
     "client": true
@@ -682,9 +687,14 @@
     "client": false
   },
   {
+    "key": "CAS no {row}",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "CAS number",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "CPNP notification reference (if notified)",
@@ -837,6 +847,11 @@
     "client": false
   },
   {
+    "key": "Check what is present and what is missing.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Check your email for a link to confirm your account. If you already have an account, sign in or reset your password instead.",
     "plural": false,
     "client": false
@@ -933,6 +948,16 @@
     "client": true
   },
   {
+    "key": "Choose the Responsible Person for this market and say who makes the product.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Choose the formulation version that this PIF describes.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Choose the organisation you are working for in Settings first.",
     "plural": false,
     "client": false
@@ -949,6 +974,16 @@
   },
   {
     "key": "Claim category removed: {name}.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Claims",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Claims and declarations",
     "plural": false,
     "client": false
   },
@@ -989,6 +1024,11 @@
   },
   {
     "key": "Closure requested {date}: awaiting the retention policy decision",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Company",
     "plural": false,
     "client": false
   },
@@ -1169,6 +1209,11 @@
   },
   {
     "key": "Cookie policy",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Cookies",
     "plural": false,
     "client": false
   },
@@ -1458,6 +1503,11 @@
     "client": true
   },
   {
+    "key": "Describe the method, the place and Good Manufacturing Practice.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Description",
     "plural": false,
     "client": false
@@ -1619,6 +1669,11 @@
     "client": false
   },
   {
+    "key": "Draft preview and PDF generation",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Draft — not generated",
     "plural": false,
     "client": false
@@ -1646,7 +1701,7 @@
   {
     "key": "EU PIF",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "EU cosmetics PIF",
@@ -1665,6 +1720,11 @@
   },
   {
     "key": "Earlier AI consent",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Earlier versions are never overwritten. Previously generated documents can be downloaded at no extra charge.",
     "plural": false,
     "client": false
   },
@@ -1901,7 +1961,7 @@
   {
     "key": "FAQ",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Failed",
@@ -1911,7 +1971,7 @@
   {
     "key": "Features",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "File (PDF, PNG, JPEG, CSV, DOCX or XLSX)",
@@ -1945,6 +2005,11 @@
   },
   {
     "key": "Final PDF generation is not available yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Final PDF generation is not yet switched on.",
     "plural": false,
     "client": false
   },
@@ -2064,6 +2129,11 @@
     "client": false
   },
   {
+    "key": "Four roles",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Free",
     "plural": false,
     "client": false
@@ -2111,7 +2181,12 @@
   {
     "key": "Function",
     "plural": false,
-    "client": false
+    "client": true
+  },
+  {
+    "key": "Function {row}",
+    "plural": false,
+    "client": true
   },
   {
     "key": "GMP evidence",
@@ -2189,6 +2264,11 @@
     "client": true
   },
   {
+    "key": "Good Manufacturing Practice statement",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "Great Britain",
     "plural": false,
     "client": true
@@ -2239,6 +2319,11 @@
     "client": false
   },
   {
+    "key": "How it is made",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "How it works",
     "plural": false,
     "client": true
@@ -2250,6 +2335,11 @@
   },
   {
     "key": "How much of your Product Information File do you already have?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "How the product is made",
     "plural": false,
     "client": false
   },
@@ -2409,6 +2499,11 @@
     "client": false
   },
   {
+    "key": "Ingredient names, INCI names, concentrations, functions, formula version and suppliers.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Ingredient removed: {ingredient}.",
     "plural": false,
     "client": true
@@ -2455,6 +2550,11 @@
   },
   {
     "key": "Ingredients saved.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Ingredients with INCI names",
     "plural": false,
     "client": true
   },
@@ -2549,6 +2649,11 @@
     "client": false
   },
   {
+    "key": "Keep your documents",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Keeping the PIF",
     "plural": false,
     "client": false
@@ -2596,7 +2701,7 @@
   {
     "key": "Laboratory",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Language",
@@ -2619,6 +2724,11 @@
     "client": false
   },
   {
+    "key": "Legal",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Legal name",
     "plural": false,
     "client": false
@@ -2627,6 +2737,11 @@
     "key": "Link copied.",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "List the claims, the evidence for them and the animal testing information.",
+    "plural": false,
+    "client": false
   },
   {
     "key": "Lists the required items for each product and market",
@@ -2676,7 +2791,7 @@
   {
     "key": "Manufacturer",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Manufacturer address",
@@ -2689,7 +2804,17 @@
     "client": false
   },
   {
+    "key": "Manufacturer, brand, Responsible Person, address, country and market.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Manufacturers",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Manufacturing",
     "plural": false,
     "client": false
   },
@@ -2755,6 +2880,11 @@
   },
   {
     "key": "Method of manufacture",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Method, location, GMP information and supporting evidence.",
     "plural": false,
     "client": false
   },
@@ -2836,7 +2966,7 @@
   {
     "key": "My business",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Name",
@@ -2925,6 +3055,11 @@
   },
   {
     "key": "No",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No CPSR has been uploaded for this PIF.",
     "plural": false,
     "client": false
   },
@@ -3396,7 +3531,7 @@
   {
     "key": "Other",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Other claims",
@@ -3427,6 +3562,11 @@
     "key": "Owner",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "Owner, admin, editor and viewer roles for the people who work on your documentation.",
+    "plural": false,
+    "client": false
   },
   {
     "key": "PDF generated",
@@ -3774,6 +3914,11 @@
     "client": false
   },
   {
+    "key": "Preview your PIF as a draft at any time. Generate the final PDF when your documentation is ready.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Preview: this website is a draft and is not published. Its content awaits review, and some features described here are not yet switched on.",
     "plural": false,
     "client": false
@@ -3795,6 +3940,11 @@
   },
   {
     "key": "Pricing",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Privacy",
     "plural": false,
     "client": false
   },
@@ -3919,11 +4069,6 @@
     "client": false
   },
   {
-    "key": "Professional",
-    "plural": false,
-    "client": false
-  },
-  {
     "key": "Professional CPSR assessment missing",
     "plural": false,
     "client": false
@@ -3937,6 +4082,11 @@
     "key": "Professional CPSR, declared signed",
     "plural": false,
     "client": false
+  },
+  {
+    "key": "Professional CPSR, signed",
+    "plural": false,
+    "client": true
   },
   {
     "key": "Profile",
@@ -4071,7 +4221,7 @@
   {
     "key": "Register",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Register for free",
@@ -4319,6 +4469,11 @@
     "client": true
   },
   {
+    "key": "Responsible Person, name and address",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "Responsible Persons",
     "plural": false,
     "client": false
@@ -4345,6 +4500,16 @@
   },
   {
     "key": "Review",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Review and generate",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Review the PIF",
     "plural": false,
     "client": false
   },
@@ -4384,6 +4549,16 @@
     "client": false
   },
   {
+    "key": "Safety",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Safety and testing",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "Safety assessor",
     "plural": false,
     "client": true
@@ -4400,6 +4575,16 @@
   },
   {
     "key": "Safety data sheet",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Safety documentation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Safety documents",
     "plural": false,
     "client": false
   },
@@ -4479,6 +4664,11 @@
     "client": false
   },
   {
+    "key": "Secure document storage",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "See credit packs and what is free",
     "plural": false,
     "client": false
@@ -4490,6 +4680,11 @@
   },
   {
     "key": "See the generated versions",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "See what is still missing and review a draft preview. Generating the final PDF is planned here but is not yet switched on.",
     "plural": false,
     "client": false
   },
@@ -4516,7 +4711,7 @@
   {
     "key": "Settings",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Settings sections",
@@ -4719,11 +4914,6 @@
     "client": false
   },
   {
-    "key": "Starter",
-    "plural": false,
-    "client": false
-  },
-  {
     "key": "Statement on Good Manufacturing Practice",
     "plural": false,
     "client": false
@@ -4806,7 +4996,17 @@
   {
     "key": "Supplier",
     "plural": false,
+    "client": true
+  },
+  {
+    "key": "Supplier documents and evidence in private storage. Originals, including your CPSR, are kept byte for byte with a SHA-256 checksum.",
+    "plural": false,
     "client": false
+  },
+  {
+    "key": "Supplier name {row}",
+    "plural": false,
+    "client": true
   },
   {
     "key": "Supplier specifications",
@@ -4822,6 +5022,11 @@
     "key": "Ten items PIF Studio looks for",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "Terms",
+    "plural": false,
+    "client": false
   },
   {
     "key": "Terms of service",
@@ -4923,6 +5128,11 @@
     "key": "The aim is simple, affordable software that keeps product records, formulations, supporting documents and PIF versions organised in one place, with clear sight of what is still missing.",
     "plural": false,
     "client": false
+  },
+  {
+    "key": "The business",
+    "plural": false,
+    "client": true
   },
   {
     "key": "The business name is printed on your PIFs.",
@@ -5512,6 +5722,11 @@
     "client": false
   },
   {
+    "key": "This starts when final PDF generation is switched on.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "This suggestion has already been accepted or rejected.",
     "plural": false,
     "client": false
@@ -5599,7 +5814,12 @@
   {
     "key": "Trade name",
     "plural": false,
-    "client": false
+    "client": true
+  },
+  {
+    "key": "Trade name {row}",
+    "plural": false,
+    "client": true
   },
   {
     "key": "Try again",
@@ -5639,7 +5859,7 @@
   {
     "key": "UK PIF",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "UK and EU cosmetics rules ask for a Product Information File (PIF) for each cosmetic product. Tick what you already have. You will see what is missing and who it comes from.",
@@ -5747,6 +5967,11 @@
     "client": true
   },
   {
+    "key": "Upload your professional CPSR and the documents that support it.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Uploaded {date}",
     "plural": false,
     "client": true
@@ -5789,7 +6014,7 @@
   {
     "key": "Users",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Users and roles",
@@ -6107,7 +6332,17 @@
     "client": false
   },
   {
+    "key": "What goes into the product",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "What happens to my documents if I cancel?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "What the product claims",
     "plural": false,
     "client": false
   },
@@ -6147,6 +6382,11 @@
     "client": false
   },
   {
+    "key": "Who is responsible for the product",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Who it is for",
     "plural": false,
     "client": false
@@ -6182,6 +6422,11 @@
     "client": true
   },
   {
+    "key": "Work as a team",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Work for {name}",
     "plural": false,
     "client": false
@@ -6215,6 +6460,11 @@
     "key": "You and your business",
     "plural": false,
     "client": false
+  },
+  {
+    "key": "You and your suppliers",
+    "plural": false,
+    "client": true
   },
   {
     "key": "You are already a member of this organisation.",
@@ -6287,6 +6537,11 @@
     "client": true
   },
   {
+    "key": "You have declared that the uploaded CPSR is a complete assessment signed by a qualified safety assessor. PIF Studio has not reviewed its content.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "You have no PIF credits left. Buy a credit pack or subscribe to continue.",
     "plural": false,
     "client": false
@@ -6315,6 +6570,21 @@
     "key": "You joined {organisation}. You are still working in your current organisation.",
     "plural": false,
     "client": false
+  },
+  {
+    "key": "You list claims, but no claims evidence is uploaded.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "You or your manufacturer",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "You or your supplier",
+    "plural": false,
+    "client": true
   },
   {
     "key": "You see an itemised review and confirm before any credit is used. Corrections of spelling and data-entry mistakes are free.",
@@ -6447,6 +6717,16 @@
     "client": false
   },
   {
+    "key": "Your product claims and their evidence, animal testing information and declarations.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your professional CPSR and other evidence, such as stability, microbiological and packaging compatibility reports.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Your professional CPSR stays yours",
     "plural": false,
     "client": false
@@ -6475,6 +6755,11 @@
     "key": "Your role: {role}",
     "plural": false,
     "client": false
+  },
+  {
+    "key": "Your safety assessor",
+    "plural": false,
+    "client": true
   },
   {
     "key": "Your sign-in address. Changing it is not available in the app yet.",
@@ -6525,11 +6810,6 @@
     "key": "nothing entered",
     "plural": false,
     "client": false
-  },
-  {
-    "key": "safety_assessor",
-    "plural": false,
-    "client": true
   },
   {
     "key": "the European Union",
