@@ -105,8 +105,8 @@ the missing filter was fixed in Stage 1).
     (for example `supabase_admin`, which the migrations cannot change), sequence privileges, and
     REFERENCES, TRIGGER and MAINTAIN on tables (not revoked; listed for an owner decision).
     *Amendment, 2026-12-31 (migration 3925, `20261224003925_service_role_explicit_reads.sql`;
-    owner approval of the design and of local implementation; not committed, not accepted, not
-    applied to any hosted database):* `service_role` keeps SELECT on the public tables, with five
+    owner approval of the design and implementation; proposed in PR 26; not accepted for hosted application,
+    not applied to any hosted database):* `service_role` keeps SELECT on the public tables, with five
     exceptions: `platform_admin_changes` (closed since 3880), and `ai_suggestions`,
     `checkout_sessions`, `credit_grants` and `signup_credit_grants` (closed by 3925; reached only
     through SECURITY DEFINER functions). On `pif_exports` SELECT is granted explicitly and is its
