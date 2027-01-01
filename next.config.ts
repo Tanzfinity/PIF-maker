@@ -14,6 +14,9 @@ const securityHeaders = [
   },
 ];
 
+// playwright-core reads this file when it is loaded, in a way the build cannot see (found on Vercel, D36).
+const BROWSERS = './node_modules/playwright-core/browsers.json';
+
 const nextConfig: NextConfig = {
   // No cacheComponents / partial prerendering: prerendered shells carry no CSP nonce (D49).
   // Every page renders per request (app/layout.tsx).
@@ -23,10 +26,10 @@ const nextConfig: NextConfig = {
   // The PDF template embeds these fonts (lib/pdf/template.ts reads them at render time); the job
   // routes run the generation and export handlers.
   outputFileTracingIncludes: {
-    '/api/jobs/run': ['./templates/pif/fonts/**'],
-    '/api/cron/tick': ['./templates/pif/fonts/**'],
+    '/api/jobs/run': ['./templates/pif/fonts/**', BROWSERS],
+    '/api/cron/tick': ['./templates/pif/fonts/**', BROWSERS],
     // The D36 test route only: the compressed browser is read at run time.
-    '/api/pdf-test': ['./templates/pif/**', './node_modules/@sparticuz/chromium/bin/**'],
+    '/api/pdf-test': ['./templates/pif/**', BROWSERS, './node_modules/@sparticuz/chromium/bin/**'],
   },
   serverExternalPackages: ['@sparticuz/chromium'],
   turbopack: {
