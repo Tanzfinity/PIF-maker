@@ -272,6 +272,31 @@ I give no capacity figure for production. None has been measured.
    - Last resort: a separate EU container (D9), which adds infrastructure and needs approval.
 7. **Clean-up.** Delete the preview and the test data, then record the results in D36.
 
+### Results of the preview test, 1 January 2027
+
+Owner request: "Yes, add the package and run the PDF test". Made on the preview site (Vercel Hobby plan, Frankfurt `fra1`, 1 CPU, 2,287 MB visible memory) with the route `/api/pdf-test`: signed-in users of a preview deployment only, invented fixtures only. It writes nothing to a database or to storage, uses no credit and does not use the job queue. Package: `@sparticuz/chromium` 158.0.1 (Chromium 158.0.8127.0) with `playwright-core` 1.66.0.
+
+| Measure | Result | Criterion in the plan above |
+|---|---|---|
+| Files of the function (local build) | 94 MB | Met (250 MB limit) |
+| First PDF of a new instance, whole request | 50 runs, 4.4 to 6.1 s (unpacking 1.6 to 1.8 s where read) | Met |
+| Later PDF, one at a time (9 pages) | about 2 s, rendering 1.1 to 1.4 s | Met |
+| 300 ingredients and 120 documents (40 pages) | about 4.6 s | Met |
+| Five of those 40-page PDFs at once | All succeed, 7.7 to 12.9 s | Met |
+| 24 PDFs at once, three times, last version | 72 of 72 succeed, at most 8.7 s | Met |
+| Peak memory, one PDF at a time | At most 951 MB (42 %) | Met |
+| Peak memory, several PDFs in one instance | Up to 2,884 MB added up over processes, shared pages counted more than once | **Not shown.** Vercel puts several requests in one instance |
+| `/tmp` | 219 MB | No criterion |
+| Text, page numbers, contents, links, tags, fonts and page pictures of seven fixtures | Equal to the golden files | Met |
+| veraPDF, PDF/UA-1 and PDF/A-2b, eight files | 16 of 16 pass | No criterion |
+
+**Found and corrected**
+
+- `playwright-core/browsers.json` was missing from the hosted functions, so the module did not load. The job worker routes lacked it as well and would have failed on Vercel. Now included for all three routes (`next.config.ts`).
+- Two requests that reached a new instance while the browser was being unpacked started a half-written file (`ETXTBSY`, 2 of 91 requests). The test route now unpacks once per instance; the 72 requests afterwards had no error. The worker needs the same when the package is connected to it.
+
+**Not done:** the package is not connected to the job worker, so this is not a test of real generation on Vercel; the export at the 49 MiB cap; the failure checks of step 4; a memory limit or one PDF at a time per instance. The package is two major versions of Chromium behind the one `playwright-core` is built for; it worked in every run, and updates must be tested together. The Hobby plan was enough for the test. **D36, D9, S3-U5 and D55 stay open for the owner; D37 stays off.** The route is to be removed once D36 is decided.
+
 ## 7. Priorities before D37 can be switched on
 
 1. D36 spike (REL-H1).

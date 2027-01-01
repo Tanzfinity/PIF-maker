@@ -261,11 +261,10 @@ releases the reserved credit or marks the export failed.
 Times include Chromium start-up. The test fails above 20 s, leaving over half the lease free.
 Package size is capped at 50 MiB (D34, provisional), the per-object limit of Supabase Storage.
 
-**Not yet measured:** Chromium on Vercel itself (D36). A serverless Chromium build
-(for example `@sparticuz/chromium`) is the usual route and is free, but it needs a preview
-deployment spike, which needs your approval. If cold starts were too slow, the fallback within
-current infrastructure is a longer `maxDuration` for the job route (up to 300 s on all plans),
-not a paid queue.
+**Chromium on Vercel (D36):** measured on the preview site on 1 January 2027 with invented data and
+`@sparticuz/chromium`: about 2 s for a 9-page PDF, 4 to 6 s for the first PDF of a new instance, same
+content as the golden files ([results](../reviews/milestone-6-recovery-assessment.md#results-of-the-preview-test-1-january-2027)).
+The package is used by the test route `/api/pdf-test` only, not by the job worker. D36 stays open.
 
 ## 7. Charging (unchanged rules)
 

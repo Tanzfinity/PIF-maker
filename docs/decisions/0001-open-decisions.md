@@ -35,7 +35,7 @@ a recommendation and the milestone that needs it.
 | D33 | Claim categories (material under the materiality rules) | **Provisional list** of 10 categories in `lib/pif/claims.ts`; adding or removing one costs a credit as a material change | Confirm or edit the list; professional review of the wording | Launch |
 | D34 | Export package size limit | **Provisional:** 50 MiB (`PIF_PACKAGE_MAX_BYTES`), the Supabase per-object limit | Confirm; larger packages would need split packages | Launch |
 | D35 | PDF file attachments | Not done: originals travel only in the ZIP package (ADR 0005) | Keep the package only (simpler; no risk of altering signed files) | — |
-| D36 | Chromium on Vercel | Not measured: needs a preview-deployment spike (free, but a deployment) | Approve a preview spike with a serverless Chromium build; fallback `maxDuration` up to 300 s | Switching generation on in a hosted environment |
+| D36 | Chromium on Vercel | Measured on the preview with invented data, 2027-01-01 ([results](../reviews/milestone-6-recovery-assessment.md#results-of-the-preview-test-1-january-2027)); not connected to the worker | Approve a preview spike with a serverless Chromium build; fallback `maxDuration` up to 300 s | Switching generation on in a hosted environment |
 | D37 | Switching final generation on | Off in every migration; tests switch it on locally only | Your decision, after D36, professional template and profile review, and the launch items | Launch |
 | D38 | Retention of export packages | Packages are kept like generated PDFs (immutable; one live package per PDF rendition). They duplicate the originals, so they add storage | Allow packages to expire after, say, 30 days (they can be rebuilt at any time), with a guarded cleanup; your decision | Launch (storage cost) |
 | D39 | Concentrations entered as text ("<0.03 %", "1–2 %", "trace") | **Approved and implemented:** recognised quantified expressions (exact values, `<`/`≤` limits, ranges; decimal point or comma; %, % w/w, % v/v, ppm, mg/kg) count as supplied; empty values and unquantified text do not; ambiguous and impossible values are reported separately. Strict grammar in `lib/regulatory/concentration.ts` and `docs/compliance/market-specific-data.md` §2. Values are kept exactly as typed; no number is derived; the rule stays a non-blocking warning; presence only, not a safety assessment | — | — |
@@ -68,7 +68,7 @@ This is a status review only (`docs/reviews/milestone-6-assessment.md`). **No de
 | D31 | Live e-mail provider and final wording | Com, Priv, Owner | Open. Templates and test delivery only | Live payments, auth e-mails in hosted environments |
 | D33 | Claim categories (provisional list of 10) | Reg, Owner | Open | Launch |
 | D34 | Export package size limit (50 MiB provisional) | Tech, Com, Owner | Open. Export memory at the cap is not yet measured (recovery assessment PERF-L5) | Launch |
-| D36 | Vercel Chromium preview spike | Tech, Owner | Open. No serverless Chromium configured (REL-H1); test plan in `milestone-6-recovery-assessment.md` §6 | Hosted generation, D37 |
+| D36 | Vercel Chromium preview spike | Tech, Owner | Open. Preview test with invented data done 2027-01-01 ([results](../reviews/milestone-6-recovery-assessment.md#results-of-the-preview-test-1-january-2027)): works; the worker connection, memory with several PDFs in one instance, the export at the cap and the failure checks remain | Hosted generation, D37 |
 | D37 | Switching final generation on | Owner | **Off** in every migration and in the local database | Launch |
 | D38 | Export package retention | Com, Priv, Owner | Open | Launch (storage cost) |
 | D39 | Accepted concentration syntax | — | **Approved and implemented (unchanged)** | — |
@@ -174,7 +174,7 @@ History (superseded statements kept for the record; not the current status):
 | S3-U2 | Golden and visual baselines depend on the Chromium and poppler versions | **Open** | Review and update the baselines in the same change as the dependency upgrade |
 | S3-U3 | Archive entry file names can contain bidirectional characters | **Open** | No package structure change without separate approval |
 | S3-U4 | Text saved before D44 can contain unsupported characters | **Resolved 2026-12-16** (approved safeguard, implemented): data preserved; affected printed fields identified with field-level messages; final generation blocked (`UNSUPPORTED_TEXT`) until corrected; viewing and uploads never blocked (`pdf-engine.md` §3a) | — |
-| S3-U5 | Hosted PDF rendering time and memory not measured | **Open** | Measure with D36 |
+| S3-U5 | Hosted PDF rendering time and memory | **Open**; measured outside the worker on 2027-01-01 ([results](../reviews/milestone-6-recovery-assessment.md#results-of-the-preview-test-1-january-2027)) | Decide with D36 |
 | S3-U6 | Rendering is not byte-deterministic | **Open** (documented) | Per-rendition SHA-256 retained; noted for audits |
 | S3-U7 | Other writing systems | **Open** | Future release only (D44) |
 
