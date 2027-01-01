@@ -798,7 +798,7 @@ F1, F2 and F3 and every open point of section 15 are unchanged. This is not acce
 
 ## 18. Work on the open points of section 15 (1 January 2027)
 
-Built at the owner's request in migration 20270101003980 (`..._cpsr_selection_and_generation_limits.sql`, needs 3930) and the application. Tested locally. Not accepted, not applied to any hosted database; final generation stays off (D37). No open point is closed by this section.
+Built at the owner's request in migration 20270101003980 (`..._cpsr_selection_and_generation_limits.sql`, needs 3930) and the application. Tested locally. Applied to London staging only (1 January 2027). Not accepted; final generation stays off (D37). No open point is closed by this section.
 
 | Open point | What was built |
 |---|---|
