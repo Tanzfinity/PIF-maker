@@ -264,8 +264,9 @@ Package size is capped at 50 MiB (D34, provisional), the per-object limit of Sup
 **Chromium on Vercel (D36):** measured on the preview site on 1 January 2027 with invented data and
 `@sparticuz/chromium`: about 2 s for a 9-page PDF, 4 to 6 s for the first PDF of a new instance, same
 content as the golden files ([results](../reviews/milestone-6-recovery-assessment.md#results-of-the-preview-test-1-january-2027)).
-On Vercel the job worker uses the package, one PDF at a time per instance (`lib/pdf/browser.ts`). D36 stays
-open: no real generation job has run on Vercel.
+On Vercel the job worker uses the package, one PDF at a time per instance (`lib/pdf/browser.ts`). One real
+job ran on London staging the same day. D36 stays open: the export at the cap and failures inside the browser
+are not tested there.
 
 ## 7. Charging (unchanged rules)
 

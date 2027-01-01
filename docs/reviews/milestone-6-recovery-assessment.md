@@ -306,7 +306,20 @@ Owner request: "Yes, add the package and run the PDF test". Made on the preview 
 
 - **Heavy tests, locally, with the packaged browser:** the generation storm (B8) passes with 30 organisations and five requests each; the largest package (B11) passes 2 of 2. A first B8 run with 100 organisations and the B11 run after it failed: Docker's port proxy on the test machine crashed under the 500 simultaneous requests, before any PDF job existed. B8 was not repeated at 100.
 
-**Not done:** a real generation job on Vercel, which needs the generation switch (D37) and the open database work first; the export at the 49 MiB cap on Vercel; the forced failure on Vercel itself. The package is two major versions of Chromium behind the one `playwright-core` is built for; it worked in every run, and updates must be tested together. The Hobby plan was enough for the test. **D36, D9, S3-U5 and D55 stay open for the owner; D37 stays off.** The route is to be removed once D36 is decided.
+**Real generation on the preview, 1 January 2027** (owner approval "Yes, go ahead", for a short test on London staging; invented data, one free test credit, no payment). PDF creation was on three times for a few seconds, about 29 seconds in all, and is off again.
+
+| Attempt | What happened | Credit (available, held) |
+|---|---|---|
+| 1, forced failure | Generation switched off once the worker had taken the job: `GENERATION_OFF`, no PDF | 1,0 → 0,1 → 1,0 |
+| 2, unplanned failure | The test's own timer switched off too early: same result | 1,0 → 0,1 → 1,0 |
+| 3, success | Version 1.0, 8 pages, 284,831 bytes; 6.2 s from request to finished PDF | 1,0 → 0,1 → 0,0 |
+
+- One version, one used credit. The downloaded file equals the recorded SHA-256. Both failures told the customer that the credit was returned.
+- Uploads stayed quarantined (D4). A temporary preview route (`46c5151`, removed afterwards) let three sample files of this repository through, recognised by SHA-256 and scanned with ClamAV locally first; their scan record names `sample-fingerprint`.
+- The credit was added by SQL as database owner through the ledger and audit functions, without a platform administrator.
+- Finding: the supporting document index prints the source code `safety_assessor` instead of words. Not corrected.
+
+**Not done:** the export at the 49 MiB cap on Vercel; a failure inside Chromium, a time-out or an automatic retry on Vercel itself. The package is two major versions of Chromium behind the one `playwright-core` is built for; it worked in every run, and updates must be tested together. The Hobby plan was enough for the test. **D36, D9, S3-U5 and D55 stay open for the owner; D37 stays off.** The route is to be removed once D36 is decided.
 
 ## 7. Priorities before D37 can be switched on
 

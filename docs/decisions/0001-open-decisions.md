@@ -68,7 +68,7 @@ This is a status review only (`docs/reviews/milestone-6-assessment.md`). **No de
 | D31 | Live e-mail provider and final wording | Com, Priv, Owner | Open. Templates and test delivery only | Live payments, auth e-mails in hosted environments |
 | D33 | Claim categories (provisional list of 10) | Reg, Owner | Open | Launch |
 | D34 | Export package size limit (50 MiB provisional) | Tech, Com, Owner | Open. Export memory at the cap is not yet measured (recovery assessment PERF-L5) | Launch |
-| D36 | Vercel Chromium preview spike | Tech, Owner | Open. Preview test with invented data done 2027-01-01 ([results](../reviews/milestone-6-recovery-assessment.md#results-of-the-preview-test-1-january-2027)): works. The worker uses the package, one PDF at a time per instance. A real job, the export at the cap and the failure checks on Vercel itself remain | Hosted generation, D37 |
+| D36 | Vercel Chromium preview spike | Tech, Owner | Open. Preview test with invented data done 2027-01-01 ([results](../reviews/milestone-6-recovery-assessment.md#results-of-the-preview-test-1-january-2027)): works. The worker uses the package, one PDF at a time per instance. A real job made one PDF for one credit on London staging, and a forced switch-off returned the credit (2027-01-01). The export at the cap and failures inside the browser on Vercel itself remain | Hosted generation, D37 |
 | D37 | Switching final generation on | Owner | **Off** in every migration and in the local database | Launch |
 | D38 | Export package retention | Com, Priv, Owner | Open | Launch (storage cost) |
 | D39 | Accepted concentration syntax | — | **Approved and implemented (unchanged)** | — |
