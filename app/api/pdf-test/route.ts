@@ -15,6 +15,20 @@ import { stage3Fixtures } from '@/tests/fixtures/pif/stage3';
 export const maxDuration = 60;
 
 let runs = 0;
+
+/**
+ * One unpacking per instance. The package only checks whether the file exists, so a second request that
+ * arrives during the unpacking would start a half-written browser (ETXTBSY, found on the preview).
+ */
+let unpacking: Promise<string> | undefined;
+function browserPath() {
+  unpacking ??= import('@sparticuz/chromium').then(({ default: chromium }) => {
+    chromium.setGraphicsMode = false;
+    return chromium.executablePath();
+  });
+  unpacking.catch(() => (unpacking = undefined));
+  return unpacking;
+}
 const MB = 1024 * 1024;
 
 /** Memory of this process and the browser processes it started. Shared pages count more than once. */
@@ -72,9 +86,7 @@ export async function GET(request: Request) {
     memory_mb: Math.round(totalmem() / MB),
   };
   try {
-    const { default: chromium } = await import('@sparticuz/chromium');
-    chromium.setGraphicsMode = false;
-    const executablePath = await chromium.executablePath();
+    const executablePath = await browserPath();
     facts.unpack_ms = Math.round(performance.now() - started);
     const r = await renderPif(s.snapshot, s.meta, { executablePath });
     Object.assign(facts, { render_ms: r.durationMs, pages: r.pages, passes: r.passes, chromium: r.chromiumVersion });
