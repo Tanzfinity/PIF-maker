@@ -140,7 +140,9 @@ async function declareCpsr(page: Page) {
   await decl.getByLabel(/Safety assessor/).fill('Dr Imogen Vale (fictional)');
   await decl.getByRole('checkbox').check();
   await decl.getByRole('button', { name: 'Confirm declaration' }).click();
-  await expect(page.getByText(/Declared by you on/)).toBeVisible();
+  // Saved only when the form is gone: a withheld CPSR still shows its own "Declared by you on".
+  await expect(decl).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByText(/Declared by you on/).first()).toBeVisible();
 }
 const describeAs = (text: string) =>
   db.query(
