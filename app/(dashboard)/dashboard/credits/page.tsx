@@ -1,28 +1,33 @@
-import { Suspense } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { randomUUID } from 'node:crypto';
 import { CreditSummaryCard } from '@/components/dashboard/credit-summary';
 import { RefreshWhilePending } from '@/components/billing/refresh-while-pending';
 import { ActionForm } from '@/components/forms/action-form';
-import { Badge, Button, Card, PageTitle } from '@/components/ui/form';
-import { TabLinks } from '@/components/ui/tabs';
+import { formatDateTime, formatMoney } from '@/components/dashboard/format';
+import { Section } from '@/components/dashboard/section';
+import { ButtonLink } from '@/components/ui/button-link';
+import { Badge, Button, PageTitle, type BadgeTone } from '@/components/ui/form';
 import { Table, Td, Th } from '@/components/ui/table';
 import { hasRole } from '@/lib/auth/session';
 import { serviceClient } from '@/lib/database/service';
 import { userClient } from '@/lib/database/server';
 import { getCreditSummary } from '@/lib/credits';
+import { getT } from '@/lib/i18n/server';
 import { billingConfigured } from '@/lib/payments/checkout';
-import { formatGBP, loadPricing, planLabel, type PriceEntry, type ProductKey } from '@/lib/payments/pricing';
+import { loadPricing, planLabel, type PriceEntry, type ProductKey } from '@/lib/payments/pricing';
 import { selectedOrganisation } from '@/lib/pif/context';
 import { planChangesEnabled } from '@/lib/payments/plan-changes';
 import type { PlanRequestRow } from '@/lib/payments/plan-change-view';
 import { openBillingPortal, requestPlanChange, startCheckout, withdrawPlanChange } from '../_actions/billing';
 import { PlanChangeSection } from './plan-section';
 
-export const metadata: Metadata = { title: 'Billing & Credits' };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())('Billing & Credits') };
+}
 
 const LEDGER_LABELS: Record<string, string> = {
+  /* i18n */
   subscription_allocation: 'Monthly credits added',
   subscription_expiry: 'Unused monthly credits expired',
   purchase_allocation: 'Credits purchased',
@@ -38,22 +43,31 @@ const LEDGER_LABELS: Record<string, string> = {
 };
 
 const SOURCE_LABELS: Record<string, string> = {
+  /* i18n */
   subscription: 'Included',
   purchased: 'Purchased',
   signup: 'Free signup',
 };
 
-const PAYMENT_STATUS: Record<string, { label: string; tone: 'neutral' | 'info' | 'warning' | 'alert' }> = {
-  pending: { label: 'Pending', tone: 'warning' },
-  paid: { label: 'Paid', tone: 'info' },
-  failed: { label: 'Failed', tone: 'alert' },
-  refunded: { label: 'Refunded', tone: 'neutral' },
-  partially_refunded: { label: 'Partly refunded', tone: 'neutral' },
-  disputed: { label: 'Disputed', tone: 'alert' },
+const PAYMENT_LABELS: Record<string, string> = {
+  /* i18n */
+  pending: 'Pending',
+  paid: 'Paid',
+  failed: 'Failed',
+  refunded: 'Refunded',
+  partially_refunded: 'Partly refunded',
+  disputed: 'Disputed',
+};
+const PAYMENT_TONES: Record<string, BadgeTone> = {
+  pending: 'warning',
+  paid: 'info',
+  failed: 'alert',
+  disputed: 'alert',
 };
 
 // Display labels for the stored Stripe subscription status (no new states).
 const SUBSCRIPTION_STATUS: Record<string, string> = {
+  /* i18n */
   active: 'Active',
   trialing: 'Active',
   past_due: 'Payment failed',
@@ -62,19 +76,42 @@ const SUBSCRIPTION_STATUS: Record<string, string> = {
   paused: 'Paused',
 };
 
-const day = (iso: string | null | undefined) =>
-  iso
-    ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Europe/London' }).format(new Date(iso))
-    : '—';
+const NOTE = 'max-w-[90ch] rounded-lg px-4 py-3';
+// Tables sit on the canvas here, so the first column lines up with the headings.
+const OPEN_TABLE = '[&_td:first-child]:pl-0! [&_th:first-child]:pl-0!';
 
-const dateTime = (iso: string) =>
-  new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/London' }).format(
-    new Date(iso),
+/** One plan or credit pack: what it is, its price and (when it can be bought) the button. */
+function OfferRow({
+  testId,
+  name,
+  detail,
+  price,
+  children,
+}: {
+  testId: string;
+  name: string;
+  detail?: string;
+  price: string;
+  children?: ReactNode;
+}) {
+  return (
+    <li
+      data-testid={testId}
+      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line py-3.5"
+    >
+      <div className="min-w-0 flex-1 basis-40">
+        <p className="font-semibold text-plum-900">{name}</p>
+        {detail && <p className="text-muted">{detail}</p>}
+      </div>
+      <p className="font-semibold text-plum-900 tabular-nums">{price}</p>
+      {children}
+    </li>
   );
+}
 
 function BuyButton({ entry, organisationId, label }: { entry: PriceEntry; organisationId: string; label: string }) {
   return (
-    <ActionForm action={startCheckout} className="flex flex-col gap-2" testId={`buy-${entry.key}`}>
+    <ActionForm action={startCheckout} className="flex flex-col items-end gap-2" testId={`buy-${entry.key}`}>
       <input type="hidden" name="organisation_id" value={organisationId} />
       <input type="hidden" name="product_key" value={entry.key} />
       <input type="hidden" name="nonce" value={randomUUID()} />
@@ -85,22 +122,19 @@ function BuyButton({ entry, organisationId, label }: { entry: PriceEntry; organi
 
 export default async function CreditsPage({ searchParams }: PageProps<'/dashboard/credits'>) {
   const { checkout } = await searchParams;
-  const { selected } = await selectedOrganisation();
+  const [{ selected }, t] = await Promise.all([selectedOrganisation(), getT()]);
+  const money = (amountMinor: number) => formatMoney(t.locale, amountMinor);
   const prices = loadPricing();
 
   if (!selected) {
     return (
-      <div className="flex max-w-4xl flex-col gap-6">
-        <PageTitle>Billing &amp; Credits</PageTitle>
-        <Card>
-          <p className="text-sm">
-            You belong to more than one organisation.{' '}
-            <Link className="underline" href="/dashboard/organisation">
-              Choose the organisation you are working for
-            </Link>{' '}
-            first.
-          </p>
-        </Card>
+      <div className="flex flex-col items-start gap-6">
+        <PageTitle
+          description={t('You belong to more than one organisation. Choose the one you are working for first.')}
+        >
+          {t('Billing & Credits')}
+        </PageTitle>
+        <ButtonLink href="/dashboard/organisation">{t('Choose organisation')}</ButtonLink>
       </div>
     );
   }
@@ -155,12 +189,13 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
   offers.sort((a, b) => a.amountMinor - b.amountMinor);
   const plans = offers.filter((o) => o.entry.kind === 'subscription' && o.entry.interval === 'month');
   const packs = offers.filter((o) => o.entry.kind === 'credit_pack');
+  const creditPack = (credits: number) => t.n(credits, '{count} PIF credit', '{count} PIF credits');
   const describe = (key: string | undefined) => {
     const row = (products ?? []).find((p) => p.key === key);
-    if (!row) return 'Payment';
+    if (!row) return t('Payment');
     return row.kind === 'subscription'
-      ? `${planLabel(key)} subscription`
-      : `${row.credits} PIF credit${(row.credits as number) > 1 ? 's' : ''}`;
+      ? t('{plan} subscription', { plan: t(planLabel(key)) })
+      : creditPack(row.credits as number);
   };
   const subscribed = summary.subscription_status !== null;
   const currentKey = current ? productNames.get(current.credit_product_id as string) : undefined;
@@ -183,280 +218,262 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
     planRequests = (data ?? []) as PlanRequestRow[];
   }
 
+  const status = summary.subscription_status ?? '';
+  const buyable = (o: Offer) => configured && canBuy && Boolean(o.entry.stripePriceId);
+
   return (
-    <div className="flex max-w-5xl flex-col gap-6">
-      <PageTitle description="Manage your subscription, credits and billing history. Included monthly credits are used first, then purchased credits. Downloads of existing PIFs are always free.">
-        Billing &amp; Credits
-      </PageTitle>
-      <TabLinks
-        label="Sections on this page"
-        items={[
-          { label: 'Plan & usage', href: '#plan' },
-          { label: 'Payment history', href: '#payments' },
-          { label: 'Credit history', href: '#credit-history' },
-        ]}
-      />
+    <div className="flex flex-col gap-10">
+      <div className="flex flex-col gap-5">
+        <PageTitle
+          description={t(
+            'Included monthly credits are used first, then purchased credits. Preparing a PIF and downloading existing PIFs never cost a credit.',
+          )}
+        >
+          {t('Billing & Credits')}
+        </PageTitle>
 
-      {configured ? (
-        <p
-          role="note"
-          data-testid="test-mode"
-          className="rounded-md border border-amber-700/30 bg-amber-50 px-3 py-2 text-sm text-amber-900"
-        >
-          Test mode: payments use Stripe&rsquo;s test environment. No real card is charged.
-        </p>
-      ) : (
-        <p
-          role="note"
-          data-testid="billing-unavailable"
-          className="rounded-md border border-line bg-canvas px-3 py-2 text-sm text-muted"
-        >
-          Payments are not available yet. Your records and documents are not affected.
-        </p>
-      )}
-
-      {checkout === 'success' && (
-        <p
-          role="status"
-          data-testid="checkout-success"
-          className="rounded-md border border-sage bg-plum-50 px-3 py-2 text-sm"
-        >
-          Thank you. Your balance updates here as soon as Stripe confirms the payment, usually within a few seconds.
-          <RefreshWhilePending />
-        </p>
-      )}
-      {checkout === 'cancelled' && (
-        <p
-          role="status"
-          data-testid="checkout-cancelled"
-          className="rounded-md border border-line bg-canvas px-3 py-2 text-sm"
-        >
-          Checkout cancelled. Nothing has been charged.
-        </p>
-      )}
-
-      <div id="plan" className="grid scroll-mt-6 gap-6 lg:grid-cols-2">
-        <Card
-          title="Current plan"
-          actions={
-            subscribed ? (
-              <Badge
-                tone={
-                  summary.subscription_status === 'past_due'
-                    ? 'alert'
-                    : summary.cancel_at_period_end
-                      ? 'warning'
-                      : 'info'
-                }
-              >
-                {summary.cancel_at_period_end
-                  ? 'Ends at period end'
-                  : (SUBSCRIPTION_STATUS[summary.subscription_status ?? ''] ??
-                    String(summary.subscription_status).replaceAll('_', ' '))}
-              </Badge>
-            ) : (
-              <Badge>No subscription</Badge>
-            )
-          }
-        >
-          <p className="font-semibold tracking-tight text-2xl text-plum-900">
-            {subscribed ? `${planLabel(currentKey)} plan` : 'Free account'}
+        {configured ? (
+          <p role="note" data-testid="test-mode" className={`${NOTE} bg-amber-100 text-amber-900`}>
+            {t(
+              'Test stage: payments use Stripe’s test environment. No real card is charged, and prices may change before launch.',
+            )}
           </p>
-          <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
-            <div>
-              <dt className="text-xs text-muted">Included credits each month</dt>
-              <dd className="mt-0.5">{subscribed && current ? (current.credits_per_period as number) : 0}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted">{summary.cancel_at_period_end ? 'Ends on' : 'Renews on'}</dt>
-              <dd className="mt-0.5">
-                {subscribed
-                  ? day(summary.cancel_at_period_end ? summary.subscription_period_end : summary.next_billing_date)
-                  : '—'}
-              </dd>
-            </div>
-          </dl>
-        </Card>
-        <Card title="Credits">
-          <Suspense fallback={<div className="h-24" />}>
-            <CreditSummaryCard organisationId={orgId} bare />
-          </Suspense>
-        </Card>
+        ) : (
+          <p role="note" data-testid="billing-unavailable" className={`${NOTE} bg-amber-100 text-amber-900`}>
+            {t(
+              'Payments are not available yet, so nothing can be bought here. The prices below are for the test stage and may change before launch.',
+            )}
+          </p>
+        )}
+        {checkout === 'success' && (
+          <p role="status" data-testid="checkout-success" className={`${NOTE} bg-sage-100`}>
+            {t(
+              'Thank you. Your balance updates here as soon as Stripe confirms the payment, usually within a few seconds.',
+            )}
+            <RefreshWhilePending />
+          </p>
+        )}
+        {checkout === 'cancelled' && (
+          <p role="status" data-testid="checkout-cancelled" className={`${NOTE} bg-lavender-100`}>
+            {t('Checkout cancelled. Nothing has been charged.')}
+          </p>
+        )}
       </div>
 
-      <Card
-        title={subscribed ? 'Subscription' : 'Subscription plans'}
-        actions={
-          configured && canBuy && subscribed ? (
-            <ActionForm action={openBillingPortal} className="flex flex-col gap-2" testId="portal">
-              <input type="hidden" name="organisation_id" value={orgId} />
-              <Button variant="secondary">Manage subscription</Button>
-            </ActionForm>
-          ) : null
-        }
-      >
-        {subscribed ? (
-          <p className="text-sm" data-testid="subscription-state">
-            {planLabel(currentKey)} plan
-            {current ? ` (${current.credits_per_period as number} PIF credits each month)` : ''},{' '}
-            {summary.cancel_at_period_end
-              ? 'cancelled: it ends at the end of the current period'
-              : 'renews automatically'}
-            .
-            {summary.subscription_status === 'past_due' &&
-              ' The last payment failed: update your card under “Manage subscription”. No new monthly credits are added until it is paid.'}
-          </p>
-        ) : null}
-        {subscribed && planChangesOn ? (
-          <PlanChangeSection
-            organisationId={orgId}
-            currentKey={currentKey}
-            currentPeriodEnd={(current?.current_period_end as string | null) ?? null}
-            status={summary.subscription_status}
-            cancelAtPeriodEnd={summary.cancel_at_period_end === true}
-            requests={planRequests}
-            productKeys={productNames}
-            options={plans.map((p) => ({ key: p.key, credits: p.credits, amountMinor: p.amountMinor }))}
-            requestAction={requestPlanChange}
-            withdrawAction={withdrawPlanChange}
-          />
-        ) : null}
-        {subscribed ? null : (
-          <div className="flex flex-col gap-4">
-            <p className="text-sm text-muted">
-              Every plan has the same features. Plans differ only in the number of PIF credits added each month. Unused
-              monthly credits expire at the end of each month. Plans renew monthly until you cancel; cancelling takes
-              effect at the end of the paid period. Annual billing is not offered.
-            </p>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <div className="flex flex-col gap-2 rounded-md border border-line p-4" data-testid="plan-free">
-                <p className="font-medium">Free · {formatGBP(0)}</p>
-                <p className="text-sm text-muted">
-                  No subscription and no monthly credits. Buy credit packs whenever you need them. New verified accounts
-                  receive 3 one-time signup credits, valid for 12 months, when the signup offer is active; any you have
-                  are shown in your balance above.
-                </p>
-              </div>
-              {plans.map((p) => (
-                <div
-                  key={p.key}
-                  className="flex flex-col gap-2 rounded-md border border-line p-4"
-                  data-testid={`plan-${p.key}`}
-                >
-                  <p className="font-medium">
-                    {planLabel(p.key)} · {formatGBP(p.amountMinor)}/month
+      <Section title={t('Your balance')} className="rounded-2xl bg-lavender-100 p-6">
+        <Suspense fallback={<div className="h-16" />}>
+          <CreditSummaryCard organisationId={orgId} bare />
+        </Suspense>
+      </Section>
+
+      <div className="grid gap-x-14 gap-y-10 xl:grid-cols-2">
+        <Section
+          id="plan"
+          title={subscribed ? t('{plan} plan', { plan: t(planLabel(currentKey)) }) : t('Plans')}
+          actions={
+            subscribed && (
+              <Badge tone={status === 'past_due' ? 'alert' : summary.cancel_at_period_end ? 'warning' : 'info'}>
+                {summary.cancel_at_period_end
+                  ? t('Ends at period end')
+                  : t(SUBSCRIPTION_STATUS[status] ?? status.replaceAll('_', ' '))}
+              </Badge>
+            )
+          }
+          description={
+            subscribed
+              ? undefined
+              : t(
+                  'Every plan has the same features. Plans differ only in the number of PIF credits added each month. Unused monthly credits expire at the end of each month. Plans renew monthly until you cancel, and then end with the paid period. Annual billing is not offered.',
+                )
+          }
+        >
+          {subscribed ? (
+            <div className="flex flex-col gap-5">
+              <div className="flex max-w-[70ch] flex-col gap-2" data-testid="subscription-state">
+                {current && (
+                  <p>
+                    {t.n(
+                      current.credits_per_period as number,
+                      '{count} PIF credit is added each month.',
+                      '{count} PIF credits are added each month.',
+                    )}
                   </p>
-                  <p className="text-sm text-muted">{p.credits} PIF credits every month.</p>
-                  {configured && canBuy && p.entry.stripePriceId && (
-                    <BuyButton entry={p.entry} organisationId={orgId} label={`Subscribe to ${planLabel(p.key)}`} />
-                  )}
-                </div>
-              ))}
-            </div>
-            {plans.length === 0 && (
-              <p className="text-sm text-muted" data-testid="no-plans-offered">
-                No subscription plans are available to buy at the moment.
-              </p>
-            )}
-          </div>
-        )}
-      </Card>
-
-      <Card title="Buy PIF credits">
-        <p className="mb-4 text-sm text-muted">
-          No subscription needed. One credit generates one new major version of a final PIF. Purchased credits do not
-          expire while your account is active and stay yours if a subscription ends.
-        </p>
-        {packs.length === 0 && (
-          <p className="text-sm text-muted" data-testid="no-packs-offered">
-            No credit packs are available to buy at the moment.
-          </p>
-        )}
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {packs.map((p) => (
-            <li key={p.key} className="flex items-center justify-between gap-4 rounded-md border border-line p-3">
-              <span>
-                {p.credits} PIF credit{p.credits > 1 ? 's' : ''} ·{' '}
-                <span className="font-medium">{formatGBP(p.amountMinor)}</span>
-              </span>
-              {configured && canBuy && p.entry.stripePriceId && (
-                <BuyButton entry={p.entry} organisationId={orgId} label="Buy" />
+                )}
+                <p>
+                  {summary.cancel_at_period_end
+                    ? t('The subscription is cancelled and ends at the end of the current period.')
+                    : t('The subscription renews automatically.')}
+                </p>
+                {status === 'past_due' && (
+                  <p className="text-red-800">
+                    {t(
+                      'The last payment failed: update your card under “Manage subscription”. No new monthly credits are added until it is paid.',
+                    )}
+                  </p>
+                )}
+              </div>
+              {configured && canBuy && (
+                <ActionForm action={openBillingPortal} className="flex flex-col items-start gap-2" testId="portal">
+                  <input type="hidden" name="organisation_id" value={orgId} />
+                  <Button variant="secondary">{t('Manage subscription')}</Button>
+                </ActionForm>
               )}
-            </li>
-          ))}
-        </ul>
-        {!canBuy && <p className="mt-3 text-xs text-muted">Only owners and administrators can buy credits.</p>}
-      </Card>
-
-      <Card title="Payment history" id="payments" className="scroll-mt-6">
-        {canBuy ? (
-          (payments ?? []).length === 0 ? (
-            <p className="text-sm text-muted">No payments yet.</p>
+              {subscribed && planChangesOn ? (
+                <PlanChangeSection
+                  organisationId={orgId}
+                  currentKey={currentKey}
+                  currentPeriodEnd={(current?.current_period_end as string | null) ?? null}
+                  status={summary.subscription_status}
+                  cancelAtPeriodEnd={summary.cancel_at_period_end === true}
+                  requests={planRequests}
+                  productKeys={productNames}
+                  options={plans.map((p) => ({ key: p.key, credits: p.credits, amountMinor: p.amountMinor }))}
+                  requestAction={requestPlanChange}
+                  withdrawAction={withdrawPlanChange}
+                />
+              ) : null}
+            </div>
           ) : (
-            <Table data-testid="payments" label="Payment history">
+            <>
+              <ul className="border-t border-line-strong">
+                <OfferRow
+                  testId="plan-free"
+                  name={t('Free account')}
+                  detail={t('No credits are included. Buy credit packs when you need them.')}
+                  price={money(0)}
+                />
+                {plans.map((p) => (
+                  <OfferRow
+                    key={p.key}
+                    testId={`plan-${p.key}`}
+                    name={t(planLabel(p.key))}
+                    detail={t('{count} PIF credits every month', { count: p.credits })}
+                    price={t('{price} a month', { price: money(p.amountMinor) })}
+                  >
+                    {buyable(p) && (
+                      <BuyButton
+                        entry={p.entry}
+                        organisationId={orgId}
+                        label={t('Subscribe to {plan}', { plan: t(planLabel(p.key)) })}
+                      />
+                    )}
+                  </OfferRow>
+                ))}
+              </ul>
+              {plans.length === 0 && (
+                <p className="mt-4 text-muted" data-testid="no-plans-offered">
+                  {t('No subscription plans are available to buy at the moment.')}
+                </p>
+              )}
+            </>
+          )}
+        </Section>
+
+        <Section
+          id="packs"
+          title={t('Buy credits')}
+          description={t(
+            'No subscription needed. One credit generates one new major version of a final PIF. Purchased credits do not expire while your account is active and stay yours if a subscription ends.',
+          )}
+        >
+          {packs.length === 0 ? (
+            <p className="text-muted" data-testid="no-packs-offered">
+              {t('No credit packs are available to buy at the moment.')}
+            </p>
+          ) : (
+            <ul className="border-t border-line-strong" data-testid="credit-packs">
+              {packs.map((p) => (
+                <OfferRow
+                  key={p.key}
+                  testId={`pack-${p.key}`}
+                  name={creditPack(p.credits)}
+                  price={money(p.amountMinor)}
+                >
+                  {buyable(p) && <BuyButton entry={p.entry} organisationId={orgId} label={t('Buy')} />}
+                </OfferRow>
+              ))}
+            </ul>
+          )}
+          {!canBuy && <p className="mt-4 text-sm text-muted">{t('Only owners and administrators can buy credits.')}</p>}
+        </Section>
+
+        <Section title={t('Payments')} id="payments">
+          {!canBuy ? (
+            <p className="text-muted">{t('Only owners and administrators can see payments.')}</p>
+          ) : (payments ?? []).length === 0 ? (
+            <p className="text-muted">{t('No payments yet.')}</p>
+          ) : (
+            <Table flush className={OPEN_TABLE} data-testid="payments" label={t('Payments')}>
               <thead>
                 <tr>
-                  <Th>Date</Th>
-                  <Th>Item</Th>
-                  <Th>Amount</Th>
-                  <Th>Status</Th>
+                  <Th>{t('Item')}</Th>
+                  <Th>{t('Amount')}</Th>
+                  <Th>{t('Status')}</Th>
                 </tr>
               </thead>
               <tbody>
-                {(payments ?? []).map((p) => {
-                  const st = PAYMENT_STATUS[p.status as string] ?? {
-                    label: p.status as string,
-                    tone: 'neutral' as const,
-                  };
-                  return (
-                    <tr key={p.id as string}>
-                      <Td className="whitespace-nowrap">{dateTime((p.paid_at ?? p.created_at) as string)}</Td>
-                      <Td>{describe(productNames.get(p.credit_product_id as string))}</Td>
-                      <Td className="whitespace-nowrap">
-                        {formatGBP(p.amount_total_minor as number)}
-                        {(p.amount_refunded_minor as number) > 0 &&
-                          ` (${formatGBP(p.amount_refunded_minor as number)} refunded)`}
-                      </Td>
-                      <Td>
-                        <Badge tone={st.tone}>{st.label}</Badge>
-                      </Td>
-                    </tr>
-                  );
-                })}
+                {(payments ?? []).map((p) => (
+                  <tr key={p.id as string}>
+                    <Td>
+                      <span className="block font-semibold text-plum-900">
+                        {describe(productNames.get(p.credit_product_id as string))}
+                      </span>
+                      <span className="text-muted">
+                        {formatDateTime(t.locale, (p.paid_at ?? p.created_at) as string)}
+                      </span>
+                    </Td>
+                    <Td>
+                      {money(p.amount_total_minor as number)}
+                      {(p.amount_refunded_minor as number) > 0 && (
+                        <span className="block text-muted">
+                          {t('{amount} refunded', { amount: money(p.amount_refunded_minor as number) })}
+                        </span>
+                      )}
+                    </Td>
+                    <Td>
+                      <Badge tone={PAYMENT_TONES[p.status as string]}>
+                        {t(PAYMENT_LABELS[p.status as string] ?? (p.status as string))}
+                      </Badge>
+                    </Td>
+                  </tr>
+                ))}
               </tbody>
             </Table>
-          )
-        ) : (
-          <p className="text-sm text-muted">Only owners and administrators can see payments.</p>
-        )}
-      </Card>
+          )}
+        </Section>
 
-      <Card title="Credit history" id="credit-history" className="scroll-mt-6">
-        {(ledger ?? []).length === 0 ? (
-          <p className="text-sm text-muted">No credit activity yet.</p>
-        ) : (
-          <Table data-testid="ledger" label="Credit history">
-            <thead>
-              <tr>
-                <Th>Date</Th>
-                <Th>Activity</Th>
-                <Th>Credits</Th>
-                <Th>Type</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {(ledger ?? []).map((t) => (
-                <tr key={t.id as string}>
-                  <Td className="whitespace-nowrap">{dateTime(t.created_at as string)}</Td>
-                  <Td>{LEDGER_LABELS[t.type as string] ?? (t.type as string)}</Td>
-                  <Td className="tabular-nums">{(t.quantity as number) > 0 ? `+${t.quantity}` : String(t.quantity)}</Td>
-                  <Td className="text-muted">{SOURCE_LABELS[t.source as string] ?? 'Purchased'}</Td>
+        <Section title={t('Credit movements')} id="credit-history">
+          {(ledger ?? []).length === 0 ? (
+            <p className="text-muted">{t('No credit activity yet.')}</p>
+          ) : (
+            <Table flush className={OPEN_TABLE} data-testid="ledger" label={t('Credit movements')}>
+              <thead>
+                <tr>
+                  <Th>{t('Activity')}</Th>
+                  <Th>{t('Type')}</Th>
+                  <Th className="text-right">{t('Credits')}</Th>
                 </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-      </Card>
+              </thead>
+              <tbody>
+                {(ledger ?? []).map((row) => (
+                  <tr key={row.id as string}>
+                    <Td>
+                      <span className="block font-semibold text-plum-900">
+                        {t(LEDGER_LABELS[row.type as string] ?? (row.type as string))}
+                      </span>
+                      <span className="text-muted">{formatDateTime(t.locale, row.created_at as string)}</span>
+                    </Td>
+                    <Td className="text-muted">{t(SOURCE_LABELS[row.source as string] ?? 'Purchased')}</Td>
+                    <Td className="text-right tabular-nums">
+                      {(row.quantity as number) > 0 ? `+${row.quantity}` : String(row.quantity)}
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </Section>
+      </div>
     </div>
   );
 }

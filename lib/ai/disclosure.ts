@@ -3,7 +3,7 @@
  * consent can be shown and withdrawn. No new consent is requested or accepted. A future AI feature
  * needs its own notice; these consents never carry over to it.
  */
-export const AI_SCOPE_TITLES = {
+export const AI_SCOPE_TITLES = /* i18n */ {
   general_documents: 'General supporting document processing',
   formulation_data: 'Confidential formulation data processing',
 } as const;

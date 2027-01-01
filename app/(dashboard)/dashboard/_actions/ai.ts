@@ -5,13 +5,16 @@
  * runs an AI task or accepts a stored suggestion (see "Conditions for any future AI feature" there).
  */
 import type { ActionState } from '@/components/forms/action-form';
+import { translated } from '@/components/pif/messages';
 import { serviceClient } from '@/lib/database/service';
 import { DocumentError } from '@/lib/documents/errors';
+import { getT } from '@/lib/i18n/server';
 import { check, runAction, str } from '@/lib/pif/action';
 import { aiActor } from '@/lib/pif/context';
 
 export async function withdrawAiConsent(_: ActionState, form: FormData): Promise<ActionState> {
-  return runAction(async () => {
+  const t = await getT();
+  const res = await runAction(async () => {
     const scope = str(form, 'scope');
     if (scope !== 'general_documents' && scope !== 'formulation_data') throw new DocumentError('INVALID_INPUT');
     const { user, organisationId } = await aiActor(str(form, 'organisation_id'), 'admin');
@@ -21,6 +24,7 @@ export async function withdrawAiConsent(_: ActionState, form: FormData): Promise
       p_scope: scope,
     });
     if (r.error) check(r);
-    return 'Withdrawn.';
+    return t('Withdrawn.');
   });
+  return translated(t, res);
 }

@@ -4,10 +4,12 @@ import { refresh } from 'next/cache';
 import { z } from 'zod';
 import type { ActionState } from '@/components/forms/action-form';
 import { serverEnv } from '@/lib/config';
+import { translated } from '@/components/pif/messages';
 import { userClient } from '@/lib/database/server';
 import { serviceClient } from '@/lib/database/service';
 import { DocumentError, toDocumentError, userMessage } from '@/lib/documents/errors';
 import { finishUpload, startUpload, verifiedDownloadUrl } from '@/lib/documents/service';
+import { getT } from '@/lib/i18n/server';
 import { dispatchWorker } from '@/lib/jobs/dispatch';
 import { actingAs } from '@/lib/pif/context';
 import { check, runAction } from '@/lib/pif/action';
@@ -21,6 +23,9 @@ const KINDS = Object.values(STEP_DOCUMENTS)
   .flat()
   .map((d) => d.kind) as [string, ...string[]];
 const SOURCES = ['safety_assessor', 'manufacturer', 'supplier', 'laboratory', 'customer', 'other'] as const;
+
+/** runAction with its refusals in the language of the page. */
+const run = async (fn: () => Promise<string | void>) => translated(await getT(), await runAction(fn));
 
 async function rateLimit(key: string, max: number) {
   const ok = check(await serviceClient().rpc('consume_rate_limit', { p_key: key, p_window_seconds: 3600, p_max: max }));
@@ -106,7 +111,7 @@ export async function completeUpload(documentId: string): Promise<{ ok: boolean;
 
 export async function downloadDocument(_: ActionState, form: FormData): Promise<ActionState> {
   let url = '';
-  const res = await runAction(async () => {
+  const res = await run(async () => {
     const { organisationId, user } = await actingAs('viewer');
     const id = z.uuid().safeParse(form.get('document_id'));
     if (!id.success) throw new DocumentError('INVALID_INPUT');
@@ -123,7 +128,7 @@ export async function downloadDocument(_: ActionState, form: FormData): Promise<
  * history. Offered for D44 / S3-U4 corrections of text saved before the input check.
  */
 export async function correctDocumentSource(_: ActionState, form: FormData): Promise<ActionState> {
-  return runAction(async () => {
+  return run(async () => {
     const { organisationId } = await actingAs('editor');
     const r = z
       .object({
@@ -154,12 +159,12 @@ export async function correctDocumentSource(_: ActionState, form: FormData): Pro
         .select('id')
         .single(),
     );
-    return 'Source details saved.';
+    return (await getT())('Source details saved.');
   });
 }
 
 export async function declareCpsr(_: ActionState, form: FormData): Promise<ActionState> {
-  return runAction(async () => {
+  return run(async () => {
     const { organisationId, user } = await actingAs('editor');
     const r = z
       .object({
@@ -181,12 +186,12 @@ export async function declareCpsr(_: ActionState, form: FormData): Promise<Actio
     });
     if (error) throw toDocumentError(error.message);
     await recomputeCompleteness(db, organisationId, r.data.record_id);
-    return 'Declaration recorded.';
+    return (await getT())('Declaration recorded.');
   });
 }
 
 export async function requestDocumentDeletion(_: ActionState, form: FormData): Promise<ActionState> {
-  return runAction(async () => {
+  return run(async () => {
     const { organisationId, user } = await actingAs('editor');
     const r = z
       .object({ document_id: z.uuid(), record_id: z.uuid(), reason: z.string().trim().min(3).max(500) })
@@ -201,12 +206,14 @@ export async function requestDocumentDeletion(_: ActionState, form: FormData): P
     });
     if (error) throw toDocumentError(error.message);
     await recomputeCompleteness(db, organisationId, r.data.record_id);
-    return 'Deletion requested. The file no longer counts towards this PIF. It is kept until the retention policy has been decided.';
+    return (await getT())(
+      'Deletion requested. The file no longer counts towards this PIF. It is kept until the retention policy has been decided.',
+    );
   });
 }
 
 export async function cancelDocumentDeletion(_: ActionState, form: FormData): Promise<ActionState> {
-  return runAction(async () => {
+  return run(async () => {
     const { organisationId, user } = await actingAs('editor');
     const r = z.object({ document_id: z.uuid(), record_id: z.uuid() }).safeParse(Object.fromEntries(form));
     if (!r.success) throw new DocumentError('INVALID_INPUT');
@@ -218,7 +225,7 @@ export async function cancelDocumentDeletion(_: ActionState, form: FormData): Pr
     });
     if (error) throw toDocumentError(error.message);
     await recomputeCompleteness(db, organisationId, r.data.record_id);
-    return 'Deletion request cancelled.';
+    return (await getT())('Deletion request cancelled.');
   });
 }
 

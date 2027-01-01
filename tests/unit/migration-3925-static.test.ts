@@ -18,17 +18,19 @@ const code = (s: string) =>
 const files = readdirSync(DIR).sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
 const at = files.indexOf(`${NAME}.sql`);
 const M3930 = '20261225003930_generation_charging.sql';
+/** Later migrations, which the protocol does not cover. */
+const LATER = ['20270101003970_invitation_session_wrappers.sql'];
 const FROM_PUBLIC_TABLES = `public.${CLOSED.join(', public.')}, public.${EXPORTS}`;
 
 describe('migration 3925 (static)', () => {
-  it('stands between the full 3920 and 3930 filenames; the 44 before it end at 3920 and 3930 is last', () => {
-    expect(files.slice(at - 1)).toEqual(['20261223003920_job_recovery_isolation.sql', `${NAME}.sql`, M3930]);
+  it('stands between the full 3920 and 3930 filenames; the 44 before it end at 3920 and only the known later ones follow', () => {
+    expect(files.slice(at - 1)).toEqual(['20261223003920_job_recovery_isolation.sql', `${NAME}.sql`, M3930, ...LATER]);
     expect(at).toBe(44);
     for (const f of files) expect(f).toMatch(/^\d{14}_[a-z0-9_]+\.sql$/);
     expect(new Set(files.map((f) => f.slice(0, 14))).size).toBe(files.length);
   });
 
-  it('every other migration has the checksum recorded in the performance protocol', () => {
+  it('every other migration up to 3930 has the checksum recorded in the performance protocol', () => {
     const recorded = new Map(
       [
         ...readFileSync('docs/reviews/wp3-performance-protocol-2.md', 'utf8').matchAll(
@@ -38,7 +40,7 @@ describe('migration 3925 (static)', () => {
     );
     expect(recorded.size).toBe(45);
     const sums = files
-      .filter((f) => f !== `${NAME}.sql`)
+      .filter((f) => f !== `${NAME}.sql` && !LATER.includes(f))
       .map((f) => [
         f,
         createHash('sha256')

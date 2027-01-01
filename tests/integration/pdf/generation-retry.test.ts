@@ -47,6 +47,8 @@ type Jar = Map<string, string>;
 const ctx = vi.hoisted(() => ({ als: null as null | import('node:async_hooks').AsyncLocalStorage<unknown> }));
 ctx.als = new AsyncLocalStorage<Jar>();
 vi.mock('next/headers', () => ({
+  // No language asked for: the pages are in English.
+  headers: async () => new Headers(),
   cookies: async () => {
     const jar = ctx.als?.getStore() as Jar | undefined;
     if (!jar) throw new Error('test: cookies() called outside a simulated request');

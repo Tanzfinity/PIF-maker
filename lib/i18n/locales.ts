@@ -35,5 +35,13 @@ export const COUNTRY_COOKIE = 'pif_country';
 
 export const isLocale = (v: unknown): v is Locale => LOCALES.includes(v as Locale);
 
-/** Intl locale for dates and numbers; British English stays the default format. */
-export const intlLocale = (l: Locale) => (l === 'en' ? 'en-GB' : l);
+/** The page's lang attribute; the English text is British English. */
+export const htmlLang = (l: Locale) => (l === 'en' ? 'en-GB' : l);
+
+/**
+ * Intl locale for dates and numbers. Chromium has no Irish or Maltese formats and would use the
+ * browser's own language instead, so these two name an English fallback with the same number format.
+ * Written dates can then differ between server and browser: format those in server components.
+ */
+export const intlLocale = (l: Locale): string | string[] =>
+  l === 'ga' ? ['ga', 'en-GB'] : l === 'mt' ? ['mt', 'en-GB'] : htmlLang(l);

@@ -35,7 +35,7 @@ export function toBillingError(message: string | undefined): BillingError {
   return new BillingError(code ?? 'UNEXPECTED');
 }
 
-export const BILLING_ERROR_MESSAGES: Record<BillingErrorCode, string> = {
+export const BILLING_ERROR_MESSAGES: Record<BillingErrorCode, string> = /* i18n */ {
   BILLING_UNAVAILABLE: 'Payments are not available at the moment. Nothing has been charged.',
   PRODUCT_UNAVAILABLE: 'This option is not available at the moment. Nothing has been charged.',
   PRICING_MISMATCH: 'This option is not available because its price could not be confirmed. Nothing has been charged.',

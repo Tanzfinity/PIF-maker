@@ -1,62 +1,77 @@
 import Link from 'next/link';
+import { ChevronDownIcon } from '@/components/ui/icons';
+import type { Translate } from '@/lib/i18n/translate';
 import { STEPS } from '@/lib/pif/steps';
-import { CheckCircleIcon, CircleIcon } from '@/components/ui/icons';
 import { stepComplete, type StepProgress } from './step-progress';
 
-/**
- * The seven wizard steps (references R6, R2.4). From the lg breakpoint a vertical list with a tick
- * or an empty circle; below it a horizontal strip that scrolls sideways. The icons are decorative:
- * the visible "done/required" count and the screen-reader text carry the same information.
- */
-export function WizardNav({
-  recordId,
-  current,
-  progress,
-  supplied = false,
-}: {
+type Props = {
+  t: Translate;
   recordId: string;
   current: number;
   progress: StepProgress;
-  /** The completeness checker's `supplied` result; step 7 (Review) is ticked only when it is true. */
+  /** The completeness checker's `supplied` result; step 7 (Review) is complete only when it is true. */
   supplied?: boolean;
-}) {
+};
+
+/** One step: its name and how many of its required items are present. The bar colour only repeats the text. */
+function StepItem({ t, recordId, current, progress, supplied, step }: Props & { step: (typeof STEPS)[number] }) {
+  const p = progress[step.step];
+  const complete = stepComplete(step.step, progress, supplied);
+  const active = step.step === current;
+  const bar = active ? 'border-plum-700' : complete ? 'border-sage' : 'border-line';
   return (
-    <nav aria-label="PIF steps" className="relative -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0 lg:overflow-visible">
-      <ol className="flex min-w-max gap-2 text-sm lg:min-w-0 lg:flex-col lg:gap-0.5">
-        {STEPS.map((s) => {
-          const p = progress[s.step];
-          const complete = stepComplete(s.step, progress, supplied);
-          const active = s.step === current;
-          return (
-            <li key={s.step}>
-              <Link
-                href={`/dashboard/pifs/${recordId}/${s.step}`}
-                aria-current={active ? 'step' : undefined}
-                className={`flex items-center gap-2.5 rounded-md border px-3 py-2 transition-colors lg:border-transparent ${
-                  active
-                    ? 'border-plum-700 bg-plum-50 font-medium text-plum-900'
-                    : 'border-line bg-surface text-ink hover:bg-plum-50 lg:bg-transparent'
-                }`}
-              >
-                <span className="min-w-0 flex-1 whitespace-nowrap lg:whitespace-normal">
-                  {s.step}. {s.title}
-                </span>
-                {p && (
-                  <span className={`text-xs ${complete ? 'text-sage-800' : 'text-muted'}`}>
-                    {p.done}/{p.required}
-                  </span>
-                )}
-                {complete ? (
-                  <CheckCircleIcon className="h-4 w-4 shrink-0" />
-                ) : (
-                  <CircleIcon className="h-4 w-4 shrink-0" />
-                )}
-                <span className="sr-only">{complete ? '(complete)' : '(not complete)'}</span>
-              </Link>
-            </li>
-          );
-        })}
+    <Link
+      href={`/dashboard/pifs/${recordId}/${step.step}`}
+      aria-current={active ? 'step' : undefined}
+      className={`flex h-full items-baseline justify-between gap-3 border-l-4 py-2 pr-2 pl-3 text-sm wrap-anywhere transition-colors hover:text-plum-700 md:flex-col md:justify-start md:gap-0.5 md:border-t-4 md:border-l-0 md:px-0 md:pt-2.5 md:pb-0 ${bar} ${
+        active ? 'font-semibold text-plum-900' : 'text-muted'
+      }`}
+    >
+      <span>
+        {step.step}. {t(step.short)}
+      </span>
+      {p && (
+        <span className="text-[0.8125rem] font-normal">
+          {t('{done} of {required}', { done: p.done, required: p.required })}
+        </span>
+      )}
+      <span className="sr-only">{complete ? t('(complete)') : t('(not complete)')}</span>
+    </Link>
+  );
+}
+
+/**
+ * The seven steps and the only progress display of a PIF: a row from the md breakpoint; on phones one
+ * line with the current step that opens the full list.
+ */
+export function WizardNav(props: Props) {
+  const { t, current } = props;
+  return (
+    <nav aria-label={t('PIF steps')}>
+      <ol className="hidden gap-2 md:flex">
+        {STEPS.map((s) => (
+          <li key={s.step} className="min-w-0 flex-auto xl:flex-1">
+            <StepItem {...props} step={s} />
+          </li>
+        ))}
       </ol>
+      <details key={current} className="group rounded-lg border border-line-strong bg-surface md:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-semibold text-plum-900 [&::-webkit-details-marker]:hidden">
+          {t('Step {step} of {total}: {title}', {
+            step: current,
+            total: STEPS.length,
+            title: t(STEPS[current - 1].short),
+          })}
+          <ChevronDownIcon className="h-5 w-5 shrink-0 transition-transform group-open:rotate-180" />
+        </summary>
+        <ol className="flex flex-col gap-1 border-t border-line p-3">
+          {STEPS.map((s) => (
+            <li key={s.step}>
+              <StepItem {...props} step={s} />
+            </li>
+          ))}
+        </ol>
+      </details>
     </nav>
   );
 }

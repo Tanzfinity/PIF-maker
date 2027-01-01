@@ -2,7 +2,7 @@
  * Milestone 6 Stage 1 — authentication and application security, end to end against the
  * production build, local Supabase and the local Mailpit mailbox. Synthetic accounts only.
  */
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { Pool } from 'pg';
 import { followLink, linkFromMail, registerAccount, signInAs } from './support/auth';
@@ -427,7 +427,6 @@ test.describe('organisations and invitations', () => {
     const strangerEmail = newEmail('stranger');
     const ownerPage = await (await browser.newContext()).newPage();
     await registerAccount(ownerPage, { email: ownerEmail, password: PASSWORD, business: 'E2E Inviter' });
-    const owner = await orgOf(ownerEmail);
     await ownerPage.goto('/dashboard/products');
     await ownerPage.getByLabel('Product name').fill('Inviter Secret Balm');
     await ownerPage.getByRole('button', { name: 'Add product' }).click();
@@ -440,25 +439,28 @@ test.describe('organisations and invitations', () => {
     const strangerPage = await (await browser.newContext()).newPage();
     await registerAccount(strangerPage, { email: strangerEmail, password: PASSWORD, business: 'E2E Stranger' });
 
-    // The owner invites the invitee (server function; the invitation UI comes with team management).
-    const token = randomBytes(32).toString('base64url');
-    await db.query(`select public.create_invitation($1, $2, $3, 'editor', $4, 3600)`, [
-      owner.orgId,
-      owner.userId,
-      inviteeEmail,
-      createHash('sha256').update(token).digest('hex'),
-    ]);
+    // The owner creates the link on the Users page; it is shown once.
+    await ownerPage.goto('/dashboard/members');
+    await ownerPage.getByTestId('invite-member').getByLabel('E-mail address').fill(inviteeEmail);
+    await ownerPage.getByTestId('invite-member').getByLabel('Role').selectOption('editor');
+    await ownerPage.getByRole('button', { name: 'Create invitation link' }).click();
+    const link = await ownerPage.getByLabel('Invitation link', { exact: true }).inputValue();
+    const token = new URL(link).searchParams.get('token');
+    await expect(ownerPage.getByTestId('invitations')).toContainText(inviteeEmail);
+    await ownerPage.reload();
+    await expect(ownerPage.getByTestId('invitation-link')).toHaveCount(0);
 
     // Someone else holding the link cannot use it.
     await strangerPage.goto(`/dashboard/invitations/accept?token=${token}`);
-    await strangerPage.getByRole('button', { name: 'Accept invitation' }).click();
-    await expect(strangerPage.locator('p[role="alert"]')).toContainText('sent to a different e-mail address');
+    await expect(strangerPage.locator('p[role="alert"]')).toContainText('is for a different e-mail address');
+    await expect(strangerPage.getByText('E2E Inviter')).toHaveCount(0);
+    await expect(strangerPage.getByRole('button', { name: 'Accept invitation' })).toHaveCount(0);
     await expect(strangerPage.getByTestId('switch-organisation')).toHaveCount(0);
 
     // The invitee accepts and keeps working in their own organisation.
     await page.goto(`/dashboard/invitations/accept?token=${token}`);
     await page.getByRole('button', { name: 'Accept invitation' }).click();
-    await expect(page.getByRole('status')).toContainText('You joined E2E Inviter as editor');
+    await expect(page.getByRole('status')).toContainText('You joined E2E Inviter.');
     await page.goto('/dashboard');
     await expect(page.getByTestId('organisation-name')).toHaveText('E2E Invitee');
     await page.goto('/dashboard/products');
@@ -466,8 +468,8 @@ test.describe('organisations and invitations', () => {
 
     // Used once only.
     await page.goto(`/dashboard/invitations/accept?token=${token}`);
-    await page.getByRole('button', { name: 'Accept invitation' }).click();
     await expect(page.locator('p[role="alert"]')).toContainText('already been used');
+    await expect(page.getByRole('button', { name: 'Accept invitation' })).toHaveCount(0);
 
     // Switching is explicit and changes what the dashboard shows. The server action above re-renders
     // the layout; while the new payload streams in, React can briefly hold the old and the new

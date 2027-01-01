@@ -4,19 +4,23 @@ import { redirect } from 'next/navigation';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { z } from 'zod';
 import type { ActionState } from '@/components/forms/action-form';
+import { translated } from '@/components/pif/messages';
 import { userClient } from '@/lib/database/server';
 import { serviceClient } from '@/lib/database/service';
 import { DocumentError } from '@/lib/documents/errors';
+import { getT } from '@/lib/i18n/server';
 import type { SaveSectionResult } from '@/lib/pif/autosave';
 import { actingAs, selectedOrganisation } from '@/lib/pif/context';
 import { check, runAction } from '@/lib/pif/action';
 import { recomputeCompleteness } from '@/lib/pif/records';
 import { saveSectionAs, type SaveSectionInput } from '@/lib/pif/save-section';
-import { plural } from '@/lib/regulatory/completeness/v1';
+
+/** runAction with its refusals in the language of the page. */
+const run = async (fn: () => Promise<string | void>) => translated(await getT(), await runAction(fn));
 
 export async function createPifRecord(_: ActionState, form: FormData): Promise<ActionState> {
   let target = '';
-  const res = await runAction(async () => {
+  const res = await run(async () => {
     const { organisationId } = await actingAs('editor');
     const r = z
       .object({ product_id: z.uuid(), market: z.enum(['GB', 'NI', 'EU']) })
@@ -101,13 +105,18 @@ export async function rememberStep(recordId: string, step: number) {
 }
 
 export async function recheckCompleteness(_: ActionState, form: FormData): Promise<ActionState> {
-  return runAction(async () => {
+  return run(async () => {
     const { organisationId } = await actingAs('viewer');
     const id = z.uuid().safeParse(form.get('record_id'));
     if (!id.success) throw new DocumentError('INVALID_INPUT');
     const r = await recomputeCompleteness(serviceClient(), organisationId, id.data);
+    const t = await getT();
     return r.supplied
-      ? 'Checked: all required items are present. This is not a safety or compliance determination.'
-      : `Checked: ${plural(r.blockingMissing.length, 'required item', 'required items')} missing.`;
+      ? t('Checked: all required items are present. This is not a safety or compliance determination.')
+      : t.n(
+          r.blockingMissing.length,
+          'Checked: {count} required item missing.',
+          'Checked: {count} required items missing.',
+        );
   });
 }

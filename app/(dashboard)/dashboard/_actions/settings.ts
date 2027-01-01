@@ -7,6 +7,7 @@ import { DocumentError } from '@/lib/documents/errors';
 import { dataExportIntact } from '@/lib/documents/export';
 import { dispatchWorker } from '@/lib/jobs/dispatch';
 import { actingAs } from '@/lib/pif/context';
+import { getT } from '@/lib/i18n/server';
 import { check, runAction } from '@/lib/pif/action';
 import { signedDownloadUrl } from '@/lib/storage';
 import { withinLimit } from '@/lib/security/action-limits';
@@ -17,7 +18,7 @@ export async function requestDataExport(): Promise<ActionState> {
     if (!(await withinLimit('data-export', organisationId))) throw new DocumentError('RATE_LIMITED');
     check(await serviceClient().rpc('request_data_export', { p_org: organisationId, p_actor: user.id }));
     await dispatchWorker();
-    return 'Export requested. It is prepared in the background; refresh this page in a minute.';
+    return (await getT())('Export requested. It is prepared in the background; refresh this page in a minute.');
   });
 }
 
@@ -55,7 +56,7 @@ export async function requestAccountClosure(_: ActionState, form: FormData): Pro
         p_reason: r.data.reason || null,
       }),
     );
-    return 'Closure request recorded. Nothing has been deleted.';
+    return (await getT())('Closure request recorded. Nothing has been deleted.');
   });
 }
 
@@ -70,6 +71,6 @@ export async function cancelAccountClosure(_: ActionState, form: FormData): Prom
       p_request: id.data,
     });
     if (error) throw new DocumentError('INVALID_STATE');
-    return 'Closure request cancelled.';
+    return (await getT())('Closure request cancelled.');
   });
 }

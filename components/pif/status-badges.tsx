@@ -1,23 +1,42 @@
 import { Badge } from '@/components/ui/form';
-import {
-  recordStatuses,
-  type CpsrStatus,
-  type DocumentationStatus,
-  type LifecycleStatus,
-} from '@/lib/regulatory/status';
+import { getT } from '@/lib/i18n/server';
+import type { CpsrStatus, DocumentationStatus, LifecycleStatus } from '@/lib/regulatory/status';
 
-export function StatusBadges(r: {
-  lifecycle_status: LifecycleStatus;
+/* prettier-ignore */
+const LABEL = { /* i18n */
+  incomplete: 'Incomplete PIF',
+  documentation_supplied: 'All required documentation supplied',
+} as const;
+
+/** The one status tag of a PIF: its documentation state. Presence only, never a determination. */
+export async function StatusBadges({
+  documentation_status: status,
+}: {
+  lifecycle_status?: LifecycleStatus;
   documentation_status: DocumentationStatus;
-  cpsr_status: CpsrStatus;
+  cpsr_status?: CpsrStatus;
 }) {
+  const t = await getT();
   return (
-    <span className="flex flex-wrap gap-1.5" data-testid="record-status">
-      {recordStatuses(r).map((s) => (
-        <Badge key={s.label} tone={s.tone}>
-          {s.label}
-        </Badge>
-      ))}
+    <span data-testid="record-status" className={status === 'incomplete' ? 'whitespace-nowrap' : undefined}>
+      <Badge tone={status === 'documentation_supplied' ? 'info' : 'warning'}>{t(LABEL[status])}</Badge>
+    </span>
+  );
+}
+
+/* prettier-ignore */
+const CPSR_NOTE = { /* i18n */
+  missing: 'Professional CPSR missing',
+  uploaded_pending_declaration: 'CPSR declaration not confirmed',
+} as const;
+
+/** The CPSR fact as plain text beside the tag; nothing once the CPSR is uploaded and declared signed. */
+export async function CpsrNote({ status }: { status: CpsrStatus }) {
+  const t = await getT();
+  if (status === 'uploaded_declared_signed') return null;
+  return (
+    <span data-testid="cpsr-note" className="text-sm text-muted">
+      {t(CPSR_NOTE[status])}
     </span>
   );
 }

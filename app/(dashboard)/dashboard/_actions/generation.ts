@@ -11,7 +11,9 @@ import { refresh } from 'next/cache';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { z } from 'zod';
 import type { ActionState } from '@/components/forms/action-form';
+import { translated } from '@/components/pif/messages';
 import { CREDIT_ERROR_MESSAGES, CreditError } from '@/lib/credits/errors';
+import { getT } from '@/lib/i18n/server';
 import { actingAs } from '@/lib/pif/context';
 import {
   confirmGeneration,
@@ -25,12 +27,16 @@ import { requestKey } from '@/lib/pif/request-key';
 import type { Declaration } from '@/lib/regulatory/materiality/v1';
 import { withinLimit } from '@/lib/security/action-limits';
 
-const UNKNOWN = 'Something went wrong. Nothing was charged. Please try again.';
+const UNKNOWN = /* i18n */ 'Something went wrong. Nothing was charged. Please try again.';
 /** An earlier press may have been accepted, so this speaks of this one only. */
 const UNKNOWN_PRESS =
-  'Something went wrong. This request did not use a credit. Open Versions and downloads and check there before you try again.';
+  /* i18n */ 'Something went wrong. This request did not use a credit. Open Versions and downloads and check there before you try again.';
 
-async function run(fn: () => Promise<string | void>, unknown = UNKNOWN): Promise<ActionState> {
+/** The result in the language of the page. */
+const run = async (fn: () => Promise<string | void>, unknown = UNKNOWN) =>
+  translated(await getT(), await outcome(fn, unknown));
+
+async function outcome(fn: () => Promise<string | void>, unknown: string): Promise<ActionState> {
   try {
     const message = await fn();
     refresh();
@@ -44,7 +50,7 @@ async function run(fn: () => Promise<string | void>, unknown = UNKNOWN): Promise
   }
 }
 
-const TOO_MANY_MESSAGE = 'Too many requests. Please wait a little and try again.';
+const TOO_MANY_MESSAGE = /* i18n */ 'Too many requests. Please wait a little and try again.';
 /** No line breaks: a browser would send them changed. */
 const itemsKey = (keys: string[]) => [...keys].sort().join(',');
 
@@ -177,7 +183,7 @@ export async function rerenderPif(_: ActionState, form: FormData): Promise<Actio
     const id = z.uuid().safeParse(form.get('version_id'));
     if (!id.success) throw new CreditError('NOT_FOUND');
     await rerenderVersion(organisationId, id.data);
-    return 'A new copy of this version is being prepared. No credit is used.';
+    return (await getT())('A new copy of this version is being prepared. No credit is used.');
   });
 }
 
@@ -192,11 +198,12 @@ export async function requestPackage(_: ActionState, form: FormData): Promise<Ac
       return;
     }
     const r = await requestPifExport(organisationId, id.data);
+    const t = await getT();
     return r.status === 'ready'
-      ? 'The export package is ready.'
-      : 'The export package is being prepared. Refresh in a moment to download it.';
+      ? t('The export package is ready.')
+      : t('The export package is being prepared. Refresh in a moment to download it.');
   });
-  return limited ? { error: TOO_MANY_MESSAGE } : res;
+  return limited ? { error: (await getT())(TOO_MANY_MESSAGE) } : res;
 }
 
 export async function downloadPackage(_: ActionState, form: FormData): Promise<ActionState> {
@@ -212,6 +219,6 @@ export async function downloadPackage(_: ActionState, form: FormData): Promise<A
     }
     url = await pifExportDownloadUrl(organisationId, id.data);
   });
-  if (limited) return { error: TOO_MANY_MESSAGE };
+  if (limited) return { error: (await getT())(TOO_MANY_MESSAGE) };
   return url ? { download: url } : res;
 }

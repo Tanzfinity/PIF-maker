@@ -94,10 +94,7 @@ test('prepare a PIF: wizard, autosave and resume, CPSR upload, declaration, repl
   // Step 1 is pre-filled from the product; edits autosave and survive a reload (resume).
   const step1 = page.getByTestId('step-form-1');
   await expect(step1.getByLabel('Product name')).toHaveValue('Rose Face Cream');
-  await expect(page.getByTestId('record-status').first()).toContainText(
-    'Incomplete PIF — required documentation missing',
-  );
-  await expect(page.getByTestId('record-status').first()).toContainText('Professional CPSR assessment missing');
+  await expect(page.getByTestId('record-status').first()).toHaveText('Incomplete PIF');
   await step1.getByLabel('Intended purpose and use').fill('Leave-on moisturiser for the face, applied daily.');
   await saved(page, 1);
   await page.reload();
@@ -105,26 +102,27 @@ test('prepare a PIF: wizard, autosave and resume, CPSR upload, declaration, repl
     'Leave-on moisturiser for the face, applied daily.',
   );
 
-  await page.getByRole('link', { name: /Next: Business information/ }).click();
+  await page.getByRole('link', { name: 'Continue to Business' }).click();
   const step2 = page.getByTestId('step-form-2');
   await step2.getByLabel('Responsible Person').selectOption({ label: 'Rose Cosmetics Ltd (GB)' });
   await step2.getByLabel('Manufacturer', { exact: true }).fill('Rose Labs Ltd');
   await saved(page, 2);
 
-  await page.getByRole('link', { name: /Next: Formulation/ }).click();
+  await page.getByRole('link', { name: 'Continue to Formulation' }).click();
   await page.getByTestId('step-form-3').getByLabel('Formulation version').selectOption({ label: 'Version 1' });
   await saved(page, 3);
   await page.reload();
   await expect(page.getByText('The selected version has 2 ingredients.')).toBeVisible();
 
-  await page.getByRole('link', { name: /Next: Manufacturing/ }).click();
+  await page.getByRole('link', { name: 'Continue to Manufacturing' }).click();
   const step4 = page.getByTestId('step-form-4');
   await step4.getByLabel('Method of manufacture').fill('Hot process emulsion, 75 °C, homogenised.');
   await step4.getByLabel('Statement on Good Manufacturing Practice').fill('Made under EN ISO 22716.');
   await saved(page, 4);
 
   // Step 5: upload the CPSR; it is scanned, promoted and then declared by the customer.
-  await page.getByRole('link', { name: /Next: Safety documentation/ }).click();
+  await page.getByRole('link', { name: 'Continue to Safety' }).click();
+  await expect(page.getByTestId('cpsr-detail')).toContainText('No CPSR has been uploaded for this PIF.');
   const cpsrBytes = pdf('cpsr-original');
   const cpsr = page.getByTestId('documents-cpsr');
   await cpsr
@@ -147,7 +145,7 @@ test('prepare a PIF: wizard, autosave and resume, CPSR upload, declaration, repl
   const downloaded = await readFile((await (await dl).path())!);
   expect(sha(downloaded)).toBe(sha(cpsrBytes));
 
-  await page.getByRole('link', { name: /Next: Claims and declarations/ }).click();
+  await page.getByRole('link', { name: 'Continue to Claims' }).click();
   await page
     .getByTestId('step-form-6')
     .getByLabel('Animal testing information')
@@ -155,15 +153,17 @@ test('prepare a PIF: wizard, autosave and resume, CPSR upload, declaration, repl
   await saved(page, 6);
 
   // Step 7: all required items present; this is presence only, and generation is unavailable.
-  await page.getByRole('link', { name: /Next: Review/ }).click();
+  await page.getByRole('link', { name: 'Continue to Review' }).click();
   const status = page.getByTestId('record-status').first();
-  await expect(status).toContainText('All required documentation supplied — not a compliance or safety determination');
-  await expect(status).not.toContainText('Professional CPSR assessment missing');
+  await expect(status).toHaveText('All required documentation supplied');
+  await expect(page.getByText(/PIF Studio checks presence only/)).toBeVisible();
+  await expect(page.getByTestId('cpsr-note')).toHaveCount(0);
+  await expect(page.getByTestId('missing-required')).toHaveCount(0);
   await expect(page.getByTestId('generation-unavailable')).toHaveText('Final PDF generation is not available yet.');
   await expect(page.getByRole('button', { name: /generate/i })).toHaveCount(0);
 
   // Draft preview: watermarked, never stored.
-  await page.getByRole('link', { name: 'Open draft preview' }).click();
+  await page.getByRole('link', { name: 'Draft preview' }).click();
   await expect(page.getByTestId('watermark')).toHaveText('DRAFT — NOT A PRODUCT INFORMATION FILE');
   await expect(page.getByTestId('draft-preview')).toContainText('AQUA');
   await expect(page.getByTestId('draft-preview')).toContainText('<5 %');
@@ -179,8 +179,12 @@ test('prepare a PIF: wizard, autosave and resume, CPSR upload, declaration, repl
   await expect(cpsr.getByTestId('document')).toHaveCount(2);
   await expect(cpsr.getByText(/Replaced by a newer upload/)).toBeVisible({ timeout: 60_000 });
   await page.reload();
-  await expect(page.getByTestId('record-status').first()).toContainText('Professional CPSR assessment missing');
-  await expect(page.getByTestId('record-status').first()).toContainText('Incomplete PIF');
+  await expect(page.getByTestId('record-status').first()).toHaveText('Incomplete PIF');
+  await expect(page.getByTestId('cpsr-declaration')).toBeVisible();
+  // Review names the missing item first, with a link to its step.
+  await page.goto(`/dashboard/pifs/${recordId}/7`);
+  await expect(page.getByTestId('cpsr-note')).toHaveText('CPSR declaration not confirmed');
+  await page.getByTestId('missing-required').getByRole('link', { name: 'Go to step 5: Safety' }).click();
   await expect(page.getByTestId('cpsr-declaration')).toBeVisible();
 
   const { rows: docs } = await db.query(

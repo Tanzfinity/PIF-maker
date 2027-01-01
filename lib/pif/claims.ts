@@ -6,7 +6,7 @@
  * The categories organise claims and their evidence; they say nothing about whether a claim is
  * substantiated. Stored in pif_sections (step 6) as a comma-separated list of keys.
  */
-export const CLAIM_CATEGORIES = [
+export const CLAIM_CATEGORIES = /* i18n */ [
   { key: 'moisturising', label: 'Moisturising or hydrating' },
   { key: 'cleansing', label: 'Cleansing' },
   { key: 'anti_ageing', label: 'Anti-ageing or appearance of skin' },

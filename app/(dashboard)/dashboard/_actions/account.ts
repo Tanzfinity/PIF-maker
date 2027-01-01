@@ -10,6 +10,7 @@ import type { ActionState } from '@/components/forms/action-form';
 import { requireUser } from '@/lib/auth/session';
 import { userClient } from '@/lib/database/server';
 import { DocumentError, toDocumentError } from '@/lib/documents/errors';
+import { getT } from '@/lib/i18n/server';
 import { runAction } from '@/lib/pif/action';
 
 const schema = z.object({ full_name: z.string().trim().max(200) });
@@ -27,6 +28,6 @@ export async function updateProfile(_: ActionState, form: FormData): Promise<Act
       .select('id');
     if (error) throw toDocumentError(error.message);
     if (!data?.length) throw new DocumentError('NOT_FOUND');
-    return 'Your name was saved.';
+    return (await getT())('Your name was saved.');
   });
 }

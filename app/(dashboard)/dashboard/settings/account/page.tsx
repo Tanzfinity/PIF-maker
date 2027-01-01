@@ -1,19 +1,23 @@
 import type { Metadata } from 'next';
+import { Section } from '@/components/dashboard/section';
 import { ActionForm } from '@/components/forms/action-form';
 import { AuthForm } from '@/components/forms/auth-form';
-import { Button, Card, Field, Input, PageTitle } from '@/components/ui/form';
-import { TabLinks } from '@/components/ui/tabs';
+import { Button, Field, Input, PageTitle } from '@/components/ui/form';
 import { inRecoverySession } from '@/lib/auth/password-change';
 import { requireUser } from '@/lib/auth/session';
 import { userClient } from '@/lib/database/server';
+import { getT } from '@/lib/i18n/server';
 import { updatePassword } from '@/app/(auth)/actions';
 import { updateProfile } from '../../_actions/account';
+import { SettingsTabs } from '../settings-tabs';
 
-export const metadata: Metadata = {
-  title: 'Account',
-  referrer: 'no-referrer',
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: (await getT())('Your account'),
+    referrer: 'no-referrer',
+    robots: { index: false, follow: false },
+  };
+}
 
 /**
  * The signed-in person's own account: display name and password. The password change reuses the
@@ -21,34 +25,27 @@ export const metadata: Metadata = {
  * this is a recent recovery session; every other session is signed out afterwards. No MFA here.
  */
 export default async function AccountPage() {
-  const user = await requireUser();
-  const db = await userClient();
+  const [user, db, t] = await Promise.all([requireUser(), userClient(), getT()]);
   const [{ data: profile }, recovery] = await Promise.all([
     db.from('profiles').select('full_name').eq('id', user.id).maybeSingle(),
     inRecoverySession(db),
   ]);
   return (
-    <div className="flex max-w-3xl flex-col gap-8">
-      <PageTitle
-        breadcrumbs={[{ label: 'Settings', href: '/dashboard/settings' }, { label: 'Account' }]}
-        description="Your own sign-in details. These apply to every organisation you belong to."
-      >
-        Account
+    <div className="flex flex-col gap-8">
+      <PageTitle description={t('Your own sign-in details. They apply to every organisation you belong to.')}>
+        {t('Your account')}
       </PageTitle>
-      <TabLinks
-        label="Settings sections"
-        items={[
-          { label: 'Organisation settings', href: '/dashboard/settings' },
-          { label: 'Your account', href: '/dashboard/settings/account', current: true },
-        ]}
-      />
+      <SettingsTabs current="account" />
 
-      <Card title="Profile">
-        <ActionForm action={updateProfile} testId="profile-form">
-          <Field label="E-mail address" hint="Your sign-in address. Changing it is not available in the app yet.">
+      <Section title={t('Profile')} split className="border-t-0 pt-0!">
+        <ActionForm action={updateProfile} testId="profile-form" className="flex max-w-xl flex-col gap-4">
+          <Field
+            label={t('E-mail address')}
+            hint={t('Your sign-in address. Changing it is not available in the app yet.')}
+          >
             <Input value={user.email ?? ''} readOnly aria-readonly="true" />
           </Field>
-          <Field label="Your name" hint="Shown to other members of your organisations. Optional.">
+          <Field label={t('Your name')} hint={t('Shown to other members of your organisations. Optional.')}>
             <Input
               name="full_name"
               defaultValue={(profile?.full_name as string | null | undefined) ?? ''}
@@ -57,33 +54,46 @@ export default async function AccountPage() {
             />
           </Field>
           <div>
-            <Button>Save name</Button>
+            <Button>{t('Save name')}</Button>
           </div>
         </ActionForm>
-      </Card>
+      </Section>
 
-      <Card title="Password">
-        <p className="mb-4 text-sm text-muted" data-testid={recovery ? 'account-recovery' : 'account-current-required'}>
-          Choose a new password of at least 12 characters. Every other session on this account will be signed out, and
-          you will return to the overview.
-        </p>
-        <AuthForm
-          action={updatePassword}
-          submitLabel="Change password"
-          fields={[
-            ...(recovery
-              ? []
-              : [{ name: 'current', label: 'Current password', type: 'password', autoComplete: 'current-password' }]),
-            {
-              name: 'password',
-              label: 'New password (at least 12 characters)',
-              type: 'password',
-              autoComplete: 'new-password',
-            },
-            { name: 'confirm', label: 'Repeat the new password', type: 'password', autoComplete: 'new-password' },
-          ]}
-        />
-      </Card>
+      <Section title={t('Password')} split>
+        <div className="flex max-w-xl flex-col gap-4">
+          <p data-testid={recovery ? 'account-recovery' : 'account-current-required'}>
+            {t('Every other session on this account will be signed out, and you will return to the dashboard.')}
+          </p>
+          <AuthForm
+            action={updatePassword}
+            submitLabel={t('Change password')}
+            fields={[
+              ...(recovery
+                ? []
+                : [
+                    {
+                      name: 'current',
+                      label: t('Current password'),
+                      type: 'password',
+                      autoComplete: 'current-password',
+                    },
+                  ]),
+              {
+                name: 'password',
+                label: t('New password (at least 12 characters)'),
+                type: 'password',
+                autoComplete: 'new-password',
+              },
+              {
+                name: 'confirm',
+                label: t('Repeat the new password'),
+                type: 'password',
+                autoComplete: 'new-password',
+              },
+            ]}
+          />
+        </div>
+      </Section>
     </div>
   );
 }

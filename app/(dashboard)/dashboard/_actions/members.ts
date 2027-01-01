@@ -12,6 +12,7 @@ import { z } from 'zod';
 import type { ActionState } from '@/components/forms/action-form';
 import { userClient } from '@/lib/database/server';
 import { DocumentError, toDocumentError } from '@/lib/documents/errors';
+import { getT } from '@/lib/i18n/server';
 import { runAction } from '@/lib/pif/action';
 import { actingAs } from '@/lib/pif/context';
 
@@ -45,7 +46,7 @@ export async function changeMemberRole(_: ActionState, form: FormData): Promise<
     if ((member.role === 'owner' || role.data === 'owner') && org.role !== 'owner') {
       throw new DocumentError('FORBIDDEN');
     }
-    if (member.role === role.data) return 'No change: the member already has this role.';
+    if (member.role === role.data) return (await getT())('No change: the member already has this role.');
     const { data, error } = await db
       .from('organisation_members')
       .update({ role: role.data })
@@ -54,7 +55,7 @@ export async function changeMemberRole(_: ActionState, form: FormData): Promise<
       .select('id');
     if (error) throw toDocumentError(error.message);
     if (!data?.length) throw new DocumentError('FORBIDDEN');
-    return 'Role changed.';
+    return (await getT())('Role changed.');
   });
 }
 
@@ -72,6 +73,6 @@ export async function removeMember(_: ActionState, form: FormData): Promise<Acti
       .select('id');
     if (error) throw toDocumentError(error.message);
     if (!data?.length) throw new DocumentError('FORBIDDEN');
-    return 'Member removed from the organisation.';
+    return (await getT())('Member removed from the organisation.');
   });
 }

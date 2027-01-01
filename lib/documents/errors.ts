@@ -3,6 +3,7 @@
  * code prefix; nothing from the database message itself is shown to the customer.
  */
 export const DOCUMENT_MESSAGES = {
+  /* i18n */
   FORBIDDEN: 'You do not have permission to do this.',
   NOT_FOUND: 'We could not find that item.',
   LOAD_FAILED: 'We could not load this PIF. This does not mean that it is missing. Please try again.',

@@ -54,7 +54,7 @@ seeds the approved `credit_products` as reference data (`docs/billing/stripe.md`
 ```
 auth.users 1─1 profiles
 profiles *─* organisations                  via organisation_members(role)
-organisations 1─* organisation_invitations   (schema now, UI later)
+organisations 1─* organisation_invitations   (created in /dashboard/members)
 organisations 1─* organisation_ai_consents   (per scope; current = not withdrawn)
 organisations 1─1 credit_balances
 organisations 1─* responsible_persons, products, pif_records, pif_documents, subscriptions,
@@ -85,7 +85,7 @@ stripe_events, platform_admins, rate_limit_buckets: global, service-only
 | `profiles` | `id = auth.users.id`, `full_name`, `locale`, `marketing_opt_in`, `deleted_at` | Created by a trigger on signup |
 | `organisations` | `name`, `legal_name`, `company_number`, address fields, **`billing_country char(2)`**, **`customer_type` (`consumer`,`business`)**, **`vat_number`**, **`vat_number_status` (`none`,`unverified`,`valid`,`invalid`)**, `stripe_customer_id unique`, `storage_quota_bytes`, `storage_used_bytes`, `deleted_at` | Created together with its `owner` membership in `create_organisation_with_owner` |
 | `organisation_members` | `organisation_id`, `user_id`, `role member_role` (`owner`,`admin`,`editor`,`viewer`) | `unique(organisation_id, user_id)`. A trigger keeps at least one owner. Only owners can grant or revoke `owner`. Since migration 2100: no customer INSERT (policy dropped, privilege revoked); trigger `organisation_members_server_fields` sets `id`, `created_at`, `updated_at` on insert and refuses changes to `id`, `organisation_id`, `user_id`, `created_at` (`IMMUTABLE`). |
-| `organisation_invitations` | `email`, `role`, `token_hash`, `invited_by`, `expires_at`, `accepted_at`, `accepted_by`, `revoked_at`, `revoked_by` | `token_hash` is SHA-256 hex (check constraint) and not readable by customers (column grants). Created and accepted only through `create_invitation` / `accept_invitation` / `revoke_invitation` (service role, migration 2100). No sending UI yet. |
+| `organisation_invitations` | `email`, `role`, `token_hash`, `invited_by`, `expires_at`, `accepted_at`, `accepted_by`, `revoked_at`, `revoked_by` | `token_hash` is SHA-256 hex (check constraint) and not readable by customers (column grants). Written only through the migration 2100 functions, which the application reaches through the session functions of migration 3970 (§9). Links are copied by the inviter; no e-mail is sent. |
 | `organisation_ai_consents` | `scope` (`general_documents`,`formulation_data`), `disclosure_version`, `accepted_by`, `accepted_at`, `withdrawn_by`, `withdrawn_at` | One current row per scope (partial unique where `withdrawn_at is null`). Members can read. Since migration 3910 no new consent can be recorded; admin+ can withdraw an earlier one. A consent authorises nothing (`docs/security/ai-data-processing.md`). |
 | `platform_admins` | `user_id pk`, `granted_by`, `granted_at`; migration 3880: `totp_factor_id` (FK `auth.mfa_factors`, on delete set null), `pinned_at`, check `platform_admins_pin_consistent` | Staff access. RLS on with no policies. Since 3880 `service_role` may only SELECT; writes are owner-only functions. |
 | `platform_admin_changes` | `id`, `user_id`, `event` (`granted`,`revoked`,`pinned`,`unpinned`,`factor_deleted`), `old_factor_sha256`, `new_factor_sha256`, `reason`, `db_user`, `occurred_at` | Migration 3880 (N10-1). Append-only history written only by a trigger on `platform_admins`; no API role has any privilege. |
@@ -160,10 +160,11 @@ create policy x_update on x for update to authenticated using (…'editor') with
 - **Customer-writable (editor+):** products, formulations, ingredients, pif_records, pif_sections,
   responsible_persons, plus `pif_documents` / `document_extractions` confirmation fields.
 - **Admin+ only:** organisation billing and profile fields, `organisation_members` updates and
-  deletes, and creating or revoking invitations (through the service-role functions
-  `create_invitation` / `revoke_invitation`, which check the admin role; customers have no direct
+  deletes, and creating or withdrawing invitations (through `invite_member` /
+  `withdraw_invitation`, migration 3970; only owners invite administrators; customers have no direct
   write grant on `organisation_invitations`). Membership **inserts** are not possible for any
-  customer role (migration 2100); they come only from the sign-up trigger and `accept_invitation`.
+  customer role (migration 2100); they come only from the sign-up trigger and `accept_invitation`
+  (called by `join_organisation`).
 - **Select-only for members:** `subscriptions`, `subscription_allowances`, `credit_balances`,
   `credit_transactions`, `credit_reservations`, `payments`, `generation_jobs`, `pif_versions`,
   `validation_results`, `audit_logs`, `ai_usage_events`. Writes go only through `SECURITY DEFINER`
@@ -188,6 +189,12 @@ use 60-second signed URLs issued after a SHA-256 re-check.
 
 - Tenancy: `create_organisation_with_owner`; since migration 2100 (service role only)
   `create_invitation`, `accept_invitation`, `revoke_invitation`.
+- Invitations from the session (migration 3970, D79; `authenticated` only, no service role):
+  `invite_member`, `withdraw_invitation`, `join_organisation` and the read-only `invitation_state`.
+  None takes an actor: the internal `app.session_user_id` returns `auth.uid()` or refuses. They call the
+  three functions above, whose checks are unchanged, and add owner-only administrator invitations,
+  20 new invitations an hour for each organisation, and a lock so that one address has one open
+  invitation (N8).
 - Uploads (migration 2100, service role only): `reject_upload` (declared size differs from the
   stored size; records the real size and audits `document.rejected`).
 - Credits and generation: `ensure_current_allowance`, `preview_generation` (read-only classification), `request_generation` (re-check token, version, reserve if charged), `request_rerender`, `commit_generation`,

@@ -1,61 +1,63 @@
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth/session';
 import { userClient } from '@/lib/database/server';
+import { getT } from '@/lib/i18n/server';
 import { selectedOrganisation } from '@/lib/pif/context';
 import { signOut } from '@/app/(auth)/actions';
-import { BuildingIcon, ChevronDownIcon } from '@/components/ui/icons';
 import { AutosaveIdentity, SignOutForm } from '@/components/pif/unsaved-changes';
-import { initialsOf } from './initials';
+import { LanguageSwitcher } from '@/components/i18n/language-switcher';
+import { ChevronDownIcon } from '@/components/ui/icons';
 
 /**
- * Top bar (references R4.1, R5): the explicitly selected organisation as a pill, the user's initials
- * and sign-out. Sign-out stays a visible button (not hidden in a menu). Reads the
- * session: always rendered inside a Suspense boundary. The profile is the user's own row (RLS).
+ * The account block at the foot of the sidebar: the explicitly selected organisation, the signed-in
+ * person, language and sign-out. Reads the session: always rendered inside a Suspense boundary. The
+ * profile is the user's own row (RLS).
  */
-export async function AccountBadge() {
+export async function AccountBlock() {
   const user = await requireUser();
-  const [{ selected, memberships }, profile] = await Promise.all([
+  const [{ selected, memberships }, profile, t] = await Promise.all([
     selectedOrganisation(),
     (await userClient()).from('profiles').select('full_name').eq('id', user.id).maybeSingle(),
+    getT(),
   ]);
-  const name = (profile.data?.full_name as string | null | undefined) ?? null;
-  const orgName = selected?.organisationName ?? (memberships.length > 1 ? 'No organisation selected' : '');
-  const pill = (
-    <>
-      <BuildingIcon className="h-4 w-4 shrink-0 text-plum-700" />
-      <span data-testid="organisation-name" className="truncate font-medium text-plum-900">
-        {orgName}
-      </span>
-    </>
+  const person = (profile.data?.full_name as string | null | undefined)?.trim() || user.email || t('Your account');
+  const canSwitch = memberships.length > 1;
+  const orgName = selected?.organisationName ?? (canSwitch ? t('No organisation selected') : '');
+  const organisation = (
+    <span data-testid="organisation-name" className="min-w-0 font-semibold break-words text-plum-900">
+      {orgName}
+    </span>
   );
-  const pillClass =
-    'flex min-w-0 max-w-[11rem] items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 sm:max-w-xs';
+  const rowClass = 'rounded-md py-1';
   return (
-    <div className="flex items-center justify-end gap-2 text-sm sm:gap-3">
-      {/* The organisation pill opens the existing "Choose organisation" page when there is a choice. */}
-      {memberships.length > 1 ? (
+    <div className="flex flex-col text-sm">
+      {/* With a choice, the name opens the "Choose organisation" page. */}
+      {canSwitch ? (
         <Link
           data-testid="switch-organisation"
           href="/dashboard/organisation"
-          className={`${pillClass} hover:border-lavender hover:bg-plum-50`}
-          title="Switch organisation"
+          aria-label={t('{name}, switch organisation', { name: orgName })}
+          title={t('Switch organisation')}
+          className={`${rowClass} flex items-center justify-between gap-2 hover:underline`}
         >
-          {pill}
+          {organisation}
           <ChevronDownIcon className="h-4 w-4 shrink-0 text-muted" />
-          <span className="sr-only">Switch organisation</span>
         </Link>
       ) : (
-        orgName && <div className={pillClass}>{pill}</div>
+        orgName && <p className={`${rowClass} flex`}>{organisation}</p>
       )}
       <Link
         href="/dashboard/settings/account"
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-lavender text-xs font-semibold text-plum-900 hover:bg-plum-100"
-        title={user.email ? `Account settings (${user.email})` : 'Account settings'}
+        aria-label={t('{name}, account settings', { name: person })}
+        title={t('Account settings')}
+        className={`${rowClass} break-words text-muted hover:text-plum-900 hover:underline`}
       >
-        <span aria-hidden="true">{initialsOf(name, user.email)}</span>
-        <span className="sr-only">Account settings</span>
+        {person}
       </Link>
-      <SignOutForm action={signOut} />
+      <div className="mt-2 -ml-2 flex flex-col items-start gap-1">
+        <LanguageSwitcher compact />
+        <SignOutForm action={signOut} />
+      </div>
       <AutosaveIdentity userId={user.id} organisationId={selected?.organisationId ?? null} />
     </div>
   );

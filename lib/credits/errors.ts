@@ -57,7 +57,7 @@ export function toCreditError(message: string | undefined): CreditError {
 }
 
 /** Customer-facing wording. Never says "safe", "compliant" or "approved". */
-export const CREDIT_ERROR_MESSAGES: Record<CreditErrorCode, string> = {
+export const CREDIT_ERROR_MESSAGES: Record<CreditErrorCode, string> = /* i18n */ {
   GENERATION_UNAVAILABLE:
     'Final PIF PDF generation is not available yet. Your records and documents are saved, and you have not been charged.',
   INVALID_DOCUMENTS: 'One of the selected documents cannot be included. Please review the document list.',

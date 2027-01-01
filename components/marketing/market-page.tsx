@@ -1,74 +1,93 @@
-import Link from 'next/link';
-import { PageIntro, ReviewNote } from './site';
+import { TextLink } from '@/components/ui/text-link';
+import { getT } from '@/lib/i18n/server';
+import { RowList } from './row-list';
+import { MarketingPage, ReviewNote, Section } from './site';
 
 /**
  * Shared body of the UK and EU information pages. Every statement repeats what the project already
  * documents (CLAUDE.md §6, docs/compliance/market-specific-data.md); nothing here is legal advice,
  * and the page says that the content awaits professional review.
  */
-export function MarketPage({
-  eyebrow,
+export async function MarketPage({
   title,
   lead,
   law,
   notification,
 }: {
-  eyebrow: string;
   title: string;
   lead: string;
-  law: string;
-  notification: string;
+  law: string[];
+  notification: string[];
 }) {
-  const contents = [
-    'A description of the cosmetic product',
-    'The Cosmetic Product Safety Report (CPSR), Part A (safety information) and Part B (safety assessment)',
-    'The method of manufacture and a statement of compliance with good manufacturing practice (GMP)',
-    'Proof of the effects claimed for the product',
-    'Information on any animal testing',
-  ];
+  const t = await getT();
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-10 px-6 py-16">
-      <PageIntro eyebrow={eyebrow} title={title} lead={lead} />
-      <ReviewNote>
-        This page is general information prepared for the preview. It awaits review by a qualified regulatory
-        professional and is not legal advice. PIF Studio does not make any product compliant and does not decide whether
-        a product is safe or meets the law.
-      </ReviewNote>
-      <section className="flex flex-col gap-3">
-        <h2 className="text-2xl">The legal basis</h2>
-        <p className="text-muted">{law}</p>
-      </section>
-      <section className="flex flex-col gap-3">
-        <h2 className="text-2xl">What a PIF contains</h2>
-        <p className="text-muted">
-          PIF Studio helps you organise the parts a Product Information File brings together:
+    <MarketingPage
+      title={title}
+      lead={lead}
+      note={
+        <ReviewNote>
+          {t(
+            'This page is general information prepared for the preview. It awaits review by a qualified regulatory professional and is not legal advice. PIF Studio does not make any product compliant and does not decide whether a product is safe or meets the law.',
+          )}
+        </ReviewNote>
+      }
+    >
+      <Section title={t('The legal basis')}>
+        <Paragraphs items={law} />
+      </Section>
+      <Section
+        title={t('What a PIF contains')}
+        lead={t('PIF Studio helps you organise the parts a Product Information File brings together.')}
+      >
+        <RowList
+          items={[
+            t('A description of the cosmetic product'),
+            t('The Cosmetic Product Safety Report (CPSR), Part A (safety information) and Part B (safety assessment)'),
+            t('The method of manufacture and a statement of compliance with good manufacturing practice (GMP)'),
+            t('Proof of the effects claimed for the product'),
+            t('Information on any animal testing'),
+          ]}
+        />
+      </Section>
+      <Section title={t('The CPSR')}>
+        <Paragraphs
+          items={[
+            t(
+              'The safety assessment must be completed and signed by a suitably qualified safety assessor. PIF Studio never writes or alters a CPSR. It is built to keep the report you received exactly as you supply it. Document upload is not open to customers yet.',
+            ),
+          ]}
+        />
+      </Section>
+      <Section title={t('Keeping the PIF')}>
+        <Paragraphs
+          items={[
+            t(
+              'The Responsible Person keeps the PIF readily accessible at the Responsible Person’s address. A PIF is kept for ten years after the last batch of the product is placed on the market.',
+            ),
+          ]}
+        />
+      </Section>
+      <Section title={t('Product notification')}>
+        <Paragraphs
+          items={[
+            ...notification,
+            t('PIF Studio records the reference you enter. It does not submit or check notifications.'),
+          ]}
+        />
+        <p className="mt-8">
+          <TextLink href="/how-it-works">{t('How PIF Studio organises this, step by step')}</TextLink>
         </p>
-        <ul className="ml-5 list-disc space-y-1 text-ink">
-          {contents.map((c) => (
-            <li key={c}>{c}</li>
-          ))}
-        </ul>
-      </section>
-      <section className="flex flex-col gap-3">
-        <h2 className="text-2xl">The CPSR</h2>
-        <p className="text-muted">
-          The safety assessment must be completed and signed by a suitably qualified safety assessor. PIF Studio never
-          writes or alters a CPSR: you upload the report you received, and it is kept exactly as uploaded.
-        </p>
-      </section>
-      <section className="flex flex-col gap-3">
-        <h2 className="text-2xl">Keeping the PIF</h2>
-        <p className="text-muted">
-          The Responsible Person keeps the PIF readily accessible at the Responsible Person’s address. A PIF is kept for
-          ten years after the last batch of the product is placed on the market.
-        </p>
-        <p className="text-muted">{notification}</p>
-      </section>
-      <p className="text-sm">
-        <Link href="/how-it-works" className="text-plum-700 underline underline-offset-4">
-          How PIF Studio organises this, step by step
-        </Link>
-      </p>
+      </Section>
+    </MarketingPage>
+  );
+}
+
+function Paragraphs({ items }: { items: string[] }) {
+  return (
+    <div className="flex max-w-[70ch] flex-col gap-3">
+      {items.map((p) => (
+        <p key={p}>{p}</p>
+      ))}
     </div>
   );
 }

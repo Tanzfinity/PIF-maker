@@ -372,7 +372,7 @@ export function nextText(v: Pick<VersionView, 'state' | 'documentIds'>, withheld
   return v.documentIds && withheld?.complete ? null : GENERATION_TEXT.integrityUnknown;
 }
 
-export const GENERATION_TEXT = {
+export const GENERATION_TEXT = /* i18n */ {
   long: (v: string) =>
     `Version ${v} is taking longer than usual. You can leave this page and check again later. The result will be shown here.`,
   unreadable: 'We could not load the versions of this PIF. Please try again.',

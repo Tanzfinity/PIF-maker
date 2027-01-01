@@ -47,18 +47,21 @@ export const STEP_SCHEMAS = {
 export type EditableStep = keyof typeof STEP_SCHEMAS;
 export const isEditableStep = (n: number): n is EditableStep => n >= 1 && n <= 6;
 
+/** `title` names the step in messages; `short` is used in the step bar and on the step buttons. */
 export const STEPS = [
-  { step: 1, title: 'Product information' },
-  { step: 2, title: 'Business information' },
-  { step: 3, title: 'Formulation' },
-  { step: 4, title: 'Manufacturing' },
-  { step: 5, title: 'Safety documentation' },
-  { step: 6, title: 'Claims and declarations' },
-  { step: 7, title: 'Review' },
+  /* i18n */
+  { step: 1, title: 'Product information', short: 'Product' },
+  { step: 2, title: 'Business information', short: 'Business' },
+  { step: 3, title: 'Formulation', short: 'Formulation' },
+  { step: 4, title: 'Manufacturing', short: 'Manufacturing' },
+  { step: 5, title: 'Safety documentation', short: 'Safety' },
+  { step: 6, title: 'Claims and declarations', short: 'Claims' },
+  { step: 7, title: 'Review', short: 'Review' },
 ] as const;
 
 /** Document kinds uploaded on each step. */
 export const STEP_DOCUMENTS: Record<number, { kind: string; label: string }[]> = {
+  /* i18n */
   3: [
     { kind: 'formula_sheet', label: 'Formula sheet (confidential)' },
     { kind: 'supplier_spec', label: 'Supplier specifications' },

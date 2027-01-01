@@ -10,13 +10,15 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { isOtpType, safeNext } from '@/lib/auth/redirect';
 import { getUser } from '@/lib/auth/session';
+import { AuthHeading } from '@/components/forms/auth-form';
+import { Button } from '@/components/ui/form';
+import { getT } from '@/lib/i18n/server';
 import { confirmLink } from './actions';
 
-export const metadata: Metadata = {
-  title: 'Confirm',
-  referrer: 'no-referrer',
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t('Confirm'), referrer: 'no-referrer', robots: { index: false, follow: false } };
+}
 
 const TOKEN_HASH = /^[A-Za-z0-9_-]{8,128}$/;
 
@@ -31,37 +33,39 @@ async function ConfirmForm({ searchParams }: { searchParams: PageProps<'/auth/co
   const recovery = type === 'recovery';
   const next = safeNext(one(params.next), recovery ? '/reset-password' : '/dashboard');
   const current = await getUser();
+  const t = await getT();
 
   return (
     <>
-      <h1 className="text-3xl">{recovery ? 'Reset your password' : 'Confirm your email address'}</h1>
-      <p className="text-sm text-muted" data-testid="confirm-explanation">
+      <AuthHeading title={recovery ? t('Reset your password') : t('Confirm your email address')} />
+      <p className="text-muted" data-testid="confirm-explanation">
         {recovery
-          ? 'Continue to choose a new password for the account this link was sent to.'
-          : 'Confirm the email address of the account this link was sent to and sign in to it.'}{' '}
-        Only continue if you asked for this email yourself. If you did not, close this page: nothing has changed.
+          ? t('Continue to choose a new password for the account this link was sent to.')
+          : t('Confirm the email address of the account this link was sent to and sign in to it.')}{' '}
+        {t('Only continue if you asked for this email yourself. If you did not, close this page: nothing has changed.')}
       </p>
       {current && (
-        <p role="alert" data-testid="confirm-signed-in-warning" className="text-sm text-red-700">
-          You are signed in as {current.email}. Continuing signs you out of that account and into the account this link
-          was sent to.
+        <p role="alert" data-testid="confirm-signed-in-warning" className="text-red-800">
+          {t(
+            'You are signed in as {email}. Continuing signs you out of that account and into the account this link was sent to.',
+            { email: current.email ?? '' },
+          )}
         </p>
       )}
       <form action={confirmLink} className="flex flex-col gap-4">
         <input type="hidden" name="token_hash" value={tokenHash} />
         <input type="hidden" name="type" value={type} />
         <input type="hidden" name="next" value={next} />
-        <button type="submit" className="rounded-md bg-plum-700 px-4 py-2 text-white hover:bg-plum-800">
-          {recovery ? 'Continue to reset password' : 'Confirm and sign in'}
-        </button>
+        <Button>{recovery ? t('Continue to reset password') : t('Confirm and sign in')}</Button>
       </form>
     </>
   );
 }
 
-export default function ConfirmPage({ searchParams }: PageProps<'/auth/confirm'>) {
+export default async function ConfirmPage({ searchParams }: PageProps<'/auth/confirm'>) {
+  const t = await getT();
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+    <Suspense fallback={<p className="text-muted">{t('Loading…')}</p>}>
       <ConfirmForm searchParams={searchParams} />
     </Suspense>
   );

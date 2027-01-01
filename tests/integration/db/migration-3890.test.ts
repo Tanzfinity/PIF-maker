@@ -11,6 +11,8 @@ import { pool } from './helpers';
 
 const MIGRATION = readFileSync('supabase/migrations/20261220003890_service_role_least_privilege.sql', 'utf8');
 const ROLLBACK = readFileSync('supabase/rollback/20261220003890_service_role_least_privilege.down.sql', 'utf8');
+// 3970 adds four customer functions that 3890's allow-list predates: roll it back first, inside the transaction.
+const ROLLBACK_3970 = readFileSync('supabase/rollback/20270101003970_invitation_session_wrappers.down.sql', 'utf8');
 const block = MIGRATION.slice(MIGRATION.lastIndexOf('\ndo $$'), MIGRATION.lastIndexOf('end $$;') + 'end $$;'.length);
 
 afterAll(async () => {
@@ -37,6 +39,10 @@ const errorIn = async (c: PoolClient, text: string) => {
     await c.query('rollback to savepoint s');
     return (e as Error).message;
   }
+};
+const undo3970 = async (c: PoolClient) => {
+  await c.query(`select set_config('pif.allow_pre_3970_rollback', 'development', true)`);
+  expect(await errorIn(c, ROLLBACK_3970)).toBeNull();
 };
 /** The block compares SELECT privileges with the set recorded before the revokes. */
 const recordSelect = (c: PoolClient) =>
@@ -77,6 +83,9 @@ describe('migration 3890 postcondition block', () => {
     expect(block).toMatch(/M3890_POSTCONDITION/);
     await inTx(async (c) => {
       await recordSelect(c);
+      // The allow-list still notices any function it does not know, including those of 3970.
+      expect(await errorIn(c, block)).toMatch(/unexpected API-executable function/);
+      await undo3970(c);
       expect(await errorIn(c, block)).toBeNull();
     });
   });
@@ -111,6 +120,7 @@ describe('migration 3890 postcondition block', () => {
     ];
     await inTx(async (c) => {
       await recordSelect(c);
+      await undo3970(c);
       for (const [wrong, why] of wrongs) {
         await c.query('savepoint w');
         await c.query(wrong);
@@ -134,6 +144,7 @@ describe('migration 3890 guarded rollback', () => {
 
   it('restores the recorded pre-3890 privileges exactly, and the migration applies again on top', async () => {
     await inTx(async (c) => {
+      await undo3970(c);
       const recorded = (
         await c.query(
           `select concat_ws('|', kind, object, column_name, privilege, grantable) as k

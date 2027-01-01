@@ -3,7 +3,9 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { buttonClass } from '@/components/ui/form';
+import { useT } from '@/lib/i18n/client';
 import { initialRefresh, onActive, onCheckAgain, onStopped, refreshText } from '@/lib/pif/refresh-state';
+import { message } from './messages';
 
 const EVERY_MS = 5_000;
 const FOR_MS = 2 * 60_000;
@@ -16,6 +18,7 @@ const FOR_MS = 2 * 60_000;
  * text for each key once it has ended.
  */
 export function GenerationRefresh({ active, results }: { active: string[] | null; results: Record<string, string> }) {
+  const t = useT();
   const router = useRouter();
   const [state, setState] = useState(() => initialRefresh(active));
   const next = onActive(state, active);
@@ -36,7 +39,7 @@ export function GenerationRefresh({ active, results }: { active: string[] | null
   return (
     <div className={waiting ? '' : 'sr-only'}>
       <p role="status" className="text-sm text-muted" data-testid="generation-refresh">
-        {refreshText(next, results)}
+        {message(t, refreshText(next, results))}
       </p>
       {waiting && (next.stopped || next.asked) && (
         <button
@@ -47,7 +50,7 @@ export function GenerationRefresh({ active, results }: { active: string[] | null
             router.refresh();
           }}
         >
-          Check again
+          {t('Check again')}
         </button>
       )}
     </div>

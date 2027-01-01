@@ -168,7 +168,7 @@ test('final PIF: wizard → charge confirmation → generation → download → 
     .fill('An anhydrous balm of plant butters, oils and beeswax with calendula extract and oat kernel oil.');
   await saved(page, 1);
 
-  await page.getByRole('link', { name: /Next: Business information/ }).click();
+  await page.getByRole('link', { name: 'Continue to Business' }).click();
   const s2 = page.getByTestId('step-form-2');
   await s2.getByLabel('Responsible Person').selectOption({ label: 'Hedgerow & Thyme Botanicals Ltd (fictional) (GB)' });
   await s2.getByLabel('Manufacturer', { exact: true }).fill('Hedgerow & Thyme Botanicals Ltd (fictional)');
@@ -176,12 +176,12 @@ test('final PIF: wizard → charge confirmation → generation → download → 
   await s2.getByLabel('Manufacturer country').fill('GB');
   await saved(page, 2);
 
-  await page.getByRole('link', { name: /Next: Formulation/ }).click();
+  await page.getByRole('link', { name: 'Continue to Formulation' }).click();
   await page.getByTestId('step-form-3').getByLabel('Formulation version').selectOption({ label: 'Version 1' });
   await saved(page, 3);
   await upload(page, 'supplier_spec', 'Shea butter - specification.pdf', fixture('docs/supplier-spec-shea.pdf'));
 
-  await page.getByRole('link', { name: /Next: Manufacturing/ }).click();
+  await page.getByRole('link', { name: 'Continue to Manufacturing' }).click();
   const s4 = page.getByTestId('step-form-4');
   await s4
     .getByLabel('Method of manufacture')
@@ -192,7 +192,7 @@ test('final PIF: wizard → charge confirmation → generation → download → 
   await saved(page, 4);
   await upload(page, 'gmp', 'ISO 22716 statement.pdf', fixture('docs/gmp-statement.pdf'));
 
-  await page.getByRole('link', { name: /Next: Safety documentation/ }).click();
+  await page.getByRole('link', { name: 'Continue to Safety' }).click();
   const cpsrBytes = fixture('sample-cpsr-signed.pdf');
   await upload(page, 'cpsr', CPSR_NAME, cpsrBytes, true);
   const cpsr = page.getByTestId('documents-cpsr');
@@ -206,7 +206,7 @@ test('final PIF: wizard → charge confirmation → generation → download → 
   await upload(page, 'micro', 'Challenge test.pdf', fixture('docs/challenge-test.pdf'));
   await upload(page, 'packaging', 'Aluminium tin compatibility.pdf', fixture('docs/packaging-compatibility.pdf'));
 
-  await page.getByRole('link', { name: /Next: Claims and declarations/ }).click();
+  await page.getByRole('link', { name: 'Continue to Claims' }).click();
   const s6 = page.getByTestId('step-form-6');
   await s6.getByLabel('Moisturising or hydrating').check();
   await s6.getByLabel('Natural or organic').check();
@@ -220,7 +220,7 @@ test('final PIF: wizard → charge confirmation → generation → download → 
   await upload(page, 'claims_evidence', 'Consumer perception study.pdf', fixture('docs/claims-consumer-study.pdf'));
 
   // Step 7: the charge is shown and must be confirmed before anything is reserved.
-  await page.getByRole('link', { name: /Next: Review/ }).click();
+  await page.getByRole('link', { name: 'Continue to Review' }).click();
   await expect(page.getByTestId('record-status').first()).toContainText('All required documentation supplied');
   await expect(page.getByTestId('generation-outcome')).toHaveText(
     'New major version: generating it uses 1 PIF credit.',

@@ -5,6 +5,7 @@
 import 'server-only';
 import { unstable_rethrow } from 'next/navigation';
 import { refresh } from 'next/cache';
+import { getT } from '@/lib/i18n/server';
 import type { ActionState } from '@/components/forms/action-form';
 import { DocumentError, toDocumentError, userMessage } from '@/lib/documents/errors';
 
@@ -18,7 +19,7 @@ export async function runAction(fn: () => Promise<string | void>): Promise<Actio
     if (!(e instanceof DocumentError) && !(e instanceof Error && e.message === 'FORBIDDEN')) {
       console.error('action failed', e instanceof Error ? e.name : 'unknown');
     }
-    return { error: userMessage(e) };
+    return { error: (await getT())(userMessage(e)) };
   }
 }
 

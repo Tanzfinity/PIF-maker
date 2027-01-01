@@ -42,7 +42,11 @@ export async function proxy(request: NextRequest) {
         },
       },
     });
-    await supabase.auth.getUser();
+    const { data } = await supabase.auth.getUser();
+    // A signed-out visitor with an invitation link gets an explanation on the sign-in page. The token is not passed on.
+    if (!data.user && path === '/dashboard/invitations/accept') {
+      response = NextResponse.redirect(new URL('/sign-in?notice=invitation', request.url));
+    }
   }
 
   response.headers.set(CSP_REPORT_ONLY_HEADER, policy);

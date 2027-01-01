@@ -1,83 +1,165 @@
-import Link from 'next/link';
-import { buttonClass } from '@/components/ui/form';
-import { BotanicalSprig } from '@/components/ui/botanical';
-import { CheckIcon, DocumentIcon, BoxIcon, CoinsIcon } from '@/components/ui/icons';
+import type { ReactNode } from 'react';
+import { Checklist } from '@/components/marketing/checklist';
+import { PlanTable, PriceNote } from '@/components/marketing/prices';
+import { QuestionList, questionGroups } from '@/components/marketing/questions';
+import { RowList } from '@/components/marketing/row-list';
+import { frameClass, Section } from '@/components/marketing/site';
+import { ButtonLink } from '@/components/ui/button-link';
+import { TextLink } from '@/components/ui/text-link';
+import { getT } from '@/lib/i18n/server';
 
-const POINTS = [
-  {
-    icon: <BoxIcon />,
-    title: 'Products and formulations',
-    text: 'Keep product details, ingredients with INCI names and concentrations, and formula versions in one place.',
-  },
-  {
-    icon: <DocumentIcon />,
-    title: 'A guided seven-step PIF',
-    text: 'Work through product, business, formulation, manufacturing, safety documentation and claims, with save and resume.',
-  },
-  {
-    icon: <CheckIcon />,
-    title: 'Clear completeness checks',
-    text: 'See which required documents are missing. Your professional CPSR is uploaded and kept exactly as you supplied it.',
-  },
-  {
-    icon: <CoinsIcon />,
-    title: 'Pay only for final PDFs',
-    text: 'Drafts, edits, uploads, checks, previews and downloads are free. Generating the final PDF of a new major version uses one credit.',
-  },
-];
+export default async function Home() {
+  const t = await getT();
+  const [documentation, documents] = questionGroups(t);
+  const markets = [
+    { name: t('Great Britain'), law: t('UK Cosmetics Regulation'), system: 'SCPN' },
+    {
+      name: t('Northern Ireland'),
+      law: t('Regulation (EC) No 1223/2009, which applies under the Windsor Framework'),
+      system: 'CPNP',
+    },
+    { name: t('European Union'), law: t('Regulation (EC) No 1223/2009'), system: 'CPNP' },
+  ];
+  const th = 'border-b border-line-strong py-2.5 pr-4 text-sm font-medium text-muted';
+  // Rows become stacked blocks on small screens.
+  const td = 'py-0.5 pr-4 align-top sm:table-cell sm:border-b sm:border-line sm:py-3.5 max-sm:block';
 
-export default function Home() {
   return (
-    <>
-      <section className="border-b border-line">
-        <div className="mx-auto grid max-w-6xl items-center gap-10 px-6 py-16 sm:py-24 lg:grid-cols-[1.4fr_1fr]">
-          <div className="flex flex-col gap-6">
-            <p className="text-xs font-medium tracking-[0.14em] text-plum-700 uppercase">
-              Great Britain · Northern Ireland · European Union
-            </p>
-            <h1 className="text-4xl leading-[1.1] sm:text-6xl">Product Information File documentation, organised.</h1>
-            <p className="max-w-xl text-lg text-muted">
-              Prepare and store cosmetic PIF documentation for Great Britain, Northern Ireland and the European Union.
-              PIF Studio organises your documents; it does not replace your Responsible Person or a qualified safety
-              assessor.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <Link href="/register" className={buttonClass('primary', 'px-5 py-2.5')}>
-                Create a free account
-              </Link>
-              <Link href="/sign-in" className={buttonClass('secondary', 'px-5 py-2.5')}>
-                Sign in
-              </Link>
-            </div>
+    <div className={`${frameClass} pb-12`}>
+      <div className="grid items-start gap-x-16 gap-y-10 py-10 sm:py-14 lg:grid-cols-[5fr_7fr] lg:py-16">
+        <div className="flex flex-col items-start gap-6 lg:sticky lg:top-10">
+          <h1 className="text-[2.25rem] leading-[1.08] text-pretty sm:text-5xl 2xl:text-6xl 2xl:leading-[1.06]">
+            {t('How much of your Product Information File do you already have?')}
+          </h1>
+          <p className="max-w-[46ch] text-lg text-muted">
+            {t(
+              'UK and EU cosmetics rules ask for a Product Information File (PIF) for each cosmetic product. Tick what you already have. You will see what is missing and who it comes from.',
+            )}
+          </p>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <ButtonLink href="/register">{t('Create a free account')}</ButtonLink>
+            <TextLink href="/how-it-works">{t('See how it works')}</TextLink>
           </div>
-          <div className="hidden justify-center lg:flex">
-            <div className="relative flex h-80 w-72 items-end justify-center overflow-hidden rounded-t-full border border-line bg-plum-50">
-              <BotanicalSprig className="h-72 w-60" />
-            </div>
-          </div>
+        </div>
+        <Checklist />
+      </div>
+
+      <section id="who" aria-labelledby="who-title" className="border-t border-line py-12 lg:py-16">
+        <h2 id="who-title" className="text-2xl leading-tight sm:text-[1.75rem]">
+          {t('What PIF Studio does, and what stays with people')}
+        </h2>
+        <div className="mt-8 grid gap-x-12 gap-y-10 lg:grid-cols-3">
+          <Role title="PIF Studio">
+            <RowList
+              items={[
+                t('Lists the required items for each product and market'),
+                t('Shows which ones are missing and where to add them'),
+                t('Keeps product details, ingredients and formula versions together'),
+                t('Never writes or changes a safety report'),
+              ]}
+            />
+          </Role>
+          <Role title={t('You and your business')}>
+            <RowList
+              items={[
+                t('Enter the information and check that it is right'),
+                t('Name a Responsible Person, who stays responsible for the file'),
+                t('Ask suppliers and manufacturers for what they hold'),
+                t('Decide on claims and their evidence, with professional advice'),
+              ]}
+            />
+          </Role>
+          <Role title={t('Your qualified safety assessor')} quiet>
+            <RowList
+              className="divide-lavender!"
+              items={[
+                t('Assesses the product'),
+                t('Completes the Cosmetic Product Safety Report (CPSR), Parts A and B'),
+                t('Signs it'),
+              ]}
+            />
+          </Role>
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-6 py-16">
-        <h2 className="mb-8 text-3xl">What PIF Studio helps with</h2>
-        <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {POINTS.map((p) => (
-            <li key={p.title} className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-6">
-              <span className="text-plum-700">{p.icon}</span>
-              <h3 className="font-medium text-plum-900">{p.title}</h3>
-              <p className="text-sm text-muted">{p.text}</p>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-10 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          <Link href="/how-it-works" className="text-plum-700 underline underline-offset-4">
-            How it works
-          </Link>
-          <Link href="/pricing" className="text-plum-700 underline underline-offset-4">
-            See pricing
-          </Link>
+      <Section
+        id="markets"
+        title={t('One product, a separate file for each market')}
+        lead={t('Each market has its own list, so you can see what is missing for each one.')}
+      >
+        <table className="w-full border-collapse text-left">
+          <thead className="max-sm:sr-only">
+            <tr>
+              <th scope="col" className={th}>
+                {t('Market')}
+              </th>
+              <th scope="col" className={th}>
+                {t('Rules')}
+              </th>
+              <th scope="col" className={th}>
+                {t('Product notification')}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {markets.map((m) => (
+              <tr key={m.name} className="max-sm:block max-sm:border-b max-sm:border-line max-sm:py-3">
+                <th scope="row" className={`${td} font-semibold text-plum-900`}>
+                  {m.name}
+                </th>
+                <td className={td}>{m.law}</td>
+                <td className={td}>{m.system}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-4 max-w-[70ch] text-sm text-muted">
+          {t(
+            'These market profiles are drafts awaiting professional review. PIF Studio does not submit notifications for you.',
+          )}
         </p>
-      </section>
-    </>
+        <p className="mt-4 flex flex-wrap gap-x-6 gap-y-2">
+          <TextLink href="/uk-cosmetics-pif">{t('Product Information Files in the UK')}</TextLink>
+          <TextLink href="/eu-cosmetics-pif">{t('Product Information Files in the EU')}</TextLink>
+        </p>
+      </Section>
+
+      <Section
+        id="pricing"
+        title={t('Preparing a PIF is free')}
+        lead={
+          <div className="flex flex-col items-start gap-4">
+            <p>
+              {t(
+                'Only generating the final PDF of a new major version uses one credit. Every plan has the same features.',
+              )}
+            </p>
+            <TextLink href="/pricing">{t('See credit packs and what is free')}</TextLink>
+          </div>
+        }
+      >
+        <PlanTable />
+        <div className="mt-4">
+          <PriceNote />
+        </div>
+      </Section>
+
+      <Section
+        id="questions"
+        title={t('Questions people ask first')}
+        lead={<TextLink href="/faq">{t('All questions and answers')}</TextLink>}
+      >
+        <QuestionList items={[...documentation.items, documents.items[0]]} />
+      </Section>
+    </div>
+  );
+}
+
+function Role({ title, quiet = false, children }: { title: string; quiet?: boolean; children: ReactNode }) {
+  return (
+    <div className={`flex flex-col gap-4 lg:py-7 ${quiet ? 'rounded-2xl bg-lavender-100 p-6 lg:px-8' : ''}`}>
+      <h3 className={`border-b pb-4 text-lg ${quiet ? 'border-lavender' : 'border-line-strong'}`}>{title}</h3>
+      {children}
+    </div>
   );
 }

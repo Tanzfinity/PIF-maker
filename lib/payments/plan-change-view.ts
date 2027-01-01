@@ -32,6 +32,7 @@ export type PlanSectionState =
 
 /** Withdrawal reasons in plain words (§12). */
 export const WITHDRAWN_REASON: Record<string, string> = {
+  /* i18n */
   customer: 'withdrawn by you',
   schedule_released: 'withdrawn because the subscription was changed or cancelled with our payment provider',
   schedule_detached: 'withdrawn because the subscription was changed or cancelled with our payment provider',

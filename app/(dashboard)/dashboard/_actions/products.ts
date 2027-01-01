@@ -7,6 +7,7 @@ import type { ActionState } from '@/components/forms/action-form';
 import { userClient } from '@/lib/database/server';
 import { serviceClient } from '@/lib/database/service';
 import { DocumentError, toDocumentError, userMessage } from '@/lib/documents/errors';
+import { getT } from '@/lib/i18n/server';
 import { actingAs } from '@/lib/pif/context';
 import { check, runAction } from '@/lib/pif/action';
 import { assertPifText } from '@/lib/validation/pif-text';
@@ -19,6 +20,12 @@ const ingredientLabels = (row: number) =>
       `Ingredient ${row}, ${fieldLabel(k).toLowerCase()}`,
     ]),
   );
+
+/** Runs the action; a refusal comes back in the user's language (the English text is the key). */
+async function run(fn: () => Promise<string | void>): Promise<ActionState> {
+  const res = await runAction(fn);
+  return res?.error ? { ...res, error: (await getT())(res.error) } : res;
+}
 
 const opt = (max: number) =>
   z
@@ -46,7 +53,7 @@ function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
 
 export async function createProduct(_: ActionState, form: FormData): Promise<ActionState> {
   let id = '';
-  const res = await runAction(async () => {
+  const res = await run(async () => {
     const { organisationId } = await actingAs('editor');
     const fields = parse(productSchema, Object.fromEntries(form));
     assertPifText(fields);
@@ -64,7 +71,7 @@ export async function createProduct(_: ActionState, form: FormData): Promise<Act
 }
 
 export async function updateProduct(_: ActionState, form: FormData): Promise<ActionState> {
-  return runAction(async () => {
+  return run(async () => {
     const { organisationId } = await actingAs('editor');
     const { id, revision, ...fields } = parse(
       productSchema.extend({ id: z.uuid(), revision: z.coerce.number().int().min(0) }),
@@ -81,12 +88,13 @@ export async function updateProduct(_: ActionState, form: FormData): Promise<Act
         .select('id')
         .single(),
     );
-    return 'Product saved. PIFs already started keep their own copy of step 1; update them in the wizard.';
+    const t = await getT();
+    return t('Product saved. PIFs already started keep their own copy of step 1; update them in the wizard.');
   });
 }
 
 export async function setProductArchived(_: ActionState, form: FormData): Promise<ActionState> {
-  return runAction(async () => {
+  return run(async () => {
     const { organisationId } = await actingAs('editor');
     const r = parse(
       z.object({ id: z.uuid(), revision: z.coerce.number().int().min(0), archive: z.enum(['1', '0']) }),
@@ -102,13 +110,14 @@ export async function setProductArchived(_: ActionState, form: FormData): Promis
         .select('id')
         .single(),
     );
-    return r.archive === '1' ? 'Product archived.' : 'Product restored.';
+    const t = await getT();
+    return r.archive === '1' ? t('Product archived.') : t('Product restored.');
   });
 }
 
 export async function createFormulation(_: ActionState, form: FormData): Promise<ActionState> {
   let target = '';
-  const res = await runAction(async () => {
+  const res = await run(async () => {
     const { organisationId, user } = await actingAs('editor');
     const r = parse(
       z.object({
@@ -138,7 +147,7 @@ export async function createFormulation(_: ActionState, form: FormData): Promise
 }
 
 export async function updateFormulationDetails(_: ActionState, form: FormData): Promise<ActionState> {
-  return runAction(async () => {
+  return run(async () => {
     const { organisationId } = await actingAs('editor');
     const r = parse(
       z.object({
@@ -160,7 +169,8 @@ export async function updateFormulationDetails(_: ActionState, form: FormData): 
         .select('id')
         .single(),
     );
-    return 'Formulation details saved.';
+    const t = await getT();
+    return t('Formulation details saved.');
   });
 }
 
@@ -212,6 +222,6 @@ export async function saveIngredients(input: {
     return { ok: true, revision: data as number };
   } catch (e) {
     const err = e instanceof DocumentError ? e : null;
-    return { ok: false, error: userMessage(e), conflict: err?.code === 'CONFLICT' };
+    return { ok: false, error: (await getT())(userMessage(e)), conflict: err?.code === 'CONFLICT' };
   }
 }

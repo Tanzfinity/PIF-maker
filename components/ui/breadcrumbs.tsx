@@ -1,12 +1,16 @@
+'use client';
+
 import Link from 'next/link';
+import { useT } from '@/lib/i18n/client';
 
 export type Crumb = { label: string; href?: string };
 
 /** Breadcrumb trail above a page title. The last item is the current page (not a link). */
 export function Breadcrumbs({ items }: { items: Crumb[] }) {
+  const t = useT();
   return (
-    <nav aria-label="Breadcrumb">
-      <ol className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+    <nav aria-label={t('Breadcrumb')}>
+      <ol className="flex flex-wrap items-center gap-1.5 text-[0.8125rem] text-muted">
         {items.map((c, i) => {
           const last = i === items.length - 1;
           return (

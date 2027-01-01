@@ -8,7 +8,7 @@ export type DocumentationStatus = 'incomplete' | 'documentation_supplied';
 export type CpsrStatus = 'missing' | 'uploaded_pending_declaration' | 'uploaded_declared_signed';
 export type LifecycleStatus = 'draft' | 'generated' | 'archived';
 
-export const STATUS_TEXT = {
+export const STATUS_TEXT = /* i18n */ {
   draft: { label: 'Draft — not generated', tone: 'neutral' },
   incomplete: { label: 'Incomplete PIF — required documentation missing', tone: 'warning' },
   documentation_supplied: {
@@ -27,11 +27,13 @@ export const CPSR_DETAIL: Record<CpsrStatus, string> = {
 };
 
 export const SUPPLIED_EXPLANATION =
+  /* i18n */
   '“Supplied” means the required items are present. PIF Studio checks presence only: it does not check whether their content is correct, and it does not decide whether a product is safe or meets the law.';
 
 export const PREVIEW_WATERMARK = 'DRAFT — NOT A PRODUCT INFORMATION FILE';
 
 export const PLATFORM_DISCLAIMER =
+  /* i18n */
   'Prepared from information you supplied. Not reviewed by PIF Studio. Not a certificate, and not a safety or compliance determination. The Responsible Person remains responsible for the Product Information File.';
 
 /** The status badges to show for a record: always a documentation state, plus the CPSR banner when needed. */

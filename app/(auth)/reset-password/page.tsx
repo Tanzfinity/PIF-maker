@@ -1,13 +1,17 @@
 import { Suspense } from 'react';
-import Link from 'next/link';
 import type { Metadata } from 'next';
-import { AuthForm } from '@/components/forms/auth-form';
+import { AuthForm, AuthHeading } from '@/components/forms/auth-form';
+import { TextLink } from '@/components/ui/text-link';
 import { getUser } from '@/lib/auth/session';
 import { inRecoverySession } from '@/lib/auth/password-change';
 import { userClient } from '@/lib/database/server';
+import { getT } from '@/lib/i18n/server';
 import { updatePassword } from '../actions';
 
-export const metadata: Metadata = { title: 'Choose a new password', referrer: 'no-referrer' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t('Choose a new password'), referrer: 'no-referrer' };
+}
 
 /**
  * Reached through /auth/confirm (type=recovery), or by a signed-in user changing their password.
@@ -15,56 +19,57 @@ export const metadata: Metadata = { title: 'Choose a new password', referrer: 'n
  * password; every other session is asked for it (enforced again in updatePassword).
  */
 async function ResetForm() {
+  const t = await getT();
   const user = await getUser();
   if (!user) {
     return (
-      <p data-testid="reset-link-expired" className="text-sm">
-        This reset link is invalid or has expired.{' '}
-        <Link className="underline" href="/forgot-password">
-          Ask for a new link
-        </Link>
-        .
+      <p data-testid="reset-link-expired" className="flex flex-wrap gap-x-2">
+        <span>{t('This reset link is invalid or has expired.')}</span>
+        <TextLink href="/forgot-password">{t('Ask for a new link')}</TextLink>
       </p>
     );
   }
   const recovery = await inRecoverySession(await userClient());
   return (
     <>
-      <p className="text-sm text-muted" data-testid={recovery ? 'reset-recovery' : 'reset-current-required'}>
-        Choose a new password for {user.email}. Every other session on this account will be signed out.
+      <p className="text-muted" data-testid={recovery ? 'reset-recovery' : 'reset-current-required'}>
+        {t('Choose a new password for {email}. Every other session on this account will be signed out.', {
+          email: user.email ?? '',
+        })}
       </p>
       <AuthForm
         action={updatePassword}
-        submitLabel="Change password"
+        submitLabel={t('Change password')}
         fields={[
           ...(recovery
             ? []
             : [
                 {
                   name: 'current',
-                  label: 'Current password',
+                  label: t('Current password'),
                   type: 'password',
                   autoComplete: 'current-password',
                 },
               ]),
           {
             name: 'password',
-            label: 'New password (at least 12 characters)',
+            label: t('New password (at least 12 characters)'),
             type: 'password',
             autoComplete: 'new-password',
           },
-          { name: 'confirm', label: 'Repeat the new password', type: 'password', autoComplete: 'new-password' },
+          { name: 'confirm', label: t('Repeat the new password'), type: 'password', autoComplete: 'new-password' },
         ]}
       />
     </>
   );
 }
 
-export default function ResetPasswordPage() {
+export default async function ResetPasswordPage() {
+  const t = await getT();
   return (
     <>
-      <h1 className="text-3xl">Choose a new password</h1>
-      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+      <AuthHeading title={t('Choose a new password')} />
+      <Suspense fallback={<p className="text-muted">{t('Loading…')}</p>}>
         <ResetForm />
       </Suspense>
     </>

@@ -87,23 +87,25 @@ test('the Stripe webhook route refuses requests when payments are not configured
 test('credits page: a product that is not sellable is not shown for purchase (Stage 7.3a)', async ({ page }) => {
   await register(page, 'E2E Catalogue Ltd');
   await page.goto('/dashboard/credits');
-  await expect(page.getByText('Business · £14.00/month')).toBeVisible();
-  await expect(page.getByText('25 PIF credits ·')).toBeVisible();
+  await expect(page.getByTestId('plan-plan_business')).toContainText('£14.00 a month');
+  await expect(page.getByTestId('pack-credits_25')).toContainText('25 PIF credits');
   // Retire two products from sale (they stay active, i.e. recognised). The display filter is not a
   // control: checkout and record_checkout_session refuse them independently.
   await db.query(`update public.credit_products set sellable = false where key in ('plan_business', 'credits_25')`);
   try {
     await page.goto('/dashboard/credits');
-    await expect(page.getByText('Professional · £10.00/month')).toBeVisible();
-    await expect(page.getByText('Business · £14.00/month')).toHaveCount(0);
-    await expect(page.getByText('10 PIF credits ·')).toBeVisible();
-    await expect(page.getByText('25 PIF credits ·')).toHaveCount(0);
+    await expect(page.getByTestId('plan-plan_professional')).toContainText('£10.00 a month');
+    await expect(page.getByTestId('plan-plan_business')).toHaveCount(0);
+    await expect(page.getByText('£14.00')).toHaveCount(0);
+    await expect(page.getByTestId('pack-credits_10')).toContainText('10 PIF credits');
+    await expect(page.getByTestId('pack-credits_25')).toHaveCount(0);
+    await expect(page.getByText('£32.25')).toHaveCount(0);
   } finally {
     await db.query(`update public.credit_products set sellable = true where key in ('plan_business', 'credits_25')`);
   }
   await page.goto('/dashboard/credits');
-  await expect(page.getByText('Business · £14.00/month')).toBeVisible();
-  await expect(page.getByText('25 PIF credits ·')).toBeVisible();
+  await expect(page.getByTestId('plan-plan_business')).toContainText('£14.00 a month');
+  await expect(page.getByTestId('pack-credits_25')).toContainText('25 PIF credits');
 });
 
 test('credits page: Free and the four monthly tiers from the catalogue; no legacy or annual plan (Stage 7.3b)', async ({
@@ -111,21 +113,24 @@ test('credits page: Free and the four monthly tiers from the catalogue; no legac
 }) => {
   await register(page, 'E2E Tiers Ltd');
   await page.goto('/dashboard/credits');
-  await expect(page.getByTestId('plan-free')).toContainText('Free · £0.00');
-  await expect(page.getByTestId('plan-free')).toContainText('3 one-time signup credits');
-  for (const [key, text, credits] of [
-    ['plan_starter', 'Starter · £5.00/month', '5 PIF credits every month'],
-    ['plan_basic', 'Basic · £7.00/month', '10 PIF credits every month'],
-    ['plan_professional', 'Professional · £10.00/month', '20 PIF credits every month'],
-    ['plan_business', 'Business · £14.00/month', '40 PIF credits every month'],
+  await expect(page.getByTestId('plan-free')).toContainText('£0.00');
+  await expect(page.getByTestId('plan-free')).toContainText('No credits are included.');
+  // D83: no promise of signup credits to an organisation that holds none.
+  await expect(page.getByText(/signup credits/i)).toHaveCount(0);
+  for (const [key, name, price, credits] of [
+    ['plan_starter', 'Starter', '£5.00 a month', '5 PIF credits every month'],
+    ['plan_basic', 'Basic', '£7.00 a month', '10 PIF credits every month'],
+    ['plan_professional', 'Professional', '£10.00 a month', '20 PIF credits every month'],
+    ['plan_business', 'Business', '£14.00 a month', '40 PIF credits every month'],
   ]) {
-    await expect(page.getByTestId(`plan-${key}`)).toContainText(text);
+    await expect(page.getByTestId(`plan-${key}`)).toContainText(name);
+    await expect(page.getByTestId(`plan-${key}`)).toContainText(price);
     await expect(page.getByTestId(`plan-${key}`)).toContainText(credits);
   }
   await expect(page.getByText('Every plan has the same features.')).toBeVisible();
   await expect(page.getByTestId('plan-plan_monthly')).toHaveCount(0);
   await expect(page.getByTestId('plan-plan_annual')).toHaveCount(0);
-  await expect(page.getByText(/£2\.00\/month|£18\.00|\/year/)).toHaveCount(0);
+  await expect(page.getByText(/£2\.00|£18\.00|a year/)).toHaveCount(0);
   // CI has no Stripe configuration: nothing can be bought from this page there.
   await expect(page.getByTestId('buy-plan_starter')).toHaveCount(0);
 });

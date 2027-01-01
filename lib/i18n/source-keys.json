@@ -1,0 +1,6920 @@
+[
+  {
+    "key": "\"Free from\" claims",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "(complete)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "(not complete)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A CPSR is uploaded, but the declaration has not been confirmed.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "A CPSR is uploaded. Confirm the declaration only if it is a complete assessment signed by a qualified safety assessor.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A CSV file needs a header row with “INCI name”. It can also have “Trade name”, “CAS no”, “Concentration”, “Function” and “Supplier”. Nothing is stored until you save.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "A PIF is prepared for one product and one market.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A PIF is prepared for one product and one market. Each market has its own rules.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A SHA-256 list (the file SHA256SUMS) lets anyone check that each file is unchanged. Every original is checked against its recorded fingerprint before it is packaged.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A ZIP file with your business, product, formulation and PIF data (as JSON) and every original document exactly as uploaded, with its SHA-256 checksum. The download link works for {count} days.",
+    "plural": true,
+    "client": false,
+    "one": "A ZIP file with your business, product, formulation and PIF data (as JSON) and every original document exactly as uploaded, with its SHA-256 checksum. The download link works for {count} day."
+  },
+  {
+    "key": "A change to your subscription is being reviewed by PIF Studio. Plan changes are available again once it is resolved.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A closure request is recorded now. No data is deleted until a legal professional has reviewed the retention policy. Export your data first if you want a copy.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A copy of version {number}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A deletion request removes the file from this PIF straight away. The stored original is kept until the retention policy has been decided (documents may have to be kept for ten years).",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "A description of the cosmetic product",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A different account is now signed in, so these changes cannot be saved from here. They belong to the account that typed them. Sign in with that account in a new tab, then choose Try again.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "A different kind of credit would be used now than the one shown, so this request was not started and did not use a credit. Please review and confirm again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A final PIF is generated only when all required information and documents are present, a professional CPSR is uploaded and its declaration confirmed, and every printed field can be printed as typed. You can keep working on the draft and use the draft preview at any time. Nothing is charged.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A free account lets you create product drafts and come back to saved work. It has no monthly credits: you would buy a credit pack when you need a final PDF.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A new CPSR needs a new declaration.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "A new copy of version {label} is being prepared. No credit is used.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "A new major version is needed when the product or its regulatory identity actually changes, for example its ingredients and concentrations, its manufacturer, its Responsible Person or its claims.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A qualified safety assessor must complete and sign it.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A reason is required.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A recorded CPSR declaration is not changed. Upload the CPSR again (the original stays stored unchanged) and declare it with the name written in Latin, Greek or Cyrillic letters.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "A request of this type is already open.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A save was sent, but we have not received confirmation. It cannot be recalled and may still be stored. If you continue, any changes typed after it will be lost.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "A stored document no longer matches the file you uploaded, so it is withheld and not used for a new PIF: {files}.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "A stored file no longer matches its recorded fingerprint, so it was not provided. Our team has been alerted.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A subscription checkout is already open for your organisation. Finish it, or try again after it expires (30 minutes).",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A user joined with the role {role}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A user was removed from the organisation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A watermarked preview of the information entered so far. It is not stored and is not a Product Information File.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "AI processing is not available in PIF Studio. Nothing was changed.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "AI processing is not available in PIF Studio. The consent below was given earlier and has no effect. You can withdraw it.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "About",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "About the documentation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "About the export package",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Accept invitation",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Account closure cancelled",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Account closure request cancelled",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Account closure requested",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Account settings",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Actions",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Active",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Activity",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Add Responsible Person",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Add a Responsible Person",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Add a product",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Add a product description.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Add a product first. Then you can create its PIF.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Add ingredient",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Add or edit Responsible Persons in Organisation.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Add product",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Add the GMP statement",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Add the information on animal testing for this product.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Add the ingredients",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Add the method of manufacture. You can save and come back.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Add the name of the business that makes the product.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Add the name of the product. You can save and come back.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Added",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Added {date}, {size}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Address",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Address line 1",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Address line 2",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Adjustment by PIF Studio",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Admin",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Agreed {date}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "All changes",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "All changes saved at {time}",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "All items",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "All languages",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "All markets",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "All products",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "All questions and answers",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "All required documentation supplied",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "All required documentation supplied — not a compliance or safety determination",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "All statuses",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "All ten ticked. This does not mean that the product is safe or meets the law.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "All types",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Already registered?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Also buys credits, manages billing, the business profile and members.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Also edits products and the PIF wizard, adds documents and generates PIFs.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Also requests account closure and manages owners.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Always free",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Amount",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "An earlier attempt for version {label} has ended, and another one is in progress. Its result will be shown here.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "An earlier plan change is still being processed. Please try again in a few minutes.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "An empty list",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "An organisation always keeps at least one owner. Member e-mail addresses are not shown here.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "An organisation must keep at least one owner. Nothing was changed.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "An uploaded file is held until it has passed a security check. Until then it cannot be downloaded and does not count towards a PIF.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Animal testing information",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Animal testing statements",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Annual",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Annual (legacy)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Annual plan",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Anonymised where no retention duty applies.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Another version of this PIF is being generated. Please wait until it has finished, then review this PIF again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Another version of this PIF is being generated. Please wait until it has finished, then review this PIF again. This request did not use a credit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Another version of this PIF is still being generated. Please wait until it has finished, then review this PIF again, so that a credit is not used by mistake. No credit has been reserved for this request.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Anti-ageing or appearance of skin",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Apply filters",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Archive",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Archive product",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Archived",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Ask an owner or admin of your organisation to request an export.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Ask for a new link",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Ask suppliers and manufacturers for what they hold",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Ask the organisation for a new link.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Assesses the product",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "At least 10 years after the last batch of the product is placed on the market",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Audit and security logs",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Autosave is paused. Copy anything you want to keep from the form, then reload.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Autosave, save and resume, progress indicators and validation messages.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Available",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Back to sign in",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Back to the dashboard",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Back to the newest",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Back to {step}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Basic",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Being prepared",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Billing & Credits",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Billing and credits",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Billing country",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Billing records",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Brand",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Breadcrumb",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Business",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Business details",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Business details changed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Business name",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Business name: contains characters that cannot be printed in a PIF: {characters}. Version 1 supports Latin, Greek and Cyrillic text. Nothing was saved; please change the text.",
+    "plural": true,
+    "client": false,
+    "one": "Business name: contains a character that cannot be printed in a PIF: {characters}. Version 1 supports Latin, Greek and Cyrillic text. Nothing was saved; please change the text."
+  },
+  {
+    "key": "Businesses that prepare Product Information Files for Great Britain, Northern Ireland and the European Union.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Buy",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Buy credits",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "CAS number",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "CPNP notification reference (if notified)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "CPSR declaration",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "CPSR declaration confirmed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "CPSR declaration not confirmed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "CPSR declaration reset",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "CPSR status",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "CPSR uploaded and declared as signed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "CPSR uploaded, not yet declared as signed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Can I upload my documents now?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Can I use PIF Studio without a subscription?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Cancel",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Cancel closure request",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Cancel deletion request",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Cancelled",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Category",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Certificate of analysis",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Change history",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Change history sections",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Change password",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Change plan",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Change role",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Changed from {plan} on {date}.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Changes",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Changes close one hour before renewal; this request will take effect on {date}.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Changes since the last generated version",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Changes since version {label}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Check again",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Check that you opened the whole link, or ask for a new one.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Check the documents, then review the PIF again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Check the form.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Check your email for a link to confirm your account. If you already have an account, sign in or reset your password instead.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Checked: all required items are present. This is not a safety or compliance determination.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Checked: {count} required items missing.",
+    "plural": true,
+    "client": false,
+    "one": "Checked: {count} required item missing."
+  },
+  {
+    "key": "Checking",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Checking file…",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Checking what this generation involves…",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Checkout cancelled. Nothing has been charged.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Choose a different plan instead",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Choose a file first.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Choose a formulation that has at least one ingredient with its INCI name.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Choose a formulation with at least one ingredient (INCI name).",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Choose a new password",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Choose a new password for {email}. Every other session on this account will be signed out.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Choose a password you have not used for this account.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Choose a stronger password.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Choose an organisation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Choose organisation",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Choose the Responsible Person and check that their name, address and country are entered.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Choose the Responsible Person and make sure their name, address and country are entered.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Choose the organisation you are working for in Settings first.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Claim categories",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Claim category added: {name}.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Claim category removed: {name}.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Claims evidence",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Cleansing",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Clear",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Clear all ticks",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Clear filters",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Close navigation",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Close your account",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Closure requested {date}: awaiting the retention policy decision",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Company details, team and contact information are to be confirmed before publication.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Company number",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Complete the Responsible Person",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Complete the next required item",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Completeness checks",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Completeness checks and draft previews",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Completes the Cosmetic Product Safety Report (CPSR), Parts A and B",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Concentration",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Concentration as supplied",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Concentration unit",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Concentration {row}",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Confidential formulation data processing",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Confirm",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Confirm and sign in",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Confirm declaration",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Confirm plan change",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Confirm that the notification reference entered is your {system} reference for {where}.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Confirm the CPSR declaration",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Confirm the CPSR declaration on the Safety documentation step.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Confirm the email address of the account this link was sent to and sign in to it.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Confirm your e-mail address first, then open the invitation again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Confirm your e-mail address first, then open the link again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Confirm your email address",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Confirm your email address first: follow the link in the email we sent you.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Consent to AI processing given",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Consent to AI processing withdrawn",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Consumer",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Contact",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Contact details are to be confirmed. There is no contact form on this preview site, and no message sent from here would be received.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Contains a digital signature. PIF Studio keeps the file byte-for-byte; it has not validated the signature.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Continue",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Continue to choose a new password for the account this link was sent to.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Continue to reset password",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Continue to {step}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Continue without saving",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Cookie policy",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Copy link",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Copy this link now and send it yourself. It is shown only once, and PIF Studio does not send an e-mail. Tell the person to sign in first, then open the link.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Correct it in {place}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Correct source details",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Correct the fields with characters a PIF cannot print (listed above).",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Correction (free)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Correction of entry errors only. No credit is used.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Cosmetic Product Safety Report (CPSR)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Could not be checked",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Country",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Country and language",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Create PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Create a formulation version",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Create a free account",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Create a link for one person and send it to them yourself. They need a PIF Studio account with that e-mail address. The link works once and expires after seven days.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Create account",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Create invitation link",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Create one",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Create your account",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Create your first PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Created",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Creating…",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Credit held for a PIF generation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Credit movements",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Credit pack prices",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Credit packs",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Credit used for a PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Credits",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Credits and plans",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Credits on hold (payment dispute)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Credits purchased",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Credits released from hold",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Credits removed after a refund",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Current organisation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Current password",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Customer documents are never processed by AI.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Customer type",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Dashboard",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Data export completed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Data export downloaded",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Data export failed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Data export requested",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Decide on claims and their evidence, with professional advice",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Declared by you on {date} as a complete assessment signed by {name}.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Declared correction of an entry error: {details}",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Declared on {date} as a complete assessment signed by {name}.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Deletion request",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Deletion request cancelled for {file}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Deletion requested",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Deletion requested for {file}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Deletion requested: {reason}",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Deodorant or antiperspirant",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Describe how the product is made",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Describe how the product is made in line with GMP (for example, EN ISO 22716).",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Describe the intended purpose",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Describe the intended purpose and how the product is used.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Describe the method of manufacture.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Description",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Details changed for {file}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Dismiss",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Disputed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Do I need every item before I start?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Document",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Document checked and available",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Document deletion cancelled",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Document deletion requested",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Document downloaded",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Document upload is not open to customers yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Document upload started",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Document uploaded",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Document waiting for its security check",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Document withheld after an integrity check",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Documentation status",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Documentation tools for independent cosmetics businesses",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Documents",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Does PIF Studio write my safety assessment?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Don’t have an account?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Download",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Download PDF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Download export package ({count} files, {size})",
+    "plural": true,
+    "client": false,
+    "one": "Download export package ({count} file, {size})"
+  },
+  {
+    "key": "Download it",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Download original",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Download {file}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Downloading and exporting are always free.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Downloads and account activity",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Downloads of documents you have generated",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Downloads, invitations and account requests are also recorded. Only admins and owners can see them.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Draft",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Draft preview",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Draft — not generated",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Draft — not published, awaiting legal review. The text of this page has not been written yet and will be provided after legal review. Nothing on this page forms part of any agreement.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Drafts and saving incomplete records",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "E-mail",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "E-mail address",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "EU PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "EU cosmetics PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Each link works once. If you accepted it, the organisation is in your list of organisations.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Each market has its own list, so you can see what is missing for each one.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Earlier AI consent",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Edit ingredients",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Edit or archive",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Editing and minor revisions",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Editor",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Email",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Ends at period end",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Enter a concentration for every ingredient.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Enter a statement on Good Manufacturing Practice.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Enter a valid e-mail address and choose a role.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Enter each ingredient as it appears on your formula sheet. Values are kept as typed.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Enter the animal testing information",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Enter the email address of your account. We will send a link to choose a new password.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Enter the information and check that it is right",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Enter the information on animal testing.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Enter the manufacturer",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Enter the manufacturer.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Enter the product category",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Enter the product category.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Enter the product details as they should appear in the PIF.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Enter the product name",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Enter the product name.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Enter the reference exactly as the Cosmetic Products Notification Portal (CPNP) gave it to you. PIF Studio does not submit or check notifications.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Enter the reference exactly as the Submit Cosmetic Product Notification (SCPN) gave it to you. PIF Studio does not submit or check notifications.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Enter your business name.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Enter your current password.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Enter your email address.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Enter your email and password.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "European Union",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "European Union (Regulation (EC) No 1223/2009)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Every file this organisation holds, across all PIFs. Files are added and managed inside each PIF.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Every other session on this account will be signed out, and you will return to the dashboard.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Every plan has the same features. Plans differ only in the number of PIF credits added each month. Unused monthly credits expire at the end of each month. Plans renew monthly until you cancel, and then end with the paid period. Annual billing is not offered.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Every plan has the same features. Plans differ only in the number of PIF credits included each month. Prices are in pounds sterling.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Everything for your PIF documentation, in one place",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Everything you do in the dashboard acts for the organisation you choose here.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Excluded from AI",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Existing copies are unchanged.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Expired",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Expires {date}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Export of all organisation data downloaded",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Export of all organisation data requested",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Export package being prepared…",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Export package details not available",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Export package downloaded",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Export package requested",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Export your data",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "FAQ",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Failed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Features",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "File (PDF, PNG, JPEG, CSV, DOCX or XLSX)",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "File downloaded",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "File name",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "File status",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Filter changes",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Filter documents",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Final PDF generation is not available yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Final PIF PDF generation is not available yet. Your records and documents are saved, and you have not been charged.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Finishing your last save…",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Follow it in Versions and downloads",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Footer",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "For example: batch trial 2",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "For example: face cream, shampoo, lip balm.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "For example: leave-on or rinse-off.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "For the European Union, the notification reference is a CPNP reference (Cosmetic Products Notification Portal).",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Forgot password?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Formula",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Formula sheet (confidential)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Formula status",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Formula version {number} changed for {product}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Formula version {number} created for {product}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Formula version {number} deleted for {product}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Formulation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Formulation change: {ingredient} concentration {from} → {to}.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Formulation details saved.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Formulation version",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Formulation version label",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Formulation version {number}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Formulation with ingredients",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Formulations",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Free",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Free account",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Free signup",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Free signup credits added",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Free signup credits: {count}.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Free signup credits: {count}. They expire on {date}.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Free: correction you declared.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Free: spelling correction.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Frequently asked questions",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Function",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "GMP evidence",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "GMP standard followed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "General supporting document processing",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Generate PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Generate PIF (1 credit)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Generate PIF (no credit)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Generated",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Generated PIF file",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Generated copies",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Generating…",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Generation history",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Generation of a PIF requested",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Generation of version {label} was cancelled before a PDF was produced. Your PIF and documents are unchanged.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Go to step {step}: {title}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Go to the dashboard",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Great Britain",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Great Britain (UK Cosmetics Regulation)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Great Britain, Northern Ireland and the European Union. Each has its own regulatory profile, and PIF Studio keeps one file for each product and market. The profiles are drafts awaiting professional review.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Hair care or styling",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Handmade producers",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Held credit returned",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Held in quarantine: awaiting malware scanning (not yet available)",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Held until the security check has run.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Home page",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "How PIF Studio organises this, step by step",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "How it works",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "How long information is kept",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "How much of your Product Information File do you already have?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "I confirm that generating this new version uses 1 PIF credit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "I confirm that generating version {label} uses 1 PIF credit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "I confirm the product as made and sold has not changed.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "I declare that this file is a complete Cosmetic Product Safety Report (Parts A and B) for this product, completed and signed by a suitably qualified safety assessor. I understand that PIF Studio does not review or validate its content.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "I understand that my current plan is no longer offered: after this change I cannot switch back to it.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "I want to request closure of this organisation’s account.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "INCI name",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "INCI name {row}",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "If all ten items are present, does my product meet the law?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "If an account exists for this address, we have sent a link to reset the password. It expires in one hour.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "If every change listed above only corrects an entry error, mark each one as a correction: a correction does not use a credit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "If it is not the right one, use Replace to upload the correct CPSR file.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "If it is still needed, upload the original file again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "If this formulation version is locked, create a new version from it and correct the ingredient there.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "If you make claims, upload the evidence for them.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Import CSV",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "In Great Britain, cosmetic products are governed by the UK Cosmetics Regulation.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "In Northern Ireland, Regulation (EC) No 1223/2009 applies under the Windsor Framework.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "In the European Union, cosmetic products are governed by Regulation (EC) No 1223/2009.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Included",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Included credits remaining",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Included monthly credits are used first, then purchased credits. Preparing a PIF and downloading existing PIFs never cost a credit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Incomplete",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Incomplete PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Incomplete PIF — required documentation missing",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Incorrect email or password.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Independent brands",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Information",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Information on any animal testing",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Ingredient added: {ingredient}.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Ingredient concentrations",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Ingredient removed: {ingredient}.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Ingredient table",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Ingredient {number}, CAS number",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Ingredient {number}, INCI name",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Ingredient {number}, concentration",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Ingredient {number}, function",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Ingredient {number}, supplier",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Ingredient {number}, trade name",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Ingredients",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Ingredients saved.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Intended purpose",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Intended purpose and use",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Invalid email address",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Invitation accepted",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Invitation created",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Invitation link",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Invitation link for {email}",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Invitation withdrawn",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Invitations",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Invitations are not available yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Invitations are not available yet. Nothing was changed.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Inviting people is not available yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Is my data sent to an AI service?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Item",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Its PDF cannot be downloaded at the moment.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Joining does not change the organisation you are currently working for.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Joining…",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Keep the PIF available at the address of the Responsible Person for at least 10 years after the last batch is placed on the market.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Keeping the PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Keeps product details, ingredients and formula versions together",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Kept and accessible to the Responsible Person. Deletion requests are recorded; the files are not deleted.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Kept as typed; not a number",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Kept for the statutory accounting and tax period.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Kept in the private quarantine bucket and never served.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Kept to evidence who changed what and when.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Kind of change",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Kind of version",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Laboratory",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Language",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Language:",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Last saved {date}",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Last updated",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Legal name",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Link copied.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Lists the required items for each product and market",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Loading account…",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Loading…",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Locked",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Main",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Main (small screens)",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Make a new copy of this version (free)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Makes the PDF of the same version again, for example after a display problem. Previous copies are kept.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Manage subscription",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Manufacturer",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Manufacturer address",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Manufacturer country",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Manufacturers",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Manufacturing site",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Market",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Market not known",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Markets",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Markets: {list}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Member",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Member added",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Member removed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Member role changed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Member since {date}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Members",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Menu",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Method of manufacture",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Microbiological data",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Minor revision (free)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Minor revision: only document or descriptive details changed. No credit is used.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Missing required documents are listed clearly, with separate statuses for draft, incomplete and documentation supplied.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Missing required items",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Moisturising or hydrating",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Monthly",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Monthly (legacy)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Monthly billing only. Annual plans are not offered.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Monthly credits added",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Monthly plan",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Monthly plans",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "More actions",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Move row {row} down",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Move row {row} up",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "My business",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Name",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Name a Responsible Person, who stays responsible for the file",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Name not available",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Name, category, intended purpose, product type and description.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Natural or organic",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Navigation",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Needs your safety assessor",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Never writes or changes a safety report",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "New PDFs and new copies cannot be generated at the moment. PDFs that are available can be downloaded.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "New formulation version",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "New major version (1 credit)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "New major version: generating it uses 1 PIF credit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "New password (at least 12 characters)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "New plan",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Next billing date",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Next billing date: {date}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Next page",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No CPSR has been uploaded.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "No PDF was produced. The credit held for this attempt could no longer be used when the attempt ended, so it was not returned to your balance.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "No PIF has been started yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No PIF matches your search.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No PIF version has been generated yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No Responsible Person is selected.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "No Responsible Person yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No changes match these filters.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No copy can be downloaded at the moment.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "No country chosen",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "No credit activity yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No credit packs are available to buy at the moment.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No credit was used.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "No credits are included. Buy credit packs when you need them.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No credits are used while you prepare a PIF.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No documents match these filters",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No documents yet",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No formulation is selected.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "No formulation yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No ingredients yet.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "No market chosen",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No open invitations.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No organisation is selected yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No organisation selected",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No payments yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No product matches your search.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No products yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No subscription needed. One credit generates one new major version of a final PIF. Purchased credits do not expire while your account is active and stay yours if a subscription ends.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No subscription plans are available to buy at the moment.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No versions have been generated yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No. PIF Studio has no AI features at present. Your documents and formulation information are not sent to any AI service.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No. PIF Studio prepares and organises documentation. It checks that the required items are there, not whether they are correct. “All required documentation supplied” is not a determination about their content. PIF Studio does not replace your Responsible Person, a safety assessor or an authority, and it never issues a certificate.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No. Start with the product name and add the rest in any order. Your list keeps showing what is missing.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No. The Cosmetic Product Safety Report (CPSR) must be completed and signed by a suitably qualified safety assessor. PIF Studio never writes or alters one. It is built to keep the CPSR you received exactly as you supply it.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "None",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "None each month",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Northern Ireland",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Northern Ireland (Regulation (EC) No 1223/2009 as applied in NI)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Not applicable",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Not available",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Not available: failed an integrity check",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Not available: rejected by the security check",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Not available: waiting for the security check",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Not entered",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Not generated",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Not known",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Not linked to a PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Not selected",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Not yet. Document upload and download are not open to customers. They will open only after the required security and operational checks are complete.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Notes",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Notes on the formula",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Notes on the safety documentation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Nothing found in the part of the history searched so far.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Nothing has been recorded yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Nothing uploaded.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Nothing was saved; please change the text.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Nothing you saved has been lost. Try again, or go back to the dashboard. If you belong to several organisations, check that the right one is selected.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Nothing you tick here is saved or sent.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Notification reference",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Notification references are kept separate by market: an SCPN reference (Submit Cosmetic Product Notification) for Great Britain, and a CPNP reference (Cosmetic Products Notification Portal) for Northern Ireland.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Notification system",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Official languages of this country",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Older entries",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "One PIF for each product and market.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "One of the selected documents cannot be included. Please review the document list.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "One product, a separate file for each market",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "One-time purchases, with or without a subscription. Purchased credits are kept separately from included monthly credits and remain available if a subscription ends.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Only an owner can change an owner.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Only an owner can invite an administrator.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Only an owner can request account closure.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Only an owner or admin can change this.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Only continue if you asked for this email yourself. If you did not, close this page: nothing has changed.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Only generating the final PDF of a new major version of a PIF uses one credit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Only generating the final PDF of a new major version of a PIF. Drafts, saving incomplete records, editing, uploads, completeness checks, draft previews, downloads and corrections of mistakes are free. Final PDF generation is not yet switched on.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Only generating the final PDF of a new major version uses one credit. Every plan has the same features.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Only owners and administrators can buy credits.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Only owners and administrators can manage billing.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Only owners and administrators can see payments.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Only owners and admins can change roles or remove members.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Only owners, admins and editors can generate a PIF.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Only the CPSR is missing. A qualified safety assessor must complete and sign it.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Only the professional CPSR is missing",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Open",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Open PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Open a PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Open the documents of this PIF to check which files are available now. If the withheld document is still needed, upload the original file again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Open the review step to see whether you can try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Open the step to see what is missing.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Open {product}, {market}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Optional",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Organisation",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Organisation settings",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Organisation, Responsible Persons",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Other",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Other claims",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Other declarations",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Other languages",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Other legal pages",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Other safety documents",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Owner",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "PDF generated",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PDF generated: {file}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PDF generation requested",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PDF of version {version} generated for {product}, {market}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF Studio cannot work out reliably whether generating this content should use a credit, because another version of this PIF was generated after this content was first tried. To avoid charging you by mistake, it cannot be generated at the moment. No credit has been reserved for this request.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF Studio checks that items are present. It does not decide whether a product is safe or meets the law.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF Studio helps you organise the parts a Product Information File brings together.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF Studio helps you prepare and organise Product Information File documentation. It does not replace your Responsible Person or a qualified safety assessor, and it does not decide whether a product is safe or meets the law.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF Studio keeps a separate regulatory profile for the European Union.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF Studio keeps separate regulatory profiles for Great Britain and Northern Ireland: their requirements are not assumed to be identical.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF Studio never writes, changes or approves a CPSR; your uploaded file is stored exactly as received.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF Studio organises your documents. It does not replace your Responsible Person or a qualified safety assessor.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF Studio prepares and organises documentation. It does not replace a Responsible Person, a safety assessor or an authority.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF Studio records the reference you enter. It does not submit or check notifications.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF Studio’s EU profile is a draft until reviewed by a qualified professional.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF Studio’s market profiles are drafts until reviewed by a qualified professional.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF content and status",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF credits included",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF deleted for {product}, {market}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF documentation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF documentation may have to be kept for ten years after the last batch of a product is placed on the market, and billing records for the statutory accounting period.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF started for {product}, {market}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF status",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF steps",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIF v{version} — copy {number}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "PIFs",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Pack",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Packaging compatibility",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Page not found",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Page {page} of {pages}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Pages",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Paid",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Partly refunded",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Password",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Password (at least 12 characters)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Paused",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Payment",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Payment failed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Payment terms, cancellation and refund details will be published with the terms of service.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Payments",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Payments are not available at the moment. Nothing has been charged.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Payments are not available yet, so nothing can be bought here. The prices below are for the test stage and may change before launch.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Pending",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "People who can work in {organisation}, and their roles.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Percent",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Person not recorded",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Personal account data",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Phone",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Plan",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Plan changes are not available at the moment. Your current plan is unchanged.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Plan changes are unavailable while cancellation is scheduled.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Plan changes close one hour before renewal. You can request a change for the following renewal once this one has completed.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Plan changes need an active subscription.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Plans",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Please check the information you entered.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Please confirm that you understand you cannot return to your current plan before requesting the change.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Please confirm that you want to use 1 credit for this new version.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Please confirm the declaration.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Please correct it before generating the final PIF.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Please try the link again later.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Please wait…",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Postcode",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Prepare and organise cosmetic Product Information File documentation for GB, NI and EU.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Prepare export package",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Prepare your PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Prepared from information you supplied. Not reviewed by PIF Studio. Not a certificate, and not a safety or compliance determination. The Responsible Person remains responsible for the Product Information File.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Preparing a PIF is free",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Preparing a PIF needs no credits.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Present",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Preview: this website is a draft and is not published. Its content awaits review, and some features described here are not yet switched on.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Previous page",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Price",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Price each month",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Pricing",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Privacy notice",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Private-label businesses",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Processing your request…",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Product",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Product Information Files in the EU",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Product Information Files in the UK",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Product and market",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Product archived.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Product category",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Product claims",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Product claims (one per line)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Product description",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Product details",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Product information",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Product name",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Product notification",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Product records and formulations",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Product restored.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Product saved. PIFs already started keep their own copy of step 1; update them in the wizard.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Product type",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Products",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Products, formulation details",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Products, ingredient list",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Products, ingredients with INCI names, concentrations and functions, and versioned formulations.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Professional",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Professional CPSR assessment missing",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Professional CPSR missing",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Professional CPSR, declared signed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Profile",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Proof of the effects claimed for the product",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Proposed handling",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Proposed minimum",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Proposed minimum:",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Purchased",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Purchased credits",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Questions people ask first",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Reads products, PIFs, documents, balances and history.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Ready",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Reason (at least {count} characters)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Reason (optional)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Reason for deletion request",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Received",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Recent activity",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Recommended",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Recommended items not present",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Recommended:",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Record and confirm the product notification reference for this market (Great Britain: SCPN; Northern Ireland and the EU: CPNP) when you have one.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Record the {system} notification reference when you have one.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Recorded automatically",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Recorded: awaiting the retention policy decision",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Reference:",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Reference: {code}",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Refunded",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Region",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Register",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Register for free",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Register to start your first PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Regulation (EC) No 1223/2009",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Regulation (EC) No 1223/2009, which applies under the Windsor Framework",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Regulatory disclaimer",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Regulatory profile: {name}.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Regulatory profile: {name}. It is a draft and awaits professional review.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Rejected",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Rejected uploads",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Rejected: the file content does not match its type.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Rejected: the file is empty.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Rejected: the file is larger than the upload limit.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Rejected: the malware scan flagged this file. It has not been made available.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Rejected: this file type is not accepted.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Reload",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Reload the latest version",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Remove from organisation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Remove member",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Remove row {row}",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Remove this person from {organisation}.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Repeat the new password",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Replace request",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Replace with a new file. The original is kept unchanged in the document history.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Replaced by a newer upload",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Replaced by a newer upload (this original is kept unchanged)",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Replacement started",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Request a data export",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Request account closure",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Request deletion",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Requested {date}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Requested {date}, {size}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Requested: {plan} from {date}. Your current plan stays active until then.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Required",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Required items",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Required:",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Reset your password",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Responsible Person",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Responsible Person added: {name}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Responsible Person address",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Responsible Person archived.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Responsible Person archived: {name}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Responsible Person country",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Responsible Person deleted: {name}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Responsible Person details changed: {name}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Responsible Person e-mail",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Responsible Person name",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Responsible Person restored.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Responsible Person restored: {name}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Responsible Person telephone",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Responsible Persons",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Responsible Persons are archived, never deleted, so earlier PIFs keep their reference.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Restore",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Restore product",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Return to the step",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Review",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Role",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Role for this member",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Role for {name}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Role of a user changed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Row actions",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Rules",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "SCPN notification reference (if notified)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Safety assessor",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Safety assessor name for {file}",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Safety assessor’s name (as shown in the report)",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Safety data sheet",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Save",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Save business details",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Save changes",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Save details",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Save ingredients",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Save name",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Save product",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Saving is taking longer than usual. Keep this page open. Your text is still here.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Saving…",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Say what kind of product it is, for example a face cream or a lip balm.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Say what the product is for and how it is used. You can save and come back.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Search",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Search by product or brand",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Search by product, brand or category",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Search further back",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "See credit packs and what is free",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "See how it works",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "See the generated versions",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Select every kind of claim the product makes. Adding or removing a category is a material change (a new major version).",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Selected now: {name}.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Send reset link",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Set up a PIF Studio workspace for your business. We will send you an email to confirm your address.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Settings",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Settings sections",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Seven guided steps",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Seven steps from product to PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Show all documents",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Show old and new text",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Shown to other members of your organisations. Optional.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Shows which ones are missing and where to add them",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Sign in",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Sign in (new tab)",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Sign in to your PIF Studio workspace.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Sign in with the e-mail address that was invited, then open the invitation link again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Sign out",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Sign out, sign in with the invited address, then open the link again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Signs it",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Simple pricing, monthly",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Size",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Skincare businesses",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Skip to main content",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Some ingredients have no usable concentration. Values are kept as entered.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Some of the text contains characters that cannot be printed in a PIF. Version 1 supports Latin, Greek and Cyrillic text. Nothing was saved.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Some saved text contains characters a PIF cannot print.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Some saved text contains characters a PIF cannot print. Please correct the fields listed on the Review and Generate step. This request did not use a credit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Something went wrong",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Something went wrong. Nothing has been charged. Please try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Something went wrong. Nothing was changed. Please try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Something went wrong. Nothing was charged. Please try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Something went wrong. Please try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Something went wrong. This request did not use a credit. Open Versions and downloads and check there before you try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Source",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Source name",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Source name (optional)",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Source name of {file}",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Source reference",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Source reference of {file}",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Spelling correction (small change, no digits changed).",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Stability data",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Start a PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Start a PIF for a product and one market. Save at any point and come back later; your work is kept as a draft.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Start from",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Start with the product. Then you can create a PIF for each market.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Starter",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Statement on Good Manufacturing Practice",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Status",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Status changed for {file}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Status not known",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Stay",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Step {number}, documents ({file})",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Step {number}, {step}",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Step {step} of {total}: {title}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Storage",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Storage, data export and account closure for {organisation}.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Stored documents no longer match the files you uploaded, so they are withheld and not used for a new PIF: {files}.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Subscribe to {plan}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Subscription",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Subscription ends",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Subscription ends on {date}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Sun protection (SPF or UVA)",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Supplier",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Supplier specifications",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Switch organisation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Ten items PIF Studio looks for",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Terms of service",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Test stage: payments use Stripe’s test environment. No real card is charged, and prices may change before launch.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Tested claims (for example dermatologically tested)",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Thank you. Your balance updates here as soon as Stripe confirms the payment, usually within a few seconds.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "That link is invalid, has already been used or has expired. Sign in, or ask for a new link.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "That reset link is invalid, has already been used or has expired. Ask for a new one below.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "That selection is not valid for this PIF.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The CPSR",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The CPSR (“{file}”) is never changed or merged: it is listed in the PIF and supplied as the original file in the export package.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The CPSR is never changed or merged: it is listed in the PIF and supplied as the original file in the export package.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The CPSR must be completed and signed by a suitably qualified safety assessor.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The CSV file is too large (1 MB maximum).",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "The Cosmetic Product Safety Report (CPSR), Part A (safety information) and Part B (safety assessment)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The Cosmetic Product Safety Report must be completed and signed by a suitably qualified safety assessor. PIF Studio never writes a CPSR or a safety assessment. It is built to store and export the report you received exactly as you supply it.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The PIF as it is now has the same content as that version, so there is nothing new to generate.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The PIF will include {count} documents by reference.",
+    "plural": true,
+    "client": false,
+    "one": "The PIF will include {count} document by reference."
+  },
+  {
+    "key": "The Responsible Person is missing: {fields}.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "The Responsible Person is the legal or natural person who places the product on the market. They must keep the PIF readily accessible at the address given on the label, for ten years after the last batch is placed on the market.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The Responsible Person keeps the PIF readily accessible at the Responsible Person’s address. A PIF is kept for ten years after the last batch of the product is placed on the market.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The aim is simple, affordable software that keeps product records, formulations, supporting documents and PIF versions organised in one place, with clear sight of what is still missing.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The business name is printed on your PIFs.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The business name is printed on your PIFs. Only owners and admins can change these details.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The credit held for this attempt has been returned.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "The credit is only used if the PDF is generated successfully.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The credit of the last attempt has not been returned yet. Please try again in about an hour. This request did not use a credit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The document below is in English, like the PIF.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The documents of this PIF show which files are available now:",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The export package is a ZIP file with the PIF PDF, every referenced original document exactly as uploaded (the signed CPSR is a separate file), a document index, and version and generation details.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The export package is being prepared. Refresh in a moment to download it.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The export package is ready.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The file content does not match its type.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The file is empty.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The file is larger than the upload limit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The final PIF cannot be generated until these fields are corrected. Your saved text has not been changed. You can still view your records, use the draft preview and upload documents.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The generated PIF organises the information and documents you supplied. It is not a safety assessment, an approval or a confirmation of legal compliance.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The job was taken over by another worker.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The language could not be saved. Check your connection and try again.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "The last export package could not be built. You can try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The last export package could not be built: a stored file no longer matches its recorded fingerprint. Our team has been alerted.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The last export package could not be built: the documents exceed the package size limit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The last payment failed: update your card under “Manage subscription”. No new monthly credits are added until it is paid.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The legal basis",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The link is selected. Copy it with your keyboard or menu.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "The list of missing items could not be updated. It is checked again on the review step.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "The method of manufacture and a statement of compliance with good manufacturing practice (GMP)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The new copy of version {label} could not be made, because a stored document did not pass its check.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "The new copy of version {label} could not be made.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "The new copy of version {label} is ready. You can download it below.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "The newer CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. The earlier CPSR is used for this PIF again.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "The notification reference does not match {where}, where the {system} applies. Check and correct it.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "The payment amount did not match the price.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The product",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "The professional CPSR comes from your safety assessor.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The reason is the {count} changes listed above.",
+    "plural": true,
+    "client": false,
+    "one": "The reason is the change listed above."
+  },
+  {
+    "key": "The rules that decide which changes use a credit were updated after an earlier version of this PIF. To avoid charging you by mistake, a paid version cannot be generated at the moment. This request did not use a credit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The safety assessment must be completed and signed by a suitably qualified safety assessor. PIF Studio never writes or alters a CPSR. It is built to keep the report you received exactly as you supply it. Document upload is not open to customers yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The security check flagged this file.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The security check for new files is switched off at the moment. New uploads are held and stay unavailable.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The selected formulation has no ingredients.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "The selected organisation changed since this page was opened. Nothing was done. Reload the page and try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The selected organisation changed. Reload the page and try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The selected version has {count} ingredients.",
+    "plural": true,
+    "client": false,
+    "one": "The selected version has {count} ingredient."
+  },
+  {
+    "key": "The source document of this suggestion has been replaced, has a removal request or is unavailable, so it cannot be accepted. Enter the value yourself.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The status of these versions could not be loaded. Copies that are available can still be downloaded.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The storage allowance is provisional and may change before launch. Generated PIFs do not count towards it.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The stored CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. Upload the original CPSR file again. It is checked like any other upload and needs a new declaration.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "The stored file failed an integrity check. It is kept unchanged.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The subscription is cancelled and ends at the end of the current period.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The subscription renews automatically.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The two passwords do not match.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The upload did not finish.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "The upload did not finish. Please try again.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "The uploaded file does not match the file that was selected, so it was rejected. Please upload it again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "There are no older entries.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "There is no billing account for your organisation yet. It is created with your first purchase.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "There is nothing to accept.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "These are also waiting for legal review.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "These are test prices for the preview and are not final. Paid plans, credit packs and final PDF generation are not yet available.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "These market profiles are drafts awaiting professional review. PIF Studio does not submit notifications for you.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "These policies are proposals pending legal review. Nothing is deleted automatically.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This PIF already has a CPSR. Use “Replace” so the original is kept.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This PIF cannot be generated as a final PIF yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This PIF cannot be generated as a final PIF yet: required information or documents are missing, the CPSR declaration is not confirmed, or the record changed. This request did not use a credit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This PIF could not be checked",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This PIF is archived, so a new version is not offered here.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This PIF is archived, so nothing new can be generated. This request did not use a credit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This account is already a member of that organisation.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This action is not possible in the document’s current state.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This changes the language of the app. Your own text and your PIF documents are not translated.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "This check is not available yet.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "This content was already generated as version {label}. No credit is used.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "This document cannot be replaced (it may already have a replacement in progress).",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This document is not available for download yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This document is part of a generated PIF version and must be kept.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This field already has a value. Tick “Replace the current value” to use the suggestion instead.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This field changed after the suggestion was made, so it was not applied. Edit the field yourself.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This file failed an integrity check and has been withheld. Our team has been alerted. Nothing has been changed.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This file is larger than the upload limit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This file is not available yet. Please try again in a moment.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This file type is not accepted.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This file type is not accepted. Upload a PDF, PNG, JPEG, CSV, DOCX or XLSX file.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This form is closed. Reload the page to continue editing.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "This formulation is locked. Create a new formulation version to change its ingredients.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This invitation has already been used.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This invitation has expired.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This invitation has expired. Ask the organisation for a new invitation.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This invitation is for a different e-mail address.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This invitation is no longer open. It may have been accepted or withdrawn.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This invitation link is not valid.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This invitation link is not valid. Ask the organisation for a new invitation.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This invitation was sent to a different e-mail address. Sign in with the address it was sent to.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This invitation was withdrawn by the organisation.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This invitation was withdrawn or replaced by a newer one.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This is a guide to what PIF Studio looks for, not legal advice.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "This is my CPNP reference for this product in Northern Ireland.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This is my CPNP reference for this product in the European Union.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This is my SCPN reference for this product in Great Britain.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This is you.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This means only that the required items are present. PIF Studio does not check their content and does not decide whether a product is safe or meets the law.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This notification reference or confirmation does not match the market of this PIF (Great Britain: SCPN; Northern Ireland and the EU: CPNP). Nothing was saved.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This option is not available at the moment. Nothing has been charged.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This option is not available because its price could not be confirmed. Nothing has been charged.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This organisation was deleted, so nothing new can be generated. This request did not use a credit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This package is larger than the current package size limit. Please contact support.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This page checks the {shown} PIFs saved most recently. You have {total}.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This page could not be loaded",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "This page has stopped updating by itself.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "This page is general information prepared for the preview. It awaits review by a qualified regulatory professional and is not legal advice. PIF Studio does not make any product compliant and does not decide whether a product is safe or meets the law.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This page updates by itself.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "This page will explain what PIF Studio checks, what it does not check and who stays responsible.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This page will explain which personal data PIF Studio holds, why it holds it and what your rights are.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This page will list the cookies PIF Studio uses and explain why.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This page will set out the agreement between you and PIF Studio, including payment, cancellation and refunds.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This person is already in your organisation.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This request was already used for something else, so nothing was started. Please reload this page and review the PIF again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This reset link has expired. Ask for a new one.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This reset link is invalid or has expired.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This suggestion has already been accepted or rejected.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This version is locked because a generated PIF uses it. Create a new version to make changes.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This was a spelling or data-entry error, not a change to the product.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This was changed in another window or by a colleague since you opened it. Your changes were not saved. Reload to see the latest version.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This was changed in another window or by a colleague. We could not confirm whether your last change was stored before that. Reload to see the latest version.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "This will use 1 of your free signup credits.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This will use 1 of your included monthly credits.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This will use 1 of your purchased credits.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Tick what you have to see what is missing.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "To be confirmed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "To be confirmed by an accountant",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Too many attempts. Please wait a few minutes and try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Too many checkout attempts for your organisation. Please try again in an hour. Nothing has been charged.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Too many previews in the last hour. Please wait a little and try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Too many requests. Please wait a little and try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Total {percent}%",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Town or city",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Trade name",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Try again",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Try again (1 credit)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Try again (no credit)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Two-letter code, for example GB, IE or FR.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Two-letter code.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Type",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "UK Cosmetics Regulation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "UK PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "UK and EU cosmetics rules ask for a Product Information File (PIF) for each cosmetic product. Tick what you already have. You will see what is missing and who it comes from.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "UK cosmetics PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Unknown product.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Unpaid",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Unsaved changes",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Unsaved changes made under a different account or organisation were removed from this tab. They were not saved under the current one.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Unsaved changes…",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Unused monthly credits expired",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Unused signup credits expired",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Updated {date}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Upload",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Upload CPSR",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Upload microbiological data if it is held separately from the CPSR.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Upload of {file} started",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Upload of {file} started for {product}, {market}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Upload packaging compatibility information if it is held separately from the CPSR.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Upload rejected",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Upload replacement",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Upload stability data if it is held separately from the CPSR.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Upload supporting GMP evidence if you have it.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Upload the Cosmetic Product Safety Report prepared by a qualified safety assessor and confirm the declaration. The platform records that it is present; it does not review its content.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Uploaded {date}",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Uploaded. The file is being checked before it becomes available.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Uploading…",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Uploads, including your CPSR, when document upload opens",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Use at least 12 characters.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Use the newest link you received, or ask the organisation for a new one.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Use this organisation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Use “Correct source details” under the document.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Users",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Users and roles",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Usually from:",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "VAT number",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Version",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Version 1 supports Latin, Greek and Cyrillic text.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Version details",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Version label",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Version label (optional)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Version not available",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Version {label} has been generated, but its PDF cannot be downloaded at the moment.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Version {label} has been generated. We could not check whether its PDF can be downloaded.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Version {label} has been generated. You can download it below.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Version {label} has not been generated yet. Trying again does not use a credit.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Version {label} has not been generated yet. Trying again uses 1 PIF credit, and only if the PDF is generated successfully.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Version {label} is being generated.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Version {label} is taking longer than usual. You can leave this page and check again later. The result will be shown here.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Version {label} was not generated because of a technical problem on our side. Your PIF and documents are unchanged.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Version {label} was not generated, because a document it refers to was not available or could not be verified.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Version {label} was not generated. A stored document no longer matches the file you uploaded, so we stopped and withheld that document.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Version {number}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Version {number}: {label}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Versions",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Versions and downloads",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "View PIFs",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "View all PIFs",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Viewer",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Waiting for an answer",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Waiting for the security check: your file is stored unchanged and will be checked again (not yet available).",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "We cannot confirm here what happened to the credit for this attempt. Your credit balance shows what is available now.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "We cannot show what happened to version {label}.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "We could not change the password. Ask for a new reset link and try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not check whether an existing copy can be downloaded.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "We could not check whether generating this content should use a credit, so it was not started. No credit has been reserved for this request. Please try again later.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not check whether new PDFs or new copies can be generated at the moment.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not check whether that document is still withheld. The documents of this PIF show which files are available now.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not check whether this PIF can be generated. This check does not start a generation or use a credit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not confirm that your last change was saved. {reason} Your text is still here.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "We could not confirm that your last changes to step {step}, {title}, were saved.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "We could not confirm whether generation started. Open Versions and downloads and check there before you try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not create the account. Please check your details and try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not find that item.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not find that record.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not find this page. The link may be out of date, or the item may belong to another organisation.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not generate this PIF because of a technical problem on our side. Your credit has been returned and you can try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not load all documents of this PIF, so its completeness could not be checked again. Please try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not load all documents of this PIF. Documents and warnings about withheld documents may be missing here, and the completeness shown may not be right. Please try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not load all of its information. This does not mean that anything is missing.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not load the change history. Nothing has been lost. Please try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not load the complete list of generated PDFs, so some copies may be missing here. Please try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not load the details of the export packages. PDFs that are available can still be downloaded. Please try again later for the packages.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not load the documents. This does not mean that any are missing. Please try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not load the full history of this PIF, so some versions or their status may be missing here. Please try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not load the invitations. Please try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not load the versions of this PIF. Please try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not load this PIF. This does not mean that it is missing. Please try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not load your PIFs. This does not mean that they are missing. Please try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not load your credit balance. Please try again later.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not load your products. Please try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not show this page. Nothing you saved has been lost. Please try again; if the problem continues, sign in again or come back a little later.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Welcome back",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "What PIF Studio does, and what stays with people",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "What a PIF contains",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "What each role can do",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "What happens to my documents if I cancel?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "What the product is",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "What to do next",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "What uses a credit?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "What was changed, when and by whom. The newest changes come first, and times are UK time. This record cannot be edited.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "When a credit is used",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Which markets are supported?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Who is behind it",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Who it is for",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Withdraw",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Withdraw request",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Withdraw the invitation for {email}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Withdrawn.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Withheld",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Withheld: failed an integrity check",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Work for {name}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Working organisation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Yes",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Yes. A free account can create product drafts and come back to saved work. When credit packs open, a free account can buy them to generate PIFs without subscribing.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "You add documents inside a PIF, in the steps Formulation, Manufacturing, Safety documentation, and Claims and declarations.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You and your business",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You are already a member of this organisation.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You are already on this plan.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You are not signed in, so saving is paused. Keep this page open, sign in with the same account in a new tab, then choose Try again. Your text is still here.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "You are not working for the organisation of this PIF at the moment, so these changes cannot be saved. Choose that organisation in a new tab, then choose Try again. Your text is still here.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "You are signed in as {email}.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You are signed in as {email}. Continuing signs you out of that account and into the account this link was sent to.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You belong to more than one organisation. Choose the one you are working for first.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You belong to more than one organisation. Choose which one you are working for, then try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You belong to several organisations. Everything you do acts for the organisation you choose here.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You can also upload it again.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "You can request a new copy of this version. It does not use a credit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You cannot write to us from this website yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You do not have permission to do this.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You have changes that are not saved. If you continue, they will be lost.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "You have no PIF credits left. Buy a credit pack or subscribe to continue.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You have reached today’s limit for free regenerations of this PIF. Please try again tomorrow.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You have view-only access to this organisation.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "You have view-only access. An editor can do this.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You joined {organisation}.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You joined {organisation}. You are still working in your current organisation.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You see an itemised review and confirm before any credit is used. Corrections of spelling and data-entry mistakes are free.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your PIF changed since the review. Please review the changes again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your PIF shows the reference under this market’s notification system only after you confirm it.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your PIFs",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your account",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your account does not belong to any organisation. Ask an organisation administrator to invite you.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your balance",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your business details and the Responsible Persons named in your PIFs.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your cosmetic products, with their formulations and PIFs.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your credits could not be loaded.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your current password is incorrect.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your documents and data",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your documents stay accessible after a subscription ends, and previously generated documents can be downloaded without charge. Purchased credits remain available. The customer terms will give the details before paid plans open.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your e-mail address is not confirmed yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your last changes to step {step}, {title}, are not saved.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Your last changes to step {step}, {title}: {state}",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Your name",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your organisation already has a subscription. Use “Manage subscription” to change or cancel it.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your organisation has created many invitations in the last hour. Please try again later.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your own sign-in details. They apply to every organisation you belong to.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your password was changed, but other sessions could not be signed out. Sign out and in again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your password was changed. Sign in again with the new password.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your plan change is being confirmed with our payment provider.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your plan change is scheduled for your next renewal.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your plan change request is being processed.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your plan changes from {plan} to the one you choose on {date}, at your next renewal. There is no partial charge, and your current credits are unchanged. If you need credits now, you can buy a credit pack.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your professional CPSR stays yours",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your qualified safety assessor",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your question may be answered here",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your request to change to {plan} could not be scheduled. Your current plan continues and nothing was charged.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your request to change to {plan} has ended: {reason}. Your current plan continues.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your role: {role}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your sign-in address. Changing it is not available in the app yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your storage allowance is full. Nothing was uploaded.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your subscription is being updated. Please try again in a few minutes. Your current plan is unchanged.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your subscription is set to end at the end of this period, so the plan cannot be changed. Your current plan is unchanged.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "a product that is no longer listed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "address",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "an unknown date",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "country",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "name",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "nothing entered",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "safety_assessor",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "the European Union",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "withdrawn because a cancellation was scheduled",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "withdrawn because of a payment dispute",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "withdrawn because the current period was refunded",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "withdrawn because the subscription ended",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "withdrawn because the subscription was changed or cancelled with our payment provider",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "withdrawn by PIF Studio after a billing review",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "withdrawn by you",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{action}: file",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "{amount} refunded",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{count} PIF credits",
+    "plural": true,
+    "client": false,
+    "one": "{count} PIF credit"
+  },
+  {
+    "key": "{count} PIF credits are added each month.",
+    "plural": true,
+    "client": false,
+    "one": "{count} PIF credit is added each month."
+  },
+  {
+    "key": "{count} PIF credits every month",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{count} PIFs",
+    "plural": true,
+    "client": false,
+    "one": "{count} PIF"
+  },
+  {
+    "key": "{count} credits",
+    "plural": true,
+    "client": false,
+    "one": "{count} credit"
+  },
+  {
+    "key": "{count} credits a month",
+    "plural": true,
+    "client": false,
+    "one": "{count} credit a month"
+  },
+  {
+    "key": "{count} credits are on hold while a payment dispute is reviewed. They become available again if the dispute is resolved in your favour.",
+    "plural": true,
+    "client": false,
+    "one": "{count} credit is on hold while a payment dispute is reviewed. It becomes available again if the dispute is resolved in your favour."
+  },
+  {
+    "key": "{count} documents",
+    "plural": true,
+    "client": false,
+    "one": "{count} document"
+  },
+  {
+    "key": "{count} fields changed in {product}",
+    "plural": true,
+    "client": false,
+    "one": "{count} field changed in {product}"
+  },
+  {
+    "key": "{count} fields changed in {product}, {market}",
+    "plural": true,
+    "client": false,
+    "one": "{count} field changed in {product}, {market}"
+  },
+  {
+    "key": "{count} for you to gather, and 1 that only a qualified safety assessor can complete.",
+    "plural": true,
+    "client": true,
+    "one": "{count} for you to gather, and 1 that only a qualified safety assessor can complete."
+  },
+  {
+    "key": "{count} for you to gather.",
+    "plural": true,
+    "client": true,
+    "one": "{count} for you to gather."
+  },
+  {
+    "key": "{count} formulations",
+    "plural": true,
+    "client": false,
+    "one": "{count} formulation"
+  },
+  {
+    "key": "{count} free signup credits",
+    "plural": true,
+    "client": false,
+    "one": "{count} free signup credit"
+  },
+  {
+    "key": "{count} included credits expire on {date}",
+    "plural": true,
+    "client": false,
+    "one": "{count} included credit expires on {date}"
+  },
+  {
+    "key": "{count} ingredients",
+    "plural": true,
+    "client": false,
+    "one": "{count} ingredient"
+  },
+  {
+    "key": "{count} ingredients added to the formula of {product}",
+    "plural": true,
+    "client": false,
+    "one": "{count} ingredient added to the formula of {product}"
+  },
+  {
+    "key": "{count} ingredients changed in the formula of {product}",
+    "plural": true,
+    "client": false,
+    "one": "{count} ingredient changed in the formula of {product}"
+  },
+  {
+    "key": "{count} ingredients removed from the formula of {product}",
+    "plural": true,
+    "client": false,
+    "one": "{count} ingredient removed from the formula of {product}"
+  },
+  {
+    "key": "{count} more PIFs",
+    "plural": true,
+    "client": false,
+    "one": "{count} more PIF"
+  },
+  {
+    "key": "{count} of {total}",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "{count} rows added from the CSV. Check them, then save.",
+    "plural": true,
+    "client": true,
+    "one": "{count} row added from the CSV. Check it, then save."
+  },
+  {
+    "key": "{done} of {required}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{field} added in {product}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{field} added in {product}, {market}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{field} changed from “{from}” to “{to}”.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{field} changed in {product}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{field} changed in {product}, {market}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{field} removed in {product}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{field} removed in {product}, {market}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{field}, after",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{field}, before",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{field}: contains a character that cannot be printed in a PIF: {characters}.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "{field}: contains characters that cannot be printed in a PIF: {characters}.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "{file} declared as a complete, signed CPSR",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{file} downloaded",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{file} passed the file check and is available",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{file} was rejected by the file check",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{file} withheld after an integrity check",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{included} included, {purchased} purchased",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{ingredient} added to the formula of {product}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{ingredient} changed in the formula of {product}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{ingredient} removed from the formula of {product}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{ingredient}: {field}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{name} ({country}), not set for this market",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{name} joined with the role {role}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{name} was removed from the organisation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{name}, account settings",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{name}, switch organisation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{organisation} invited you to join.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{plan} plan",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{plan} subscription",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{plan}: {price} and {credits} credits a month",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{present} of {count} required items present",
+    "plural": true,
+    "client": false,
+    "one": "{present} of {count} required item present"
+  },
+  {
+    "key": "{present} of {total} present",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{price} a month",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{product} added",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{product} archived",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{product} deleted",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{product} restored",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{product}, {market}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{used} used of {quota} included storage.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "“Supplied” means the required items are present. PIF Studio checks presence only: it does not check whether their content is correct, and it does not decide whether a product is safe or meets the law.",
+    "plural": false,
+    "client": false
+  }
+]

@@ -5,6 +5,7 @@ import type { ActionState } from '@/components/forms/action-form';
 import { userClient } from '@/lib/database/server';
 import { DocumentError } from '@/lib/documents/errors';
 import { actingAs } from '@/lib/pif/context';
+import { getT } from '@/lib/i18n/server';
 import { check, runAction } from '@/lib/pif/action';
 import { assertPifText } from '@/lib/validation/pif-text';
 
@@ -58,7 +59,7 @@ export async function updateOrganisation(_: ActionState, form: FormData): Promis
         .select('id')
         .single(),
     );
-    return 'Business details saved.';
+    return (await getT())('Business details saved.');
   });
 }
 
@@ -101,7 +102,7 @@ export async function saveResponsiblePerson(_: ActionState, form: FormData): Pro
           .select('id')
           .single(),
       );
-      return 'Responsible Person saved.';
+      return (await getT())('Responsible Person saved.');
     }
     check(
       await db
@@ -110,7 +111,7 @@ export async function saveResponsiblePerson(_: ActionState, form: FormData): Pro
         .select('id')
         .single(),
     );
-    return 'Responsible Person added.';
+    return (await getT())('Responsible Person added.');
   });
 }
 
@@ -132,6 +133,7 @@ export async function setResponsiblePersonArchived(_: ActionState, form: FormDat
         .select('id')
         .single(),
     );
-    return r.data.archive === '1' ? 'Responsible Person archived.' : 'Responsible Person restored.';
+    const t = await getT();
+    return r.data.archive === '1' ? t('Responsible Person archived.') : t('Responsible Person restored.');
   });
 }

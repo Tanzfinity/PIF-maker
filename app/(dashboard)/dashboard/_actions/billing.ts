@@ -19,6 +19,7 @@ import {
 } from '@/lib/payments/plan-changes';
 import { BILLING_ERROR_MESSAGES, BillingError } from '@/lib/payments/errors';
 import { PRODUCT_KEYS, type ProductKey } from '@/lib/payments/pricing';
+import { getT } from '@/lib/i18n/server';
 import { str } from '@/lib/pif/action';
 import { aiActor } from '@/lib/pif/context';
 
@@ -28,10 +29,11 @@ async function billing(fn: () => Promise<string>): Promise<ActionState> {
     url = await fn();
   } catch (e) {
     unstable_rethrow(e);
-    if (e instanceof BillingError) return { error: BILLING_ERROR_MESSAGES[e.code] };
-    if (e instanceof Error && e.message === 'FORBIDDEN') return { error: BILLING_ERROR_MESSAGES.FORBIDDEN };
+    const t = await getT();
+    if (e instanceof BillingError) return { error: t(BILLING_ERROR_MESSAGES[e.code]) };
+    if (e instanceof Error && e.message === 'FORBIDDEN') return { error: t(BILLING_ERROR_MESSAGES.FORBIDDEN) };
     console.error('billing action failed', e instanceof Error ? e.name : 'unknown');
-    return { error: userMessage(e) };
+    return { error: t(userMessage(e)) };
   }
   redirect(url);
 }
@@ -72,10 +74,11 @@ async function planChange(fn: () => Promise<string>): Promise<ActionState> {
     return { message: await fn() };
   } catch (e) {
     unstable_rethrow(e);
-    if (e instanceof BillingError) return { error: BILLING_ERROR_MESSAGES[e.code] };
-    if (e instanceof Error && e.message === 'FORBIDDEN') return { error: BILLING_ERROR_MESSAGES.FORBIDDEN };
+    const t = await getT();
+    if (e instanceof BillingError) return { error: t(BILLING_ERROR_MESSAGES[e.code]) };
+    if (e instanceof Error && e.message === 'FORBIDDEN') return { error: t(BILLING_ERROR_MESSAGES.FORBIDDEN) };
     console.error('plan change action failed', e instanceof Error ? e.name : 'unknown');
-    return { error: BILLING_ERROR_MESSAGES.UNEXPECTED };
+    return { error: t(BILLING_ERROR_MESSAGES.UNEXPECTED) };
   }
 }
 
@@ -102,9 +105,10 @@ export async function requestPlanChange(_: ActionState, form: FormData): Promise
       legacyConfirmationVersion: form.get('legacy_confirmation') === 'yes' ? LEGACY_CONFIRMATION_VERSION : null,
       idempotencyKey: nonce,
     });
+    const t = await getT();
     return r.status === 'open'
-      ? 'Your plan change is scheduled for your next renewal.'
-      : 'Your plan change request is being processed.';
+      ? t('Your plan change is scheduled for your next renewal.')
+      : t('Your plan change request is being processed.');
   });
 }
 
@@ -115,6 +119,6 @@ export async function withdrawPlanChange(_: ActionState, form: FormData): Promis
     if (!requestId || !/^[0-9a-f-]{36}$/.test(requestId)) throw new BillingError('RECONCILING');
     const { user, organisationId } = await aiActor(str(form, 'organisation_id'), 'admin');
     await withdrawChange(deps, { organisationId, actorId: user.id, requestId });
-    return 'Your plan change has been withdrawn. Your current plan continues.';
+    return (await getT())('Your plan change has been withdrawn. Your current plan continues.');
   });
 }

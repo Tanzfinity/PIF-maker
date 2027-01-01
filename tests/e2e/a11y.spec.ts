@@ -83,6 +83,8 @@ test.describe('signed-in pages', () => {
       '/dashboard/pifs',
       '/dashboard/pifs/new',
       '/dashboard/products',
+      '/dashboard/documents',
+      '/dashboard/history',
       '/dashboard/business',
       '/dashboard/members',
       '/dashboard/credits',

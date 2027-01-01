@@ -6,21 +6,40 @@ Status: **approved direction** (ADR 0002, ADR 0003, 2026-12-15). AI-specific dat
 ## 1. Organisations and roles
 
 All data, credits and subscriptions belong to an **organisation**. Signup creates one with the
-user as `owner`. The full role model exists in the database from Milestone 1. There is no team
-management screen yet.
+user as `owner`. The full role model exists in the database from Milestone 1.
+Members and invitations are managed in `/dashboard/members`.
 
 **Memberships (Milestone 6 Stage 1, SEC-H1).** Customers cannot insert memberships: the INSERT
 policy is dropped and the privilege revoked (migration 2100). A membership is created only by the
-sign-up trigger or by `accept_invitation` (service role). Membership ids and `created_at` are set
+sign-up trigger or by `accept_invitation` (reached through `join_organisation`, below). Membership ids and `created_at` are set
 by the server (trigger), and identity columns cannot be changed later.
 
 **Invitations.** `create_invitation` (admins, never the owner role) stores only the SHA-256 of a
 256-bit random token (`lib/auth/invitations.ts`). Customers cannot read token hashes. Acceptance
 (`/dashboard/invitations/accept`, a POST) requires the signed-in user's **confirmed** e-mail
 address to match the invitation, an unexpired, unrevoked, unused invitation, and is single use,
-row-locked and audited. A new invitation for the same address revokes earlier open ones. There is
-no invitation-sending screen: `create_invitation` and `revoke_invitation` are service-role only, and
-authenticated wrappers await an owner decision.
+row-locked and audited. A new invitation for the same address revokes earlier open ones.
+
+**Invitations from the session (D79, migration 3970).** The application creates, withdraws and accepts
+invitations with the signed-in user's own client, through `invite_member`, `withdraw_invitation` and
+`join_organisation`. They are executable by `authenticated` only, take no actor argument and use
+`auth.uid()`; the migration 2100 functions behind them stay closed to customers.
+
+- Owners invite viewers, editors and administrators; administrators invite viewers and editors. Nobody
+  invites an owner. This limits invitations only: an administrator can still change an existing
+  member's role to administrator (`members_update`).
+- Administrators and owners withdraw any open invitation of their organisation.
+- At most 20 new invitations an hour for each organisation. Refused calls are not counted, and there is
+  no limit on accepting: the token has 256 bits.
+- Two invitations created at the same moment for one address leave one open (N8).
+- `invitation_state` tells the accept page what a link would do. It is read-only and names the
+  organisation and role only to the invited, confirmed account.
+- The link is shown once to the inviter, who sends it. PIF Studio sends no e-mail and stores only the hash.
+- An open invitation stays valid when its creator leaves or loses their role, until it is withdrawn or expires.
+- The 2100 functions keep their `service_role` grant because database tests use them; application code must not.
+- Without migration 3970 the Users page says that inviting people is not available yet.
+
+Tests: `tests/integration/db/invitation-wrappers.test.ts`, `tests/unit/migration-3970-static.test.ts`.
 
 **Team management (Batch 2).** `/dashboard/members` lists the members and open invitations of the
 selected organisation. Admins change roles and remove members through server actions
@@ -54,7 +73,7 @@ the missing filter was fixed in Stage 1).
 | Edit products and wizard, upload | | ✓ | ✓ | ✓ |
 | Generate a PIF (spends a credit) | | ✓ | ✓ | ✓ |
 | Buy credits, manage subscription, billing and tax details, business profile | | | ✓ | ✓ |
-| Manage members and invitations (later UI) | | | ✓ | ✓ (only owners manage owners) |
+| Manage members and invitations | | | ✓ | ✓ (only owners manage owners and invite administrators) |
 | Delete organisation, full export | | | | ✓ |
 
 **Platform administrators** (`platform_admins`) are separate from customer roles:

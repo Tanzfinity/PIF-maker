@@ -1,37 +1,31 @@
 /**
- * Dashboard navigation data (CLAUDE.md §5, Batch 2B). Labels follow the reference layouts; the
- * route paths are unchanged. Kept free of JSX so the mapping is unit-tested
- * (tests/unit/dashboard-nav.test.ts).
+ * Dashboard navigation data (CLAUDE.md §5). "Create PIF" is a page action, not a section, so it is
+ * not listed here. Kept free of JSX so the mapping is unit-tested (tests/unit/dashboard-nav.test.ts).
  */
-export type NavIcon = 'home' | 'plus' | 'document' | 'box' | 'building' | 'users' | 'card' | 'settings';
+export type NavItem = { label: string; href: string; exact?: boolean };
 
-export type NavItem = { label: string; href: string; icon: NavIcon; exact?: boolean };
-
-/** Flat navigation in three groups, separated by dividers in the sidebar. */
+/** Flat navigation in three groups, separated by space in the sidebar. */
 export const NAV_SECTIONS: NavItem[][] = [
+  /* i18n */
   [
-    { label: 'Dashboard', href: '/dashboard', icon: 'home', exact: true },
-    { label: 'Create PIF', href: '/dashboard/pifs/new', icon: 'plus', exact: true },
-    { label: 'PIFs', href: '/dashboard/pifs', icon: 'document' },
-    { label: 'Products', href: '/dashboard/products', icon: 'box' },
+    { label: 'Dashboard', href: '/dashboard', exact: true },
+    { label: 'PIFs', href: '/dashboard/pifs' },
+    { label: 'Products', href: '/dashboard/products' },
+    { label: 'Documents', href: '/dashboard/documents' },
+    { label: 'Change history', href: '/dashboard/history' },
   ],
   [
-    { label: 'Organisation', href: '/dashboard/business', icon: 'building' },
-    { label: 'Users', href: '/dashboard/members', icon: 'users' },
-    { label: 'Billing & Credits', href: '/dashboard/credits', icon: 'card' },
+    { label: 'Organisation', href: '/dashboard/business' },
+    { label: 'Users', href: '/dashboard/members' },
+    { label: 'Billing & Credits', href: '/dashboard/credits' },
   ],
-  [{ label: 'Settings', href: '/dashboard/settings', icon: 'settings' }],
+  [{ label: 'Settings', href: '/dashboard/settings' }],
 ];
 
 export const NAV_ITEMS: NavItem[] = NAV_SECTIONS.flat();
 
-/** The item for a path: an exact match, otherwise the longest matching section prefix. */
+/** The item for a path: an exact match or the section the path belongs to. */
 export function activeHref(pathname: string): string | null {
-  let best: string | null = null;
-  for (const item of NAV_ITEMS) {
-    const hit = item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
-    if (hit && (!best || item.href.length > best.length)) best = item.href;
-  }
-  // "Create PIF" owns /dashboard/pifs/new only; "PIFs" owns every other PIF page.
-  return best;
+  const item = NAV_ITEMS.find((i) => pathname === i.href || (!i.exact && pathname.startsWith(`${i.href}/`)));
+  return item?.href ?? null;
 }

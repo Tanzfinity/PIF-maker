@@ -34,7 +34,7 @@ export type SaveSectionResult =
 
 const UNCONFIRMED = 'We could not confirm that your last change was saved.';
 
-export const AUTOSAVE_TEXT = {
+export const AUTOSAVE_TEXT = /* i18n */ {
   queued: 'Unsaved changes…',
   saving: 'Saving…',
   slow: 'Saving is taking longer than usual. Keep this page open. Your text is still here.',

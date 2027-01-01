@@ -7,6 +7,7 @@
  * (credit_products.sellable), not here. tests/unit/marketing-pricing.test.ts checks these keys and
  * the default values against the catalogue migrations.
  */
+import { intlLocale, type Locale } from '@/lib/i18n/locales';
 import { loadPricing, planLabel, type PriceEntry, type ProductKey } from '@/lib/payments/pricing';
 
 export const ADVERTISED_PLAN_KEYS = ['plan_starter', 'plan_basic', 'plan_professional', 'plan_business'] as const;
@@ -30,3 +31,7 @@ export function advertisedPricing(env: Record<string, string | undefined> = proc
     packs: pick(ADVERTISED_PACK_KEYS),
   };
 }
+
+/** A GBP amount written the way the visitor's language writes it, e.g. 645 -> "£6.45" or "6,45 £". */
+export const formatPrice = (amountMinor: number, locale: Locale) =>
+  new Intl.NumberFormat(intlLocale(locale), { style: 'currency', currency: 'GBP' }).format(amountMinor / 100);

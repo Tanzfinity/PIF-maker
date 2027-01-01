@@ -5,10 +5,15 @@ import { downloadDocument } from '../../../_actions/documents';
 import { downloadPackage, requestPackage, rerenderPif } from '../../../_actions/generation';
 import { ActionForm } from '@/components/forms/action-form';
 import { GenerationRefresh } from '@/components/pif/generation-refresh';
-import { Badge, Button, Card, PageTitle } from '@/components/ui/form';
+import { formatDateTime } from '@/components/dashboard/format';
+import { Section } from '@/components/dashboard/section';
+import { message } from '@/components/pif/messages';
+import { Badge, Button, PageTitle, type BadgeTone } from '@/components/ui/form';
 import { ButtonLink } from '@/components/ui/button-link';
-import { ProductThumbnail } from '@/components/ui/prototype-image';
 import { userClient } from '@/lib/database/server';
+import { getT } from '@/lib/i18n/server';
+import { intlLocale } from '@/lib/i18n/locales';
+import type { Translate } from '@/lib/i18n/translate';
 import { currentOrg } from '@/lib/pif/context';
 import { generationAvailable } from '@/lib/pif/generation';
 import {
@@ -30,40 +35,68 @@ import {
   type VersionView,
   type Withheld,
 } from '@/lib/pif/generation-status';
+import { MARKET_LABEL, type Market } from '@/lib/pif/next-step';
 import { loadDocuments } from '@/lib/pif/records';
 import { withheldDocuments } from '@/lib/pif/snapshot';
 import { PLATFORM_DISCLAIMER } from '@/lib/regulatory/status';
 
-export const metadata: Metadata = { title: 'PIF versions and downloads', robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())('Versions and downloads'), robots: { index: false, follow: false } };
+}
 
 const uuid = /^[0-9a-f-]{36}$/;
-const MARKET = { GB: 'Great Britain', NI: 'Northern Ireland', EU: 'European Union' } as const;
-const fmt = (iso: string) =>
-  new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/London' }).format(
-    new Date(iso),
-  );
-const size = (n: number) =>
-  n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`;
+const size = (t: Translate, n: number) => {
+  const mb = n >= 1024 * 1024;
+  const value = mb ? n / 1048576 : Math.max(1, Math.round(n / 1024));
+  const text = new Intl.NumberFormat(intlLocale(t.locale), {
+    minimumFractionDigits: mb ? 1 : 0,
+    maximumFractionDigits: mb ? 1 : 0,
+  }).format(value);
+  return `${text} ${mb ? 'MB' : 'KB'}`;
+};
 const CHARGE: Record<string, string> = {
+  /* i18n */
   credit: 'New major version (1 credit)',
   free_minor_revision: 'Minor revision (free)',
   free_correction: 'Correction (free)',
 };
+/** Why a stored PDF cannot be downloaded (pif_documents.status). */
+const FILE_STATUS: Record<string, string> = {
+  /* i18n */
+  quarantined: 'Not available: waiting for the security check',
+  rejected: 'Not available: rejected by the security check',
+  integrity_failed: 'Not available: failed an integrity check',
+};
+const PACKAGE_ERROR: Record<string, string> = {
+  /* i18n */
+  INTEGRITY_FAILED:
+    'The last export package could not be built: a stored file no longer matches its recorded fingerprint. Our team has been alerted.',
+  EXPORT_TOO_LARGE: 'The last export package could not be built: the documents exceed the package size limit.',
+  other: 'The last export package could not be built. You can try again.',
+};
 
 /** WP2: something could not be read. Never shown as "no versions" or as a failed generation. */
-function Unreadable({ recordId, texts = [GENERATION_TEXT.unreadable] }: { recordId: string; texts?: string[] }) {
+function Unreadable({
+  t,
+  recordId,
+  texts = [GENERATION_TEXT.unreadable],
+}: {
+  t: Translate;
+  recordId: string;
+  texts?: string[];
+}) {
   return (
-    <Card>
-      <div role="alert" className="flex flex-col gap-1 text-sm" data-testid="versions-unreadable">
-        {texts.map((t) => (
-          <p key={t}>{t}</p>
+    <div className="rounded-lg border border-red-700/30 bg-red-50 p-4 text-sm text-red-900">
+      <div role="alert" className="flex flex-col gap-1" data-testid="versions-unreadable">
+        {texts.map((text) => (
+          <p key={text}>{t(text)}</p>
         ))}
       </div>
       {/* A plain link: a full reload, not a cached navigation. */}
       <a className="mt-2 inline-block text-sm underline" href={`/dashboard/pifs/${recordId}/versions`}>
-        Try again
+        {t('Try again')}
       </a>
-    </Card>
+    </div>
   );
 }
 
@@ -75,11 +108,13 @@ type Can = { edit: boolean; retry: boolean; copy: boolean };
 
 /** What happened to the version, when there is something to say: an attempt or a copy that is running or failed. */
 function VersionStatus({
+  t,
   v,
   recordId,
   can,
   withheld,
 }: {
+  t: Translate;
   v: VersionView;
   recordId: string;
   can: Can;
@@ -90,14 +125,14 @@ function VersionStatus({
       <>
         {v.file !== 'available' && (
           <p className="mb-3 text-sm text-red-800" data-testid="file-status">
-            {attemptText(v)}
-            {v.file === 'unavailable' && !v.copy && can.copy && ` ${GENERATION_TEXT.newCopy}`}
+            {message(t, attemptText(v))}
+            {v.file === 'unavailable' && !v.copy && can.copy && ` ${t(GENERATION_TEXT.newCopy)}`}
           </p>
         )}
         {v.copy && (
           <p className={`mb-3 text-sm ${v.copy === 'running' ? '' : 'text-red-800'}`} data-testid="copy-status">
-            {copyText({ ...v, copy: v.copy })}
-            {v.copy === 'failed' && can.copy && ` ${GENERATION_TEXT.newCopy}`}
+            {message(t, copyText({ ...v, copy: v.copy }))}
+            {v.copy === 'failed' && can.copy && ` ${t(GENERATION_TEXT.newCopy)}`}
           </p>
         )}
       </>
@@ -108,13 +143,13 @@ function VersionStatus({
   return (
     <div className={`mb-3 text-sm ${v.state === 'running' ? '' : 'text-red-800'}`} data-testid="generation-status">
       <p>
-        {stateText(v)}
-        {next && can.edit && ` ${next}`}
+        {message(t, stateText(v))}
+        {next && can.edit && ` ${message(t, next)}`}
       </p>
       {retryable && can.retry && (
         <p className="mt-1">
           <Link className="underline" href={`/dashboard/pifs/${recordId}/7`}>
-            {GENERATION_TEXT.reviewStep}
+            {t(GENERATION_TEXT.reviewStep)}
           </Link>
         </p>
       )}
@@ -124,10 +159,12 @@ function VersionStatus({
 
 /** The generated PDFs of one version, or (without a label) of versions whose status could not be loaded. */
 function Copies({
+  t,
   label,
   pdfs,
   exports,
 }: {
+  t: Translate;
   label?: string;
   pdfs: GeneratedPdf[];
   exports: GeneratedFiles['exports'];
@@ -144,52 +181,53 @@ function Copies({
         return (
           <li key={d.id} className="flex flex-col gap-2 py-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="font-medium">
-                  PIF v{d.pif_versions.major_no}.{d.pif_versions.minor_no} — copy {d.rendition_no}
+              <div className="min-w-0">
+                <p className="font-semibold">
+                  {t('PIF v{version} — copy {number}', {
+                    version: `${d.pif_versions.major_no}.${d.pif_versions.minor_no}`,
+                    number: d.rendition_no ?? '',
+                  })}
                 </p>
-                <p className="text-xs text-muted">
-                  {fmt(d.created_at)} · {size(Number(d.size_bytes))} · SHA-256{' '}
-                  <code className="break-all">{d.sha256}</code>
+                <p className="text-muted">
+                  {formatDateTime(t.locale, d.created_at)}, {size(t, Number(d.size_bytes))}
                 </p>
+                <p className="text-[0.8125rem] break-all text-muted">SHA-256 {d.sha256}</p>
               </div>
               {d.status === 'available' ? (
                 <div className="flex flex-wrap gap-2">
                   <ActionForm action={downloadDocument} className="flex" testId={`download-pdf-${d.id}`}>
                     <input type="hidden" name="document_id" value={d.id} />
-                    <Button variant="secondary">Download PDF</Button>
+                    <Button variant="secondary">{t('Download PDF')}</Button>
                   </ActionForm>
                   {ex?.status === 'ready' ? (
                     <ActionForm action={downloadPackage} className="flex" testId={`download-package-${d.id}`}>
                       <input type="hidden" name="export_id" value={ex.id} />
                       <Button variant="secondary">
-                        Download export package ({ex.file_count} files, {size(Number(ex.size_bytes))})
+                        {t.n(
+                          Number(ex.file_count),
+                          'Download export package ({count} file, {size})',
+                          'Download export package ({count} files, {size})',
+                          { size: size(t, Number(ex.size_bytes)) },
+                        )}
                       </Button>
                     </ActionForm>
                   ) : ex?.status === 'queued' ? (
-                    <Badge>Export package being prepared…</Badge>
+                    <Badge>{t('Export package being prepared…')}</Badge>
                   ) : !exports?.complete ? (
-                    <Badge>Export package details not available</Badge>
+                    <Badge>{t('Export package details not available')}</Badge>
                   ) : (
                     <ActionForm action={requestPackage} className="flex" testId={`request-package-${d.id}`}>
                       <input type="hidden" name="document_id" value={d.id} />
-                      <Button variant="secondary">Prepare export package</Button>
+                      <Button variant="secondary">{t('Prepare export package')}</Button>
                     </ActionForm>
                   )}
                 </div>
               ) : (
-                <Badge tone="alert">Not available ({d.status.replaceAll('_', ' ')})</Badge>
+                <Badge tone="alert">{t(FILE_STATUS[d.status] ?? 'Not available')}</Badge>
               )}
             </div>
             {exFailed && (
-              <p className="text-xs text-red-800">
-                The last export package could not be built
-                {exFailed.error_code === 'INTEGRITY_FAILED'
-                  ? ': a stored file no longer matches its recorded fingerprint. Our team has been alerted.'
-                  : exFailed.error_code === 'EXPORT_TOO_LARGE'
-                    ? ': the documents exceed the package size limit.'
-                    : '. You can try again.'}
-              </p>
+              <p className="text-red-800">{t(PACKAGE_ERROR[exFailed.error_code ?? ''] ?? PACKAGE_ERROR.other)}</p>
             )}
           </li>
         );
@@ -198,7 +236,8 @@ function Copies({
   );
 }
 
-const BADGE: Record<VersionView['state'], { tone?: 'info' | 'warning'; text: string }> = {
+const BADGE: Record<VersionView['state'], { tone?: BadgeTone; text: string }> = {
+  /* i18n */
   completed: { tone: 'info', text: 'Generated' },
   running: { text: 'Generating…' },
   cancelled: { tone: 'warning', text: 'Cancelled' },
@@ -213,6 +252,7 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
   const started = (await searchParams).started === '1';
   if (!uuid.test(recordId)) notFound();
   const { org, canEdit } = await currentOrg();
+  const t = await getT();
   const db = await userClient();
   const { data: rec, error: recError } = await db
     .from('pif_records')
@@ -220,11 +260,11 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
     .eq('id', recordId)
     .eq('organisation_id', org.organisationId)
     .maybeSingle();
-  if (recError) return <Unreadable recordId={recordId} />;
+  if (recError) return <Unreadable t={t} recordId={recordId} />;
   if (!rec) notFound();
   const record = rec as unknown as {
     id: string;
-    market: keyof typeof MARKET;
+    market: Market;
     lifecycle_status: string;
     products: { name: string } | null;
   };
@@ -240,7 +280,7 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
     attempts?.complete === false && GENERATION_TEXT.incomplete,
     !files.pdfs?.complete && GENERATION_TEXT.filesUnreadable,
     !files.exports?.complete && GENERATION_TEXT.exportsUnreadable,
-  ].filter((t) => t !== false);
+  ].filter((text) => text !== false);
   // Asked only where something could be offered.
   const available = canEdit && versions.length > 0 ? await generationAvailable(org.organisationId, recordId) : null;
   const edit = canEdit && record.lifecycle_status !== 'archived';
@@ -260,119 +300,135 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
   const result = started && !active.length ? versions.find((v) => v.id === attempts?.latest?.id) : undefined;
 
   return (
-    <div className="flex max-w-5xl flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <PageTitle
         breadcrumbs={[
-          { label: 'PIFs', href: '/dashboard/pifs' },
+          { label: t('PIFs'), href: '/dashboard/pifs' },
           {
-            label: `${record.products?.name ?? 'Product'} · ${MARKET[record.market]} PIF`,
+            label: record.products?.name ?? t('Product'),
             href: `/dashboard/pifs/${recordId}/7`,
           },
-          { label: 'Versions' },
+          { label: t('Versions and downloads') },
         ]}
-        leading={<ProductThumbnail size="md" />}
         actions={
           <ButtonLink variant="secondary" href={`/dashboard/pifs/${recordId}/7`}>
-            ← Review and generate
+            {t('Back to {step}', { step: t('Review') })}
           </ButtonLink>
         }
-        description={`Every generated version of this ${MARKET[record.market]} PIF. Downloading and exporting are always free.`}
+        description={
+          <>
+            {record.products?.name ?? t('Product')}, {t(MARKET_LABEL[record.market])}.{' '}
+            {t('Downloading and exporting are always free.')}
+          </>
+        }
       >
-        {record.products?.name ?? 'Product'} · versions and downloads
+        {t('Versions and downloads')}
       </PageTitle>
 
-      {problems.length > 0 && <Unreadable recordId={recordId} texts={problems} />}
+      {problems.length > 0 && <Unreadable t={t} recordId={recordId} texts={problems} />}
 
       {(active.length > 0 || result) && (
-        <Card>
-          <div data-testid="generation-in-progress" className="flex flex-col gap-1 text-sm">
-            {active.map((v) => (
-              <p key={v.id}>{v.copy === 'running' ? copyText({ ...v, copy: v.copy }) : stateText(v)}</p>
-            ))}
-            {result && <p>{attemptText(result)}</p>}
-          </div>
-        </Card>
+        <div data-testid="generation-in-progress" className="flex flex-col gap-1 rounded-lg bg-plum-50 p-4">
+          {active.map((v) => (
+            <p key={v.id}>{message(t, v.copy === 'running' ? copyText({ ...v, copy: v.copy }) : stateText(v))}</p>
+          ))}
+          {result && <p>{message(t, attemptText(result))}</p>}
+        </div>
       )}
 
       <GenerationRefresh active={attempts?.complete ? active.map(attemptKey) : null} results={resultTexts(versions)} />
 
       {canEdit && versions.length > 0 && available !== true && (
         <p className="text-sm" data-testid="generation-switch">
-          {available === false ? GENERATION_TEXT.switchedOff : GENERATION_TEXT.switchUnknown}
+          {available === false ? t(GENERATION_TEXT.switchedOff) : t(GENERATION_TEXT.switchUnknown)}
         </p>
       )}
 
       {attempts?.complete && versions.length === 0 && (
-        <Card>
-          <p className="text-sm text-muted">No versions have been generated yet.</p>
-        </Card>
+        <p className="text-muted">{t('No versions have been generated yet.')}</p>
       )}
 
       {versions.map((v) => {
         return (
-          <Card
+          <Section
             key={v.id}
-            title={`Version ${v.major_no}.${v.minor_no}`}
-            actions={<Badge tone={BADGE[v.state].tone}>{BADGE[v.state].text}</Badge>}
+            className="border-t border-line pt-6"
+            title={t('Version {number}', { number: `${v.major_no}.${v.minor_no}` })}
+            actions={<Badge tone={BADGE[v.state].tone}>{t(BADGE[v.state].text)}</Badge>}
           >
-            <dl className="mb-4 grid grid-cols-2 gap-x-6 gap-y-3 rounded-md bg-canvas px-4 py-3 text-sm sm:grid-cols-4">
+            <dl className="mb-4 flex flex-wrap gap-x-12 gap-y-3 text-sm">
               <div>
-                <dt className="text-xs text-muted">Version</dt>
-                <dd className="font-medium text-plum-900">
-                  v{v.major_no}.{v.minor_no}
+                <dt className="text-muted">{t('Created')}</dt>
+                <dd className="font-medium">{formatDateTime(t.locale, v.created_at)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted">{t('Generated')}</dt>
+                <dd className="font-medium">
+                  {v.generated_at ? formatDateTime(t.locale, v.generated_at) : t('Not generated')}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-muted">Created</dt>
-                <dd>{fmt(v.created_at)}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted">Generated</dt>
-                <dd>{v.generated_at ? fmt(v.generated_at) : '—'}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted">Notes</dt>
-                <dd>{CHARGE[v.charge_type] ?? v.charge_type}</dd>
+                <dt className="text-muted">{t('Kind of version')}</dt>
+                <dd className="font-medium">{CHARGE[v.charge_type] ? t(CHARGE[v.charge_type]) : t('Not known')}</dd>
               </div>
             </dl>
             <VersionStatus
+              t={t}
               v={v}
               recordId={recordId}
               // A failed version that another decision has followed is history: only the last attempt is reviewed again.
               can={{ ...can, retry: can.retry && v.id === attempts?.latest?.id }}
               withheld={withheld}
             />
-            <Copies label={v.label} pdfs={pdfs.filter((d) => d.pif_version_id === v.id)} exports={files.exports} />
+            <Copies
+              t={t}
+              label={v.label}
+              pdfs={pdfs.filter((d) => d.pif_version_id === v.id)}
+              exports={files.exports}
+            />
             {v.generated_at && can.copy && (
-              <ActionForm action={rerenderPif} className="mt-3 flex items-center gap-3" testId={`rerender-${v.id}`}>
+              <ActionForm
+                action={rerenderPif}
+                className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2"
+                testId={`rerender-${v.id}`}
+              >
                 <input type="hidden" name="version_id" value={v.id} />
-                <Button variant="secondary">Make a new copy of this version (free)</Button>
-                <span className="text-xs text-muted">
-                  Renders the same version again, for example after a display problem. Previous copies are kept.
+                <Button variant="secondary">{t('Make a new copy of this version (free)')}</Button>
+                <span className="max-w-[60ch] text-sm text-muted">
+                  {t(
+                    'Makes the PDF of the same version again, for example after a display problem. Previous copies are kept.',
+                  )}
                 </span>
               </ActionForm>
             )}
-          </Card>
+          </Section>
         );
       })}
 
       {unlisted.length > 0 && (
-        <Card title="Generated copies">
-          <p className="mb-3 text-sm">{GENERATION_TEXT.unlisted}</p>
-          <Copies pdfs={unlisted} exports={files.exports} />
-        </Card>
+        <Section title={t('Generated copies')} description={t(GENERATION_TEXT.unlisted)}>
+          <Copies t={t} pdfs={unlisted} exports={files.exports} />
+        </Section>
       )}
 
-      <Card title="About the export package">
-        <p className="text-sm text-muted">
-          The export package is a ZIP file containing the PIF PDF, every referenced original document exactly as
-          uploaded (including the signed CPSR as a separate file), a document index, version and generation metadata,
-          and a SHA-256 manifest (<code>SHA256SUMS</code>) so anyone can check that each file is unchanged. Every
-          original is checked against its recorded fingerprint before it is packaged. Keep the PIF available at the
-          Responsible Person&apos;s address for at least 10 years after the last batch is placed on the market.
-        </p>
-        <p className="mt-2 text-xs text-muted">{PLATFORM_DISCLAIMER}</p>
-      </Card>
+      <Section title={t('About the export package')} className="border-t border-line pt-6">
+        <div className="flex max-w-[85ch] flex-col gap-3 text-sm text-muted">
+          <p>
+            {t(
+              'The export package is a ZIP file with the PIF PDF, every referenced original document exactly as uploaded (the signed CPSR is a separate file), a document index, and version and generation details.',
+            )}{' '}
+            {t(
+              'A SHA-256 list (the file SHA256SUMS) lets anyone check that each file is unchanged. Every original is checked against its recorded fingerprint before it is packaged.',
+            )}
+          </p>
+          <p>
+            {t(
+              'Keep the PIF available at the address of the Responsible Person for at least 10 years after the last batch is placed on the market.',
+            )}
+          </p>
+          <p>{t(PLATFORM_DISCLAIMER)}</p>
+        </div>
+      </Section>
     </div>
   );
 }

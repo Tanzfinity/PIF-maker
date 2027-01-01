@@ -1,27 +1,27 @@
 import type { Metadata } from 'next';
 import { ActionForm } from '@/components/forms/action-form';
-import { ButtonLink } from '@/components/ui/button-link';
-import { Badge, Button, Card, Field, PageTitle, Textarea } from '@/components/ui/form';
-import { TabLinks } from '@/components/ui/tabs';
+import { formatDateTime } from '@/components/dashboard/format';
+import { Section } from '@/components/dashboard/section';
+import { Badge, Button, Field, PageTitle, Textarea } from '@/components/ui/form';
+import { Table, Td, Th } from '@/components/ui/table';
 import { hasRole } from '@/lib/auth/session';
 import { serverEnv } from '@/lib/config';
 import { userClient } from '@/lib/database/server';
+import { getT } from '@/lib/i18n/server';
+import { intlLocale } from '@/lib/i18n/locales';
 import { currentOrg, selectedOrganisation } from '@/lib/pif/context';
 import { EarlierAiConsents, type ConsentRow } from '@/components/ai/consent-panel';
 import { OrgSelector } from '@/components/ai/org-selector';
 import { cancelAccountClosure, downloadExport, requestAccountClosure, requestDataExport } from '../_actions/settings';
+import { RETENTION_NAME } from './retention-texts';
+import { SettingsTabs } from './settings-tabs';
 
-export const metadata: Metadata = { title: 'Settings' };
-
-const fmt = (iso: string | null) =>
-  iso
-    ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/London' }).format(
-        new Date(iso),
-      )
-    : '—';
-const mb = (n: number) => `${(n / 1_048_576).toFixed(1)} MB`;
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())('Settings') };
+}
 
 const REQUEST_STATUS: Record<string, string> = {
+  /* i18n */
   received: 'Received',
   processing: 'Being prepared',
   completed: 'Ready',
@@ -31,7 +31,10 @@ const REQUEST_STATUS: Record<string, string> = {
 };
 
 export default async function SettingsPage() {
-  const { org } = await currentOrg();
+  const [{ org }, t] = await Promise.all([currentOrg(), getT()]);
+  const when = (iso: string) => formatDateTime(t.locale, iso);
+  const megabytes = new Intl.NumberFormat(intlLocale(t.locale), { maximumFractionDigits: 1 });
+  const mb = (n: number) => `${megabytes.format(n / 1_048_576)} MB`;
   const isAdmin = hasRole(org.role, 'admin');
   const isOwner = org.role === 'owner';
   const db = await userClient();
@@ -76,24 +79,15 @@ export default async function SettingsPage() {
   const closure = reqs.find((r) => r.kind === 'account_closure' && r.status === 'awaiting_legal_review');
 
   return (
-    <div className="flex max-w-4xl flex-col gap-6">
-      <PageTitle description="Organisation settings, storage, data export and account closure.">Settings</PageTitle>
-      <TabLinks
-        label="Settings sections"
-        items={[
-          { label: 'Organisation settings', href: '/dashboard/settings', current: true },
-          { label: 'Your account', href: '/dashboard/settings/account' },
-        ]}
-      />
-
-      <Card title="Your account">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted">Your name and password are managed on your account page.</p>
-          <ButtonLink href="/dashboard/settings/account" variant="secondary">
-            Manage your account
-          </ButtonLink>
-        </div>
-      </Card>
+    <div className="flex flex-col gap-8">
+      <PageTitle
+        description={t('Storage, data export and account closure for {organisation}.', {
+          organisation: org.organisationName,
+        })}
+      >
+        {t('Settings')}
+      </PageTitle>
+      <SettingsTabs current="organisation" />
 
       <OrgSelector memberships={memberships} selected={selected} />
       {selected && (
@@ -104,114 +98,149 @@ export default async function SettingsPage() {
         />
       )}
 
-      <Card title="Storage">
-        <p className="text-sm" data-testid="storage-usage">
-          {mb(used)} used of {mb(quota)} included storage.
+      <Section
+        title={t('Storage')}
+        description={t(
+          'The storage allowance is provisional and may change before launch. Generated PIFs do not count towards it.',
+        )}
+        split
+        className="border-t-0 pt-0!"
+      >
+        <p className="text-lg font-semibold text-plum-900" data-testid="storage-usage">
+          {t('{used} used of {quota} included storage.', { used: mb(used), quota: mb(quota) })}
         </p>
-        <p className="mt-1 text-xs text-muted">
-          The storage allowance is a provisional figure and may change before launch. Generated PIFs do not count
-          towards it.
-        </p>
-      </Card>
+      </Section>
 
-      <Card title="Export your data">
-        <p className="mb-3 text-sm text-muted">
-          A ZIP file with your business, product, formulation and PIF data (as JSON) and every original document exactly
-          as uploaded, with its SHA-256 checksum. Owners and admins can request it; the download link works for{' '}
-          {serverEnv().EXPORT_LINK_DAYS} days.
-        </p>
+      <Section
+        title={t('Export your data')}
+        description={t.n(
+          serverEnv().EXPORT_LINK_DAYS,
+          'A ZIP file with your business, product, formulation and PIF data (as JSON) and every original document exactly as uploaded, with its SHA-256 checksum. The download link works for {count} day.',
+          'A ZIP file with your business, product, formulation and PIF data (as JSON) and every original document exactly as uploaded, with its SHA-256 checksum. The download link works for {count} days.',
+        )}
+        split
+      >
         {isAdmin ? (
-          <>
+          <div className="flex flex-col gap-4">
             <ActionForm action={requestDataExport}>
               <div>
-                <Button>Request a data export</Button>
+                <Button>{t('Request a data export')}</Button>
               </div>
             </ActionForm>
-            <ul className="mt-4 flex flex-col gap-2 text-sm" data-testid="exports">
-              {exports.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2">
-                  <span>
-                    Requested {fmt(r.created_at)} · {REQUEST_STATUS[r.status] ?? r.status}
-                    {r.export_size_bytes ? ` · ${mb(r.export_size_bytes)}` : ''}
-                  </span>
-                  {r.status === 'completed' && r.export_expires_at && new Date(r.export_expires_at) > new Date() && (
-                    <ActionForm action={downloadExport} className="contents">
-                      <input type="hidden" name="request_id" value={r.id} />
-                      <Button variant="secondary">Download</Button>
-                    </ActionForm>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <p className="text-sm text-muted">Ask an owner or admin of your organisation to request an export.</p>
-        )}
-      </Card>
-
-      <Card title="Close your account">
-        <p className="text-sm text-muted">
-          Closing an account is separate from deleting documents. PIF documentation may have to be kept for ten years
-          after the last batch of a product is placed on the market, and billing records for the statutory accounting
-          period. A closure request is recorded now; no data is deleted until the retention policy has been reviewed by
-          a legal professional. Export your data first if you want a copy.
-        </p>
-        {closure ? (
-          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm" data-testid="closure-request">
-            <Badge tone="warning">
-              Closure requested {fmt(closure.created_at)}: awaiting the retention policy decision
-            </Badge>
-            {isOwner && (
-              <ActionForm action={cancelAccountClosure} className="contents">
-                <input type="hidden" name="request_id" value={closure.id} />
-                <Button variant="secondary">Cancel closure request</Button>
-              </ActionForm>
+            {exports.length > 0 && (
+              <ul className="border-t border-line-strong" data-testid="exports">
+                {exports.map((r) => (
+                  <li
+                    key={r.id}
+                    className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line py-3"
+                  >
+                    <div>
+                      <p className="font-semibold text-plum-900">{t(REQUEST_STATUS[r.status] ?? r.status)}</p>
+                      <p className="text-muted">
+                        {r.export_size_bytes
+                          ? t('Requested {date}, {size}', { date: when(r.created_at), size: mb(r.export_size_bytes) })
+                          : t('Requested {date}', { date: when(r.created_at) })}
+                      </p>
+                    </div>
+                    {r.status === 'completed' && r.export_expires_at && new Date(r.export_expires_at) > new Date() && (
+                      <ActionForm action={downloadExport}>
+                        <input type="hidden" name="request_id" value={r.id} />
+                        <Button variant="secondary">{t('Download')}</Button>
+                      </ActionForm>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
-        ) : isOwner ? (
-          <ActionForm action={requestAccountClosure} className="mt-3 flex flex-col gap-3" testId="closure-form">
-            <Field label="Reason (optional)">
-              <Textarea name="reason" rows={2} maxLength={1000} />
-            </Field>
-            <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" name="confirm" required className="mt-1" />
-              <span>I want to request closure of this organisation’s account.</span>
-            </label>
-            <div>
-              <Button variant="danger">Request account closure</Button>
-            </div>
-          </ActionForm>
         ) : (
-          <p className="mt-3 text-sm text-muted">Only an owner can request account closure.</p>
+          <p>{t('Ask an owner or admin of your organisation to request an export.')}</p>
         )}
-      </Card>
+      </Section>
 
-      <Card title="How long information is kept">
-        <p className="mb-3 text-sm text-muted">
-          These policies are proposals pending legal review. Nothing is deleted automatically.
-        </p>
-        <table className="w-full text-left text-sm" data-testid="retention-policies">
-          <thead className="text-xs text-muted">
+      <Section
+        title={t('How long information is kept')}
+        description={t('These policies are proposals pending legal review. Nothing is deleted automatically.')}
+        split
+      >
+        <Table
+          flush
+          data-testid="retention-policies"
+          label={t('How long information is kept')}
+          className="[&_td]:align-top"
+        >
+          <thead className="max-md:sr-only">
             <tr>
-              <th className="py-1">Information</th>
-              <th>Proposed handling</th>
-              <th>Status</th>
+              <Th className="pl-0!">{t('Information')}</Th>
+              <Th>{t('Proposed handling')}</Th>
+              <Th>{t('Proposed minimum')}</Th>
             </tr>
           </thead>
           <tbody>
             {(policies ?? []).map((p) => (
-              <tr key={p.key} className="border-t border-line align-top">
-                <td className="py-2">{String(p.key).replaceAll('_', ' ')}</td>
-                <td className="py-2">
-                  {p.description}
-                  {p.proposed_minimum ? ` Proposed minimum: ${p.proposed_minimum}.` : ''}
-                </td>
-                <td className="py-2">{p.status === 'pending_legal_review' ? 'Pending legal review' : p.status}</td>
+              <tr
+                key={p.key}
+                className="max-md:flex max-md:flex-col max-md:border-b max-md:border-line max-md:py-3 max-md:[&_td]:border-0 max-md:[&_td]:py-0.5"
+              >
+                <Td className="pl-0! font-semibold text-plum-900">
+                  {RETENTION_NAME[p.key] ? t(RETENTION_NAME[p.key]) : String(p.key).replaceAll('_', ' ')}
+                </Td>
+                <Td>{t(p.description)}</Td>
+                <Td className="text-muted">
+                  <span className="md:hidden">{t('Proposed minimum:')} </span>
+                  {p.proposed_minimum ? t(p.proposed_minimum) : t('None')}
+                </Td>
               </tr>
             ))}
           </tbody>
-        </table>
-      </Card>
+        </Table>
+      </Section>
+
+      <Section
+        title={t('Close your account')}
+        description={t(
+          'A closure request is recorded now. No data is deleted until a legal professional has reviewed the retention policy. Export your data first if you want a copy.',
+        )}
+        split
+      >
+        <div className="flex max-w-xl flex-col gap-4">
+          <p>
+            {t(
+              'PIF documentation may have to be kept for ten years after the last batch of a product is placed on the market, and billing records for the statutory accounting period.',
+            )}
+          </p>
+          {closure ? (
+            <div className="flex flex-col items-start gap-3" data-testid="closure-request">
+              <Badge tone="warning">
+                {t('Closure requested {date}: awaiting the retention policy decision', {
+                  date: when(closure.created_at),
+                })}
+              </Badge>
+              {isOwner && (
+                <ActionForm action={cancelAccountClosure}>
+                  <input type="hidden" name="request_id" value={closure.id} />
+                  <Button variant="secondary">{t('Cancel closure request')}</Button>
+                </ActionForm>
+              )}
+            </div>
+          ) : isOwner ? (
+            <ActionForm action={requestAccountClosure} testId="closure-form">
+              <Field label={t('Reason (optional)')}>
+                <Textarea name="reason" rows={2} maxLength={1000} />
+              </Field>
+              <label className="flex items-start gap-2">
+                <input type="checkbox" name="confirm" required className="mt-1 accent-plum-700" />
+                <span>{t('I want to request closure of this organisation’s account.')}</span>
+              </label>
+              <div>
+                <Button variant="danger">{t('Request account closure')}</Button>
+              </div>
+            </ActionForm>
+          ) : (
+            <p className="text-muted">{t('Only an owner can request account closure.')}</p>
+          )}
+        </div>
+      </Section>
     </div>
   );
 }

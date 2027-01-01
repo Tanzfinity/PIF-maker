@@ -13,7 +13,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
     <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
       {label}
       {children}
-      {hint && <span className="text-xs font-normal text-muted">{hint}</span>}
+      {hint && <span className="text-[0.8125rem] font-normal text-muted">{hint}</span>}
     </label>
   );
 }
@@ -27,7 +27,7 @@ export function Textarea(props: ComponentProps<'textarea'>) {
 }
 
 export function Select(props: ComponentProps<'select'>) {
-  return <select {...props} className={`${controlClass} ${props.className ?? ''}`} />;
+  return <select {...props} className={`${controlClass} max-w-full ${props.className ?? ''}`} />;
 }
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
@@ -134,10 +134,4 @@ export function PageTitle({
   );
 }
 
-export function ReadOnlyNotice() {
-  return (
-    <p role="note" className="rounded-md border border-line bg-canvas px-3 py-2 text-sm text-muted">
-      You have view-only access to this organisation.
-    </p>
-  );
-}
+export { ReadOnlyNotice } from './read-only-notice';

@@ -243,7 +243,7 @@ test('W10: a session ended on the server does not send the customer away while t
   await expect(page).toHaveURL(new RegExp(`/dashboard/pifs/${recordId}/1$`));
   await expect(description(page)).toHaveValue('Typed after the session was revoked.');
   // Any ordinary page still asks for a new sign-in.
-  await page.getByRole('link', { name: /2\. Business information/ }).click();
+  await page.getByRole('link', { name: /2\. Business/ }).click();
   await expect(page).toHaveURL(/\/sign-in/);
 });
 
@@ -262,7 +262,7 @@ test('unsaved text in a form that became read-only is still shown as not saved',
   ]);
   await description(page).fill('Typed after the role changed.');
   await expect(status(page)).toContainText('permission', { timeout: 10_000 });
-  await page.getByRole('link', { name: /2\. Business information/ }).click();
+  await page.getByRole('link', { name: /2\. Business/ }).click();
   await page.getByTestId('unsaved-notice').getByRole('link', { name: 'Return to the step' }).click();
   await expect(description(page)).toBeDisabled();
   await expect(description(page)).toHaveValue('Typed after the role changed.');
@@ -328,9 +328,9 @@ test('W10a: a different user of the same organisation can never save the text', 
   await expect(status(page)).toContainText('A different account is now signed in');
   expect(await section(recordId)).toEqual(before);
   // Opening a page as the new person removes the old text from this tab and explains it.
-  await page.getByRole('link', { name: /2\. Business information/ }).click();
+  await page.getByRole('link', { name: /2\. Business/ }).click();
   await expect(page.getByTestId('unsaved-removed')).toContainText('were removed from this tab');
-  await page.getByRole('link', { name: /1\. Product information/ }).click();
+  await page.getByRole('link', { name: /1\. Product/ }).click();
   await expect(description(page)).toHaveValue(before.data.description);
   await page.waitForTimeout(2000);
   expect(await section(recordId)).toEqual(before);
@@ -369,7 +369,7 @@ test('W11: a save that fails while leaving the step is reported and the text com
   // Leaving can send the text twice (leaving the field, then the step): both must fail here.
   const broken = await breakSaves(page, 'before', 100);
   await description(page).fill('Typed just before leaving.');
-  await page.getByRole('link', { name: /2\. Business information/ }).click();
+  await page.getByRole('link', { name: /2\. Business/ }).click();
   await expect(page).toHaveURL(/\/2$/);
   const notice = page.getByTestId('unsaved-notice');
   await expect(notice).toContainText('step 1, Product information', { timeout: 10_000 });

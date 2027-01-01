@@ -8,7 +8,7 @@
  * triggers (IMMUTABLE, deferred LAST_OWNER).
  *
  * What is simulated, and only because there is no Next.js request outside a server:
- *   - next/headers cookies(): returns the signed-in user's cookie jar for the current call
+ *   - next/headers headers(): empty (interface language: English); cookies(): returns the signed-in user's cookie jar for the current call
  *     (AsyncLocalStorage, so concurrent calls keep separate sessions);
  *   - next/cache io() and refresh(): request-time marker and client-cache refresh, no-ops here.
  * No authorisation, session or database check is mocked. Fixtures are created with the existing
@@ -65,6 +65,7 @@ vi.mock('next/headers', () => ({
     if (!jar) throw new Error('test: cookies() called outside a simulated request');
     return jar;
   },
+  headers: async () => new Headers(),
 }));
 vi.mock('next/cache', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/cache')>()),

@@ -1,24 +1,27 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { buttonClass } from '@/components/ui/form';
+import { ButtonLink } from '@/components/ui/button-link';
+import { Logo } from '@/components/ui/logo';
+import { getT } from '@/lib/i18n/server';
 
-export const metadata: Metadata = { title: 'Page not found', robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t('Page not found'), robots: { index: false, follow: false } };
+}
 
-export default function NotFound() {
+export default async function NotFound() {
+  const t = await getT();
   return (
-    <main id="main-content" className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-5 px-6 py-24">
-      <p className="font-semibold tracking-tight text-xl text-plum-700">PIF Studio</p>
-      <h1 className="text-3xl sm:text-4xl">Page not found</h1>
+    <main id="main-content" className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-5 px-5 py-20">
+      <Logo className="mb-6 h-11 w-auto self-start" />
+      <h1 className="text-[2rem] leading-tight sm:text-4xl">{t('Page not found')}</h1>
       <p className="text-muted">
-        We could not find this page. The link may be out of date, or the item may belong to another organisation.
+        {t('We could not find this page. The link may be out of date, or the item may belong to another organisation.')}
       </p>
       <div className="flex flex-wrap gap-3">
-        <Link href="/dashboard" className={buttonClass('primary')}>
-          Go to the dashboard
-        </Link>
-        <Link href="/" className={buttonClass('secondary')}>
-          Home page
-        </Link>
+        <ButtonLink href="/dashboard">{t('Go to the dashboard')}</ButtonLink>
+        <ButtonLink href="/" variant="secondary">
+          {t('Home page')}
+        </ButtonLink>
       </div>
     </main>
   );

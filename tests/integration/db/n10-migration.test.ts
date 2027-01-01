@@ -13,6 +13,12 @@ const ROLLBACK = readFileSync('supabase/rollback/20261219003880_platform_admin_i
 const ROLLBACK_2700 = readFileSync('supabase/rollback/20261216002700_lock_order.down.sql', 'utf8');
 // Batch 1: 3890 builds on 3880. Tests of the 3880 state roll 3890 back first, inside their transaction.
 const ROLLBACK_3890 = readFileSync('supabase/rollback/20261220003890_service_role_least_privilege.down.sql', 'utf8');
+// 3970 adds four customer functions that the allow-lists of 3880 and 3890 predate.
+const ROLLBACK_3970 = readFileSync('supabase/rollback/20270101003970_invitation_session_wrappers.down.sql', 'utf8');
+const undo3970 = async (c: PoolClient) => {
+  await c.query(`select set_config('pif.allow_pre_3970_rollback', 'development', true)`);
+  expect(await errorIn(c, ROLLBACK_3970)).toBeNull();
+};
 const undo3890 = async (c: PoolClient) => {
   await c.query(`select set_config('pif.allow_pre_3890_rollback', 'development', true)`);
   expect(await errorIn(c, ROLLBACK_3890)).toBeNull();
@@ -119,7 +125,7 @@ describe('SEC-ACL1: effective privileges after migration 3880', () => {
 });
 
 describe('SEC-D4 / SEC-D5: catalogue rules', () => {
-  it('in public and app, anon and authenticated may execute only the five wrappers, the 3890 session check and the four RLS helpers', async () => {
+  it('in public and app, anon and authenticated may execute only the five wrappers, the 3890 session check, the four 3970 invitation functions and the four RLS helpers', async () => {
     const rows = await sql<{ sig: string }>(
       `select p.oid::regprocedure::text as sig from pg_proc p
         where p.pronamespace in ('public'::regnamespace, 'app'::regnamespace)
@@ -134,10 +140,14 @@ describe('SEC-D4 / SEC-D5: catalogue rules', () => {
         'app.now()',
         'app.shares_org_with(uuid)',
         'cancel_job(uuid,text)',
+        'invitation_state(text)',
+        'invite_member(uuid,text,member_role,text,integer)',
+        'join_organisation(text)',
         'platform_admin_session_status()',
         'requeue_job(uuid,text)',
         'resolve_stalled_plan_change(uuid,text)',
         'resolve_subscription_change(uuid,text,text)',
+        'withdraw_invitation(uuid,uuid)',
       ].sort(),
     );
   });
@@ -195,6 +205,7 @@ describe('SEC-ACL2: the migration post-condition block', () => {
            'app.is_platform_admin(uuid)']) s join pg_proc p on p.oid = s::regprocedure`,
       );
       await c.query(`select set_config('pif.m3880_defs', $1, true)`, [JSON.stringify(defs.rows[0].j)]);
+      await undo3970(c);
       // 3880's block describes the 3880 state: 3890 adds one API function its allow-list predates.
       expect(await errorIn(c, block)).toMatch(
         /unexpected API-executable function (public\.)?platform_admin_session_status\(\)/,

@@ -18,17 +18,19 @@ test('register, see an empty free account, sign out and sign back in', async ({ 
 
   await expect(page.getByTestId('organisation-name')).toHaveText('E2E Botanicals');
   await expect(page.getByTestId('plan')).toHaveText('Free account');
-  await expect(page.getByTestId('allowance')).toHaveText('0');
-  await expect(page.getByTestId('purchased')).toHaveText('0');
+  await expect(page.getByTestId('credits-note')).toContainText('0 credits');
+  await expect(page.getByTestId('next-step')).toContainText('Add a product');
 
   await page
     .getByRole('navigation', { name: 'Dashboard' })
     .getByRole('link', { name: 'Billing & Credits', exact: true })
     .click();
   await expect(page.getByText('£6.45')).toBeVisible();
+  await expect(page.getByTestId('allowance')).toHaveText('0');
+  await expect(page.getByTestId('purchased')).toHaveText('0');
   // Stage 7.3b (D61, D64-A): the monthly tiers are offered; the retired £2/£18 plans are not.
-  await expect(page.getByText('Starter · £5.00/month')).toBeVisible();
-  await expect(page.getByText('£18.00/year')).toHaveCount(0);
+  await expect(page.getByTestId('plan-plan_starter')).toContainText('£5.00 a month');
+  await expect(page.getByText(/£18\.00|a year/)).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
