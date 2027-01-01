@@ -126,7 +126,7 @@ export async function pifGenerationHandler(
   job: ClaimedJob,
   deps: {
     db: SupabaseClient;
-    executablePath?: string;
+    executablePath?: string | (() => Promise<string | undefined>);
     timeoutSeconds: number;
     /** Throws when generation is switched off (./jobs.ts). Asked first, and again before the commit. */
     checkSwitch?: () => Promise<void>;

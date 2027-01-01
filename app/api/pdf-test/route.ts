@@ -1,13 +1,14 @@
 /**
  * Test of Chromium on the hosting platform (D36, owner request of 1 January 2027). Prints one PDF from the
- * invented data of tests/fixtures/pif with the ordinary renderer. Preview deployments only, signed-in users
- * only. No database read beyond the session check, no write, no credit, no customer data; it does not use the
+ * invented data of tests/fixtures/pif with the renderer and the browser of the job worker. Preview
+ * deployments only, signed-in users only. No database read beyond the session check, no write, no credit, no customer data; it does not use the
  * job queue or the generation switch, and final generation stays off (D37). To be removed once D36 is decided.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { availableParallelism, tmpdir, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { getUser } from '@/lib/auth/session';
+import { chromiumPath } from '@/lib/pdf/browser';
 import { renderPif } from '@/lib/pdf/render';
 import { SAMPLE_INGREDIENTS, sampleDocuments, sampleMeta, sampleSnapshot } from '@/tests/fixtures/pif/sample';
 import { stage3Fixtures } from '@/tests/fixtures/pif/stage3';
@@ -16,19 +17,6 @@ export const maxDuration = 60;
 
 let runs = 0;
 
-/**
- * One unpacking per instance. The package only checks whether the file exists, so a second request that
- * arrives during the unpacking would start a half-written browser (ETXTBSY, found on the preview).
- */
-let unpacking: Promise<string> | undefined;
-function browserPath() {
-  unpacking ??= import('@sparticuz/chromium').then(({ default: chromium }) => {
-    chromium.setGraphicsMode = false;
-    return chromium.executablePath();
-  });
-  unpacking.catch(() => (unpacking = undefined));
-  return unpacking;
-}
 const MB = 1024 * 1024;
 
 /** Memory of this process and the browser processes it started. Shared pages count more than once. */
@@ -86,9 +74,12 @@ export async function GET(request: Request) {
     memory_mb: Math.round(totalmem() / MB),
   };
   try {
-    const executablePath = await browserPath();
+    await chromiumPath();
     facts.unpack_ms = Math.round(performance.now() - started);
-    const r = await renderPif(s.snapshot, s.meta, { executablePath });
+    const r = await renderPif(s.snapshot, s.meta, {
+      executablePath: chromiumPath,
+      signal: AbortSignal.timeout(50_000),
+    });
     Object.assign(facts, { render_ms: r.durationMs, pages: r.pages, passes: r.passes, chromium: r.chromiumVersion });
     Object.assign(facts, { bytes: r.bytes.length, total_ms: Math.round(performance.now() - started) });
     Object.assign(facts, { peak_memory_mb: Math.max(peak, residentMb()), tmp_mb: folderMb(tmpdir()) });

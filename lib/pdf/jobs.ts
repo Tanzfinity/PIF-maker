@@ -5,6 +5,7 @@ import { serviceClient } from '@/lib/database/service';
 import { JobError, type ClaimedJob } from '@/lib/jobs/errors';
 import type { JobContext } from '@/lib/jobs/deadline';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { chromiumPath } from './browser';
 import { pifGenerationHandler } from './generate';
 import { pifExportHandler } from './package';
 
@@ -26,7 +27,7 @@ export async function generationJobHandler(job: ClaimedJob, ctx?: JobContext) {
     {
       db,
       checkSwitch: () => requireGenerationOn(db),
-      executablePath: env.PDF_CHROMIUM_PATH || undefined,
+      executablePath: () => chromiumPath(env.PDF_CHROMIUM_PATH),
       timeoutSeconds: env.PDF_RENDER_TIMEOUT_SECONDS,
     },
     ctx,

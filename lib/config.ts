@@ -84,7 +84,7 @@ export const serverEnvSchema = z
     EXPORT_LINK_DAYS: int(7, 1, 30),
 
     // Final PIF generation (Milestone 5). The renderer runs inside the 50 s worker run (D21).
-    // PDF_CHROMIUM_PATH: the Chromium binary; unset uses Playwright's bundled browser.
+    // PDF_CHROMIUM_PATH: the Chromium binary; unset uses the packaged one on Vercel and Playwright's elsewhere.
     PDF_CHROMIUM_PATH: z.string().max(500).optional(),
     PDF_RENDER_TIMEOUT_SECONDS: int(30, 5, 40),
     // PIF export package limit (D34, provisional): the Supabase per-object limit is 50 MiB.

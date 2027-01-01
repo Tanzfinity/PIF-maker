@@ -14,6 +14,7 @@ import type { FinalSnapshot } from '@/lib/pif/snapshot';
 import { JobError } from '@/lib/jobs/errors';
 import { checkDeadline, remainingMs, untilDeadline } from '@/lib/jobs/deadline';
 import { fault } from '@/lib/jobs/faults';
+import { oneAtATime } from './browser';
 import { applyConformance, type ConformanceReport } from './conformance';
 import {
   footerTemplate,
@@ -157,17 +158,28 @@ export async function verifyPdf(bytes: Uint8Array, s: FinalSnapshot) {
   return { pages: pages.length, sectionPages: found };
 }
 
-export async function renderPif(
-  s: FinalSnapshot,
-  m: RenderMeta,
-  opts: { executablePath?: string; timeoutSeconds?: number; signal?: AbortSignal; deadline?: number } = {},
-): Promise<RenderResult> {
+type RenderOptions = {
+  /** Path of the browser, or a function that prepares it when this render's turn comes. */
+  executablePath?: string | (() => Promise<string | undefined>);
+  timeoutSeconds?: number;
+  signal?: AbortSignal;
+  deadline?: number;
+};
+
+/** Renders one PIF. One browser at a time per server instance; the wait counts towards the deadline. */
+export function renderPif(s: FinalSnapshot, m: RenderMeta, opts: RenderOptions = {}): Promise<RenderResult> {
+  return oneAtATime(() => renderNow(s, m, opts), opts.signal);
+}
+
+async function renderNow(s: FinalSnapshot, m: RenderMeta, opts: RenderOptions): Promise<RenderResult> {
   const started = performance.now();
   const timeoutMs = (opts.timeoutSeconds ?? 30) * 1000;
   const { signal, deadline } = opts;
   const footer = footerTemplate(s, m);
   checkDeadline(signal);
-  const launching = launch(opts.executablePath, stepTimeout(timeoutMs, deadline));
+  const path = opts.executablePath;
+  const executablePath = typeof path === 'function' ? await untilDeadline(path(), signal) : path;
+  const launching = launch(executablePath, stepTimeout(timeoutMs, deadline));
   // A browser that finishes starting after the deadline is closed, never left running.
   launching.then((b) => (signal?.aborted ? closeBrowser(b) : undefined)).catch(() => {});
   const browser = await untilDeadline(launching, signal);
