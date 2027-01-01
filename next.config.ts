@@ -25,7 +25,10 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     '/api/jobs/run': ['./templates/pif/fonts/**'],
     '/api/cron/tick': ['./templates/pif/fonts/**'],
+    // The D36 test route only: the compressed browser is read at run time.
+    '/api/pdf-test': ['./templates/pif/**', './node_modules/@sparticuz/chromium/bin/**'],
   },
+  serverExternalPackages: ['@sparticuz/chromium'],
   turbopack: {
     rules: {
       '*.css': {
