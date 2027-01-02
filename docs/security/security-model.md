@@ -377,8 +377,8 @@ The table in §3 is the target design. This section records what exists after Mi
     retried daily.
   - **Known limits (tested 2 Jan 2027):** a small file takes about 13 s. A 25.5 MB zipped file (such as
     `.docx`) needs about 26 s in ClamAV alone and did not finish within the job's 40 s, so it stays on
-    hold; other 25 MB data takes about 10 s. The preview has no regular worker tick: one upload starts
-    one scan, so a retry or a second quick upload waits for the next upload.
+    hold; other 25 MB data takes about 10 s. A timer in the staging
+    database wakes the worker once a minute while work waits (`docs/operations/staging-background-work.md` §6).
 
   Rejected files stay in the private quarantine bucket and are never served.
 - **Originals immutable:** ESLint bans `upsert: true` and any `.storage` access outside
