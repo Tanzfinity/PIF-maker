@@ -45,6 +45,11 @@
     "client": false
   },
   {
+    "key": "A PIF or label counts when you finish it. Later changes do not count again.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "A SHA-256 list (the file SHA256SUMS) lets anyone check that each file is unchanged. Every original is checked against its recorded fingerprint before it is packaged.",
     "plural": false,
     "client": false
@@ -111,12 +116,22 @@
     "client": true
   },
   {
+    "key": "A new copy of this version is being prepared. No credit is used.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "A new copy of version {label} is being prepared. No credit is used.",
     "plural": false,
     "client": true
   },
   {
     "key": "A new major version is needed when the product or its regulatory identity actually changes, for example its ingredients and concentrations, its manufacturer, its Responsible Person or its claims.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "A product counts when you finish its first PIF or label. Its scents and later changes do not count again.",
     "plural": false,
     "client": false
   },
@@ -144,6 +159,11 @@
     "key": "A save was sent, but we have not received confirmation. It cannot be recalled and may still be stored. If you continue, any changes typed after it will be lost.",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "A scent is compared with its main product. Add the ingredients to the formula of both products, then try again.",
+    "plural": false,
+    "client": false
   },
   {
     "key": "A stored document no longer matches the file you uploaded, so it is withheld and not used for a new PIF: {files}.",
@@ -262,6 +282,11 @@
   },
   {
     "key": "Add a product first. Then you can create its PIF.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Add a scent",
     "plural": false,
     "client": false
   },
@@ -656,6 +681,11 @@
     "client": false
   },
   {
+    "key": "Brand plan",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Breadcrumb",
     "plural": false,
     "client": true
@@ -672,6 +702,11 @@
   },
   {
     "key": "Business details changed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Business details saved.",
     "plural": false,
     "client": false
   },
@@ -1069,6 +1104,16 @@
   },
   {
     "key": "Close your account",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Closure request cancelled.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Closure request recorded. Nothing has been deleted.",
     "plural": false,
     "client": false
   },
@@ -1508,6 +1553,11 @@
     "client": false
   },
   {
+    "key": "Declaration recorded.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Declared by you on {date} as a complete assessment signed by {name}.",
     "plural": false,
     "client": true
@@ -1548,12 +1598,22 @@
     "client": false
   },
   {
+    "key": "Deletion request cancelled.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Deletion requested",
     "plural": false,
     "client": false
   },
   {
     "key": "Deletion requested for {file}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Deletion requested. The file no longer counts towards this PIF. It is kept until the retention policy has been decided.",
     "plural": false,
     "client": false
   },
@@ -1629,6 +1689,16 @@
   },
   {
     "key": "Do I need every item before I start?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Do you sell this product in other scents? Add each one here. It starts with a copy of this product’s details and formula, and all scents count together as one product.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Do you sell this product in other scents? Add each one here. It starts with a copy of this product’s details and formula.",
     "plural": false,
     "client": false
   },
@@ -2004,6 +2074,11 @@
     "client": false
   },
   {
+    "key": "Every product of your plan is used. You can still edit, update and download your products. To finish a new product, archive one you no longer sell. It frees its place after 30 days.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Everything for your PIF documentation, in one place",
     "plural": false,
     "client": false
@@ -2060,6 +2135,11 @@
   },
   {
     "key": "Export package requested",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Export requested. It is prepared in the background; refresh this page in a minute.",
     "plural": false,
     "client": false
   },
@@ -2134,6 +2214,21 @@
     "client": false
   },
   {
+    "key": "Finish label",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Finish the label",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Finished on {date}. If you change something, it becomes a draft again until you finish it again.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Finishing your last save…",
     "plural": false,
     "client": true
@@ -2155,6 +2250,11 @@
   },
   {
     "key": "For example: 50 ml jar",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "For example: Lavender Soap",
     "plural": false,
     "client": false
   },
@@ -2315,6 +2415,11 @@
   },
   {
     "key": "Frequently asked questions",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Full name with the scent",
     "plural": false,
     "client": false
   },
@@ -2515,6 +2620,11 @@
   },
   {
     "key": "I have checked the allergens, and this list is complete",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "I have checked the saved label in the preview, and I want to finish it",
     "plural": false,
     "client": false
   },
@@ -2779,6 +2889,11 @@
     "client": false
   },
   {
+    "key": "Invitation withdrawn.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Invitations",
     "plural": false,
     "client": false
@@ -2800,6 +2915,16 @@
   },
   {
     "key": "Is my data sent to an AI service?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "It has its own formula, PIF and label, and counts together with its main product as one product.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "It has its own formula, PIF and label.",
     "plural": false,
     "client": false
   },
@@ -2879,6 +3004,11 @@
     "client": false
   },
   {
+    "key": "Label",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Label and size",
     "plural": false,
     "client": false
@@ -2889,12 +3019,22 @@
     "client": false
   },
   {
+    "key": "Label finished.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Label for Great Britain. The text on the label is in English.",
     "plural": false,
     "client": false
   },
   {
     "key": "Label name",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Label saved.",
     "plural": false,
     "client": false
   },
@@ -3014,6 +3154,16 @@
     "client": false
   },
   {
+    "key": "Make it a separate product",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Maker plan",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Makes the PDF of the same version again, for example after a display problem. Previous copies are kept.",
     "plural": false,
     "client": false
@@ -3090,6 +3240,11 @@
   },
   {
     "key": "Member removed",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Member removed from the organisation.",
     "plural": false,
     "client": false
   },
@@ -3335,6 +3490,11 @@
   },
   {
     "key": "No Responsible Person yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "No change: the member already has this role.",
     "plural": false,
     "client": false
   },
@@ -4154,6 +4314,11 @@
     "client": false
   },
   {
+    "key": "Prepare a PIF",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Prepare and organise cosmetic Product Information File documentation for GB, NI and EU.",
     "plural": false,
     "client": false
@@ -4709,6 +4874,11 @@
     "client": false
   },
   {
+    "key": "Responsible Person added.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Responsible Person added: {name}",
     "plural": false,
     "client": false
@@ -4760,6 +4930,11 @@
   },
   {
     "key": "Responsible Person restored: {name}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Responsible Person saved.",
     "plural": false,
     "client": false
   },
@@ -4822,6 +4997,11 @@
     "key": "Role",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "Role changed.",
+    "plural": false,
+    "client": false
   },
   {
     "key": "Role for this member",
@@ -4970,6 +5150,16 @@
   },
   {
     "key": "Say where the product is made. For an imported product, name the country, not “EU”.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Scent of {product}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Scents",
     "plural": false,
     "client": false
   },
@@ -5164,6 +5354,11 @@
     "client": false
   },
   {
+    "key": "Something changed after you finished this label, so it is a draft again.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Something went wrong",
     "plural": false,
     "client": true
@@ -5197,6 +5392,11 @@
     "key": "Source",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "Source details saved.",
+    "plural": false,
+    "client": false
   },
   {
     "key": "Source name",
@@ -5307,6 +5507,11 @@
     "key": "Stored documents no longer match the files you uploaded, so they are withheld and not used for a new PIF: {files}.",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "Studio plan",
+    "plural": false,
+    "client": false
   },
   {
     "key": "Subscribe to {plan}",
@@ -5444,7 +5649,7 @@
     "client": false
   },
   {
-    "key": "The PDF shows the saved label. It is marked DRAFT until everything below is filled in.",
+    "key": "The PDF shows the saved label. It is marked DRAFT until you finish the label.",
     "plural": false,
     "client": false
   },
@@ -5635,6 +5840,11 @@
     "client": true
   },
   {
+    "key": "The main product of this scent is archived. Restore the main product first.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "The method of manufacture and a statement of compliance with good manufacturing practice (GMP)",
     "plural": false,
     "client": false
@@ -5692,6 +5902,11 @@
   },
   {
     "key": "The safety assessment must be completed and signed by a suitably qualified safety assessor. PIF Studio never writes or alters a CPSR. It is built to keep the report you received exactly as you supply it. Document upload is not open to customers yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The scents could not be loaded. Please try again.",
     "plural": false,
     "client": false
   },
@@ -6042,7 +6257,27 @@
     "client": false
   },
   {
+    "key": "This is now a separate product.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This is the first thing you finish for this product, so it uses 1 of your {limit} places. You have {left} left. Its scents, its PIFs and later changes use no other place.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "This is you.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This label was already counted, so finishing it again uses nothing.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This looks like a different product: its formula differs too much from the main product. Only the scent and small adjustments may differ. Open the product and make it a separate product.",
     "plural": false,
     "client": false
   },
@@ -6132,6 +6367,21 @@
     "client": false
   },
   {
+    "key": "This product already has the largest number of scents, 20.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This product is archived. Restore it first.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This product was already counted, so this label uses no other place.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "This request was already used for something else, so nothing was started. Please reload this page and review the PIF again.",
     "plural": false,
     "client": false
@@ -6153,6 +6403,11 @@
   },
   {
     "key": "This suggestion has already been accepted or rejected.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This uses 1 of your {limit} free labels. You have {left} left. Later changes do not count again.",
     "plural": false,
     "client": false
   },
@@ -6223,6 +6478,11 @@
   },
   {
     "key": "To do",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "To finish a new product, archive one you no longer sell. It frees its place after 30 days.",
     "plural": false,
     "client": false
   },
@@ -6917,6 +7177,11 @@
     "client": false
   },
   {
+    "key": "Working for {name}.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Working organisation",
     "plural": false,
     "client": false
@@ -7012,6 +7277,11 @@
     "client": true
   },
   {
+    "key": "You can finish it when nothing is missing from the checklist.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "You can request a new copy of this version. It does not use a credit.",
     "plural": false,
     "client": false
@@ -7043,6 +7313,16 @@
   },
   {
     "key": "You have reached today’s limit for free regenerations of this PIF. Please try again tomorrow.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You have used every free PIF. You can still change and download the PIFs you finished. Nothing was changed.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You have used every free label. You can still change and download the labels you finished. Nothing was changed.",
     "plural": false,
     "client": false
   },
@@ -7172,6 +7452,11 @@
     "client": false
   },
   {
+    "key": "Your name was saved.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Your organisation already has a subscription. Use “Manage subscription” to change or cancel it.",
     "plural": false,
     "client": false
@@ -7197,6 +7482,11 @@
     "client": false
   },
   {
+    "key": "Your plan change has been withdrawn. Your current plan continues.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Your plan change is being confirmed with our payment provider.",
     "plural": false,
     "client": false
@@ -7218,6 +7508,11 @@
   },
   {
     "key": "Your product claims and their evidence, animal testing information and declarations.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your product counter could not be loaded.",
     "plural": false,
     "client": false
   },
@@ -7638,6 +7933,11 @@
     "client": false
   },
   {
+    "key": "{pifs} of {limit} free PIFs and {labels} of {limit} free labels used",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "{plan} plan",
     "plural": false,
     "client": false
@@ -7690,6 +7990,11 @@
   },
   {
     "key": "{product}, {market}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{used} of {limit} products used",
     "plural": false,
     "client": false
   },

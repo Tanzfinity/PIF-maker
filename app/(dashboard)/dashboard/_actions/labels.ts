@@ -5,9 +5,12 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import type { ActionState } from '@/components/forms/action-form';
 import { userClient } from '@/lib/database/server';
-import { DocumentError } from '@/lib/documents/errors';
+import { serviceClient } from '@/lib/database/service';
+import { DocumentError, toDocumentError } from '@/lib/documents/errors';
 import { getT } from '@/lib/i18n/server';
-import { detailsSchema, SIZE } from '@/lib/labels/label';
+import { labelMark } from '@/lib/labels/finish';
+import { checkLabel, detailsSchema, SIZE } from '@/lib/labels/label';
+import { loadLabel } from '@/lib/labels/load';
 import { check, runAction } from '@/lib/pif/action';
 import { actingAs } from '@/lib/pif/context';
 import { assertPifText } from '@/lib/validation/pif-text';
@@ -124,6 +127,38 @@ export async function saveLabel(_: ActionState, form: FormData): Promise<ActionS
         .maybeSingle(),
     );
     return (await getT())('Label saved.');
+  });
+}
+
+/** The customer confirms the saved label. It counts once; finishing it again after a change is free. */
+export async function finishLabel(_: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const { organisationId, user } = await actingAs('editor');
+    const f = parse(
+      z.object({
+        id: z.uuid(),
+        product_id: z.uuid(),
+        revision: z.coerce.number().int().min(0),
+        mark: z.string(),
+        sure: z.literal('on'),
+      }),
+      form,
+    );
+    const label = await loadLabel(await userClient(), organisationId, f.product_id, f.id);
+    if (!label) throw new DocumentError('NOT_FOUND');
+    const mark = labelMark(label.input, label.size);
+    // The product, the formula or the person can change without the label: confirm only what was shown.
+    if (label.row.revision !== f.revision || mark !== f.mark) throw new DocumentError('CONFLICT');
+    if (checkLabel(label.input).some((c) => !c.done)) throw new DocumentError('INVALID_STATE');
+    const { error } = await serviceClient().rpc('finish_label', {
+      p_org: organisationId,
+      p_actor: user.id,
+      p_label: f.id,
+      p_revision: f.revision,
+      p_mark: mark,
+    });
+    if (error) throw toDocumentError(error.message);
+    return (await getT())('Label finished.');
   });
 }
 

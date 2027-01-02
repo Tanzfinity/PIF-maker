@@ -9,8 +9,10 @@ import {
   formulaMark,
   ingredientList,
   labelName,
+  type LabelInput,
 } from '@/lib/labels/label';
-import { renderLabel } from '@/lib/labels/template';
+import { labelMark, labelState } from '@/lib/labels/finish';
+import { renderLabel, type LabelSize } from '@/lib/labels/template';
 import { completeLabel } from '../fixtures/labels';
 
 const row = (inci_name: string, concentration_value: number | string | null, concentration_unit = '%') => ({
@@ -208,21 +210,51 @@ describe('markup', () => {
         },
       },
       size,
+      true,
     );
     expect(html).not.toContain('<img');
     expect(html.match(/&lt;img/g)!.length).toBeGreaterThanOrEqual(10);
   });
 
-  it('marks an incomplete label as a draft, and only then', () => {
-    expect(renderLabel(completeLabel, size)).not.toContain('DRAFT');
-    expect(renderLabel({ ...completeLabel, person: null }, size)).toContain('DRAFT');
+  it('marks every label as a draft until it is complete and finished', () => {
+    expect(renderLabel(completeLabel, size, true)).not.toContain('DRAFT');
+    expect(renderLabel(completeLabel, size, false)).toContain('DRAFT');
+    expect(renderLabel({ ...completeLabel, person: null }, size, true)).toContain('DRAFT');
+  });
+
+  it('a finished label is a draft again after any change to what it shows', () => {
+    const mark = labelMark(completeLabel, size);
+    expect(labelState(completeLabel, size, null)).toBe('ready');
+    expect(labelState(completeLabel, size, mark)).toBe('finished');
+    expect(labelState({ ...completeLabel, person: null }, size, null)).toBe('open');
+    const { details, person, formula } = completeLabel;
+    const changed: [LabelInput, LabelSize][] = [
+      [{ ...completeLabel, productName: 'Other' }, size],
+      [{ ...completeLabel, brand: null }, size],
+      [{ ...completeLabel, person: { ...person!, address: '2 Example Street, Exampleton EX1 2AB' } }, size],
+      [{ ...completeLabel, formula: formula!.slice(1) }, size],
+      [{ ...completeLabel, formula: formula!.map((i) => ({ ...i, inci_name: i.inci_name!.toUpperCase() })) }, size],
+      [{ ...completeLabel, details: { ...details, warnings: 'Keep away from eyes.' } }, size],
+      [completeLabel, { ...size, width: 71 }],
+    ];
+    for (const [l, s] of changed) expect(labelState(l, s, mark)).toBe('changed');
+    // Only time passed: a draft, but nothing was changed.
+    const old: LabelInput = {
+      ...completeLabel,
+      details: { ...details, durability: 'best_before', best_before: '2020-01' },
+    };
+    expect(labelState(old, size, labelMark(old, size))).toBe('open');
+    // The order in which the database returns the entries does not matter.
+    const turned = Object.fromEntries(Object.entries(details).reverse()) as typeof details;
+    expect(labelMark({ ...completeLabel, details: turned }, size)).toBe(mark);
   });
 
   it('leaves the ingredient list out only when asked', () => {
-    expect(renderLabel(completeLabel, size)).toContain('<b>Ingredients:</b> Aqua, ');
+    expect(renderLabel(completeLabel, size, true)).toContain('<b>Ingredients:</b> Aqua, ');
     const html = renderLabel(
       { ...completeLabel, details: { ...completeLabel.details, ingredients_elsewhere: true } },
       size,
+      true,
     );
     expect(html).not.toContain('Ingredients:');
   });

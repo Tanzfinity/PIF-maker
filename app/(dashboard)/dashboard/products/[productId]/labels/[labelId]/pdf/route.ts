@@ -28,6 +28,7 @@ export async function GET(
   if (!(await consume('label-pdf', org.organisationId, LIMIT))) return back('limit');
   try {
     const { bytes } = await labelPdf(label.input, label.size, {
+      finished: label.state === 'finished',
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(50_000)]),
       browserPath: serverEnv().PDF_CHROMIUM_PATH,
     });

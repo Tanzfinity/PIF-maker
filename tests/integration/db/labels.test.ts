@@ -118,6 +118,8 @@ it('the rollback refuses while labels exist, and up and down again leaves the sa
   try {
     await c.query('begin');
     await c.query(`set local lock_timeout = '10s'`);
+    // As migration 3990 left it: without the columns of migration 4000.
+    await c.query('alter table public.product_labels drop column finished_at, drop column finished_mark');
     const before = (await c.query(shape)).rows[0].m;
     await c.query('savepoint s');
     expect(await errorOf(c.query(DOWN))).toMatch(/M3990_ROLLBACK/);

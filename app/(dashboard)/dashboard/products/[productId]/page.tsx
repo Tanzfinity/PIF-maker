@@ -8,7 +8,8 @@ import { userClient } from '@/lib/database/server';
 import { getT } from '@/lib/i18n/server';
 import { currentOrg } from '@/lib/pif/context';
 import { MARKET_LABEL, type Market } from '@/lib/pif/next-step';
-import { createFormulation, setProductArchived, updateProduct } from '../../_actions/products';
+import { productAllowance } from '@/lib/plans/allowance';
+import { addScent, createFormulation, detachScent, setProductArchived, updateProduct } from '../../_actions/products';
 import { createLabel } from '../../_actions/labels';
 import { createPifRecord } from '../../_actions/pif';
 
@@ -19,33 +20,57 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function ProductPage({ params }: PageProps<'/dashboard/products/[productId]'>) {
   const { productId } = await params;
-  const { org, canEdit } = await currentOrg();
+  const { org, user, canEdit } = await currentOrg();
   if (!/^[0-9a-f-]{36}$/.test(productId)) notFound();
   const t = await getT();
   const db = await userClient();
-  const [{ data: p }, { data: formulations }, { data: records }, { data: labels, error: labelsError }] =
-    await Promise.all([
-      db.from('products').select('*').eq('id', productId).eq('organisation_id', org.organisationId).maybeSingle(),
-      db
-        .from('product_formulations')
-        .select('id, version_no, version_label, status, updated_at, ingredients(count)')
-        .eq('product_id', productId)
-        .eq('organisation_id', org.organisationId)
-        .order('version_no', { ascending: false }),
-      db
-        .from('pif_records')
-        .select('id, market, lifecycle_status, documentation_status, cpsr_status, updated_at')
-        .eq('product_id', productId)
-        .eq('organisation_id', org.organisationId)
-        .order('created_at'),
-      db
-        .from('product_labels')
-        .select('id, name, shape, width_mm, height_mm')
-        .eq('product_id', productId)
-        .eq('organisation_id', org.organisationId)
-        .order('created_at'),
-    ]);
+  const [
+    { data: p },
+    { data: formulations },
+    { data: records },
+    { data: labels, error: labelsError },
+    family,
+    allowance,
+  ] = await Promise.all([
+    db.from('products').select('*').eq('id', productId).eq('organisation_id', org.organisationId).maybeSingle(),
+    db
+      .from('product_formulations')
+      .select('id, version_no, version_label, status, updated_at, ingredients(count)')
+      .eq('product_id', productId)
+      .eq('organisation_id', org.organisationId)
+      .order('version_no', { ascending: false }),
+    db
+      .from('pif_records')
+      .select('id, market, lifecycle_status, documentation_status, cpsr_status, updated_at')
+      .eq('product_id', productId)
+      .eq('organisation_id', org.organisationId)
+      .order('created_at'),
+    db
+      .from('product_labels')
+      .select('id, name, shape, width_mm, height_mm, finished_at')
+      .eq('product_id', productId)
+      .eq('organisation_id', org.organisationId)
+      .order('created_at'),
+    db
+      .from('products')
+      .select('id, name, archived_at')
+      .eq('scent_of', productId)
+      .eq('organisation_id', org.organisationId)
+      .order('name'),
+    productAllowance(org.organisationId, user.id, productId).catch(() => null),
+  ]);
   if (!p) notFound();
+  // Scents count together only on a paid plan; nothing is said about counting while the limits are off.
+  const together = !!allowance?.enforced && allowance.plan !== 'free';
+  const main = p.scent_of
+    ? (
+        await db
+          .from('products')
+          .select('name')
+          .match({ id: p.scent_of, organisation_id: org.organisationId })
+          .maybeSingle()
+      ).data
+    : null;
   const fl = (formulations ?? []) as unknown as {
     id: string;
     version_no: number;
@@ -127,6 +152,76 @@ export default async function ProductPage({ params }: PageProps<'/dashboard/prod
         </section>
 
         <div className="flex min-w-0 flex-col gap-12">
+          <section id="scents" aria-labelledby="scents-title" className="flex scroll-mt-6 flex-col gap-3">
+            <h2 id="scents-title" className="text-xl">
+              {t('Scents')}
+            </h2>
+            {p.scent_of ? (
+              <>
+                <p>
+                  <Link href={`/dashboard/products/${p.scent_of}`} className={linkClass}>
+                    {t('Scent of {product}', { product: main?.name ?? '' })}
+                  </Link>
+                </p>
+                <p className="text-muted">
+                  {together
+                    ? t(
+                        'It has its own formula, PIF and label, and counts together with its main product as one product.',
+                      )
+                    : t('It has its own formula, PIF and label.')}
+                </p>
+                {canEdit && (
+                  <ActionForm action={detachScent} testId="detach-scent">
+                    <input type="hidden" name="id" value={p.id} />
+                    <div>
+                      <Button variant="secondary">{t('Make it a separate product')}</Button>
+                    </div>
+                  </ActionForm>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="text-muted">
+                  {together
+                    ? t(
+                        'Do you sell this product in other scents? Add each one here. It starts with a copy of this product’s details and formula, and all scents count together as one product.',
+                      )
+                    : t(
+                        'Do you sell this product in other scents? Add each one here. It starts with a copy of this product’s details and formula.',
+                      )}
+                </p>
+                {family.error && (
+                  <p role="alert" className="text-red-700">
+                    {t('The scents could not be loaded. Please try again.')}
+                  </p>
+                )}
+                {!!family.data?.length && (
+                  <ul className="border-t border-line-strong" data-testid="product-scents">
+                    {family.data.map((s) => (
+                      <li key={s.id} className={rowClass}>
+                        <Link href={`/dashboard/products/${s.id}`} className={linkClass}>
+                          {s.name}
+                        </Link>
+                        {s.archived_at && <Badge>{t('Archived')}</Badge>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {canEdit && !p.archived_at && (
+                  <ActionForm action={addScent} className="mt-2 flex flex-wrap items-end gap-3" testId="new-scent">
+                    <input type="hidden" name="product_id" value={p.id} />
+                    <div className="w-full max-w-72">
+                      <Field label={t('Full name with the scent')}>
+                        <Input name="name" required maxLength={200} placeholder={t('For example: Lavender Soap')} />
+                      </Field>
+                    </div>
+                    <Button variant="secondary">{t('Add a scent')}</Button>
+                  </ActionForm>
+                )}
+              </>
+            )}
+          </section>
+
           <section id="pifs" aria-labelledby="pifs-title" className="flex scroll-mt-6 flex-col gap-3">
             <h2 id="pifs-title" className="text-xl">
               PIFs

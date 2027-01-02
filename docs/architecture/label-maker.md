@@ -18,7 +18,8 @@ Limits it keeps to:
   confirms that they compared them with the CPSR.
 - Nothing is guessed. A missing amount, a mixture in one row or an unconfirmed allergen list stays "To do".
 - The checklist says what is **filled in**, never that a label is correct, approved or compliant. Until it is
-  complete, the preview and the PDF carry the word DRAFT.
+  complete **and the customer has finished it** (`docs/architecture/product-places.md`), the preview and the PDF
+  carry the word DRAFT.
 - No credit is used. A label PDF is not a PIF (ADR 0003 charges only for a new major PIF version).
 
 ## Parts
@@ -60,5 +61,5 @@ law allows some information on a tag or card, which stage 1 does not make.
 ## Not in stage 1
 
 Reading warnings from the CPSR, an alert when the formula changes after a label was printed, Northern
-Ireland and EU labels, languages, logos and artwork, barcodes, and sheets with several labels. Whether
-labels are part of every plan is an owner decision.
+Ireland and EU labels, languages, logos and artwork, barcodes, and sheets with several labels. Labels are
+part of every plan (`docs/architecture/product-places.md`).

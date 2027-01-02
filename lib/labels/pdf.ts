@@ -17,7 +17,11 @@ export class LabelTooSmall extends Error {}
 
 let fonts: string | undefined;
 
-export function labelPdf(l: LabelInput, size: LabelSize, opts: { signal: AbortSignal; browserPath?: string }) {
+export function labelPdf(
+  l: LabelInput,
+  size: LabelSize,
+  opts: { finished: boolean; signal: AbortSignal; browserPath?: string },
+) {
   return oneAtATime(async () => {
     const launching = launch(await chromiumPath(opts.browserPath), 30_000);
     // A browser that finishes starting after the request was given up is closed, never left running.
@@ -39,7 +43,7 @@ export function labelPdf(l: LabelInput, size: LabelSize, opts: { signal: AbortSi
         `<!doctype html><html lang="en-GB"><head><meta charset="utf-8">` +
           `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:">` +
           `<title>${esc(l.productName)}</title><style>${fonts}@page{margin:0}html,body{margin:0;padding:0}</style></head>` +
-          `<body>${renderLabel(l, size)}</body></html>`,
+          `<body>${renderLabel(l, size, opts.finished)}</body></html>`,
         { waitUntil: 'load' },
       );
       await page.emulateMedia({ media: 'print' });

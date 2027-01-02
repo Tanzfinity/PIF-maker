@@ -195,7 +195,10 @@ export function extractFromSource(text, file = 'file.tsx') {
     )
       result.imports.push(n.moduleSpecifier.text);
     if (ts.isCallExpression(n)) {
-      const plain = ts.isIdentifier(n.expression) && n.expression.text === 't';
+      // t('…') and (await getT())('…').
+      const plain =
+        (ts.isIdentifier(n.expression) && n.expression.text === 't') ||
+        n.expression.getText(sf).replace(/\s/g, '') === '(awaitgetT())';
       const plural =
         ts.isPropertyAccessExpression(n.expression) &&
         n.expression.name.text === 'n' &&

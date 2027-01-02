@@ -28,7 +28,7 @@ const CSS = `
 .lb b{font-weight:700}
 .lb .t{margin-top:.4em}
 .lb .row{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:.3em 1em}
-.lb .net{font-weight:700;line-height:1;white-space:nowrap}
+.lb .net{font-weight:700;line-height:1.22;white-space:nowrap}
 .lb .jar{display:inline-block;width:max(6.5mm,3.4em);height:max(7.5mm,3.9em);vertical-align:middle}
 .lb .gap{display:inline-block;width:18mm;height:4mm;border:.15mm solid #000;vertical-align:middle}
 .lb .rd{text-align:center}
@@ -68,9 +68,10 @@ function circle(size: number): Raw {
   );
 }
 
-export function renderLabel(l: LabelInput, size: LabelSize): string {
+/** `finished`: the customer finished it in this state (lib/labels/finish.ts). Every other label is marked DRAFT. */
+export function renderLabel(l: LabelInput, size: LabelSize, finished: boolean): string {
   const d = l.details;
-  const draft = checkLabel(l).some((c) => !c.done);
+  const draft = !finished || checkLabel(l).some((c) => !c.done);
   const list = d.ingredients_elsewhere ? [] : ingredientList(l.formula ?? [], d.allergens).items;
   const month = d.best_before.split('-').reverse().join('/');
 

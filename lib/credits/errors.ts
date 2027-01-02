@@ -1,4 +1,5 @@
 /** Maps database error messages (CODE: detail) to stable application error codes. */
+import { DOCUMENT_MESSAGES } from '@/lib/documents/errors';
 import type { ChargeBlock } from '@/lib/pif/charge-guard';
 
 export const CREDIT_ERROR_CODES = [
@@ -28,6 +29,12 @@ export const CREDIT_ERROR_CODES = [
   'CREDIT_SOURCE_CHANGED',
   // Migration 3980.
   'ATTEMPT_LIMIT',
+  // Migration 4000.
+  'PLACES_FULL',
+  'FREE_PIFS_USED',
+  'PRODUCT_ARCHIVED',
+  'SCENT_NEEDS_FORMULA',
+  'SCENT_DIFFERENT',
 ] as const;
 
 /**
@@ -96,6 +103,11 @@ export const CREDIT_ERROR_MESSAGES: Record<CreditErrorCode, string> = /* i18n */
     'A different kind of credit would be used now than the one shown, so this request was not started and did not use a credit. Please review and confirm again.',
   ATTEMPT_LIMIT:
     'This version was tried several times in the last 24 hours without a result. Please try again tomorrow. This request did not use a credit.',
+  PLACES_FULL: DOCUMENT_MESSAGES.PLACES_FULL,
+  FREE_PIFS_USED: DOCUMENT_MESSAGES.FREE_PIFS_USED,
+  PRODUCT_ARCHIVED: DOCUMENT_MESSAGES.PRODUCT_ARCHIVED,
+  SCENT_NEEDS_FORMULA: DOCUMENT_MESSAGES.SCENT_NEEDS_FORMULA,
+  SCENT_DIFFERENT: DOCUMENT_MESSAGES.SCENT_DIFFERENT,
   UNSUPPORTED_TEXT:
     'Some saved text contains characters a PIF cannot print. Please correct the fields listed on the Review and Generate step. This request did not use a credit.',
   CHARGE_UNRESOLVED:

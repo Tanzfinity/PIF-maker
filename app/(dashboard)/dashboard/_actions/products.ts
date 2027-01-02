@@ -115,6 +115,40 @@ export async function setProductArchived(_: ActionState, form: FormData): Promis
   });
 }
 
+/** A scent is a product of its own (formula, PIF, label) that counts together with its main product. */
+export async function addScent(_: ActionState, form: FormData): Promise<ActionState> {
+  let id = '';
+  const res = await run(async () => {
+    const { organisationId, user } = await actingAs('editor');
+    const r = parse(z.object({ product_id: z.uuid(), name: productSchema.shape.name }), Object.fromEntries(form));
+    assertPifText({ name: r.name });
+    id = check(
+      await serviceClient().rpc('add_scent', {
+        p_org: organisationId,
+        p_actor: user.id,
+        p_product: r.product_id,
+        p_name: r.name,
+      }),
+    ) as string;
+  });
+  if (id) redirect(`/dashboard/products/${id}`);
+  return res;
+}
+
+export async function detachScent(_: ActionState, form: FormData): Promise<ActionState> {
+  return run(async () => {
+    const { organisationId, user } = await actingAs('editor');
+    const r = parse(z.object({ id: z.uuid() }), Object.fromEntries(form));
+    const { error } = await serviceClient().rpc('detach_scent', {
+      p_org: organisationId,
+      p_actor: user.id,
+      p_product: r.id,
+    });
+    if (error) throw toDocumentError(error.message);
+    return (await getT())('This is now a separate product.');
+  });
+}
+
 export async function createFormulation(_: ActionState, form: FormData): Promise<ActionState> {
   let target = '';
   const res = await run(async () => {

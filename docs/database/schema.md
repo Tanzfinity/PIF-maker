@@ -205,6 +205,10 @@ use 60-second signed URLs issued after a SHA-256 re-check.
 - Migration 3990 (label maker, `docs/architecture/label-maker.md`): table `product_labels` (one product, Great Britain only,
   shape and size, chosen formula and Responsible Person, text as JSON, `revision`). Viewers read; editors and
   above also add, change and delete; `service_role` only reads. Changes go to `change_history`.
+- Migration 4000 (`docs/architecture/product-places.md`): `products.scent_of` (main product of a scent) and
+  `product_labels.finished_at`/`finished_mark`, all written by functions only; `app.label_finishes` and
+  `app.organisation_plans`, readable by nobody but the functions; flag `product_limits`, off in a new database.
+  Service role only: `add_scent`, `detach_scent`, `finish_label`, `product_allowance`.
 - Migration 3985 (D87): the feature flag `uploads`, off in a new database; `create_upload_intent` refuses with
   `UPLOADS_UNAVAILABLE` while it is off; `uploads_switched_on` (service role only) tells the pages.
 - Uploads (migration 2100, service role only): `reject_upload` (declared size differs from the

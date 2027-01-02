@@ -10,6 +10,7 @@ import { completeLabel } from '../../fixtures/labels';
 
 const print = async (l = completeLabel, size: Parameters<typeof labelPdf>[1]) => {
   const r = await labelPdf(l, size, {
+    finished: true,
     signal: AbortSignal.timeout(30_000),
     browserPath: process.env.PDF_CHROMIUM_PATH,
   });

@@ -7,12 +7,15 @@ import { LabelPreview } from '@/components/labels/label-preview';
 import { ShowWhen } from '@/components/labels/show-when';
 import { Button, Field, Input, PageTitle, ReadOnlyNotice, Select, Textarea, buttonClass } from '@/components/ui/form';
 import { userClient } from '@/lib/database/server';
+import { intlLocale } from '@/lib/i18n/locales';
 import { getT } from '@/lib/i18n/server';
+import { labelMark } from '@/lib/labels/finish';
 import { CHECK_TEXT, checkLabel, formulaMark, ingredientList, SIZE } from '@/lib/labels/label';
 import { loadLabel } from '@/lib/labels/load';
 import { renderLabel } from '@/lib/labels/template';
 import { currentOrg } from '@/lib/pif/context';
-import { deleteLabel, saveLabel } from '../../../../_actions/labels';
+import { productAllowance } from '@/lib/plans/allowance';
+import { deleteLabel, finishLabel, saveLabel } from '../../../../_actions/labels';
 
 /** The fonts of the PDF, so that the preview breaks its lines in the same places. */
 const labelFont = localFont({
@@ -67,12 +70,12 @@ export default async function LabelPage({
   searchParams,
 }: PageProps<'/dashboard/products/[productId]/labels/[labelId]'>) {
   const { productId, labelId } = await params;
-  const { org, canEdit } = await currentOrg();
+  const { org, user, canEdit } = await currentOrg();
   const label = await loadLabel(await userClient(), org.organisationId, productId, labelId);
   if (!label) notFound();
   const t = await getT();
   const { problem } = await searchParams;
-  const { row, product, input, size } = label;
+  const { row, product, input, size, state } = label;
   const d = input.details;
   const off = !canEdit;
   // A box ticked for an earlier state of the formula is shown empty again.
@@ -81,6 +84,27 @@ export default async function LabelPage({
   const checks = checkLabel(input);
   const open = checks.filter((c) => !c.done).length;
   const fragrance = ingredientList(input.formula ?? [], '').hasFragrance;
+  const allowance =
+    canEdit && state !== 'finished'
+      ? await productAllowance(org.organisationId, user.id, productId).catch(() => null)
+      : null;
+  const counts = () => {
+    if (!allowance?.enforced) return null;
+    const { plan, limit, labels, products, has_place } = allowance;
+    if (plan === 'free')
+      return row.finished_at
+        ? t('This label was already counted, so finishing it again uses nothing.')
+        : t('This uses 1 of your {limit} free labels. You have {left} left. Later changes do not count again.', {
+            limit,
+            left: Math.max(0, limit - labels),
+          });
+    return has_place
+      ? t('This product was already counted, so this label uses no other place.')
+      : t(
+          'This is the first thing you finish for this product, so it uses 1 of your {limit} places. You have {left} left. Its scents, its PIFs and later changes use no other place.',
+          { limit, left: Math.max(0, limit - products) },
+        );
+  };
   const people = label.people.filter((p) => !p.archived_at || p.id === row.responsible_person_id);
 
   return (
@@ -332,7 +356,7 @@ export default async function LabelPage({
               {t('Preview')}
             </h2>
             <LabelPreview
-              html={renderLabel(input, size)}
+              html={renderLabel(input, size, state === 'finished')}
               width={size.width}
               height={size.height}
               round={size.shape === 'round'}
@@ -346,9 +370,9 @@ export default async function LabelPage({
               </a>
             </div>
             <p className="text-sm text-muted">
-              {open > 0
-                ? t('The PDF shows the saved label. It is marked DRAFT until everything below is filled in.')
-                : t('The PDF shows the saved label. Print it at 100%, not “fit to page”.')}
+              {state === 'finished'
+                ? t('The PDF shows the saved label. Print it at 100%, not “fit to page”.')
+                : t('The PDF shows the saved label. It is marked DRAFT until you finish the label.')}
             </p>
           </section>
 
@@ -383,6 +407,43 @@ export default async function LabelPage({
                 'This checklist looks at what is filled in. It does not decide whether the label meets the law. Your Responsible Person and safety assessor should check the final label.',
               )}
             </p>
+          </section>
+
+          <section aria-labelledby="finish-title" className="flex flex-col gap-3" data-testid="label-finish">
+            <h2 id="finish-title" className="text-xl">
+              {t('Finish the label')}
+            </h2>
+            {state === 'finished' ? (
+              <p>
+                {t('Finished on {date}. If you change something, it becomes a draft again until you finish it again.', {
+                  date: new Intl.DateTimeFormat(intlLocale(t.locale), {
+                    dateStyle: 'medium',
+                    timeZone: 'Europe/London',
+                  }).format(new Date(row.finished_at)),
+                })}
+              </p>
+            ) : (
+              state === 'changed' && (
+                <p>{t('Something changed after you finished this label, so it is a draft again.')}</p>
+              )
+            )}
+            {open > 0 && (
+              <p className="text-muted">{t('You can finish it when nothing is missing from the checklist.')}</p>
+            )}
+            {canEdit && open === 0 && state !== 'finished' && (
+              <ActionForm action={finishLabel} className="flex flex-col items-start gap-3" testId="finish-form">
+                <input type="hidden" name="id" value={row.id} />
+                <input type="hidden" name="product_id" value={productId} />
+                <input type="hidden" name="revision" value={row.revision} />
+                <input type="hidden" name="mark" value={labelMark(input, size)} />
+                <p>{counts()}</p>
+                <label className="flex items-start gap-3 text-[0.9375rem]">
+                  <input type="checkbox" name="sure" required className="mt-1 size-4 shrink-0 accent-plum-700" />
+                  <span>{t('I have checked the saved label in the preview, and I want to finish it')}</span>
+                </label>
+                <Button>{t('Finish label')}</Button>
+              </ActionForm>
+            )}
           </section>
 
           {canEdit && (

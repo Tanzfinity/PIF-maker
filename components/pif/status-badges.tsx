@@ -18,7 +18,10 @@ export async function StatusBadges({
 }) {
   const t = await getT();
   return (
-    <span data-testid="record-status" className={status === 'incomplete' ? 'whitespace-nowrap' : undefined}>
+    <span
+      data-testid="record-status"
+      className={status === 'incomplete' ? 'whitespace-nowrap' : 'min-[1400px]:whitespace-nowrap'}
+    >
       <Badge tone={status === 'documentation_supplied' ? 'info' : 'warning'}>{t(LABEL[status])}</Badge>
     </span>
   );

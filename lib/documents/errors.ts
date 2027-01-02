@@ -55,6 +55,19 @@ export const DOCUMENT_MESSAGES = {
   AI_PROCESSING_PROHIBITED: 'AI processing is not available in PIF Studio. Nothing was changed.',
   UNSUPPORTED_CHARACTERS:
     'Some of the text contains characters that cannot be printed in a PIF. Version 1 supports Latin, Greek and Cyrillic text. Nothing was saved.',
+  PLACES_FULL:
+    'Every product of your plan is used. You can still edit, update and download your products. To finish a new product, archive one you no longer sell. It frees its place after 30 days.',
+  FREE_PIFS_USED:
+    'You have used every free PIF. You can still change and download the PIFs you finished. Nothing was changed.',
+  FREE_LABELS_USED:
+    'You have used every free label. You can still change and download the labels you finished. Nothing was changed.',
+  PRODUCT_ARCHIVED: 'This product is archived. Restore it first.',
+  MAIN_ARCHIVED: 'The main product of this scent is archived. Restore the main product first.',
+  SCENTS_FULL: 'This product already has the largest number of scents, 20.',
+  SCENT_NEEDS_FORMULA:
+    'A scent is compared with its main product. Add the ingredients to the formula of both products, then try again.',
+  SCENT_DIFFERENT:
+    'This looks like a different product: its formula differs too much from the main product. Only the scent and small adjustments may differ. Open the product and make it a separate product.',
   UNKNOWN: 'Something went wrong. Nothing was changed. Please try again.',
 } as const;
 

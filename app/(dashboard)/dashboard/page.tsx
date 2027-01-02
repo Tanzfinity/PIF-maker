@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CreditsNote } from '@/components/dashboard/next-step-credits';
+import { PlacesNote } from '@/components/dashboard/places-note';
 import { loadDashboardPifs, MAX_CHECKED } from '@/components/dashboard/next-step-data';
 import {
   GenerationHistory,
@@ -29,7 +30,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * opens, because stored results can be older than the data.
  */
 export default async function DashboardPage() {
-  const { org, canEdit } = await currentOrg();
+  const { org, user, canEdit } = await currentOrg();
   const db = await userClient();
   const t = await getT();
   const [loaded, { count: products, error: productsError }, { data: versionRows }, { data: activity }] =
@@ -124,6 +125,9 @@ export default async function DashboardPage() {
         </section>
         <div className="grid content-start gap-8 md:grid-cols-2 xl:grid-cols-1">
           <AssessorPanel pifs={pifs} />
+          <Suspense fallback={null}>
+            <PlacesNote organisationId={org.organisationId} userId={user.id} />
+          </Suspense>
           <Suspense fallback={<div className="h-24" />}>
             <CreditsNote organisationId={org.organisationId} />
           </Suspense>

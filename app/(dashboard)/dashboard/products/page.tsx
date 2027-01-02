@@ -9,6 +9,7 @@ import { Table, Td, Th } from '@/components/ui/table';
 import { userClient } from '@/lib/database/server';
 import { getT } from '@/lib/i18n/server';
 import { currentOrg } from '@/lib/pif/context';
+import { PlacesNote } from '@/components/dashboard/places-note';
 import { containsFilter, searchText } from '@/lib/pif/search';
 import { createProduct } from '../_actions/products';
 
@@ -23,23 +24,39 @@ type Row = {
   brand: string | null;
   category: string | null;
   archived_at: string | null;
+  scent_of: string | null;
   product_formulations: { count: number }[];
   pif_records: { count: number }[];
 };
 
 export default async function ProductsPage({ searchParams }: PageProps<'/dashboard/products'>) {
-  const { org, canEdit } = await currentOrg();
+  const { org, user, canEdit } = await currentOrg();
   const t = await getT();
   const params = await searchParams;
   const q = searchText(params.q);
   const db = await userClient();
   let query = db
     .from('products')
-    .select('id, name, brand, category, archived_at, product_formulations(count), pif_records(count)')
+    .select('id, name, brand, category, archived_at, scent_of, product_formulations(count), pif_records(count)')
     .eq('organisation_id', org.organisationId);
   if (q) query = query.or(containsFilter(['name', 'brand', 'category'], q));
   const { data, error } = await query.order('archived_at', { nullsFirst: true }).order('name');
-  const products = (data ?? []) as unknown as Row[];
+  // Each product is followed by its scents. A scent whose product is not listed stands where its own name puts it.
+  const rows = (data ?? []) as unknown as Row[];
+  const listed = new Map(rows.map((p) => [p.id, p.name]));
+  const others = [...new Set(rows.flatMap((p) => (p.scent_of && !listed.has(p.scent_of) ? [p.scent_of] : [])))];
+  const mains = new Map(listed);
+  if (others.length) {
+    const { data: found } = await db
+      .from('products')
+      .select('id, name')
+      .eq('organisation_id', org.organisationId)
+      .in('id', others);
+    for (const m of found ?? []) mains.set(m.id, m.name);
+  }
+  const products = rows
+    .filter((p) => !p.scent_of || !listed.has(p.scent_of))
+    .flatMap((p) => [p, ...rows.filter((s) => s.scent_of === p.id)]);
   const none = !error && !q && products.length === 0;
   // The form opens from the button (?add=1); an account without products starts with it open.
   const adding = canEdit && (params.add === '1' || none);
@@ -53,6 +70,11 @@ export default async function ProductsPage({ searchParams }: PageProps<'/dashboa
         {p.name}
       </Link>
       {p.archived_at && <Badge>{t('Archived')}</Badge>}
+      {p.scent_of && (
+        <span className="w-full text-sm wrap-anywhere text-muted">
+          {t('Scent of {product}', { product: mains.get(p.scent_of) ?? '' })}
+        </span>
+      )}
     </span>
   );
 
@@ -73,6 +95,7 @@ export default async function ProductsPage({ searchParams }: PageProps<'/dashboa
         {t('Products')}
       </PageTitle>
       {!canEdit && <ReadOnlyNotice />}
+      <PlacesNote organisationId={org.organisationId} userId={user.id} />
       {adding && (
         <section
           aria-labelledby="add-product-title"

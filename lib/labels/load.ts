@@ -1,6 +1,7 @@
 /** One label with everything it shows, read as the signed-in user (RLS) and only within the selected organisation. */
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { labelState } from './finish';
 import { detailsSchema, type FormulaRow, type LabelInput } from './label';
 import type { LabelSize } from './template';
 
@@ -12,7 +13,7 @@ export async function loadLabel(db: SupabaseClient, org: string, productId: stri
     db
       .from('product_labels')
       .select(
-        'id, name, shape, width_mm, height_mm, details, revision, formulation_id, responsible_person_id, products(name, brand, archived_at)',
+        'id, name, shape, width_mm, height_mm, details, revision, formulation_id, responsible_person_id, finished_at, finished_mark, products(name, brand, archived_at)',
       )
       .eq('id', labelId)
       .eq('product_id', productId)
@@ -51,5 +52,6 @@ export async function loadLabel(db: SupabaseClient, org: string, productId: stri
     details,
   };
   const size: LabelSize = { shape: row.shape, width: Number(row.width_mm), height: Number(row.height_mm) };
-  return { row, product, people: people.data!, formulas: formulas.data!, input, size };
+  const state = labelState(input, size, row.finished_mark);
+  return { row, product, people: people.data!, formulas: formulas.data!, input, size, state };
 }
