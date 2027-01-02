@@ -107,10 +107,12 @@ async function planChecksFrom(
     const rows = (page.data as (string | { stripe_subscription_id: string })[] | null) ?? [];
     if (rows.length === 0) return batches;
     const subscriptions: string[] = rows.map((r) => (typeof r === 'string' ? r : r.stripe_subscription_id));
+    const products = source === 'product_plan_subscriptions';
+    const payload = products ? { day, subscriptions, products } : { day, subscriptions };
     const { error } = await db.rpc('enqueue_job', {
       p_kind: 'billing_subscription_check',
       p_org: null,
-      p_payload: { day, subscriptions, ...(source === 'product_plan_subscriptions' ? { products: true } : {}) },
+      p_payload: payload,
       p_key: `billing_subscription_check:${day}:${subscriptions[0]}`,
       p_timeout_seconds: 45,
     });
