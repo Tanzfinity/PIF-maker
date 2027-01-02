@@ -1,21 +1,15 @@
 import type { Metadata } from 'next';
 import { connection } from 'next/server';
-import { Hanken_Grotesk, Manrope } from 'next/font/google';
+import { Inter } from 'next/font/google';
 import { I18nProvider } from '@/lib/i18n/client';
 import { htmlLang } from '@/lib/i18n/locales';
 import { COUNTRY_OPTIONS, LANGUAGE_OPTIONS } from '@/lib/i18n/names';
 import { clientMessages, getLanguageSelection, getT } from '@/lib/i18n/server';
 import './globals.css';
 
-// Hanken Grotesk for everything; Manrope only for Greek and Cyrillic, which Hanken Grotesk does not
-// cover (docs/design/visual-identity.md). Self-hosted by next/font at build.
-const hanken = Hanken_Grotesk({ variable: '--font-hanken', subsets: ['latin', 'latin-ext'], display: 'swap' });
-const manrope = Manrope({
-  variable: '--font-manrope',
-  subsets: ['greek', 'cyrillic'],
-  display: 'swap',
-  preload: false,
-});
+// Inter for everything, self-hosted by next/font at build. Only the Latin files are preloaded; the Greek
+// and Cyrillic ones are in the same style sheet and load when a page needs them.
+const inter = Inter({ variable: '--font-inter', subsets: ['latin', 'latin-ext'], display: 'swap' });
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -37,7 +31,7 @@ export default async function RootLayout({ children }: LayoutProps<'/'>) {
   await connection();
   const [{ locale, ...selection }, t] = await Promise.all([getLanguageSelection(), getT()]);
   return (
-    <html lang={htmlLang(locale)} className={`${hanken.variable} ${manrope.variable} h-full antialiased`}>
+    <html lang={htmlLang(locale)} className={`${inter.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">
         {/* Every layout gives its main region id="main-content". */}
         <a

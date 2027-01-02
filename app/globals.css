@@ -1,40 +1,57 @@
 @import 'tailwindcss';
 
 /*
- * PIF Studio visual identity: "Modern" (owner decision 2027-01-01, replaces Editorial Luxury).
- * Tokens, type scale and layout rules: docs/design/visual-identity.md.
+ * PIF Studio visual identity: the two pictures the owner sent on 2 January 2027.
+ * Tokens with their contrast values, and what was not copied: docs/design/visual-identity.md.
+ * The names plum, lavender and sage are older than these colours: every page already uses them.
  */
 @theme inline {
   /* Surfaces */
-  --color-canvas: #faf9fb; /* page background */
-  --color-surface: #ffffff; /* sidebar, tables, inputs */
+  --color-canvas: #f8f9fb; /* dashboard background, table headers */
+  --color-sand: #f6f5f1; /* public page background */
+  --color-surface: #ffffff; /* cards, top bar, inputs */
 
   /* Text */
-  --color-ink: #3a2e3d; /* body text: 12:1 on canvas */
-  --color-muted: #6a5f6e; /* secondary text: 5.8:1 on canvas, 5.2:1 on lavender-100 */
+  --color-ink: #262b38; /* body text */
+  --color-muted: #596072; /* secondary text */
 
   /* Lines */
-  --color-line: #e7e2ea; /* dividers (decorative) */
-  --color-line-strong: #94848f; /* form control borders: 3.5:1 on white (WCAG 1.4.11) */
+  --color-line: #e5e7ec; /* cards and dividers (decorative) */
+  --color-line-mid: #d5d9e1; /* buttons, whose text already shows what they are */
+  --color-line-strong: #868d9d; /* form control borders (WCAG 1.4.11) */
 
-  /* Plum: primary actions, the one "next step" panel, headings */
-  --color-plum-50: #f7f2f9;
-  --color-plum-100: #e9deef;
-  --color-plum-600: #8a5c89; /* focus ring */
-  --color-plum-700: #593a59; /* brand: primary buttons, next-step panel */
-  --color-plum-800: #48304a; /* primary hover */
-  --color-plum-900: #2a1b2c; /* headings */
+  /* Violet: primary actions, links, headings */
+  --color-plum-50: #faf7ff;
+  --color-plum-100: #ece5fb;
+  --color-plum-600: #8b5cf6; /* focus ring, rings and bars */
+  --color-plum-700: #7638e2; /* primary buttons and links */
+  --color-plum-800: #5a24b8; /* primary hover */
+  --color-plum-900: #0f1524; /* headings */
 
-  /* Lavender accents */
-  --color-lavender: #cdb8d6; /* focus on plum, empty ticks on plum */
-  --color-lavender-100: #efe8f4; /* active navigation, quiet panels */
+  /* Lilac accents */
+  --color-lavender: #c9a8f5; /* focus on dark, outline of the assessor card */
+  --color-lavender-100: #f4ecfd; /* selected filters, quiet panels */
 
-  /* Sage: items that are present (always paired with text) */
-  --color-sage: #8fa07f;
-  --color-sage-100: #e6ecdf;
-  --color-sage-800: #3e4d33;
+  /* Green: items that are present (always paired with text) */
+  --color-sage: #45a675;
+  --color-sage-100: #dbf8e7;
+  --color-sage-800: #14603f;
+  /* Amber: some items are still missing (always paired with text) */
+  --color-honey: #eab543;
 
-  --font-sans: var(--font-hanken), var(--font-manrope), system-ui, sans-serif;
+  /* Dark surfaces: sidebar, the next-step panel, public footer */
+  --color-night: #111827;
+  --color-night-raised: #1e2638;
+  --color-night-line: #343c51;
+  --color-night-text: #d3d8e4;
+  --color-night-muted: #a0a8ba;
+  --color-grape: #381b53;
+  --color-grape-text: #dccfe8;
+
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.06);
+  --shadow-float: 0 1px 2px rgb(16 24 40 / 0.05), 0 12px 32px -8px rgb(16 24 40 / 0.14);
+
+  --font-sans: var(--font-inter), system-ui, sans-serif;
 }
 
 @layer base {
@@ -48,8 +65,8 @@
   h2,
   h3 {
     color: var(--color-plum-900);
-    font-weight: 650;
-    letter-spacing: -0.015em;
+    font-weight: 600;
+    letter-spacing: -0.017em;
     text-wrap: balance;
     /* Long compounds (German, Finnish…) break on narrow screens instead of widening the page. */
     overflow-wrap: anywhere;
@@ -70,11 +87,69 @@
     outline-offset: 2px;
   }
 
+  .on-dark :focus-visible {
+    outline-color: var(--color-lavender);
+  }
+
+  /* White dialogs that open from a dark surface. */
+  .on-dark :is(dialog, [popover]) :focus-visible {
+    outline-color: var(--color-plum-600);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
     *::after {
       transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* In the components layer, so a utility class on the same element always wins. */
+@layer components {
+  .card {
+    border: 1px solid var(--color-line);
+    border-radius: 0.75rem;
+    background: var(--color-surface);
+    box-shadow: var(--shadow-card);
+    padding: 1.25rem;
+  }
+
+  @media (width >= 40rem) {
+    .card {
+      padding: 1.5rem;
+    }
+  }
+
+  /* Vertical shade of the primary buttons. */
+  .violet-shade {
+    background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.09), rgb(50 10 110 / 0.14));
+  }
+
+  .violet-text {
+    background: linear-gradient(90deg, #6a3fc4, #8043bd 55%, #ad4cb5);
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+
+  /* The next-step panel: navy with a violet glow on the right. */
+  .night-glow {
+    background:
+      radial-gradient(38% 95% at 97% 22%, #47299a 0%, transparent 100%),
+      radial-gradient(42% 75% at 90% 105%, #5d2c70 0%, transparent 100%),
+      radial-gradient(50% 75% at 52% 115%, #2d2549 0%, transparent 100%),
+      linear-gradient(90deg, #111827 38%, #221f4b 66%);
+  }
+
+  @media (width < 80rem) {
+    .night-glow {
+      background:
+        radial-gradient(85% 45% at 100% 72%, #47299a 0%, transparent 100%),
+        radial-gradient(80% 35% at 85% 104%, #5d2c70 0%, transparent 100%),
+        linear-gradient(180deg, #111827 40%, #221f4b);
     }
   }
 }

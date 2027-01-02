@@ -25,7 +25,9 @@ export function Table({
       <table
         {...props}
         className={`w-full border-collapse text-left text-[0.9375rem] ${
-          flush ? '[&_td:first-child]:pl-5 [&_th:first-child]:pl-5 [&_tr:last-child>td]:border-b-0' : ''
+          flush
+            ? '[&_td:first-child]:pl-5 sm:[&_td:first-child]:pl-6 [&_th]:border-b-line [&_th:first-child]:pl-5 sm:[&_th:first-child]:pl-6 [&_thead]:bg-canvas [&_tr:last-child>td]:border-b-0'
+            : ''
         } ${className}`}
       />
     </div>
@@ -37,7 +39,7 @@ export function Th({ className = '', ...props }: ComponentProps<'th'>) {
     <th
       scope="col"
       {...props}
-      className={`border-b border-line-strong py-2 pr-4 text-[0.8125rem] font-medium whitespace-nowrap text-muted ${className}`}
+      className={`border-b border-line-mid py-2.5 pr-4 text-[0.8125rem] font-medium whitespace-nowrap text-muted ${className}`}
     />
   );
 }
@@ -47,7 +49,7 @@ export function Td({ className = '', ...props }: ComponentProps<'td'>) {
 }
 
 /**
- * Data table container (references R4.2, R2.2): a bordered white card holding a flush <Table>,
+ * Data table container: a bordered white card holding a flush <Table>,
  * with an optional heading row. On small screens pages render a card list instead (`md:hidden`).
  */
 export function DataTableCard({
@@ -62,10 +64,10 @@ export function DataTableCard({
   className?: string;
 }) {
   return (
-    <section className={`overflow-hidden rounded-2xl border border-line bg-surface ${className}`}>
+    <section className={`card overflow-hidden p-0! ${className}`}>
       {(title || actions) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
-          {title && <h2 className="text-xl">{title}</h2>}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
+          {title && <h2 className="text-lg">{title}</h2>}
           {actions}
         </div>
       )}
@@ -77,7 +79,7 @@ export function DataTableCard({
 /** One row of a small-screen card list: a white bordered block. */
 export function MobileCard({ children, testId }: { children: ReactNode; testId?: string }) {
   return (
-    <li data-testid={testId} className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4">
+    <li data-testid={testId} className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
       {children}
     </li>
   );

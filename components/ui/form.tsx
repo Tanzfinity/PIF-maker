@@ -33,15 +33,16 @@ export function Select(props: ComponentProps<'select'>) {
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'border border-plum-700 bg-plum-700 text-white hover:border-plum-800 hover:bg-plum-800',
-  secondary: 'border border-line-strong bg-surface text-plum-900 hover:bg-plum-50',
+  primary:
+    'violet-shade border border-plum-700 bg-plum-700 text-white shadow-card hover:border-plum-800 hover:bg-plum-800',
+  secondary: 'border border-line-mid bg-surface text-plum-900 shadow-card hover:bg-plum-50',
   danger: 'border border-red-700/50 bg-surface text-red-800 hover:bg-red-50',
   ghost: 'border border-transparent text-plum-700 hover:bg-plum-50',
 };
 
 /** Shared by <Button> and <ButtonLink> so links that act as buttons look identical. */
 export function buttonClass(variant: ButtonVariant = 'primary', extra = '') {
-  return `inline-flex items-center justify-center gap-2 rounded-[0.625rem] px-4.5 py-2.5 text-[0.9375rem] font-semibold transition-colors disabled:opacity-60 ${BUTTON_VARIANTS[variant]} ${extra}`;
+  return `inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-[0.9375rem] font-semibold transition-colors disabled:opacity-60 ${BUTTON_VARIANTS[variant]} ${extra}`;
 }
 
 export function Button({ variant = 'primary', ...props }: ComponentProps<'button'> & { variant?: ButtonVariant }) {
@@ -62,10 +63,10 @@ export function Card({
   id?: string;
 }) {
   return (
-    <section id={id} className={`rounded-2xl border border-line bg-surface p-5 sm:p-6 ${className}`}>
+    <section id={id} className={`card ${className}`}>
       {(title || actions) && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          {title && <h2 className="text-xl">{title}</h2>}
+          {title && <h2 className="text-lg">{title}</h2>}
           {actions}
         </div>
       )}
@@ -76,7 +77,7 @@ export function Card({
 
 /** Status tags. Tones map to the approved status vocabulary (lib/regulatory/status.ts). */
 const TONES = {
-  neutral: 'bg-line/60 text-ink',
+  neutral: 'bg-line/70 text-ink',
   accent: 'bg-lavender-100 text-plum-800',
   info: 'bg-sage-100 text-sage-800',
   warning: 'bg-amber-100 text-amber-900',
@@ -85,17 +86,29 @@ const TONES = {
 
 export type BadgeTone = keyof typeof TONES;
 
-export function Badge({ tone = 'neutral', children }: { tone?: BadgeTone; children: ReactNode }) {
+export function Badge({
+  tone = 'neutral',
+  icon,
+  children,
+}: {
+  tone?: BadgeTone;
+  icon?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <span className={`inline-block rounded-md px-2.5 py-0.5 text-[0.8125rem] font-semibold ${TONES[tone]}`}>
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-[0.875rem] px-2.5 py-0.5 text-[0.8125rem] font-medium ${TONES[tone]}`}
+    >
+      {icon}
       {children}
     </span>
   );
 }
 
 /**
- * Page header: optional breadcrumbs, title, subtitle, and the primary action at top right
- * . Exactly one per page; it renders the page's only <h1>.
+ * The white bar at the top of every dashboard page: breadcrumbs, title, and the page's actions at the
+ * right. It reaches the edges of <main> (the negative margins match its padding in shell.tsx), so it is
+ * always the first thing on a page. Exactly one per page; it renders the page's only <h1>.
  */
 export function PageTitle({
   children,
@@ -115,14 +128,14 @@ export function PageTitle({
   meta?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3">
-      {breadcrumbs && breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} />}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="relative isolate -mx-4 flex flex-col gap-1 self-stretch px-4 py-4 before:absolute before:inset-y-0 before:left-0 before:-z-10 before:w-screen before:border-b before:border-line before:bg-surface sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+      <Breadcrumbs items={breadcrumbs} />
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="flex min-w-0 items-center gap-4">
           {leading}
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h1 className="text-[1.75rem] leading-tight sm:text-[2.125rem]">{children}</h1>
+              <h1 className="text-[1.5rem] leading-tight">{children}</h1>
               {meta}
             </div>
             {description && <p className="max-w-[70ch] text-muted">{description}</p>}
