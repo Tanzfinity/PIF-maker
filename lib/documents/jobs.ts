@@ -64,8 +64,8 @@ export async function dataExportHandler(job: ClaimedJob) {
 
 /**
  * When a scanner is configured, documents that were left quarantined for lack of one are queued
- * for scanning again (cron backstop). With no scanner this does nothing. A file the scanner cannot
- * read (`unscannable`) stays on hold and is not tried again every day: the answer would be the same.
+ * for scanning again (cron backstop). With no scanner this does nothing. (A file it cannot read in
+ * full is rejected by the scan, D87, so nothing is scanned again every day for ever.)
  */
 export async function requeueAwaitingScan(): Promise<number> {
   if (serverEnv().MALWARE_SCANNER === 'none') return 0;
@@ -76,7 +76,6 @@ export async function requeueAwaitingScan(): Promise<number> {
     .eq('status', 'quarantined')
     .eq('storage_bucket', 'quarantine')
     .eq('scan_result->>verdict', 'unavailable')
-    .or('scan_result->>reason.is.null,scan_result->>reason.neq.unscannable')
     .limit(100);
   if (error) return 0;
   const day = new Date().toISOString().slice(0, 10);

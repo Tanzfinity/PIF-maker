@@ -49,6 +49,8 @@ const REJECTED: Record<string, string> = {
   type_not_allowed: 'This file type is not accepted.',
   too_large: 'The file is larger than the upload limit.',
   empty: 'The file is empty.',
+  unscannable:
+    'This file could not be fully checked, for example because it is locked with a password. Upload a version that opens without a password.',
 };
 
 export type CentreRow = {

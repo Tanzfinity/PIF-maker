@@ -372,15 +372,21 @@ The table in §3 is the target design. This section records what exists after Mi
     one is still used, up to 7 days; without an image, files wait on hold and the job retries.
   - **Scan:** each file gets a new machine from that image, with no network; it is never saved and is
     deleted afterwards. The EICAR test virus is scanned with every file, and a result counts only
-    when ClamAV finds it. An error, a timeout, or a file that cannot be read in full (encrypted, or
-    over ClamAV's limits) leaves the upload in quarantine; an unreadable file is not
-    retried daily.
+    when ClamAV finds it. An error or a timeout leaves the upload in quarantine. A file that ClamAV
+    cannot read in full (encrypted, or over its limits) is **rejected** with a message that says what to
+    do (D87); it is never made available.
   - **Known limits (tested 2 Jan 2027):** a small file takes about 13 s. A 25.5 MB zipped file (such as
     `.docx`) needs about 26 s in ClamAV alone and did not finish within the job's 40 s, so it stays on
     hold; other 25 MB data takes about 10 s. A timer in the staging
     database wakes the worker once a minute while work waits (`docs/operations/staging-background-work.md` §6).
 
   Rejected files stay in the private quarantine bucket and are never served.
+- **Off switch (D87, migration 3985):** `app.feature_flags` key `uploads`, **off** in every new
+  database. While it is off, `create_upload_intent` refuses before anything is written
+  (`UPLOADS_UNAVAILABLE`), and the PIF pages say so instead of offering an upload. An upload that had
+  already started can finish and is still scanned; stored documents and downloads are not affected.
+  Only the database owner can change it, and every change is audited:
+  `update app.feature_flags set enabled = false, updated_at = now() where key = 'uploads';`
 - **Originals immutable:** ESLint bans `upsert: true` and any `.storage` access outside
   `lib/storage`. The D20 trigger blocks overwrite, move and referenced delete, even with the
   service key. Customers have no Storage policies at all.
@@ -410,7 +416,7 @@ The table in §3 is the target design. This section records what exists after Mi
 - An enforced nonce Content Security Policy. The nonce policy is report-only (§7); the enforced
   CSP sets `frame-ancestors`, `base-uri`, `form-action` and `object-src` only.
 - A PDF page cap. (The periodic integrity sweep exists since Milestone 6 Stage 2, §11.)
-- A malware scanner approved for production and real documents (D4, D87), an active CAPTCHA provider (D12; the hook exists, switched off),
+- A malware scanner approved for production and real documents (D4), an active CAPTCHA provider (D12; the hook exists, switched off),
   the admin console (admin MFA is enforced in `requirePlatformAdmin`), Sentry.
 - Verification against hosted Supabase (D16, D20).
 

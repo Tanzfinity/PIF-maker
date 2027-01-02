@@ -93,17 +93,15 @@ export async function scanDocument(documentId: string, deps: ScanDeps): Promise<
     throw new JobError('SCANNER_ERROR', e instanceof Error ? e.message.slice(0, 50) : 'scanner error');
   }
   if (verdict.verdict === 'infected') return reject('malware', { signature: verdict.signature });
+  // D87: the scanner works but cannot read all of this file. Trying again gives the same answer.
+  if (verdict.verdict === 'unavailable' && verdict.reason === 'unscannable') return reject('unscannable');
   if (verdict.verdict === 'unavailable') {
     await record(db, {
       ...base,
       p_outcome: 'awaiting_scanner',
       p_sha256: sha256,
       p_detected_mime: detected,
-      p_scan: {
-        verdict: 'unavailable',
-        engine: verdict.engine,
-        ...(verdict.reason ? { reason: verdict.reason } : {}),
-      },
+      p_scan: { verdict: 'unavailable', engine: verdict.engine },
     });
     return { outcome: 'awaiting_scanner' };
   }

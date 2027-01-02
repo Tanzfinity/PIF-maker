@@ -4,8 +4,23 @@
  * The real Storage round trip is tested in tests/integration/storage/.
  */
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addMember, createPifRecord, createUser, errorOf, hash, one, pool, sql, svc, type TestUser } from './helpers';
+import { readFileSync } from 'node:fs';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  addMember,
+  asAnon,
+  asService,
+  asUser,
+  createPifRecord,
+  createUser,
+  errorOf,
+  hash,
+  one,
+  pool,
+  sql,
+  svc,
+  type TestUser,
+} from './helpers';
 
 afterAll(() => pool.end());
 
@@ -170,6 +185,72 @@ describe('scan outcomes', () => {
     expect(await errorOf(svc('authorise_document_download', [A.orgId, A.userId, i.document_id]))).toMatch(
       /NOT_AVAILABLE/,
     );
+  });
+});
+
+describe('the off switch for uploads (D87, migration 3985)', () => {
+  const DOWN = readFileSync('supabase/rollback/20270102003985_upload_switch.down.sql', 'utf8');
+  const set = (on: boolean) => pool.query(`update app.feature_flags set enabled = $1 where key = 'uploads'`, [on]);
+  afterEach(() => set(true));
+
+  it('off: no upload can start and nothing is written; one that had started is still checked', async () => {
+    const started = await intent(A, null, 'other');
+    const count = () =>
+      one<{ d: number; a: number }>(
+        `select (select count(*)::int from public.pif_documents where organisation_id = $1) as d,
+                (select count(*)::int from public.audit_logs where organisation_id = $1) as a`,
+        [A.orgId],
+      );
+    const before = await count();
+    await set(false);
+    expect(await svc('uploads_switched_on', [])).toBe(false);
+    expect(await errorOf(intent(A, null, 'other'))).toMatch(/^UPLOADS_UNAVAILABLE:/);
+    expect(await count()).toEqual(before);
+    // The role is tested first: an outsider learns nothing about the switch.
+    expect(await errorOf(intent(B, null, 'other', { org: A.orgId }))).toMatch(/^FORBIDDEN/);
+    expect(await svc('record_upload_completed', [A.orgId, A.userId, started.document_id])).toBeTruthy();
+    await promote(started.document_id);
+    expect(await svc('authorise_document_download', [A.orgId, A.userId, started.document_id])).toBeTruthy();
+    await set(true);
+    expect(await svc('uploads_switched_on', [])).toBe(true);
+    expect((await intent(A, null, 'other')).bucket).toBe('quarantine');
+  });
+
+  it('only the database owner changes it, every change is audited, and only the server reads it', async () => {
+    const audits = async () =>
+      (
+        await one<{ n: number }>(
+          `select count(*)::int as n from public.audit_logs where action = 'feature_flag.changed' and target_id = 'uploads'`,
+        )
+      ).n;
+    const n = await audits();
+    await set(false);
+    expect(await audits()).toBe(n + 1);
+    await expect(
+      asService((c) => c.query(`update app.feature_flags set enabled = true where key = 'uploads'`)),
+    ).rejects.toThrow(/permission denied/);
+    await expect(asAnon((c) => c.query('select public.uploads_switched_on()'))).rejects.toThrow(/permission denied/);
+    await expect(asUser(A.userId, (c) => c.query('select public.uploads_switched_on()'))).rejects.toThrow(
+      /permission denied/,
+    );
+  });
+
+  it('the rollback is guarded and removes the switch', async () => {
+    const c = await pool.connect();
+    try {
+      await c.query('begin');
+      await c.query('savepoint s');
+      await expect(c.query(DOWN)).rejects.toThrow('M3985_ROLLBACK_REFUSED');
+      await c.query('rollback to s');
+      await c.query(`select set_config('pif.allow_pre_3985_rollback', 'development', true)`);
+      await c.query(DOWN);
+      const r = await c.query(`select to_regprocedure('public.uploads_switched_on()') as f,
+        (select count(*)::int from app.feature_flags where key = 'uploads') as n`);
+      expect(r.rows[0]).toEqual({ f: null, n: 0 });
+    } finally {
+      await c.query('rollback');
+      c.release();
+    }
   });
 });
 

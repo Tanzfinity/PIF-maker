@@ -31,6 +31,12 @@ export type UploadRequest = {
   maxFileBytes: number;
 };
 
+/** Whether new uploads are accepted (D87). Null: not known; the database decides at each upload anyway. */
+export async function uploadsSwitchedOn(db: SupabaseClient): Promise<boolean | null> {
+  const { data, error } = await db.rpc('uploads_switched_on');
+  return error || typeof data !== 'boolean' ? null : data;
+}
+
 export async function startUpload(db: SupabaseClient, r: UploadRequest) {
   if (!isAllowedMime(r.mimeType)) throw new DocumentError('TYPE_NOT_ALLOWED');
   const { data, error } = await db.rpc('create_upload_intent', {

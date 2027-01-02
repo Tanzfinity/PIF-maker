@@ -56,6 +56,7 @@ describe('document centre', () => {
     expect(statusDetail({ status: 'quarantined', reason: null, verdict: null }, t)).toBeNull();
     expect(statusDetail({ status: 'quarantined', reason: 'no_scanner', verdict: 'unavailable' }, t)).toMatch(/^Held/);
     expect(statusDetail({ status: 'rejected', reason: 'malware', verdict: 'rejected' }, t)).toMatch(/security check/);
+    expect(statusDetail({ status: 'rejected', reason: 'unscannable', verdict: 'rejected' }, t)).toMatch(/password/);
     expect(statusDetail({ status: 'rejected', reason: 'internal_code', verdict: 'rejected' }, t)).toBeNull();
   });
 });

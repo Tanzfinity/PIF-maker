@@ -40,6 +40,8 @@ const REJECT_REASON: Record<string, string> = {
   type_not_allowed: 'Rejected: this file type is not accepted.',
   too_large: 'Rejected: the file is larger than the upload limit.',
   empty: 'Rejected: the file is empty.',
+  unscannable:
+    'Rejected: this file could not be fully checked, for example because it is locked with a password. Upload a version that opens without a password.',
 };
 
 const ACCEPT = '.pdf,.png,.jpg,.jpeg,.csv,.docx,.xlsx';
@@ -169,6 +171,7 @@ export function DocumentPanel({
   currentCpsrId,
   formula,
   editable,
+  uploads = true,
   textIssues = {},
   notes = [],
 }: {
@@ -180,6 +183,8 @@ export function DocumentPanel({
   /** The formula on this page (formulaShown): a declaration is refused if it has changed since. */
   formula: string;
   editable: boolean;
+  /** False while uploads are switched off (D87): the page says so once, and no upload is offered. */
+  uploads?: boolean;
   /** D44 / S3-U4: per document, saved details a PIF cannot print (blocks final generation). */
   textIssues?: Record<string, string[]>;
   /** What the completeness check still asks for here. */
@@ -367,21 +372,24 @@ export function DocumentPanel({
                   <details>
                     <summary className="w-fit cursor-pointer text-plum-700">{t('More actions')}</summary>
                     <div className="mt-3 flex flex-col gap-6">
-                      {d.status === 'available' && !supersededIds.has(d.id) && !pendingReplacement.has(d.id) && (
-                        <div className="flex flex-col gap-3">
-                          <p className="text-muted">
-                            {t('Replace with a new file. The original is kept unchanged in the document history.')}
-                            {isCpsr && ` ${t('A new CPSR needs a new declaration.')}`}
-                          </p>
-                          <UploadControl
-                            recordId={recordId}
-                            kind={kind}
-                            supersedesId={d.id}
-                            label={t('Upload replacement')}
-                            defaultSource={d.source_type}
-                          />
-                        </div>
-                      )}
+                      {uploads &&
+                        d.status === 'available' &&
+                        !supersededIds.has(d.id) &&
+                        !pendingReplacement.has(d.id) && (
+                          <div className="flex flex-col gap-3">
+                            <p className="text-muted">
+                              {t('Replace with a new file. The original is kept unchanged in the document history.')}
+                              {isCpsr && ` ${t('A new CPSR needs a new declaration.')}`}
+                            </p>
+                            <UploadControl
+                              recordId={recordId}
+                              kind={kind}
+                              supersedesId={d.id}
+                              label={t('Upload replacement')}
+                              defaultSource={d.source_type}
+                            />
+                          </div>
+                        )}
                       <div className="flex flex-col gap-3">
                         <ActionForm
                           action={requestDocumentDeletion}
@@ -410,7 +418,7 @@ export function DocumentPanel({
             ))}
           </ul>
         )}
-        {editable && !activeCpsr && (
+        {editable && uploads && !activeCpsr && (
           <div className="flex flex-col gap-3">
             {withheld.length > 0 && (
               <p className="max-w-[75ch] text-sm" data-testid="cpsr-withheld">

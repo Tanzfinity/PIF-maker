@@ -375,3 +375,47 @@ test('S3-U4: legacy text a PIF cannot print is flagged at its field, blocks fina
   );
   expect(rows[0]).toEqual({ site: 'Kyoto workshop', source: 'Lab Kyoto' });
 });
+
+test('D87: with uploads switched off the page says so; an upload begun before is refused; files stay available', async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await register(page, 'E2E Upload Switch');
+  const recordId = await setUpRecord(page);
+  await page.goto(`/dashboard/pifs/${recordId}/4`);
+  const gmp = page.getByTestId('documents-gmp');
+  const choose = async (name: string) => {
+    await gmp.getByLabel('Upload: file').setInputFiles({ name, mimeType: 'application/pdf', buffer: pdf(name) });
+    await gmp.getByRole('button', { name: 'Upload', exact: true }).click();
+  };
+  const text = 'Uploading files is switched off at the moment. Files already in PIF Studio are not affected.';
+  await choose('gmp.pdf');
+  await expect(gmp.getByTestId('document-status')).toHaveText(/^Available/, { timeout: 60_000 });
+  await expect(page.getByTestId('uploads-off')).toHaveCount(0);
+  try {
+    await db.query(`update app.feature_flags set enabled = false where key = 'uploads'`);
+    // The page was opened before the switch: the server refuses.
+    await choose('late.pdf');
+    await expect(gmp.getByRole('alert')).toHaveText(text);
+    await page.reload();
+    await expect(page.getByTestId('uploads-off')).toHaveText(text);
+    await expect(gmp.getByLabel('Upload: file')).toHaveCount(0);
+    await expect(gmp.getByTestId('document')).toHaveCount(1);
+    await expect(gmp.getByRole('button', { name: 'Download original' })).toBeVisible();
+    // A file the scanner could not read in full (the scan itself: integration/storage/storage.test.ts).
+    await db.query(
+      `insert into pif_documents (organisation_id, pif_record_id, kind, storage_bucket, storage_path, original_filename,
+         mime_type, size_bytes, uploaded_by, source_type, status, scan_result)
+       select organisation_id, pif_record_id, kind, 'quarantine', organisation_id || '/' || gen_random_uuid() || '/original',
+         'locked.pdf', mime_type, 10, uploaded_by, source_type, 'rejected', '{"verdict":"rejected","reason":"unscannable"}'
+         from pif_documents where pif_record_id = $1 and kind = 'gmp'`,
+      [recordId],
+    );
+    await page.reload();
+    await expect(gmp).toContainText('locked with a password. Upload a version that opens without a password.');
+  } finally {
+    await db.query(`update app.feature_flags set enabled = true where key = 'uploads'`);
+  }
+  await page.reload();
+  await expect(gmp.getByLabel('Upload: file').first()).toBeVisible();
+});

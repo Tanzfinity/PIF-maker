@@ -11,6 +11,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { finishUpload, startUpload } from '@/lib/documents/service';
 import { requeueAwaitingScan } from '@/lib/documents/jobs';
+import { scanDocument } from '@/lib/documents/scan';
+import type { MalwareScanner } from '@/lib/storage/scanner';
 import { queueBillingEmail } from '@/lib/payments/emails';
 import { statusLabel } from '@/components/pif/document-panel';
 import { drained, runWorker } from '@/tests/chaos/harness';
@@ -180,7 +182,7 @@ describe('D57: a scan that died on scanner errors', { timeout: 120_000 }, () => 
     expect((await docRow(up.documentId)).scan_result).toBeNull();
   });
 
-  it('a file the scanner cannot read stays on hold and is not scanned again every day', async () => {
+  it('a file held before D87 because the scanner could not read it is scanned once more, and then rejected', async () => {
     const up = await upload(A, new TextEncoder().encode(`%PDF-1.4\n% locked ${randomUUID()}\n%%EOF\n`));
     const queued = async () =>
       (
@@ -190,19 +192,19 @@ describe('D57: a scan that died on scanner errors', { timeout: 120_000 }, () => 
           [up.documentId, up.jobId],
         )
       ).n;
-    const held = (scan: Record<string, string>) =>
-      sql(`update public.pif_documents set scan_result = $2::jsonb where id = $1`, [
-        up.documentId,
-        JSON.stringify(scan),
-      ]);
-    await held({ verdict: 'unavailable', engine: 'clamav-sandbox', reason: 'unscannable' });
-    await requeueAwaitingScan();
-    expect(await queued()).toBe(0);
-    expect((await docRow(up.documentId)).status).toBe('quarantined');
-    // Held for lack of a scanner (no reason recorded): tried again.
-    await held({ verdict: 'unavailable', engine: 'none' });
+    await sql(`update public.pif_documents set scan_result = $2::jsonb where id = $1`, [
+      up.documentId,
+      JSON.stringify({ verdict: 'unavailable', engine: 'clamav-sandbox', reason: 'unscannable' }),
+    ]);
     await requeueAwaitingScan();
     expect(await queued()).toBe(1);
+    const scanner: MalwareScanner = {
+      engine: 'test',
+      scan: async () => ({ verdict: 'unavailable', engine: 'test', reason: 'unscannable' }),
+    };
+    expect((await scanDocument(up.documentId, { db, scanner, maxBytes: 1024 })).outcome).toBe('rejected');
+    await requeueAwaitingScan();
+    expect(await queued()).toBe(1); // never again
   });
 });
 

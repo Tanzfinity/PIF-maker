@@ -23,6 +23,7 @@ const LATER = [
   '20270101003970_invitation_session_wrappers.sql',
   '20270101003975_owner_only_admins_and_history_actor.sql',
   '20270101003980_cpsr_selection_and_generation_limits.sql',
+  '20270102003985_upload_switch.sql',
 ];
 const FROM_PUBLIC_TABLES = `public.${CLOSED.join(', public.')}, public.${EXPORTS}`;
 

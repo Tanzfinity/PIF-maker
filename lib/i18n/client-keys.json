@@ -183,6 +183,7 @@
   "Rejected: the file is empty.",
   "Rejected: the file is larger than the upload limit.",
   "Rejected: the malware scan flagged this file. It has not been made available.",
+  "Rejected: this file could not be fully checked, for example because it is locked with a password. Upload a version that opens without a password.",
   "Rejected: this file type is not accepted.",
   "Reload",
   "Reload the latest version",

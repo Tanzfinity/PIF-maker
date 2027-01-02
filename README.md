@@ -11,7 +11,7 @@ Requires Node 22 and Docker. Everything runs against a local Supabase stack; no 
 ```bash
 npm ci
 npx supabase start          # applies supabase/migrations and supabase/seed.sql
-./scripts/local-env.sh      # writes .env.local with local keys and random secrets (AI off)
+./scripts/local-env.sh      # writes .env.local with local keys and random secrets (AI off); switches uploads on locally (run again after a reset)
 docker run -d --name pif-clamav -p 127.0.0.1:3310:3310 clamav/clamav:stable   # local scanner (dev/CI only)
 docker run -d --name pif-stripe-mock -p 127.0.0.1:12111:12111 stripe/stripe-mock:latest   # Stripe API mock (tests)
 npm run dev

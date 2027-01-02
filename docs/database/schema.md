@@ -202,6 +202,8 @@ use 60-second signed URLs issued after a SHA-256 re-check.
   fingerprint of the formula a declaration was made for, and triggers clear a declaration that no longer
   matches; `generation_jobs_attempt_limit` allows five attempts for one version in 24 hours;
   `generation_switched_on` (service role only) tells the worker whether generation is on.
+- Migration 3985 (D87): the feature flag `uploads`, off in a new database; `create_upload_intent` refuses with
+  `UPLOADS_UNAVAILABLE` while it is off; `uploads_switched_on` (service role only) tells the pages.
 - Uploads (migration 2100, service role only): `reject_upload` (declared size differs from the
   stored size; records the real size and audits `document.rejected`).
 - Credits and generation: `ensure_current_allowance`, `preview_generation` (read-only classification), `request_generation` (re-check token, version, reserve if charged), `request_rerender`, `commit_generation`,

@@ -4284,6 +4284,11 @@
     "client": true
   },
   {
+    "key": "Rejected: this file could not be fully checked, for example because it is locked with a password. Upload a version that opens without a password.",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "Rejected: this file type is not accepted.",
     "plural": false,
     "client": true
@@ -5512,6 +5517,11 @@
     "client": false
   },
   {
+    "key": "This file could not be fully checked, for example because it is locked with a password. Upload a version that opens without a password.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "This file failed an integrity check and has been withheld. Our team has been alerted. Nothing has been changed.",
     "plural": false,
     "client": false
@@ -5980,6 +5990,11 @@
     "key": "Uploaded. The file is being checked before it becomes available.",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "Uploading files is switched off at the moment. Files already in PIF Studio are not affected.",
+    "plural": false,
+    "client": false
   },
   {
     "key": "Uploading…",

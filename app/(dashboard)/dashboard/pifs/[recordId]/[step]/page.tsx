@@ -20,12 +20,14 @@ import { StepForm } from '@/components/pif/step-form';
 import { stepNotes } from '@/components/pif/step-notes';
 import { WizardNav } from '@/components/pif/wizard-nav';
 import { userClient } from '@/lib/database/server';
+import { serviceClient } from '@/lib/database/service';
 import { getT } from '@/lib/i18n/server';
 import type { Translate } from '@/lib/i18n/translate';
 import { currentOrg } from '@/lib/pif/context';
 import { currentCpsrId } from '@/lib/pif/documents';
 import { evaluateBundle, loadRecordBundle, type RecordBundle, formulaShown } from '@/lib/pif/records';
 import { DOCUMENT_MESSAGES, DocumentError } from '@/lib/documents/errors';
+import { uploadsSwitchedOn } from '@/lib/documents/service';
 import { GENERATION_TEXT } from '@/lib/pif/generation-status';
 import { MARKET_LABEL } from '@/lib/pif/next-step';
 import { buildSnapshot, withheldFiles } from '@/lib/pif/snapshot';
@@ -164,6 +166,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
       }))
     : [];
   const documents = STEP_DOCUMENTS[step] ?? [];
+  const uploadsOff = editable && documents.length > 0 && (await uploadsSwitchedOn(serviceClient())) === false;
   // Items that belong to no field or document of this step.
   const other = Object.entries(notes)
     .filter(([target]) => !fields.some((f) => f.name === target) && !documents.some((d) => d.kind === target))
@@ -332,6 +335,11 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
                 ) : (
                   <h3 className="mb-4 text-lg font-semibold">{t('Documents')}</h3>
                 )}
+                {uploadsOff && (
+                  <p role="status" className="mb-5 max-w-[75ch] text-sm font-medium" data-testid="uploads-off">
+                    {message(t, DOCUMENT_MESSAGES.UPLOADS_UNAVAILABLE)}
+                  </p>
+                )}
                 <div className="-mb-6">
                   {documents.map((d) => (
                     <DocumentPanel
@@ -343,6 +351,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
                       currentCpsrId={cpsrId}
                       formula={formulaShown(bundle.formulation)}
                       editable={editable}
+                      uploads={!uploadsOff}
                       textIssues={docIssues}
                       notes={notes[d.kind]}
                     />

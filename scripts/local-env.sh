@@ -19,4 +19,7 @@ RATE_LIMIT_AUTH_PER_IP=1000
 # Local scanner for development and CI only (D4). Hosted environments keep MALWARE_SCANNER=none.
 MALWARE_SCANNER=clamav
 ENV
-echo "wrote .env.local"
+# Uploads are switched off in every new database (D87). On for local development and tests only.
+docker exec supabase_db_pif-studio psql -qU postgres -v ON_ERROR_STOP=1 \
+  -c "update app.feature_flags set enabled = true where key = 'uploads'"
+echo "wrote .env.local; uploads are on in the local database (run again after a database reset)"

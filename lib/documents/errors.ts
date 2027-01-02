@@ -10,6 +10,7 @@ export const DOCUMENT_MESSAGES = {
   DOCUMENTS_INCOMPLETE:
     'We could not load all documents of this PIF, so its completeness could not be checked again. Please try again.',
   TYPE_NOT_ALLOWED: 'This file type is not accepted. Upload a PDF, PNG, JPEG, CSV, DOCX or XLSX file.',
+  UPLOADS_UNAVAILABLE: 'Uploading files is switched off at the moment. Files already in PIF Studio are not affected.',
   FILE_TOO_LARGE: 'This file is larger than the upload limit.',
   QUOTA_EXCEEDED: 'Your storage allowance is full. Nothing was uploaded.',
   USE_REPLACE: 'This PIF already has a CPSR. Use “Replace” so the original is kept.',

@@ -9,12 +9,13 @@ import { existsSync } from 'node:fs';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { unzipSync, zipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { statusLabel } from '@/components/pif/document-panel';
 import { scanDocument } from '@/lib/documents/scan';
 import { buildExport, dataExportIntact, verifyDataExport } from '@/lib/documents/export';
 import { writeExport } from '@/lib/storage';
 import { finishUpload, startUpload, verifiedDownloadUrl } from '@/lib/documents/service';
 import { sha256Hex } from '@/lib/storage/inspect';
-import { clamavScanner, noScanner } from '@/lib/storage/scanner';
+import { clamavScanner, noScanner, type MalwareScanner } from '@/lib/storage/scanner';
 import { addMember, createPifRecord, createUser, errorOf, one, pool, svc, type TestUser } from '../db/helpers';
 
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
@@ -174,6 +175,22 @@ describe('upload, scan and promotion', () => {
     const png = await upload(A, pdf('really a pdf'), { mime: 'image/png' });
     await scanDocument(png.documentId, { db, scanner: clamav, maxBytes: MAX });
     expect((await doc(png.documentId)).scan_result).toMatchObject({ reason: 'type_mismatch' });
+  });
+
+  it('a file the scanner cannot read in full is rejected with a clear message and never served (D87)', async () => {
+    const s = await upload(A, pdf(`locked ${randomUUID()}`));
+    const scanner: MalwareScanner = {
+      engine: 'test',
+      scan: async () => ({ verdict: 'unavailable', engine: 'test', reason: 'unscannable' }),
+    };
+    expect((await scanDocument(s.documentId, { db, scanner, maxBytes: MAX })).outcome).toBe('rejected');
+    const d = await doc(s.documentId);
+    expect(d).toMatchObject({ status: 'rejected', storage_bucket: 'quarantine' });
+    expect(d.scan_result).toMatchObject({ verdict: 'rejected', reason: 'unscannable' });
+    expect(statusLabel(d as never)).toMatch(
+      /^Rejected: .*locked with a password\. Upload a version that opens without/,
+    );
+    expect(await errorOf(verifiedDownloadUrl(db, A.orgId, A.userId, s.documentId))).toMatch(/NOT_AVAILABLE/);
   });
 
   it('without a scanner the upload stays quarantined, is never marked clean, and is promoted once scanned', async () => {
