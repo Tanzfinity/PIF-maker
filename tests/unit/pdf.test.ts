@@ -175,6 +175,22 @@ describe('PIF template', () => {
   });
 });
 
+describe('document source in the supporting document index', () => {
+  it.each([
+    ['safety_assessor', 'Safety assessor'],
+    ['manufacturer', 'Manufacturer'],
+    ['supplier', 'Supplier'],
+    ['laboratory', 'Laboratory'],
+    ['customer', 'Uploaded by the business'],
+    ['other', 'Other'],
+  ])('%s is printed in words', (sourceType, words) => {
+    const documents = [{ ...sampleDocuments(1)[0], sourceType, sourceName: null }];
+    const html = renderPifHtml(sampleSnapshot({ documents }), sampleMeta());
+    expect(html).toContain(`<td>${words}</td>`);
+    expect(html).not.toContain(`<td>${sourceType}</td>`);
+  });
+});
+
 describe('claim categories (D33, provisional)', () => {
   it('parses known keys only, in the fixed order, without duplicates', () => {
     expect(parseClaimCategories('natural_organic, moisturising,bogus,moisturising')).toEqual([

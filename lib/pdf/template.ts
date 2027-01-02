@@ -22,6 +22,16 @@ export const TEMPLATE_VERSION = 'pif-template-v1';
 
 export const MARKET_NAME = { GB: 'Great Britain', NI: 'Northern Ireland', EU: 'European Union' } as const;
 
+/** Who a document came from, in words, when no name was given (public.document_source_type). */
+const SOURCE_LABEL: Record<string, string> = {
+  safety_assessor: 'Safety assessor',
+  manufacturer: 'Manufacturer',
+  supplier: 'Supplier',
+  laboratory: 'Laboratory',
+  customer: 'Uploaded by the business',
+  other: 'Other',
+};
+
 export type VersionHistoryEntry = {
   label: string;
   createdAt: string;
@@ -517,7 +527,7 @@ export function renderPifHtml(
         i,
       ) => h`<tbody class="doc"><tr><td class="n">${i + 1}</td><td><strong>${d.filename}</strong>${d.confidential ? h`<br><span class="muted">Confidential</span>` : ''}</td>
         <td>${d.kindLabel}</td><td>${fmtDate(d.uploadedAt)}</td>
-        <td>${d.sourceName ?? (d.sourceType === 'customer' ? 'Uploaded by the business' : d.sourceType)}${d.sourceReference ? h`<br>${d.sourceReference}` : ''}</td>
+        <td>${d.sourceName ?? SOURCE_LABEL[d.sourceType] ?? 'Other'}${d.sourceReference ? h`<br>${d.sourceReference}` : ''}</td>
         <td class="n">${formatBytes(d.sizeBytes)}</td></tr>
         <tr class="sub"><td colspan="6">Package file ${path(d.packagePath)}<br>SHA-256 <span class="hash">${d.sha256}</span></td></tr></tbody>`,
     )}

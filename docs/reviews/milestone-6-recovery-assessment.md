@@ -317,7 +317,7 @@ Owner request: "Yes, add the package and run the PDF test". Made on the preview 
 - One version, one used credit. The downloaded file equals the recorded SHA-256. Both failures told the customer that the credit was returned.
 - Uploads stayed quarantined (D4). A temporary preview route (`46c5151`, removed afterwards) let three sample files of this repository through, recognised by SHA-256 and scanned with ClamAV locally first; their scan record names `sample-fingerprint`.
 - The credit was added by SQL as database owner through the ledger and audit functions, without a platform administrator.
-- Finding: the supporting document index prints the source code `safety_assessor` instead of words. Not corrected.
+- Finding: the supporting document index prints the source code `safety_assessor` instead of words. Corrected on 2 January 2027 for new PDFs, for every source; version 1.0 above keeps its text, and `document-index.csv` in the export package still holds the code.
 
 **Not done:** the export at the 49 MiB cap on Vercel; a failure inside Chromium, a time-out or an automatic retry on Vercel itself. The package is two major versions of Chromium behind the one `playwright-core` is built for; it worked in every run, and updates must be tested together. The Hobby plan was enough for the test. **D36, D9, S3-U5 and D55 stay open for the owner; D37 stays off.** The route is to be removed once D36 is decided.
 
