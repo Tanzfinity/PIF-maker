@@ -102,6 +102,33 @@ describe('texts', () => {
     file: Parameters<typeof attemptText>[0]['file'] = 'available',
   ) => attemptText({ label: '2.0', state, credit, file });
 
+  it('while the product plans are on, credits are named only for an attempt that may have held one (migration 4020)', () => {
+    const on = (state: Parameters<typeof view>[0], credit: Parameters<typeof view>[1]) =>
+      attemptText({ label: '2.0', state, credit, file: 'available', byPlan: true });
+    const states = [
+      'running',
+      'completed',
+      'cancelled',
+      'integrity',
+      'document_changed',
+      'technical',
+      'unknown',
+    ] as const;
+    for (const s of states)
+      for (const c of ['none', 'plan'] as const) expect(on(s, c), `${s} ${c}`).not.toMatch(/credit/i);
+    for (const s of ['cancelled', 'integrity', 'document_changed', 'technical'] as const) {
+      expect(on(s, 'plan')).toBe(`${on(s, 'none')} This attempt does not count.`);
+      expect(on(s, 'returned')).toBe(view(s, 'returned'));
+      expect(on(s, 'unknown')).toBe(view(s, 'unknown'));
+      // A version in the plan that is shown while the plans are switched off.
+      expect(view(s, 'plan')).toBe(view(s, 'none'));
+    }
+    for (const copy of ['running', 'failed', 'failed_document'] as const)
+      expect(copyText({ label: '2.0', copy, file: 'available', byPlan: true })).not.toMatch(/credit/i);
+    expect(creditOutcome('plan', job('dead'), new Map(), new Set())).toBe('plan');
+    expect(creditOutcome('plan', undefined, null, null)).toBe('plan');
+  });
+
   it('say what happened, with the credit fact and never a guess', () => {
     expect(view('technical', 'returned')).toContain('technical problem on our side');
     expect(view('technical', 'returned')).toContain('has been returned');

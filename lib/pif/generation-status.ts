@@ -14,7 +14,8 @@ export type AttemptState =
 export type CopyState = 'running' | 'failed' | 'failed_document';
 /** Whether a generated PDF of the version can be downloaded now (pif_documents.status). */
 export type FileState = 'available' | 'unavailable' | 'unknown';
-export type CreditOutcome = 'none' | 'returned' | 'not_returned' | 'unknown';
+/** `plan`: the version is covered by the product plan (migration 4020); a failed attempt does not count. */
+export type CreditOutcome = 'none' | 'plan' | 'returned' | 'not_returned' | 'unknown';
 
 export type VersionRow = {
   id: string;
@@ -51,6 +52,8 @@ export type VersionView = VersionRow & {
   attemptedAt: string | null;
   /** The documents of a version that failed an integrity check. Null: could not be read, or not needed. */
   documentIds: string[] | null;
+  /** The product plans are switched on: "no credit was used" is not said. */
+  byPlan?: boolean;
 };
 /**
  * Versions in page order (highest number first); `latest` is the one most recently attempted.
@@ -124,6 +127,7 @@ export function creditOutcome(
   reservations: ReadonlyMap<string, string> | null,
   lost: ReadonlySet<string> | null,
 ): CreditOutcome {
+  if (chargeType === 'plan') return 'plan'; // it can never hold a credit (INV-7)
   if (!job) return 'unknown';
   if (!job.reservation_id) return chargeType === 'credit' ? 'unknown' : 'none';
   if (!lost || reservations?.get(job.reservation_id) !== 'released') return 'unknown';
@@ -191,9 +195,15 @@ async function versionDocuments(db: SupabaseClient, orgId: string, ids: string[]
 /**
  * All versions of a record with their state, or null when they could not be read. Each version
  * brings its own latest attempt, active attempt, latest new copy and available PDF, in one
- * statement: no number of attempts can push out those of an older version.
+ * statement: no number of attempts can push out those of an older version. `byPlan`: the product plans are
+ * switched on, so the texts do not speak of credits, except for an attempt that did hold one.
  */
-export async function loadAttempts(db: SupabaseClient, orgId: string, recordId: string): Promise<Attempts | null> {
+export async function loadAttempts(
+  db: SupabaseClient,
+  orgId: string,
+  recordId: string,
+  byPlan = false,
+): Promise<Attempts | null> {
   const list = await readAll<AttemptRow>((from, to) => {
     let q = db
       .from('pif_versions')
@@ -252,6 +262,7 @@ export async function loadAttempts(db: SupabaseClient, orgId: string, recordId: 
     activeSince: job && isActive(job) ? job.created_at : null,
     attemptedAt: (copied ?? attempt)?.created_at ?? null,
     documentIds: documentIds.get(row.id) ?? null,
+    byPlan,
   }));
   const newest = states.reduce<JobRow | undefined>(
     (a, { attempt: b }) => (b && (!a || Date.parse(b.created_at) > Date.parse(a.created_at)) ? b : a),
@@ -272,7 +283,7 @@ export const isLong = (activeSince: string | null, now = Date.now()) =>
 // Texts (§5.2, §5.3). Fixed strings; no error code, job ID or path. `not_returned` describes a lost
 // credit and needs legal review (D30) before customers can see it.
 // ---------------------------------------------------------------------------
-export const CREDIT_TEXT: Record<CreditOutcome, string> = {
+export const CREDIT_TEXT: Record<Exclude<CreditOutcome, 'plan'>, string> = {
   none: 'No credit was used.',
   returned: 'The credit held for this attempt has been returned.',
   not_returned:
@@ -293,23 +304,32 @@ export function attemptText({
   state,
   credit,
   file,
-}: Pick<VersionView, 'label' | 'state' | 'credit' | 'file'>): string {
-  const c = CREDIT_TEXT[credit];
+  byPlan,
+}: Pick<VersionView, 'label' | 'state' | 'credit' | 'file' | 'byPlan'>): string {
+  const text = credit === 'plan' ? CREDIT_TEXT.none : CREDIT_TEXT[credit];
+  // While the plans are switched on, credits are mentioned only for an attempt that may have held one.
+  const c = !byPlan
+    ? ` ${text}`
+    : credit === 'none'
+      ? ''
+      : credit === 'plan'
+        ? ' This attempt does not count.'
+        : ` ${text}`;
   switch (state) {
     case 'running':
       return `Version ${label} is being generated.`;
     case 'completed':
       return COMPLETED_TEXT[file](label);
     case 'cancelled':
-      return `Generation of version ${label} was cancelled before a PDF was produced. Your PIF and documents are unchanged. ${c}`;
+      return `Generation of version ${label} was cancelled before a PDF was produced. Your PIF and documents are unchanged.${c}`;
     case 'integrity':
-      return `Version ${label} was not generated. A stored document no longer matches the file you uploaded, so we stopped and withheld that document. ${c}`;
+      return `Version ${label} was not generated. A stored document no longer matches the file you uploaded, so we stopped and withheld that document.${c}`;
     case 'document_changed':
-      return `Version ${label} was not generated, because a document it refers to was not available or could not be verified. ${c}`;
+      return `Version ${label} was not generated, because a document it refers to was not available or could not be verified.${c}`;
     case 'technical':
-      return `Version ${label} was not generated because of a technical problem on our side. Your PIF and documents are unchanged. ${c}`;
+      return `Version ${label} was not generated because of a technical problem on our side. Your PIF and documents are unchanged.${c}`;
     case 'unknown':
-      return `We cannot show what happened to version ${label}. ${CREDIT_TEXT.unknown}`;
+      return `We cannot show what happened to version ${label}.${byPlan && credit !== 'unknown' ? '' : ` ${CREDIT_TEXT.unknown}`}`;
   }
 }
 
@@ -318,14 +338,20 @@ const EXISTING_COPIES: Record<FileState, string> = {
   unavailable: 'No copy can be downloaded at the moment.',
   unknown: 'We could not check whether an existing copy can be downloaded.',
 };
-export function copyText({ copy, label, file }: Pick<VersionView, 'label' | 'file'> & { copy: CopyState }): string {
+export function copyText({
+  copy,
+  label,
+  file,
+  byPlan,
+}: Pick<VersionView, 'label' | 'file' | 'byPlan'> & { copy: CopyState }): string {
+  const none = byPlan ? '' : ' No credit was used.';
   switch (copy) {
     case 'running':
-      return `A new copy of version ${label} is being prepared. No credit is used.`;
+      return `A new copy of version ${label} is being prepared.${byPlan ? '' : ' No credit is used.'}`;
     case 'failed':
-      return `The new copy of version ${label} could not be made. ${EXISTING_COPIES[file]} No credit was used.`;
+      return `The new copy of version ${label} could not be made. ${EXISTING_COPIES[file]}${none}`;
     case 'failed_document':
-      return `The new copy of version ${label} could not be made, because a stored document did not pass its check. ${EXISTING_COPIES[file]} No credit was used.`;
+      return `The new copy of version ${label} could not be made, because a stored document did not pass its check. ${EXISTING_COPIES[file]}${none}`;
   }
 }
 
@@ -419,4 +445,12 @@ export const GENERATION_TEXT = /* i18n */ {
   sameContent: 'The PIF as it is now has the same content as that version, so there is nothing new to generate.',
   notDownloadable: 'Its PDF cannot be downloaded at the moment.',
   alreadyGenerated: (v: string) => `This content was already generated as version ${v}. No credit is used.`,
+};
+
+/** The same texts while the product plans are switched on (migration 4020): nothing is said about credits. */
+export const PLAN_TEXT = /* i18n */ {
+  newCopy: 'You can request a new copy of this version.',
+  planUnreadable: 'We could not check whether this PIF can be generated.',
+  retry: (v: string) => `Version ${v} has not been generated yet.`,
+  alreadyGenerated: (v: string) => `This content was already generated as version ${v}.`,
 };

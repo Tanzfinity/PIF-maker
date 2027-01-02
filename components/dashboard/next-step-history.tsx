@@ -38,6 +38,7 @@ const ACTIVITY: Record<string, string> = { /* i18n */
 /* prettier-ignore */
 const KIND: Record<string, string> = { /* i18n */
   credit: 'New major version',
+  plan: 'New major version',
   free_minor_revision: 'Minor revision',
   free_correction: 'Correction',
 };

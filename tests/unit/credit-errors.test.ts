@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CREDIT_ERROR_MESSAGES, toCreditError } from '@/lib/credits/errors';
+import { CREDIT_ERROR_CODES, CREDIT_ERROR_MESSAGES, creditErrorText, toCreditError } from '@/lib/credits/errors';
 
 describe('credit error mapping', () => {
   it('maps database error prefixes to stable codes', () => {
@@ -14,6 +14,34 @@ describe('credit error mapping', () => {
     for (const m of Object.values(CREDIT_ERROR_MESSAGES)) {
       expect(m).not.toMatch(/\b(safe|compliant|approved|certified)\b/i);
     }
+  });
+});
+
+describe('while the product plans are on (migration 4020)', () => {
+  it('no refusal of a generation in the plan speaks of credits, and every other text stays as it is', () => {
+    for (const code of [
+      'NOT_ELIGIBLE',
+      'ORGANISATION_DELETED',
+      'RECORD_ARCHIVED',
+      'GENERATION_IN_PROGRESS',
+      'ATTEMPT_LIMIT',
+      'UNSUPPORTED_TEXT',
+      'CLASSIFICATION_CHANGED',
+      'INVALID_DOCUMENTS',
+      'REQUEST_KEY_REUSED',
+      'OUTCOME_UNKNOWN',
+      'RATE_LIMITED',
+      'GENERATION_UNAVAILABLE',
+      'FREE_PIFS_USED',
+      'PLACES_FULL',
+      'PRODUCT_ARCHIVED',
+      'SCENT_NEEDS_FORMULA',
+      'SCENT_DIFFERENT',
+      'FORBIDDEN',
+      'NOT_FOUND',
+    ] as const)
+      expect(creditErrorText(code, true), code).not.toMatch(/credit/i);
+    for (const code of CREDIT_ERROR_CODES) expect(creditErrorText(code, false)).toBe(CREDIT_ERROR_MESSAGES[code]);
   });
 });
 

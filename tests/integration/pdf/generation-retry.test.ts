@@ -763,6 +763,100 @@ describe('P7, P12: roles and organisations', { timeout: 120_000 }, () => {
   });
 });
 
+describe('the product plans are switched on (migration 4020)', { timeout: 120_000 }, () => {
+  const limits = (on: boolean) => sql(`update app.feature_flags set enabled = $1 where key = 'product_limits'`, [on]);
+  const fill = (org: string, kind: 'free' | 'maker') =>
+    kind === 'free'
+      ? sql(
+          `with p as (insert into public.products (organisation_id, name) select $1, 'P' || g from generate_series(1, 5) g returning id),
+                r as (insert into public.pif_records (organisation_id, product_id, market, regulatory_profile_id)
+                      select $1, p.id, 'GB', (select id from public.regulatory_profiles where market = 'GB' limit 1) from p returning *)
+           insert into public.pif_versions (organisation_id, pif_record_id, major_no, minor_no, snapshot, content_hash, material_hash,
+             materiality_rules_version, charge_type, regulatory_profile_id, documentation_status, cpsr_status, generated_at)
+           select $1, r.id, 1, 0, '{}', repeat('a', 64), repeat('a', 64), 'materiality-v1', 'plan', r.regulatory_profile_id,
+                  r.documentation_status, r.cpsr_status, now() from r returning id`,
+          [org],
+        )
+      : sql(
+          `with p as (insert into public.products (organisation_id, name) select $1, 'P' || g from generate_series(1, 30) g returning id)
+           insert into app.label_finishes (label_id, organisation_id, product_id) select gen_random_uuid(), $1, id from p returning label_id`,
+          [org],
+        );
+  beforeAll(() => limits(true));
+  afterAll(() => limits(false));
+
+  it('no credit is asked for, held or mentioned; the place is explained from the first review to the last version', async () => {
+    const pia = await person('plans');
+    const recordId = await sample(pia);
+    const quiet = async (...pages: Promise<string>[]) => {
+      for (const html of await Promise.all(pages)) expect(text(html)).not.toMatch(/credit/i);
+    };
+    const panel = () => as(pia, async () => renderPage(await GenerateCredits({ orgId: pia.orgId })));
+    const both = async () => {
+      await quiet(step7(pia, recordId), versionsPage(pia, recordId), panel());
+      return text(await step7(pia, recordId));
+    };
+    const first = await both();
+    expect(first).toContain('New major version: included in your plan, with nothing extra to pay.');
+    expect(first).toContain(
+      'It counts as 1 of your 5 free PIFs. If the PDF cannot be generated, it does not count. Later changes do not count again.',
+    );
+    expect(has(await step7(pia, recordId), 'confirm-charge')).toBe(false);
+    const plan = await as(pia, () => planGeneration(pia.orgId, recordId));
+    expect(plan).toMatchObject({ outcome: 'plan', creditRequired: false, chargeBlock: null, noCharge: null });
+    expect((await press(pia, recordId, { confirm: false })).to).toContain('/versions?started=1');
+    await both();
+    await failWith(recordId, 'RENDER_FAILED');
+    const failed = await both();
+    expect(failed).toContain('Your PIF and documents are unchanged. This attempt does not count.');
+    expect(failed).toContain('Version 1.0 has not been generated yet.');
+    expect(has(await step7(pia, recordId), 'retry-form')).toBe(true);
+    await press(pia, recordId, { confirm: false });
+    await runGeneration((await lastJob(recordId)).id);
+    expect(await both()).toContain('This content was already generated as version 1.0.');
+    expect(text(await versionsPage(pia, recordId))).toContain('New major version (in your plan)');
+
+    await describeAs(recordId, 'A description edited after version 1.0.');
+    const minor = await both();
+    expect(minor).toContain('Minor revision: only document or descriptive details changed.');
+    expect(minor).toContain('This PIF is already one of your 5 free PIFs, so it does not count again.');
+    expect((await press(pia, recordId, { confirm: false })).to).toBeTruthy();
+    await runGeneration((await lastJob(recordId)).id);
+    expect(await counts(pia.orgId)).toMatchObject({ reservations: 0, used: 0 });
+
+    // The switch is turned between the review and the button: nothing is started.
+    const next = await sample(pia);
+    const reviewed = await as(pia, () => planGeneration(pia.orgId, next));
+    const before = await counts(pia.orgId);
+    await limits(false);
+    expect((await press(pia, next, { plan: reviewed })).error).toBe(CREDIT_ERROR_MESSAGES.CLASSIFICATION_CHANGED);
+    expect(text(await step7(pia, recordId))).toContain('This content was already generated as version 1.1. No credit');
+    await limits(true);
+    expect(await counts(pia.orgId)).toEqual(before);
+  });
+
+  it('without a free place nothing is offered and the button is refused, with the way to the plans', async () => {
+    for (const kind of ['free', 'maker'] as const) {
+      const who = await person(`full-${kind}`);
+      const recordId = await sample(who);
+      if (kind === 'maker')
+        await sql(`insert into app.organisation_plans (organisation_id, plan) values ($1, 'maker')`, [who.orgId]);
+      const plan = await as(who, () => planGeneration(who.orgId, recordId));
+      expect(plan.place, kind).toMatchObject({ plan: kind, counts: true, problem: null });
+      await fill(who.orgId, kind);
+      const html = await step7(who, recordId);
+      const want = CREDIT_ERROR_MESSAGES[kind === 'free' ? 'FREE_PIFS_USED' : 'PLACES_FULL'];
+      expect(text(html), kind).toContain(want);
+      expect(html).toContain('href="/dashboard/credits"');
+      expect(has(html, 'generate-form')).toBe(false);
+      expect(text(html)).not.toMatch(/credit/i);
+      // A page that was open before.
+      expect((await press(who, recordId, { plan, confirm: false })).error, kind).toBe(want);
+      expect(await versions(recordId)).toEqual([]);
+    }
+  });
+});
+
 describe('P18: a withheld CPSR', { timeout: 120_000 }, () => {
   it('is kept, and a new upload is accepted and must be declared again', async () => {
     const recordId = await sample(ann);
@@ -905,7 +999,7 @@ describe('P24, P25: a withheld document on the review step', { timeout: 120_000 
     vi.unstubAllGlobals();
     // The balance beside it really fails too: said there, and the page does not fail.
     breakRequests((u) => u.endsWith('/rpc/get_credit_summary'), 'before');
-    const credits = await as(ann, async () => renderPage(await GenerateCredits()));
+    const credits = await as(ann, async () => renderPage(await GenerateCredits({ orgId: ann.orgId })));
     expect(text(credits)).toContain('We could not load your credit balance. Please try again later.');
     vi.unstubAllGlobals();
 

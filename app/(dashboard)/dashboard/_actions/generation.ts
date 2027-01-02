@@ -12,11 +12,12 @@ import { redirect, unstable_rethrow } from 'next/navigation';
 import { z } from 'zod';
 import type { ActionState } from '@/components/forms/action-form';
 import { translated } from '@/components/pif/messages';
-import { CREDIT_ERROR_MESSAGES, CreditError } from '@/lib/credits/errors';
+import { CreditError, creditErrorText } from '@/lib/credits/errors';
 import { getT } from '@/lib/i18n/server';
 import { actingAs } from '@/lib/pif/context';
 import {
   confirmGeneration,
+  coveredByPlans,
   originalRequest,
   pifExportDownloadUrl,
   planGeneration,
@@ -31,6 +32,9 @@ const UNKNOWN = /* i18n */ 'Something went wrong. Nothing was charged. Please tr
 /** An earlier press may have been accepted, so this speaks of this one only. */
 const UNKNOWN_PRESS =
   /* i18n */ 'Something went wrong. This request did not use a credit. Open Versions and downloads and check there before you try again.';
+/** The same while the product plans are switched on: no credit is involved. */
+const UNKNOWN_PRESS_PLAN =
+  /* i18n */ 'Something went wrong. Open Versions and downloads and check there before you try again.';
 
 /** The result in the language of the page. */
 const run = async (fn: () => Promise<string | void>, unknown = UNKNOWN) =>
@@ -43,10 +47,14 @@ async function outcome(fn: () => Promise<string | void>, unknown: string): Promi
     return message ? { message } : {};
   } catch (e) {
     unstable_rethrow(e);
-    if (e instanceof CreditError && e.code !== 'UNEXPECTED') return { error: CREDIT_ERROR_MESSAGES[e.code] };
-    if (e instanceof Error && e.message === 'FORBIDDEN') return { error: CREDIT_ERROR_MESSAGES.FORBIDDEN };
+    if (e instanceof Error && e.message === 'FORBIDDEN') return { error: creditErrorText('FORBIDDEN', false) };
+    const byPlan = await actingAs('viewer').then(
+      (o) => coveredByPlans(o.organisationId),
+      () => false,
+    );
+    if (e instanceof CreditError && e.code !== 'UNEXPECTED') return { error: creditErrorText(e.code, byPlan) };
     console.error('generation action failed', e instanceof Error ? e.name : 'unknown');
-    return { error: unknown };
+    return { error: byPlan && unknown === UNKNOWN_PRESS ? UNKNOWN_PRESS_PLAN : unknown };
   }
 }
 
@@ -183,7 +191,10 @@ export async function rerenderPif(_: ActionState, form: FormData): Promise<Actio
     const id = z.uuid().safeParse(form.get('version_id'));
     if (!id.success) throw new CreditError('NOT_FOUND');
     await rerenderVersion(organisationId, id.data);
-    return (await getT())('A new copy of this version is being prepared. No credit is used.');
+    const t = await getT();
+    return (await coveredByPlans(organisationId))
+      ? t('A new copy of this version is being prepared.')
+      : t('A new copy of this version is being prepared. No credit is used.');
   });
 }
 

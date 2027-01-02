@@ -15,7 +15,7 @@ import { getT } from '@/lib/i18n/server';
 import { intlLocale } from '@/lib/i18n/locales';
 import type { Translate } from '@/lib/i18n/translate';
 import { currentOrg } from '@/lib/pif/context';
-import { generationAvailable } from '@/lib/pif/generation';
+import { coveredByPlans, generationAvailable } from '@/lib/pif/generation';
 import {
   listedFile,
   loadGeneratedFiles,
@@ -28,6 +28,7 @@ import {
   attemptText,
   copyText,
   GENERATION_TEXT,
+  PLAN_TEXT,
   isLong,
   loadAttempts,
   nextText,
@@ -57,6 +58,7 @@ const size = (t: Translate, n: number) => {
 const CHARGE: Record<string, string> = {
   /* i18n */
   credit: 'New major version (1 credit)',
+  plan: 'New major version (in your plan)',
   free_minor_revision: 'Minor revision (free)',
   free_correction: 'Correction (free)',
 };
@@ -105,6 +107,7 @@ const stateText = (v: VersionView) =>
 
 /** What this person can do now. Nothing is offered that the server would refuse. */
 type Can = { edit: boolean; retry: boolean; copy: boolean };
+const newCopyText = (v: VersionView) => (v.byPlan ? PLAN_TEXT.newCopy : GENERATION_TEXT.newCopy);
 
 /** What happened to the version, when there is something to say: an attempt or a copy that is running or failed. */
 function VersionStatus({
@@ -126,13 +129,13 @@ function VersionStatus({
         {v.file !== 'available' && (
           <p className="mb-3 text-sm text-red-800" data-testid="file-status">
             {message(t, attemptText(v))}
-            {v.file === 'unavailable' && !v.copy && can.copy && ` ${t(GENERATION_TEXT.newCopy)}`}
+            {v.file === 'unavailable' && !v.copy && can.copy && ` ${t(newCopyText(v))}`}
           </p>
         )}
         {v.copy && (
           <p className={`mb-3 text-sm ${v.copy === 'running' ? '' : 'text-red-800'}`} data-testid="copy-status">
             {message(t, copyText({ ...v, copy: v.copy }))}
-            {v.copy === 'failed' && can.copy && ` ${t(GENERATION_TEXT.newCopy)}`}
+            {v.copy === 'failed' && can.copy && ` ${t(newCopyText(v))}`}
           </p>
         )}
       </>
@@ -269,7 +272,9 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
     products: { name: string } | null;
   };
 
-  const attempts = await loadAttempts(db, org.organisationId, recordId);
+  // While the product plans are switched on, nothing here speaks of credits, except what an old attempt held.
+  const byPlan = await coveredByPlans(org.organisationId);
+  const attempts = await loadAttempts(db, org.organisationId, recordId, byPlan);
   // Read after the attempts, so that a version shown as generated also lists its PDF.
   const files = await loadGeneratedFiles(db, org.organisationId, recordId);
   const pdfs = files.pdfs?.rows ?? [];
@@ -371,7 +376,13 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
               </div>
               <div>
                 <dt className="text-muted">{t('Kind of version')}</dt>
-                <dd className="font-medium">{CHARGE[v.charge_type] ? t(CHARGE[v.charge_type]) : t('Not known')}</dd>
+                <dd className="font-medium">
+                  {byPlan && v.charge_type === 'credit'
+                    ? t('New major version')
+                    : CHARGE[v.charge_type]
+                      ? t(CHARGE[v.charge_type])
+                      : t('Not known')}
+                </dd>
               </div>
             </dl>
             <VersionStatus

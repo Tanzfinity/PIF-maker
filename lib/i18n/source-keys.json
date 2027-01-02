@@ -121,9 +121,19 @@
     "client": true
   },
   {
+    "key": "A new copy of this version is being prepared.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "A new copy of this version is being prepared. No credit is used.",
     "plural": false,
     "client": false
+  },
+  {
+    "key": "A new copy of version {label} is being prepared.",
+    "plural": false,
+    "client": true
   },
   {
     "key": "A new copy of version {label} is being prepared. No credit is used.",
@@ -1429,6 +1439,11 @@
   },
   {
     "key": "Correction (free)",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Correction of entry errors only.",
     "plural": false,
     "client": false
   },
@@ -2764,6 +2779,11 @@
     "client": false
   },
   {
+    "key": "If the PDF cannot be generated, it does not count.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "If this formulation version is locked, create a new version from it and correct the ingredient there.",
     "plural": false,
     "client": true
@@ -3009,6 +3029,11 @@
     "client": false
   },
   {
+    "key": "It counts as 1 of your {limit} free PIFs.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "It has its own formula, PIF and label, and counts together with its main product as one product.",
     "plural": false,
     "client": false
@@ -3192,6 +3217,11 @@
     "key": "Later changes and downloads do not count again",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "Later changes do not count again.",
+    "plural": false,
+    "client": false
   },
   {
     "key": "Leave a space to write or stamp it",
@@ -3419,6 +3449,11 @@
     "client": false
   },
   {
+    "key": "Minor revision: only document or descriptive details changed.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Minor revision: only document or descriptive details changed. No credit is used.",
     "plural": false,
     "client": false
@@ -3539,7 +3574,17 @@
     "client": false
   },
   {
+    "key": "New major version (in your plan)",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "New major version: generating it uses 1 PIF credit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "New major version: included in your plan, with nothing extra to pay.",
     "plural": false,
     "client": false
   },
@@ -3855,6 +3900,11 @@
   },
   {
     "key": "Notes on the safety documentation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Nothing counts towards your plan while you prepare a PIF.",
     "plural": false,
     "client": false
   },
@@ -5474,6 +5524,11 @@
     "client": false
   },
   {
+    "key": "Some saved text contains characters a PIF cannot print. Please correct the fields listed on the Review and Generate step.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Some saved text contains characters a PIF cannot print. Please correct the fields listed on the Review and Generate step. This request did not use a credit.",
     "plural": false,
     "client": false
@@ -5500,6 +5555,11 @@
   },
   {
     "key": "Something went wrong. Nothing was charged. Please try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Something went wrong. Open Versions and downloads and check there before you try again.",
     "plural": false,
     "client": false
   },
@@ -6202,6 +6262,11 @@
     "client": false
   },
   {
+    "key": "This PIF cannot be generated as a final PIF yet: required information or documents are missing, the CPSR declaration is not confirmed, or the record changed.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "This PIF cannot be generated as a final PIF yet: required information or documents are missing, the CPSR declaration is not confirmed, or the record changed. This request did not use a credit.",
     "plural": false,
     "client": false
@@ -6212,7 +6277,17 @@
     "client": false
   },
   {
+    "key": "This PIF is already one of your {limit} free PIFs, so it does not count again.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "This PIF is archived, so a new version is not offered here.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This PIF is archived, so nothing new can be generated.",
     "plural": false,
     "client": false
   },
@@ -6242,6 +6317,11 @@
     "client": false
   },
   {
+    "key": "This attempt does not count.",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "This changes the language of the app. Your own text and your PIF documents are not translated.",
     "plural": false,
     "client": true
@@ -6255,6 +6335,11 @@
     "key": "This checklist looks at what is filled in. It does not decide whether the label meets the law. Your Responsible Person and safety assessor should check the final label.",
     "plural": false,
     "client": false
+  },
+  {
+    "key": "This content was already generated as version {label}.",
+    "plural": false,
+    "client": true
   },
   {
     "key": "This content was already generated as version {label}. No credit is used.",
@@ -6467,6 +6552,11 @@
     "client": false
   },
   {
+    "key": "This organisation was deleted, so nothing new can be generated.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "This organisation was deleted, so nothing new can be generated. This request did not use a credit.",
     "plural": false,
     "client": false
@@ -6527,6 +6617,11 @@
     "client": false
   },
   {
+    "key": "This product already has its place in your plan, so it does not count again.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "This product already has the largest number of scents, 20.",
     "plural": false,
     "client": false
@@ -6538,6 +6633,11 @@
   },
   {
     "key": "This product was already counted, so this label uses no other place.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This product will count as 1 of the {limit} products of your plan.",
     "plural": false,
     "client": false
   },
@@ -6578,6 +6678,11 @@
   },
   {
     "key": "This version is locked because a generated PIF uses it. Create a new version to make changes.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This version was tried several times in the last 24 hours without a result. Please try again tomorrow.",
     "plural": false,
     "client": false
   },
@@ -6957,6 +7062,11 @@
     "client": true
   },
   {
+    "key": "Version {label} has not been generated yet.",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "Version {label} has not been generated yet. Trying again does not use a credit.",
     "plural": false,
     "client": true
@@ -7078,6 +7188,11 @@
   },
   {
     "key": "We could not check whether that document is still withheld. The documents of this PIF show which files are available now.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "We could not check whether this PIF can be generated.",
     "plural": false,
     "client": false
   },
@@ -7453,6 +7568,11 @@
   },
   {
     "key": "You can finish it when nothing is missing from the checklist.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You can request a new copy of this version.",
     "plural": false,
     "client": false
   },

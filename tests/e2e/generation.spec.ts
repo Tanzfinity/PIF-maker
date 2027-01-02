@@ -35,7 +35,7 @@ test.beforeAll(async () => {
   await db.query(`update app.feature_flags set enabled = true where key = 'pdf_generation'`);
 });
 test.afterAll(async () => {
-  await db.query(`update app.feature_flags set enabled = false where key = 'pdf_generation'`);
+  await db.query(`update app.feature_flags set enabled = false where key in ('pdf_generation', 'product_limits')`);
   await db.end();
 });
 
@@ -299,4 +299,39 @@ test('final PIF: wizard → charge confirmation → generation → download → 
   await page.goto(`/dashboard/pifs/${recordId}/7`);
   await expect(page.getByTestId('generation-identical')).toContainText('No credit is used');
   expect(await balance(orgId)).toEqual({ purchased_available: 4, purchased_held: 0 });
+
+  // The product plans are switched on (migration 4020): a new major version needs a place, not a credit.
+  await db.query(`update app.feature_flags set enabled = true where key = 'product_limits'`);
+  const noCredit = () => expect(page.locator('main')).not.toContainText(/credit/i);
+  await page.goto(`/dashboard/pifs/${recordId}/6`);
+  await page.getByTestId('step-form-6').getByLabel('Natural or organic').uncheck();
+  await saved(page, 6);
+  await page.goto(`/dashboard/pifs/${recordId}/7`);
+  await expect(page.getByTestId('generation-outcome')).toHaveText(
+    'New major version: included in your plan, with nothing extra to pay.',
+  );
+  await expect(page.getByTestId('generation-place')).toContainText('already one of your 5 free PIFs');
+  await expect(page.getByTestId('confirm-charge')).toHaveCount(0);
+  await noCredit();
+  await page.getByRole('button', { name: 'Generate PIF', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/dashboard/pifs/${recordId}/versions`));
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByTestId('renditions-2.0').getByText('PIF v2.0 — copy 1')).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 90_000 });
+  await expect(page.getByText('New major version (in your plan)')).toBeVisible();
+  await noCredit();
+  const second = page.waitForEvent('download');
+  await page
+    .getByTestId('renditions-2.0')
+    .getByTestId(/^download-pdf-/)
+    .first()
+    .getByRole('button')
+    .click();
+  const v2 = await extractText(await getDocumentProxy(new Uint8Array(await readFile((await (await second).path())!))), {
+    mergePages: true,
+  });
+  expect(v2.text).not.toMatch(/credit/i);
+  expect(await balance(orgId)).toEqual({ purchased_available: 4, purchased_held: 0 });
+  await db.query(`update app.feature_flags set enabled = false where key = 'product_limits'`);
 });

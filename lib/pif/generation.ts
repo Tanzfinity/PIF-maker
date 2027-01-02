@@ -6,8 +6,9 @@
  *                     change items against the latest generated version and asks the database
  *                     for the charging decision (preview_generation: read-only, never charges).
  *   confirmGeneration rebuilds everything, then calls request_generation with the preview token.
- *                     If anything changed since the plan, the database refuses (CLASSIFICATION_CHANGED)
- *                     and nothing is created or charged. A credit is only reserved when the
+ *                     While the product plans are switched on, a place in the plan is needed and no
+ *                     credit (migration 4020). If anything changed since the plan, the database
+ *                     refuses (CLASSIFICATION_CHANGED) and nothing is created or charged. A credit is only reserved when the
  *                     customer confirmed the charge, and only consumed when the PDF is committed.
  */
 import 'server-only';
@@ -19,7 +20,7 @@ import { serverEnv } from '@/lib/config';
 import { userClient } from '@/lib/database/server';
 import { serviceClient } from '@/lib/database/service';
 import { requestGeneration } from '@/lib/credits';
-import { CreditError, toCreditError } from '@/lib/credits/errors';
+import { CreditError, toCreditError, type CreditErrorCode } from '@/lib/credits/errors';
 import { dispatchWorker } from '@/lib/jobs/dispatch';
 import { hashObject, signedDownloadUrl } from '@/lib/storage';
 import { packageMatchesRecords } from './package-check';
@@ -34,15 +35,27 @@ import {
   type Declaration,
   type PifSnapshot,
 } from '@/lib/regulatory/materiality/v1';
+import { productAllowance } from '@/lib/plans/allowance';
 import { chargeBlock, type ChargeBlock } from './charge-guard';
 import { loadAttempts, type Attempts, type VersionView } from './generation-status';
 import { recomputeCompleteness } from './records';
 import { buildSnapshot, snapshotCpsr, withheldDocuments, withheldFiles, type FinalSnapshot } from './snapshot';
 import { snapshotTextIssues, type TextIssue } from './text-check';
 
-export type GenerationOutcome = 'identical' | 'free_minor_revision' | 'free_correction' | 'credit';
+/** `plan`: a new major version while the product plans are switched on (migration 4020). No credit is involved. */
+export type GenerationOutcome = 'identical' | 'free_minor_revision' | 'free_correction' | 'credit' | 'plan';
 
 export type CreditSource = 'subscription' | 'signup' | 'purchased';
+
+/** What this PIF means for the product plan, from the database (app.generation_place). */
+export type PlanPlace = {
+  plan: 'free' | 'maker' | 'studio' | 'brand';
+  limit: number;
+  /** Generating it takes a place that is not taken yet. */
+  counts: boolean;
+  /** Why the request would be refused now; null when there is room. */
+  problem: CreditErrorCode | null;
+};
 
 export type GenerationPlan = {
   /** Server-side eligibility (mirrors request_generation, which decides). */
@@ -83,6 +96,8 @@ export type GenerationPlan = {
   creditSource: CreditSource | null;
   /** Why this charge cannot be confirmed; a free correction still can. */
   noCharge: 'INSUFFICIENT_CREDITS' | 'RULES_VERSION_CHANGED' | null;
+  /** Set while the product plans are switched on: a place is needed then, and no credit. */
+  place: PlanPlace | null;
   /** Temporary safeguard (./charge-guard.ts): why a charged generation is not offered. */
   chargeBlock: ChargeBlock | null;
 };
@@ -168,6 +183,7 @@ async function previewGeneration(orgId: string, recordId: string, userId: string
     active_attempt?: { version_id: string; joins: boolean } | null;
     failed_version_id?: string | null;
     paid_rules_versions?: string[];
+    place?: PlanPlace;
   };
   // A database before migration 3930 does not name the credit: nothing is offered or requested.
   if (p.credit_source === undefined) p.generation_available = false;
@@ -201,7 +217,7 @@ export async function planGeneration(orgId: string, recordId: string, declaratio
   const { user } = await requireOrgRole(orgId, 'editor');
   const b = await buildGenerationInput(serviceClient(), orgId, recordId, declarations);
   const p = await previewGeneration(orgId, recordId, user.id, b);
-  const attempts = await loadAttempts(await userClient(), orgId, recordId);
+  const attempts = await loadAttempts(await userClient(), orgId, recordId, !!p.place);
   const view = (id: string | null | undefined) => attempts?.versions.find((v) => v.id === id) ?? null;
   const failed = view(p.failed_version_id);
   const otherRules = (p.paid_rules_versions ?? []).some((v) => v !== MATERIALITY_RULES_VERSION);
@@ -238,9 +254,24 @@ export async function planGeneration(orgId: string, recordId: string, declaratio
         : !p.credit_source
           ? 'INSUFFICIENT_CREDITS'
           : null,
+    place: p.place ?? null,
     chargeBlock: p.block,
   };
   return plan;
+}
+
+/**
+ * Whether the product plans are switched on (migration 4000), for the wording alone: the database decides
+ * every request by itself. False when it cannot be read.
+ */
+export async function coveredByPlans(orgId: string): Promise<boolean> {
+  try {
+    const { user } = await requireOrgRole(orgId, 'viewer');
+    return (await productAllowance(orgId, user.id)).enforced;
+  } catch (e) {
+    unstable_rethrow(e);
+    return false;
+  }
 }
 
 /** Once a request was sent, an unrecognised error does not tell whether it was accepted. */

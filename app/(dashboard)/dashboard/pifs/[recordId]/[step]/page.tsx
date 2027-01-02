@@ -367,7 +367,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
         <>
           <Section title={t('Generate PIF')}>
             <Suspense fallback={null}>
-              <GenerateCredits />
+              <GenerateCredits orgId={org.organisationId} />
             </Suspense>
             <Suspense
               fallback={<p className="mt-4 text-sm text-muted">{t('Checking what this generation involves…')}</p>}

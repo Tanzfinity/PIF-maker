@@ -120,3 +120,19 @@ export const CREDIT_ERROR_MESSAGES: Record<CreditErrorCode, string> = /* i18n */
     'We could not confirm whether generation started. Open Versions and downloads and check there before you try again.',
   UNEXPECTED: 'Something went wrong. Please try again.',
 };
+
+/** The same refusals while the product plans are switched on (migration 4020): no credit is involved. */
+const PLAN_MESSAGES: Partial<Record<CreditErrorCode, string>> = /* i18n */ {
+  NOT_ELIGIBLE:
+    'This PIF cannot be generated as a final PIF yet: required information or documents are missing, the CPSR declaration is not confirmed, or the record changed.',
+  ORGANISATION_DELETED: 'This organisation was deleted, so nothing new can be generated.',
+  RECORD_ARCHIVED: 'This PIF is archived, so nothing new can be generated.',
+  GENERATION_IN_PROGRESS:
+    'Another version of this PIF is being generated. Please wait until it has finished, then review this PIF again.',
+  ATTEMPT_LIMIT:
+    'This version was tried several times in the last 24 hours without a result. Please try again tomorrow.',
+  UNSUPPORTED_TEXT:
+    'Some saved text contains characters a PIF cannot print. Please correct the fields listed on the Review and Generate step.',
+};
+export const creditErrorText = (code: CreditErrorCode, byPlan: boolean) =>
+  (byPlan && PLAN_MESSAGES[code]) || CREDIT_ERROR_MESSAGES[code];

@@ -1,7 +1,9 @@
 /**
  * Step 7 "Generate PIF" (Milestone 5). Shows the server's plan: whether the record can be
  * generated as a final PIF, what changed since the last generated version, whether one credit is
- * needed, and asks for explicit confirmation before anything is reserved. The decision is the
+ * needed, and asks for explicit confirmation before anything is reserved. While the product plans are
+ * switched on (migration 4020) it says instead whether the PIF takes a place in the plan, and nothing here
+ * speaks of credits, except what an earlier attempt held. The decision is the
  * database's (preview_generation now, request_generation on submit), never the browser's.
  */
 import { randomUUID } from 'node:crypto';
@@ -10,12 +12,14 @@ import { unstable_rethrow } from 'next/navigation';
 import { generatePif } from '@/app/(dashboard)/dashboard/_actions/generation';
 import { ActionForm } from '@/components/forms/action-form';
 import { Button, controlClass } from '@/components/ui/form';
-import { CREDIT_ERROR_MESSAGES } from '@/lib/credits/errors';
-import { planGeneration, type GenerationPlan } from '@/lib/pif/generation';
+import { PlacesNote } from '@/components/dashboard/places-note';
+import { creditErrorText, type CreditErrorCode } from '@/lib/credits/errors';
+import { requireOrgRole } from '@/lib/auth/session';
+import { coveredByPlans, planGeneration, type GenerationPlan, type PlanPlace } from '@/lib/pif/generation';
 import { CreditSummaryCard } from '@/components/dashboard/credit-summary';
 import { getT } from '@/lib/i18n/server';
 import type { Translate } from '@/lib/i18n/translate';
-import { attemptText, GENERATION_TEXT, nextText, type VersionView } from '@/lib/pif/generation-status';
+import { attemptText, GENERATION_TEXT, PLAN_TEXT, nextText, type VersionView } from '@/lib/pif/generation-status';
 import { STEPS } from '@/lib/pif/steps';
 import type { TextIssue } from '@/lib/pif/text-check';
 import { DECLARATION_MIN_REASON, type Classification } from '@/lib/regulatory/materiality/v1';
@@ -26,9 +30,33 @@ import { message, placeName } from './messages';
 const OUTCOME_TEXT: Record<Exclude<GenerationPlan['outcome'], 'identical'>, string> = {
   /* i18n */
   credit: 'New major version: generating it uses 1 PIF credit.',
+  plan: 'New major version: included in your plan, with nothing extra to pay.',
   free_minor_revision: 'Minor revision: only document or descriptive details changed. No credit is used.',
   free_correction: 'Correction of entry errors only. No credit is used.',
 };
+/** While the product plans are switched on. */
+const PLAN_OUTCOME_TEXT: typeof OUTCOME_TEXT = {
+  /* i18n */
+  ...OUTCOME_TEXT,
+  free_minor_revision: 'Minor revision: only document or descriptive details changed.',
+  free_correction: 'Correction of entry errors only.',
+};
+
+/** Whether this PIF takes a place in the plan, before it is generated. */
+function placeText(t: Translate, { plan, limit, counts }: PlanPlace) {
+  const free = plan === 'free';
+  if (!counts)
+    return free
+      ? t('This PIF is already one of your {limit} free PIFs, so it does not count again.', { limit })
+      : t('This product already has its place in your plan, so it does not count again.');
+  return [
+    free
+      ? t('It counts as 1 of your {limit} free PIFs.', { limit })
+      : t('This product will count as 1 of the {limit} products of your plan.', { limit }),
+    t('If the PDF cannot be generated, it does not count.'),
+    t('Later changes do not count again.'),
+  ].join(' ');
+}
 
 const FREE_TEXT: Record<Exclude<Classification, 'material_change'>, string> = {
   /* i18n */
@@ -140,11 +168,11 @@ function Unreadable({ t, incomplete = false }: { t: Translate; incomplete?: bool
 }
 
 /** Why a charge is not offered. The server refuses the same request too. */
-function ChargeBlocked({ t, code }: { t: Translate; code: keyof typeof CREDIT_ERROR_MESSAGES }) {
+function ChargeBlocked({ t, code, byPlan = false }: { t: Translate; code: CreditErrorCode; byPlan?: boolean }) {
   return (
     <p className="mt-4 text-sm font-medium" data-testid="generation-charge-block">
-      {t(CREDIT_ERROR_MESSAGES[code])}
-      {code === 'INSUFFICIENT_CREDITS' && (
+      {t(creditErrorText(code, byPlan))}
+      {['INSUFFICIENT_CREDITS', 'FREE_PIFS_USED', 'PLACES_FULL'].includes(code) && (
         <>
           {' '}
           <Link className="underline" href="/dashboard/credits">
@@ -187,7 +215,7 @@ function SameContent({ t, recordId, plan }: { t: Translate; recordId: string; pl
       {plan.attempts?.complete ? null : <Unreadable t={t} incomplete />}
       <AttemptNotice t={t} attempt={latest} recordId={recordId} withheldIds={plan.withheldIds} />
       <p className="mt-4 text-sm" data-testid="generation-identical">
-        {message(t, GENERATION_TEXT.alreadyGenerated(v.label))}{' '}
+        {message(t, plan.place ? PLAN_TEXT.alreadyGenerated(v.label) : GENERATION_TEXT.alreadyGenerated(v.label))}{' '}
         {v.file === 'available' ? '' : `${t(GENERATION_TEXT.notDownloadable)} `}
         <Link className="underline" href={`/dashboard/pifs/${recordId}/versions`}>
           {v.file === 'available' ? t('Download it') : t('Versions and downloads')}
@@ -202,9 +230,13 @@ function SameContent({ t, recordId, plan }: { t: Translate; recordId: string; pl
   );
 }
 
-/** The balance beside it. If it cannot be read, the rest of the step stays readable. */
-export async function GenerateCredits() {
+/** The balance, or the places of the plan, beside it. If it cannot be read, the rest of the step stays readable. */
+export async function GenerateCredits({ orgId }: { orgId: string }) {
   try {
+    if (await coveredByPlans(orgId)) {
+      const { user } = await requireOrgRole(orgId, 'viewer');
+      return await PlacesNote({ organisationId: orgId, userId: user.id });
+    }
     return await CreditSummaryCard();
   } catch (e) {
     unstable_rethrow(e);
@@ -231,7 +263,7 @@ export async function GenerateCard(props: CardProps) {
     console.error('generation plan failed', e instanceof Error ? e.name : 'unknown');
     return (
       <p role="alert" className="mt-4 text-sm text-red-800" data-testid="generation-plan-unreadable">
-        {t(GENERATION_TEXT.planUnreadable)}{' '}
+        {(await coveredByPlans(props.orgId)) ? t(PLAN_TEXT.planUnreadable) : t(GENERATION_TEXT.planUnreadable)}{' '}
         <a className="underline" href={`/dashboard/pifs/${props.recordId}/7`}>
           {t('Try again')}
         </a>
@@ -271,7 +303,10 @@ function GenerateCardBody({
         </p>
         {!plan.attempts?.complete && <Unreadable t={t} incomplete={plan.attempts !== null} />}
         <p className="mt-1 text-sm text-muted">
-          {t('No credits are used while you prepare a PIF.')} {t(PLATFORM_DISCLAIMER)}
+          {plan.place
+            ? t('Nothing counts towards your plan while you prepare a PIF.')
+            : t('No credits are used while you prepare a PIF.')}{' '}
+          {t(PLATFORM_DISCLAIMER)}
         </p>
       </>
     );
@@ -349,6 +384,16 @@ function GenerateCardBody({
     );
   }
 
+  // No free place, or a product that cannot be finished now: the server would refuse the request too.
+  if (plan.place?.problem) {
+    return (
+      <>
+        {latest}
+        <ChargeBlocked t={t} code={plan.place.problem} byPlan />
+      </>
+    );
+  }
+
   const material = plan.items.filter((i) => i.classification === 'material_change');
   // Without a charge to confirm, only a correction can be requested.
   if (plan.noCharge && !material.length) {
@@ -372,13 +417,20 @@ function GenerateCardBody({
         {!plan.noCharge && (
           <p className="text-sm font-medium" data-testid="generation-outcome">
             {!retry
-              ? t(OUTCOME_TEXT[plan.outcome])
+              ? t((plan.place ? PLAN_OUTCOME_TEXT : OUTCOME_TEXT)[plan.outcome])
               : message(
                   t,
-                  plan.creditRequired
-                    ? GENERATION_TEXT.retryCredit(retry.label)
-                    : GENERATION_TEXT.retryFree(retry.label),
+                  plan.place
+                    ? PLAN_TEXT.retry(retry.label)
+                    : plan.creditRequired
+                      ? GENERATION_TEXT.retryCredit(retry.label)
+                      : GENERATION_TEXT.retryFree(retry.label),
                 )}
+          </p>
+        )}
+        {plan.place && (
+          <p className="text-sm" data-testid="generation-place">
+            {placeText(t, plan.place)}
           </p>
         )}
         <p className="text-sm text-muted">
@@ -469,13 +521,17 @@ function GenerateCardBody({
         </p>
         <div>
           <Button>
-            {plan.creditRequired && !plan.noCharge
+            {plan.place
               ? retry
-                ? t('Try again (1 credit)')
-                : t('Generate PIF (1 credit)')
-              : retry
-                ? t('Try again (no credit)')
-                : t('Generate PIF (no credit)')}
+                ? t('Try again')
+                : t('Generate PIF')
+              : plan.creditRequired && !plan.noCharge
+                ? retry
+                  ? t('Try again (1 credit)')
+                  : t('Generate PIF (1 credit)')
+                : retry
+                  ? t('Try again (no credit)')
+                  : t('Generate PIF (no credit)')}
           </Button>
         </div>
       </ActionForm>

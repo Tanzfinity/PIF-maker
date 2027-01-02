@@ -162,6 +162,7 @@ const path = (p: string) => breakable(p, 'path');
 const versionLabel = (m: RenderMeta) => `${m.majorNo}.${m.minorNo}`;
 const CHARGE_LABEL: Record<string, string> = {
   credit: 'New major version',
+  plan: 'New major version',
   free_minor_revision: 'Minor revision',
   free_correction: 'Correction',
   rerender: 'Re-render',

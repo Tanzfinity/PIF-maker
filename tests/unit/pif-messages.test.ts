@@ -10,7 +10,7 @@ import { changeText } from '@/components/pif/change-text';
 import { message, placeName, TEMPLATES, translated } from '@/components/pif/messages';
 import { stepNotes } from '@/components/pif/step-notes';
 import { createT } from '@/lib/i18n/translate';
-import { attemptText, copyText, GENERATION_TEXT, type VersionView } from '@/lib/pif/generation-status';
+import { attemptText, copyText, GENERATION_TEXT, PLAN_TEXT, type VersionView } from '@/lib/pif/generation-status';
 import type { Rule, RuleResult } from '@/lib/regulatory/completeness/v1';
 import { applyDeclarations, diffMaterial, type MaterialState } from '@/lib/regulatory/materiality/v1';
 import { notificationCheck } from '@/lib/regulatory/notification';
@@ -49,7 +49,7 @@ const states: VersionView['state'][] = [
   'unknown',
 ];
 const files: VersionView['file'][] = ['available', 'unavailable', 'unknown'];
-const credits: VersionView['credit'][] = ['none', 'returned', 'not_returned', 'unknown'];
+const credits: VersionView['credit'][] = ['none', 'plan', 'returned', 'not_returned', 'unknown'];
 const built: string[] = [
   ...states.flatMap((state) =>
     files.flatMap((file) => credits.map((credit) => attemptText({ label: '1.0', state, file, credit }))),
@@ -57,6 +57,15 @@ const built: string[] = [
   ...(['running', 'failed', 'failed_document'] as const).flatMap((copy) =>
     files.map((file) => copyText({ label: '1.0', copy, file })),
   ),
+  // While the product plans are switched on.
+  ...states.flatMap((state) =>
+    credits.map((credit) => attemptText({ label: '1.0', state, file: 'available', credit, byPlan: true })),
+  ),
+  ...(['running', 'failed', 'failed_document'] as const).map((copy) =>
+    copyText({ label: '1.0', copy, file: 'available', byPlan: true }),
+  ),
+  PLAN_TEXT.alreadyGenerated('1.0'),
+  PLAN_TEXT.retry('1.0'),
   GENERATION_TEXT.long('1.0'),
   GENERATION_TEXT.followed('1.0'),
   GENERATION_TEXT.alreadyGenerated('1.0'),
