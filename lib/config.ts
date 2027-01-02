@@ -92,8 +92,9 @@ export const serverEnvSchema = z
     PIF_EXPORTS_PER_HOUR: int(30, 1, 1000),
 
     // Malware scanning (D4). `none` keeps every upload quarantined (never marked clean).
-    // `clamav` is the local scanner for development and CI only.
-    MALWARE_SCANNER: z.enum(['none', 'clamav']).default('none'),
+    // `clamav` is the local scanner for development and CI only. `vercel_sandbox` is the hosted
+    // scanner, approved for the preview with invented files only.
+    MALWARE_SCANNER: z.enum(['none', 'clamav', 'vercel_sandbox']).default('none'),
     CLAMAV_HOST: z.string().default('127.0.0.1'),
     CLAMAV_PORT: int(3310, 1, 65535),
 
@@ -166,13 +167,20 @@ export const serverEnvSchema = z
         message: 'the live AI provider is disconnected (ADR 0003, Amendment 1 to §3)',
       });
     }
-    // D4: hosted uploads stay quarantined until a hosted scanner is selected, configured and
-    // tested with the owner's approval. The local scanner is refused on Vercel.
-    if (env.MALWARE_SCANNER !== 'none' && process.env.VERCEL) {
+    // D4: the local scanner is refused on Vercel; the hosted one runs on the preview only until the
+    // owner approves it for production.
+    if (env.MALWARE_SCANNER === 'vercel_sandbox' && process.env.VERCEL_ENV !== 'preview') {
       ctx.addIssue({
         code: 'custom',
         path: ['MALWARE_SCANNER'],
-        message: 'the local scanner is for development and CI only; hosted scanning needs owner approval (D4)',
+        message: 'the hosted scanner is approved for the preview only (D4)',
+      });
+    }
+    if (env.MALWARE_SCANNER === 'clamav' && process.env.VERCEL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MALWARE_SCANNER'],
+        message: 'the local scanner is for development and CI only (D4)',
       });
     }
     // Milestone 4 is test mode only: anything that is not a test key is refused unless the owner

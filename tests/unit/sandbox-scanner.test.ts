@@ -1,0 +1,213 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('server-only', () => ({}));
+const { sandboxScanner, readReport, CANARY_NAME, UPLOAD_NAME, IMAGE_PREFIX, SCAN_PREFIX } =
+  await import('@/lib/storage/sandbox-scanner');
+const { serverEnvSchema } = await import('@/lib/config');
+
+const HOUR = 3_600_000;
+const NOW = Date.UTC(2027, 0, 2, 12);
+const canary = `/vercel/sandbox/${CANARY_NAME}: Eicar-Test-Signature FOUND`;
+const upload = (r: string) => `/vercel/sandbox/${UPLOAD_NAME}: ${r}`;
+const ok = [canary, upload('OK')].join('\n');
+
+type Row = { name: string; createdAt: number; status: string; currentSnapshotId?: string };
+type Cfg = {
+  scan?: { exitCode: number; out: string } | Error;
+  build?: number;
+  images?: Row[];
+  snapshotFails?: boolean;
+};
+
+/** An in-memory stand-in for Vercel Sandbox that records every call. */
+function fake(cfg: Cfg = {}) {
+  const calls: string[] = [];
+  const created: Record<string, unknown>[] = [];
+  const files: { path: string; content: Uint8Array | string }[] = [];
+  const deleted: { name: string; opts: unknown }[] = [];
+  const rows = [...(cfg.images ?? [])];
+  const handle = (name: string) => ({
+    name,
+    async runCommand(p: { cmd: string }) {
+      const building = name.startsWith(IMAGE_PREFIX);
+      calls.push(building ? 'build' : 'scan');
+      if (building) return { exitCode: cfg.build ?? 0, output: async () => '' };
+      const r = cfg.scan ?? { exitCode: 1, out: ok };
+      if (r instanceof Error) throw r;
+      expect(p.cmd).toBe('clamscan');
+      return { exitCode: r.exitCode, output: async () => r.out };
+    },
+    async writeFiles(f: typeof files) {
+      files.push(...f);
+    },
+    async snapshot() {
+      calls.push('snapshot');
+      if (cfg.snapshotFails) throw new Error('quota');
+      return { snapshotId: 'snap_new' };
+    },
+    async delete(opts: unknown) {
+      deleted.push({ name, opts });
+    },
+  });
+  const api = {
+    async list(p: { namePrefix: string }) {
+      return { sandboxes: rows.filter((r) => r.name.startsWith(p.namePrefix)) };
+    },
+    async create(p: Record<string, unknown>) {
+      created.push(p);
+      return handle(String(p.name));
+    },
+    async get(p: { name: string }) {
+      return handle(p.name);
+    },
+  };
+  return { api, calls, created, files, deleted };
+}
+const image = (ageHours: number, over: Partial<Row> = {}): Row => ({
+  name: `${IMAGE_PREFIX}${NOW - ageHours * HOUR}`,
+  createdAt: NOW - ageHours * HOUR,
+  status: 'stopped',
+  currentSnapshotId: `snap_${ageHours}`,
+  ...over,
+});
+const run = (f: ReturnType<typeof fake>, bytes = new Uint8Array([1, 2, 3])) =>
+  sandboxScanner({ api: f.api as never, now: () => NOW }).scan(bytes);
+
+describe('reading the scanner report', () => {
+  it('is clean only when the test virus was found and the file was checked', () => {
+    expect(readReport(1, ok)).toEqual({ verdict: 'clean', engine: 'clamav-sandbox' });
+  });
+  it.each([
+    ['nothing at all', 0, ''],
+    ['the file checked but the test virus missed', 0, upload('OK')],
+    [
+      'the test virus reported as fine',
+      0,
+      [canary.replace('Eicar-Test-Signature FOUND', 'OK'), upload('OK')].join('\n'),
+    ],
+    ['the test virus found but no line for the file', 1, canary],
+    ['an error exit', 2, ok],
+    ['a killed scan', 137, ok],
+    ['an unreadable file', 1, [canary, upload("Can't read file ERROR")].join('\n')],
+  ])('throws for %s, so the file stays on hold', (_n, code, out) => {
+    expect(() => readReport(code, out)).toThrow(/^SCANNER_/);
+  });
+  it('reports a virus with its name', () => {
+    expect(readReport(1, [canary, upload('Win.Test.EICAR_HDB-1 FOUND')].join('\n'))).toMatchObject({
+      verdict: 'infected',
+      signature: 'Win.Test.EICAR_HDB-1',
+    });
+  });
+  it.each(['Heuristics.Encrypted.PDF', 'Heuristics.Limits.Exceeded.MaxScanSize'])(
+    'holds a file it could not read in full (%s)',
+    (s) => {
+      expect(readReport(1, [canary, upload(`${s} FOUND`)].join('\n'))).toMatchObject({
+        verdict: 'unavailable',
+        reason: 'unscannable',
+      });
+    },
+  );
+});
+
+describe('one scan in an isolated machine', () => {
+  it('uses the ready image, in Frankfurt, with no internet and nothing kept', async () => {
+    const f = fake({ images: [image(2)] });
+    expect((await run(f)).verdict).toBe('clean');
+    expect(f.calls).toEqual(['scan']);
+    expect(f.created[0]).toMatchObject({
+      region: 'fra1',
+      persistent: false,
+      networkPolicy: 'deny-all',
+      source: { type: 'snapshot', snapshotId: 'snap_2' },
+    });
+    expect(f.files.map((x) => x.path).sort()).toEqual([CANARY_NAME, UPLOAD_NAME].sort());
+    expect(f.deleted).toEqual([
+      { name: f.created[0].name, opts: expect.not.objectContaining({ deleteOrphanSnapshots: true }) },
+    ]);
+  });
+  it('deletes the machine when the scan fails, and never says clean', async () => {
+    const f = fake({ images: [image(2)], scan: new Error('boom') });
+    await expect(run(f)).rejects.toThrow('SCANNER_UNREACHABLE');
+    expect(f.deleted.map((d) => d.name)).toEqual([f.created[0].name]);
+  });
+  it('drops an image whose scanner does not work, so the next try builds a new one', async () => {
+    const f = fake({ images: [image(2)], scan: { exitCode: 2, out: 'ERROR: bad database' } });
+    await expect(run(f)).rejects.toThrow('SCANNER_ERROR');
+    expect(f.deleted.map((d) => d.name)).toContain(image(2).name);
+  });
+});
+
+describe('the scanner image', () => {
+  it('is built when there is none, before any file is involved', async () => {
+    const f = fake();
+    expect((await run(f)).verdict).toBe('clean');
+    expect(f.calls).toEqual(['build', 'snapshot', 'scan']);
+    expect(f.created[0]).toMatchObject({
+      region: 'fra1',
+      networkPolicy: { allow: ['archive.ubuntu.com', 'security.ubuntu.com', 'database.clamav.net'] },
+    });
+    expect(f.created[1]).toMatchObject({ source: { snapshotId: 'snap_new' } });
+  });
+  it('is rebuilt after a day, and older ones are removed', async () => {
+    const f = fake({ images: [image(25), image(49)] });
+    await run(f);
+    expect(f.calls).toEqual(['build', 'snapshot', 'scan']);
+    expect(f.deleted).toContainEqual({
+      name: image(49).name,
+      opts: expect.objectContaining({ deleteOrphanSnapshots: true }),
+    });
+    expect(f.deleted.map((d) => d.name)).not.toContain(image(25).name);
+  });
+  it('falls back to a recent image when the update fails, but never past 7 days', async () => {
+    const recent = fake({ images: [image(50)], build: 100 });
+    expect((await run(recent)).verdict).toBe('clean');
+    expect(recent.created.at(-1)).toMatchObject({ source: { snapshotId: 'snap_50' } });
+    expect(recent.deleted.map((d) => d.name)).toContain(recent.created[0].name);
+
+    const old = fake({ images: [image(24 * 7 + 1)], build: 100 });
+    await expect(run(old)).rejects.toThrow('SCANNER_IMAGE_BUILD');
+    expect(old.calls).not.toContain('scan');
+  });
+  it('ignores a build that never finished', async () => {
+    const f = fake({
+      images: [
+        image(1, { currentSnapshotId: undefined }),
+        image(2, { status: 'failed', currentSnapshotId: undefined }),
+      ],
+    });
+    await run(f);
+    expect(f.calls[0]).toBe('build');
+  });
+  it('clears stopped scan machines left behind by an interrupted run', async () => {
+    const f = fake({ images: [{ name: `${SCAN_PREFIX}old`, createdAt: NOW - HOUR, status: 'stopped' }] });
+    await run(f);
+    expect(f.deleted.map((d) => d.name)).toContain(`${SCAN_PREFIX}old`);
+  });
+});
+
+describe('configuration', () => {
+  const valid = {
+    NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321',
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: 'a'.repeat(40),
+    SUPABASE_SERVICE_ROLE_KEY: 's'.repeat(40),
+    JOBS_SIGNING_SECRET: 'j'.repeat(64),
+    CRON_SECRET: 'c'.repeat(64),
+  };
+  const accepts = (scanner: string, vercel: string | undefined, env: string | undefined) => {
+    vi.stubEnv('VERCEL', vercel);
+    vi.stubEnv('VERCEL_ENV', env);
+    return serverEnvSchema.safeParse({ ...valid, MALWARE_SCANNER: scanner }).success;
+  };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('allows the sandbox scanner on the preview only', () => {
+    expect(accepts('vercel_sandbox', '1', 'preview')).toBe(true);
+    expect(accepts('vercel_sandbox', '1', 'production')).toBe(false);
+    expect(accepts('vercel_sandbox', undefined, undefined)).toBe(false);
+  });
+  it('still refuses the local scanner on Vercel, and defaults to none', () => {
+    expect(accepts('clamav', '1', 'preview')).toBe(false);
+    expect(accepts('clamav', undefined, undefined)).toBe(true);
+    expect(serverEnvSchema.parse(valid).MALWARE_SCANNER).toBe('none');
+  });
+});

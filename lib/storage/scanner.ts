@@ -1,21 +1,22 @@
 /**
- * Malware scanning interface (D4). The only implementations are:
+ * Malware scanning interface (D4). The implementations here are:
  *   - `none`: no scanner configured. Returns `unavailable`; the upload stays quarantined. An
  *     unscanned file is NEVER reported as clean.
  *   - `clamav`: a local clamd (development and CI only; refused on Vercel by lib/config.ts).
- * A hosted scanner will be added here once the owner has selected and approved one.
+ * The hosted scanner (`vercel_sandbox`, preview only) is in ./sandbox-scanner.ts.
  */
 import { connect } from 'node:net';
 
 export type ScanVerdict =
   | { verdict: 'clean'; engine: string }
   | { verdict: 'infected'; engine: string; signature: string }
-  | { verdict: 'unavailable'; engine: string };
+  /** `unscannable`: the scanner works but cannot read this file in full (e.g. password-protected). */
+  | { verdict: 'unavailable'; engine: string; reason?: 'unscannable' };
 
 export interface MalwareScanner {
   readonly engine: string;
   /** Throws on a transient failure (the job retries); never returns `clean` unless scanned. */
-  scan(bytes: Uint8Array): Promise<ScanVerdict>;
+  scan(bytes: Uint8Array, signal?: AbortSignal): Promise<ScanVerdict>;
 }
 
 export const noScanner: MalwareScanner = {

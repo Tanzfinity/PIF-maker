@@ -27,7 +27,7 @@ type Doc = {
   size_bytes: number | string;
 };
 
-export type ScanDeps = { db: SupabaseClient; scanner: MalwareScanner; maxBytes: number };
+export type ScanDeps = { db: SupabaseClient; scanner: MalwareScanner; maxBytes: number; signal?: AbortSignal };
 export type ScanResult = { outcome: 'promoted' | 'rejected' | 'awaiting_scanner' | 'integrity_failed' | 'skipped' };
 
 async function record(db: SupabaseClient, args: Record<string, unknown>) {
@@ -37,7 +37,7 @@ async function record(db: SupabaseClient, args: Record<string, unknown>) {
 }
 
 export async function scanDocument(documentId: string, deps: ScanDeps): Promise<ScanResult> {
-  const { db, scanner, maxBytes } = deps;
+  const { db, scanner, maxBytes, signal } = deps;
   const { data: doc, error } = await db
     .from('pif_documents')
     .select('id, organisation_id, status, storage_bucket, storage_path, mime_type, size_bytes')
@@ -88,7 +88,7 @@ export async function scanDocument(documentId: string, deps: ScanDeps): Promise<
 
   let verdict;
   try {
-    verdict = await scanner.scan(bytes);
+    verdict = await scanner.scan(bytes, signal);
   } catch (e) {
     throw new JobError('SCANNER_ERROR', e instanceof Error ? e.message.slice(0, 50) : 'scanner error');
   }
@@ -99,7 +99,11 @@ export async function scanDocument(documentId: string, deps: ScanDeps): Promise<
       p_outcome: 'awaiting_scanner',
       p_sha256: sha256,
       p_detected_mime: detected,
-      p_scan: { verdict: 'unavailable', engine: verdict.engine },
+      p_scan: {
+        verdict: 'unavailable',
+        engine: verdict.engine,
+        ...(verdict.reason ? { reason: verdict.reason } : {}),
+      },
     });
     return { outcome: 'awaiting_scanner' };
   }

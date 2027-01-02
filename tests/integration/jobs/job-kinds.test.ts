@@ -179,6 +179,31 @@ describe('D57: a scan that died on scanner errors', { timeout: 120_000 }, () => 
     await sql(`select public.fail_job($1, $2, 'STORAGE_FAILED', 'x', true)`, [up.jobId, lease.lease_token]);
     expect((await docRow(up.documentId)).scan_result).toBeNull();
   });
+
+  it('a file the scanner cannot read stays on hold and is not scanned again every day', async () => {
+    const up = await upload(A, new TextEncoder().encode(`%PDF-1.4\n% locked ${randomUUID()}\n%%EOF\n`));
+    const queued = async () =>
+      (
+        await one<{ n: number }>(
+          `select count(*)::int as n from public.jobs
+            where kind = 'document_scan' and payload ->> 'document_id' = $1 and id <> $2`,
+          [up.documentId, up.jobId],
+        )
+      ).n;
+    const held = (scan: Record<string, string>) =>
+      sql(`update public.pif_documents set scan_result = $2::jsonb where id = $1`, [
+        up.documentId,
+        JSON.stringify(scan),
+      ]);
+    await held({ verdict: 'unavailable', engine: 'clamav-sandbox', reason: 'unscannable' });
+    await requeueAwaitingScan();
+    expect(await queued()).toBe(0);
+    expect((await docRow(up.documentId)).status).toBe('quarantined');
+    // Held for lack of a scanner (no reason recorded): tried again.
+    await held({ verdict: 'unavailable', engine: 'none' });
+    await requeueAwaitingScan();
+    expect(await queued()).toBe(1);
+  });
 });
 
 describe('dead data export', { timeout: 60_000 }, () => {

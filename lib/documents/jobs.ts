@@ -5,6 +5,7 @@ import { serviceClient } from '@/lib/database/service';
 import { JobError, type ClaimedJob } from '@/lib/jobs/errors';
 import type { JobContext } from '@/lib/jobs/deadline';
 import { clamavScanner, noScanner, type MalwareScanner } from '@/lib/storage/scanner';
+import { sandboxScanner } from '@/lib/storage/sandbox-scanner';
 import { scanDocument } from './scan';
 import { buildExport } from './export';
 import { recomputeCompleteness } from '@/lib/pif/records';
@@ -12,10 +13,11 @@ import { runIntegritySweep } from './integrity';
 
 export function configuredScanner(): MalwareScanner {
   const env = serverEnv();
+  if (env.MALWARE_SCANNER === 'vercel_sandbox') return sandboxScanner();
   return env.MALWARE_SCANNER === 'clamav' ? clamavScanner(env.CLAMAV_HOST, env.CLAMAV_PORT) : noScanner;
 }
 
-export async function documentScanHandler(job: ClaimedJob) {
+export async function documentScanHandler(job: ClaimedJob, ctx?: JobContext) {
   const id = job.payload.document_id;
   if (typeof id !== 'string') throw new JobError('BAD_PAYLOAD', 'document_id missing', false);
   const db = serviceClient();
@@ -23,6 +25,7 @@ export async function documentScanHandler(job: ClaimedJob) {
     db,
     scanner: configuredScanner(),
     maxBytes: serverEnv().UPLOAD_MAX_FILE_BYTES,
+    signal: ctx?.signal,
   });
   // A promoted (or rejected) document changes what counts as supplied: recompute the record.
   const { data: doc } = await db
@@ -61,7 +64,8 @@ export async function dataExportHandler(job: ClaimedJob) {
 
 /**
  * When a scanner is configured, documents that were left quarantined for lack of one are queued
- * for scanning again (cron backstop). With no scanner this does nothing.
+ * for scanning again (cron backstop). With no scanner this does nothing. A file the scanner cannot
+ * read (`unscannable`) stays on hold and is not tried again every day: the answer would be the same.
  */
 export async function requeueAwaitingScan(): Promise<number> {
   if (serverEnv().MALWARE_SCANNER === 'none') return 0;
@@ -72,6 +76,7 @@ export async function requeueAwaitingScan(): Promise<number> {
     .eq('status', 'quarantined')
     .eq('storage_bucket', 'quarantine')
     .eq('scan_result->>verdict', 'unavailable')
+    .or('scan_result->>reason.is.null,scan_result->>reason.neq.unscannable')
     .limit(100);
   if (error) return 0;
   const day = new Date().toISOString().slice(0, 10);
