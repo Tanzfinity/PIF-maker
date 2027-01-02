@@ -62,15 +62,30 @@ test.describe('public and authentication pages', () => {
     }
   });
 
-  test('the pricing page shows the monthly tiers and packs, and no legacy plan', async ({ page }) => {
-    await page.goto('/pricing');
-    const plans = page.getByTestId('pricing-plans');
-    for (const text of ['£5.00', '£7.00', '£10.00', '£14.00']) await expect(plans).toContainText(text);
-    const packs = page.getByTestId('pricing-packs');
-    for (const text of ['£1.29', '£6.45', '£12.90', '£32.25']) await expect(packs).toContainText(text);
-    await expect(page.getByText('£2.00')).toHaveCount(0);
-    await expect(page.getByText('£18.00')).toHaveCount(0);
-  });
+  for (const path of ['/', '/pricing']) {
+    test(`${path} shows the four plans, and the switch shows the yearly prices`, async ({ page }) => {
+      await page.goto(path);
+      const price = (plan: string, text: string) =>
+        expect(page.getByTestId(`plan-card-${plan}`).getByText(text, { exact: true })).toBeVisible();
+      await price('free', '£0');
+      await price('maker', '£7');
+      await price('studio', '£15');
+      await price('brand', '£29');
+      await expect(page.getByTestId('plan-card-maker')).toContainText('30 products at one time');
+
+      await page.getByRole('radio', { name: 'Yearly' }).press('Space');
+      await price('free', '£0');
+      await price('maker', '£70');
+      await price('studio', '£150');
+      await price('brand', '£290');
+      await expect(page.getByTestId('plan-card-maker').getByText('a year')).toBeVisible();
+
+      // No earlier plan, credit pack or credit price.
+      await expect(page.getByTestId('pricing-packs')).toHaveCount(0);
+      await expect(page.locator('main').getByText(/credit|£2\.00|£18\.00|£1\.29|Starter/i)).toHaveCount(0);
+      await expect(page.getByText(/You cannot buy a plan yet/)).toBeVisible();
+    });
+  }
 });
 
 test.describe('signed-in pages', () => {

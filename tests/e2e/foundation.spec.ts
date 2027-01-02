@@ -18,7 +18,10 @@ test('register, see an empty free account, sign out and sign back in', async ({ 
 
   await expect(page.getByTestId('organisation-name')).toHaveText('E2E Botanicals');
   await expect(page.getByTestId('plan')).toHaveText('Free account');
-  await expect(page.getByTestId('credits-note')).toContainText('0 credits');
+  // The dashboard shows the plan and its use, and no credits.
+  await expect(page.getByTestId('places-note')).toContainText('0 of 5 free PIFs used');
+  await expect(page.getByTestId('places-note')).toContainText('0 of 5 free labels used');
+  await expect(page.locator('main').getByText(/credits/i)).toHaveCount(0);
   await expect(page.getByTestId('next-step')).toContainText('Add a product');
 
   await page
