@@ -369,6 +369,7 @@ The table in §3 is the target design. This section records what exists after Mi
   - **Image:** a machine that can reach only the Ubuntu package servers and the ClamAV database
     installs ClamAV and current signatures, and is saved. It never holds an uploaded file. It is
     rebuilt when older than 24 hours; if that fails, one up to 7 days old is still used, then none.
+    A build ends the job attempt; the automatic retry scans.
   - **Scan:** each file gets a new machine from that image, with no network; it is never saved and is
     deleted afterwards. The EICAR test virus is scanned with every file, and a result counts only
     when ClamAV finds it. An error, a timeout, or a file that cannot be read in full (encrypted, or

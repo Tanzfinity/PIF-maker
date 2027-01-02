@@ -5,6 +5,7 @@
  *  - Image: a machine that can reach only the Ubuntu package servers and the ClamAV database installs
  *    ClamAV and the current signatures, and is saved as a snapshot. No customer file is ever in it.
  *    It is rebuilt when older than a day; if that fails, one up to 7 days old is still accepted.
+ *    Building and scanning do not fit in one job run, so a build ends the attempt and the retry scans.
  *  - Scan: a new machine from that snapshot with no network. It is never saved and is deleted after
  *    the scan (or stops by itself within a minute if this function dies first).
  *  - Proof: the EICAR test virus is scanned together with every file. Unless ClamAV finds it, the
@@ -23,8 +24,9 @@ const BUDGET_MS = 36_000;
 
 export const IMAGE_PREFIX = 'pif-scan-image-';
 export const SCAN_PREFIX = 'pif-scan-file-';
-export const UPLOAD_NAME = 'upload.bin';
-export const CANARY_NAME = 'canary.txt';
+// Full paths: the machine's own default folder is not the one the SDK documents.
+export const UPLOAD_PATH = '/tmp/pif-scan/upload.bin';
+export const CANARY_PATH = '/tmp/pif-scan/canary.txt';
 // Split so that this source file is not itself reported as the test virus.
 const CANARY = ['X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR', '-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'].join('');
 
@@ -55,16 +57,16 @@ type Progress = { step: string };
 
 /** Turns the ClamAV report into a verdict. Throws unless the test virus was found. */
 export function readReport(exitCode: number, output: string): ScanVerdict {
-  const result = (file: string) =>
+  const result = (path: string) =>
     output
       .split('\n')
       .map((l) => l.trim())
-      .find((l) => l.startsWith(`/vercel/sandbox/${file}: `))
-      ?.slice(`/vercel/sandbox/${file}: `.length);
+      .find((l) => l.startsWith(`${path}: `))
+      ?.slice(path.length + 2);
   // The test virus makes 1 ("virus found") the only exit code of a complete scan.
   if (exitCode > 2) throw new Error('SCANNER_STOPPED');
-  if (exitCode !== 1 || !/^\S*eicar\S* FOUND$/i.test(result(CANARY_NAME) ?? '')) throw new Error('SCANNER_ERROR');
-  const file = result(UPLOAD_NAME);
+  if (exitCode !== 1 || !/^\S*eicar\S* FOUND$/i.test(result(CANARY_PATH) ?? '')) throw new Error('SCANNER_ERROR');
+  const file = result(UPLOAD_PATH);
   if (file === 'OK') return { verdict: 'clean', engine: ENGINE };
   const found = /^(.+) FOUND$/.exec(file ?? '')?.[1];
   if (!found) throw new Error('SCANNER_NO_RESULT');
@@ -103,7 +105,7 @@ export function sandboxScanner(deps: Deps = {}): MalwareScanner {
       .sort((a, b) => b.createdAt - a.createdAt);
   };
 
-  const build = async (api: Api, at: Progress, signal?: AbortSignal): Promise<Image> => {
+  const build = async (api: Api, at: Progress, signal?: AbortSignal) => {
     const name = `${IMAGE_PREFIX}${now()}`;
     try {
       at.step = 'image-start';
@@ -119,8 +121,7 @@ export function sandboxScanner(deps: Deps = {}): MalwareScanner {
       const r = await machine.runCommand({ cmd: 'bash', args: ['-c', BUILD_SCRIPT], sudo: true, signal });
       if (r.exitCode !== 0) throw new Error(`exit ${r.exitCode}`);
       at.step = 'image-save';
-      const { snapshotId } = await machine.snapshot({ expiration: MAX_IMAGE_AGE_MS, signal });
-      return { name, snapshotId, createdAt: now() };
+      await machine.snapshot({ expiration: MAX_IMAGE_AGE_MS, signal });
     } catch {
       await remove(api, name, true);
       throw new Error('SCANNER_IMAGE_BUILD');
@@ -145,19 +146,20 @@ export function sandboxScanner(deps: Deps = {}): MalwareScanner {
         ...oldScans.map((s) => remove(api, s.name, false)),
       ]);
     } catch {
-      // Tried again after the next build.
+      // Tried again after the next scan.
     }
   };
 
   const currentImage = async (api: Api, at: Progress, signal?: AbortSignal) => {
     const [newest] = await images(api, signal);
-    if (newest && now() - newest.createdAt < REFRESH_AFTER_MS) return { image: newest, built: false };
+    if (newest && now() - newest.createdAt < REFRESH_AFTER_MS) return newest;
     try {
-      return { image: await build(api, at, signal), built: true };
+      await build(api, at, signal);
     } catch (e) {
-      if (newest && !signal?.aborted) return { image: newest, built: false };
+      if (newest && !signal?.aborted) return newest;
       throw e;
     }
+    throw new Error('SCANNER_IMAGE_READY');
   };
 
   return {
@@ -168,7 +170,7 @@ export function sandboxScanner(deps: Deps = {}): MalwareScanner {
       const failed = (code: string) => new Error(`${code} ${at.step} ${Math.round((Date.now() - started) / 1000)}s`);
       const signal = AbortSignal.any([AbortSignal.timeout(BUDGET_MS), ...(jobSignal ? [jobSignal] : [])]);
       const api = await load();
-      const { image, built } = await currentImage(api, at, signal).catch((e: unknown) => {
+      const image = await currentImage(api, at, signal).catch((e: unknown) => {
         throw failed(e instanceof Error && e.message.startsWith('SCANNER_') ? e.message : 'SCANNER_UNREACHABLE');
       });
       const name = `${SCAN_PREFIX}${crypto.randomUUID()}`;
@@ -186,15 +188,15 @@ export function sandboxScanner(deps: Deps = {}): MalwareScanner {
         at.step = 'scan-copy';
         await machine.writeFiles(
           [
-            { path: CANARY_NAME, content: CANARY },
-            { path: UPLOAD_NAME, content: bytes },
+            { path: CANARY_PATH, content: CANARY },
+            { path: UPLOAD_PATH, content: bytes },
           ],
           { signal },
         );
         at.step = 'scan-run';
         const r = await machine.runCommand({
           cmd: 'clamscan',
-          args: [...SCAN_ARGS, `/vercel/sandbox/${CANARY_NAME}`, `/vercel/sandbox/${UPLOAD_NAME}`],
+          args: [...SCAN_ARGS, CANARY_PATH, UPLOAD_PATH],
           signal,
         });
         report = { exitCode: r.exitCode, output: await r.output('stdout', { signal }) };
@@ -202,7 +204,7 @@ export function sandboxScanner(deps: Deps = {}): MalwareScanner {
         throw failed('SCANNER_UNREACHABLE');
       } finally {
         // Never with its snapshots: the snapshot is the shared image.
-        await Promise.all([remove(api, name, false), built ? tidy(api) : undefined]);
+        await Promise.all([remove(api, name, false), tidy(api)]);
       }
       try {
         return readReport(report.exitCode, report.output);

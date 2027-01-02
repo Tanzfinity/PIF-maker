@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-const { sandboxScanner, readReport, CANARY_NAME, UPLOAD_NAME, IMAGE_PREFIX, SCAN_PREFIX } =
+const { sandboxScanner, readReport, CANARY_PATH, UPLOAD_PATH, IMAGE_PREFIX, SCAN_PREFIX } =
   await import('@/lib/storage/sandbox-scanner');
 const { serverEnvSchema } = await import('@/lib/config');
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2027, 0, 2, 12);
-const canary = `/vercel/sandbox/${CANARY_NAME}: Eicar-Test-Signature FOUND`;
-const upload = (r: string) => `/vercel/sandbox/${UPLOAD_NAME}: ${r}`;
+const canary = `${CANARY_PATH}: Eicar-Test-Signature FOUND`;
+const upload = (r: string) => `${UPLOAD_PATH}: ${r}`;
 const ok = [canary, upload('OK')].join('\n');
 
 type Row = { name: string; createdAt: number; status: string; currentSnapshotId?: string };
@@ -28,13 +28,15 @@ function fake(cfg: Cfg = {}) {
   const rows = [...(cfg.images ?? [])];
   const handle = (name: string) => ({
     name,
-    async runCommand(p: { cmd: string }) {
+    async runCommand(p: { cmd: string; args: string[] }) {
       const building = name.startsWith(IMAGE_PREFIX);
       calls.push(building ? 'build' : 'scan');
       if (building) return { exitCode: cfg.build ?? 0, output: async () => '' };
       const r = cfg.scan ?? { exitCode: 1, out: ok };
       if (r instanceof Error) throw r;
       expect(p.cmd).toBe('clamscan');
+      // It must look exactly where the files were written.
+      expect(p.args.filter((a) => a.startsWith('/')).sort()).toEqual(files.map((f) => f.path).sort());
       return { exitCode: r.exitCode, output: async () => r.out };
     },
     async writeFiles(f: typeof files) {
@@ -43,6 +45,7 @@ function fake(cfg: Cfg = {}) {
     async snapshot() {
       calls.push('snapshot');
       if (cfg.snapshotFails) throw new Error('quota');
+      rows.push({ name, createdAt: NOW, status: 'stopped', currentSnapshotId: 'snap_new' });
       return { snapshotId: 'snap_new' };
     },
     async delete(opts: unknown) {
@@ -120,7 +123,7 @@ describe('one scan in an isolated machine', () => {
       networkPolicy: 'deny-all',
       source: { type: 'snapshot', snapshotId: 'snap_2' },
     });
-    expect(f.files.map((x) => x.path).sort()).toEqual([CANARY_NAME, UPLOAD_NAME].sort());
+    expect(f.files.map((x) => x.path).sort()).toEqual([CANARY_PATH, UPLOAD_PATH].sort());
     expect(f.deleted).toEqual([
       { name: f.created[0].name, opts: expect.not.objectContaining({ deleteOrphanSnapshots: true }) },
     ]);
@@ -138,8 +141,10 @@ describe('one scan in an isolated machine', () => {
 });
 
 describe('the scanner image', () => {
-  it('is built when there is none, before any file is involved', async () => {
+  it('is built when there is none, without the file; the retry then scans', async () => {
     const f = fake();
+    await expect(run(f)).rejects.toThrow('SCANNER_IMAGE_READY');
+    expect(f.files).toEqual([]);
     expect((await run(f)).verdict).toBe('clean');
     expect(f.calls).toEqual(['build', 'snapshot', 'scan']);
     expect(f.created[0]).toMatchObject({
@@ -150,6 +155,7 @@ describe('the scanner image', () => {
   });
   it('is rebuilt after a day, and older ones are removed', async () => {
     const f = fake({ images: [image(25), image(49)] });
+    await expect(run(f)).rejects.toThrow('SCANNER_IMAGE_READY');
     await run(f);
     expect(f.calls).toEqual(['build', 'snapshot', 'scan']);
     expect(f.deleted).toContainEqual({
@@ -157,6 +163,11 @@ describe('the scanner image', () => {
       opts: expect.objectContaining({ deleteOrphanSnapshots: true }),
     });
     expect(f.deleted.map((d) => d.name)).not.toContain(image(25).name);
+  });
+  it('is not kept when it could not be saved', async () => {
+    const f = fake({ snapshotFails: true });
+    await expect(run(f)).rejects.toThrow('SCANNER_IMAGE_BUILD');
+    expect(f.deleted.map((d) => d.name)).toEqual([f.created[0].name]);
   });
   it('falls back to a recent image when the update fails, but never past 7 days', async () => {
     const recent = fake({ images: [image(50)], build: 100 });
@@ -175,11 +186,11 @@ describe('the scanner image', () => {
         image(2, { status: 'failed', currentSnapshotId: undefined }),
       ],
     });
-    await run(f);
+    await expect(run(f)).rejects.toThrow('SCANNER_IMAGE_READY');
     expect(f.calls[0]).toBe('build');
   });
   it('clears stopped scan machines left behind by an interrupted run', async () => {
-    const f = fake({ images: [{ name: `${SCAN_PREFIX}old`, createdAt: NOW - HOUR, status: 'stopped' }] });
+    const f = fake({ images: [image(2), { name: `${SCAN_PREFIX}old`, createdAt: NOW - HOUR, status: 'stopped' }] });
     await run(f);
     expect(f.deleted.map((d) => d.name)).toContain(`${SCAN_PREFIX}old`);
   });
