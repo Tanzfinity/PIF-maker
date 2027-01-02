@@ -26,6 +26,7 @@ const LATER = [
   '20270102003985_upload_switch.sql',
   '20270102003990_product_labels.sql',
   '20270102004000_product_places.sql',
+  '20270102004010_product_plans.sql',
 ];
 const FROM_PUBLIC_TABLES = `public.${CLOSED.join(', public.')}, public.${EXPORTS}`;
 
