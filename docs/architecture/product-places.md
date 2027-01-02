@@ -19,12 +19,12 @@ only: `docs/billing/product-plans.md`.
 - Free account: each finished PIF and each finished label counts once, for good.
 - Archiving frees a place after 30 days on a paid plan. Finished PIFs can always be downloaded; a label PDF is made from the saved label each
   time, so it shows DRAFT again if something changed or its best before month passed.
-- The credit rules of `docs/billing/credit-engine.md` stay as they are: a final PIF still needs a credit as well. Changing
-  that needs its own go-ahead.
+- A final PIF needs a place and no credit wherever `product_limits` is on (owner go-ahead of 2 January 2027, migration
+  4020, below). Where it is off, the credit rules of `docs/billing/credit-engine.md` apply unchanged.
 
 ## How it works
 
-Everything is in migration 4000 (`20270102004000_product_places.sql`, guarded development rollback).
+The counter is in migration 4000 (`20270102004000_product_places.sql`, guarded development rollback).
 
 | Part | Where |
 |---|---|
@@ -39,8 +39,8 @@ Everything is in migration 4000 (`20270102004000_product_places.sql`, guarded de
 - The counter is worked out from the PIF versions and finished labels each time. There is no number to drift.
 - A PIF that is being made holds its place; a failed attempt gives it back by itself.
 - One advisory lock for each organisation: two people cannot both take the last place.
-- While the switch is off nothing is refused and no counter is shown. Credit functions are not replaced; the
-  trigger runs inside the same transaction, so a refusal reserves no credit and leaves no version.
+- While the switch is off nothing is refused and no counter is shown. The trigger runs inside the same transaction
+  as the request, so a refusal reserves no credit and leaves no version.
 - The mark of a finished label covers everything printed on it. After any change, in the label or in the
   product, formula or Responsible Person, the label is a DRAFT again until it is finished again.
 - The same-product check compares the scent's formula with every version of the main product's formula when its label or PIF is
@@ -49,6 +49,28 @@ Everything is in migration 4000 (`20270102004000_product_places.sql`, guarded de
   the customer. A scent that differs more can be made a separate product.
 - The server sets the archive date, so the 30 days cannot be shortened. A restored product needs a free place
   again. Scents are archived and restored with their main product.
+
+## Final PIFs in the plan (migration 4020)
+
+`20270102004020_plan_generation.sql`, with a guarded development rollback that refuses while a version in a plan
+exists. Not accepted. Final PDF generation itself stays off (`pdf_generation`, D37).
+
+- While `product_limits` is on, a new major version is stored with `charge_type = 'plan'`, not `'credit'`: no credit is
+  looked at, held or used, and the allowance and the ledger do not change. The place is checked by the triggers of 4000.
+- Three functions of migration 3930 are replaced: the decision, the review and the request. Holding, using and returning
+  credits, commit, recovery, requeue, cancel, new copies and the job queue are unchanged. While the switch is off the
+  decisions and answers are those of 3930.
+- A version in the plan settles its product details, like a paid one. Later minor revisions and corrections are free, and
+  so are those of versions made with credits, whichever way the switch stands then.
+- The review's token contains the decision. If the switch is turned between the review and the button, the request is
+  refused and the customer reviews again. An attempt that is running ends under the decision it was accepted with.
+- A failed version is used again only for the same decision. A failed version in the plan that is tried while the switch is
+  off becomes a new version number that needs a credit.
+- Without a credit the daily limit of 10 new versions for each PIF applies, as for free revisions.
+- Staff can queue a failed attempt again. While the switch is on it needs a free place. While it is off, an attempt that was
+  accepted in the plan runs without a place or a credit: it was covered when the customer asked for it.
+- Step 7, the versions page and their messages say when a product counts, or that no place is free with a link to Plan and
+  billing. They mention a credit only for an older attempt that held one.
 
 To switch the limits on for one environment, or to give an organisation a plan (database owner only):
 

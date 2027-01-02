@@ -59,6 +59,9 @@ old table, function, price or Stripe object was changed or removed, and existing
 on 2 January 2027 in the Stripe test account. A deployment needs only the existing `STRIPE_SECRET_KEY` and
 `STRIPE_WEBHOOK_SECRET`. Without them the page says that payments are not available.
 
+A webhook endpoint for the preview was created in Stripe test mode on 2 January 2027. Its id, address and secret are not
+in this repository, which is public.
+
 `scripts/stripe-plans-check.mts` runs the whole life of a plan against real Stripe test mode with test clocks and the
 local database, then deletes what it made. It does not fill in Stripe's own checkout page.
 
@@ -67,9 +70,8 @@ local database, then deletes what it made. It does not fill in Stripe's own chec
 - **Stripe's setting for unpaid renewals** must end the subscription after the last try ("cancel" or "mark unpaid"). With
   "leave past due" an unpaid plan would never end. Check this before launch.
 - Differences under £0.30 are added by Stripe to the next payment; the page says so.
-- **Final PIFs.** The credit engine still asks for a credit for a final PIF (migration 4000 adds the place, it does not
-  remove the credit). Including final PIFs in these plans changes the charging rules and needs its own go-ahead. Final
-  PIFs are switched off anyway (D37).
+- **Final PIFs** are included in these plans since migration 4020 (owner go-ahead of 2 January 2027): they need a free
+  product place and no credit, see `docs/architecture/product-places.md`. Final PDF generation itself stays off (D37).
 - Before real money: wording of renewal, cancelling and refunds and the UK subscription rules (D30), VAT (T1–T10),
   e-mails about renewals and failed payments (D31, D78), the prices themselves, and a paid hosting plan.
 - The names, limits and prices on the public pages come from the same list, `lib/plans/catalogue.ts`.

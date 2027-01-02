@@ -2,6 +2,9 @@
 
 Status: **approved direction** (ADR 0002–0004, 2026-12-15).
 
+> Where the switch `product_limits` is on, a final PIF needs a place in the product plan instead of a credit (migration
+> 4020, `docs/architecture/product-places.md`). This document describes the rules where the switch is off.
+
 ## 1. Principles
 
 1. Credits belong to the **organisation**. The acting user is recorded on every ledger row.
