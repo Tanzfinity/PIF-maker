@@ -245,7 +245,7 @@ export async function lockBalance(orgId: string) {
 type VersionValues = {
   content?: string;
   material?: string;
-  charge?: 'credit' | 'free_correction' | 'free_minor_revision';
+  charge?: 'credit' | 'plan' | 'free_correction' | 'free_minor_revision';
   base?: string | null;
   major: number;
   minor?: number;

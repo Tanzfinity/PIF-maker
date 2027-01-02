@@ -140,7 +140,8 @@ export function throwaway(label: string) {
     },
     /**
      * The schema of the local test database without its rows, with generation switched on, at the level of the
-     * migration under test: 3980 builds on 3930 and has its own tests (../integration/db/release-blockers.test.ts).
+     * migration under test: 3980 and 4020 build on 3930 and have their own tests (release-blockers.test.ts and
+     * plan-generation.test.ts in ../integration/db).
      */
     async base() {
       const db = own.name('base');
@@ -159,6 +160,7 @@ export function throwaway(label: string) {
       const settings = ['app.feature_flags', 'public.regulatory_profiles', 'public.regulatory_rules'];
       const catalogue = ['public.credit_products', 'public.retention_policies'];
       const later = `set pif.allow_pre_3980_rollback = 'development';`;
+      restore(readFileSync('supabase/rollback/20270102004020_plan_generation.down.sql', 'utf8'));
       restore(
         later + readFileSync('supabase/rollback/20270101003980_cpsr_selection_and_generation_limits.down.sql', 'utf8'),
       );

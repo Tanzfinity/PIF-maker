@@ -413,8 +413,8 @@ describe('final PIFs', () => {
     const first = await requestGen(u, a.recordId, 'c1', 'm1');
     expect(await usage(u, a.productId)).toMatchObject({ products: 30, pifs: 1, has_place: true });
     expect(await errorOf(requestGen(u, b.recordId, 'c1', 'm1'))).toMatch(/PLACES_FULL/);
-    // The refused request reserved nothing and left no version.
-    expect(await balance(u.orgId)).toMatchObject({ purchased_available: 4, purchased_held: 1 });
+    // The refused request left no version, and no credit is held for either (migration 4020).
+    expect(await balance(u.orgId)).toMatchObject({ purchased_available: 5, purchased_held: 0 });
     expect(await sql(`select 1 from public.pif_versions where pif_record_id = $1`, [b.recordId])).toHaveLength(0);
     await runGeneration(first.generation_job_id as string, 'fatal');
     expect(await usage(u)).toMatchObject({ products: 29, pifs: 0 });

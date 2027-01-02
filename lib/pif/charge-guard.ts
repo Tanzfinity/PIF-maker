@@ -10,7 +10,8 @@
  *   - another version is still being generated: the free-revision and correction rules compare with
  *     generated versions only, so even a spelling correction would be charged until it has finished.
  * Used for the plan shown on step 7 and again on the server before a request. It only ever refuses.
- * If the facts cannot be read it refuses too. A free generation is never affected.
+ * If the facts cannot be read it refuses too. A free generation, and one that the product plan covers
+ * (migration 4020), is never affected: no credit is asked for.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { readAll } from '@/lib/database/read-all';
@@ -55,9 +56,9 @@ export async function chargeBlock(
 
   // The version's own active attempt is joined by the database, never charged again.
   if (active.data.some((j) => j.pif_version_id !== preview.existing_version_id)) return 'CHARGE_WAIT';
-  // Versions that pay for these product details, as in app.classify_generation.
+  // Versions that settle these product details, as in app.classify_generation.
   const covering = data.filter(
-    (v) => v.material_hash === materialHash && ['credit', 'free_correction'].includes(v.charge_type),
+    (v) => v.material_hash === materialHash && ['credit', 'plan', 'free_correction'].includes(v.charge_type),
   );
   const covered = covering.some((v) => v.generated_at);
   // New content is free once its details are covered: the version was generated after the preview.
