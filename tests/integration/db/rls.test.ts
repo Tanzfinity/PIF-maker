@@ -163,6 +163,10 @@ beforeAll(async () => {
     `insert into public.ingredients (organisation_id, formulation_id, position, inci_name, concentration_value) values ($1, $2, 1, 'AQUA', 70)`,
     [A.orgId, f.id],
   );
+  await pool.query(
+    `insert into public.product_labels (organisation_id, product_id, name) values ($1, $2, 'Jar label')`,
+    [A.orgId, productId],
+  );
   await pool.query(`update public.pif_records set formulation_id = $2, responsible_person_id = $3 where id = $1`, [
     recordId,
     f.id,
@@ -257,7 +261,7 @@ describe('organisation isolation', () => {
     // + subscription_changes and subscription_change_resolutions (Stage 7.4a, migration 3700),
     // + plan_change_requests and subscription_terms (Stage 7.4b, migration 3800),
     // + platform_admin_changes (N10-1, migration 3880).
-    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(44);
+    expect((await sql(`select 1 from pg_tables where schemaname = 'public'`)).length).toBe(45);
   });
 
   it('an outsider sees none of another organisation’s rows in any table', async () => {
@@ -265,7 +269,8 @@ describe('organisation isolation', () => {
     // 30 after Stage 7.1, + signup_credit_grants (Stage 7.2), which is organisation-owned,
     // + subscription_changes and subscription_change_resolutions (Stage 7.4a), both organisation-owned,
     // + plan_change_requests and subscription_terms (Stage 7.4b), both organisation-owned.
-    expect(tables.length).toBe(35);
+    // + product_labels (label maker, migration 3990).
+    expect(tables.length).toBe(36);
     for (const t of tables) {
       const out = await asUser(B.userId, async (c) => {
         try {
@@ -786,6 +791,7 @@ const MATRIX: Record<string, string> = {
   pif_versions: '---- ---- r--- r--- r--- r---',
   platform_admin_changes: '---- ---- ---- ---- ---- ----',
   platform_admins: '---- ---- ---- ---- ---- ----',
+  product_labels: '---- ---- r--- riud riud riud',
   product_formulations: '---- ---- r--- r-u! r-u! r-u!',
   products: '---- ---- r--- riu- riu- riu-',
   profiles: '---- ---- r--- r--- r--- r-u-',

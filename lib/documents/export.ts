@@ -21,6 +21,7 @@ const TABLES = [
   'products',
   'product_formulations',
   'ingredients',
+  'product_labels',
   'pif_records',
   'pif_sections',
   'pif_documents',

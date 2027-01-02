@@ -24,6 +24,7 @@ const LATER = [
   '20270101003975_owner_only_admins_and_history_actor.sql',
   '20270101003980_cpsr_selection_and_generation_limits.sql',
   '20270102003985_upload_switch.sql',
+  '20270102003990_product_labels.sql',
 ];
 const FROM_PUBLIC_TABLES = `public.${CLOSED.join(', public.')}, public.${EXPORTS}`;
 

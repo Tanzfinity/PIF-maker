@@ -202,6 +202,9 @@ use 60-second signed URLs issued after a SHA-256 re-check.
   fingerprint of the formula a declaration was made for, and triggers clear a declaration that no longer
   matches; `generation_jobs_attempt_limit` allows five attempts for one version in 24 hours;
   `generation_switched_on` (service role only) tells the worker whether generation is on.
+- Migration 3990 (label maker, `docs/architecture/label-maker.md`): table `product_labels` (one product, Great Britain only,
+  shape and size, chosen formula and Responsible Person, text as JSON, `revision`). Viewers read; editors and
+  above also add, change and delete; `service_role` only reads. Changes go to `change_history`.
 - Migration 3985 (D87): the feature flag `uploads`, off in a new database; `create_upload_intent` refuses with
   `UPLOADS_UNAVAILABLE` while it is off; `uploads_switched_on` (service role only) tells the pages.
 - Uploads (migration 2100, service role only): `reject_upload` (declared size differs from the

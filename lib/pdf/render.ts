@@ -81,7 +81,7 @@ export async function outlineSectionPages(bytes: Uint8Array): Promise<Partial<Re
 /** Bound on how long closing the browser may take before the worker moves on (D55 cleanup). */
 const CLOSE_TIMEOUT_MS = 3_000;
 
-async function launch(executablePath: string | undefined, timeoutMs: number): Promise<Browser> {
+export async function launch(executablePath: string | undefined, timeoutMs: number): Promise<Browser> {
   return chromium.launch({
     executablePath: executablePath || undefined,
     headless: true,
@@ -91,7 +91,7 @@ async function launch(executablePath: string | undefined, timeoutMs: number): Pr
 }
 
 /** Closes the browser, waiting at most CLOSE_TIMEOUT_MS; never throws. */
-async function closeBrowser(browser: Browser): Promise<void> {
+export async function closeBrowser(browser: Browser): Promise<void> {
   await Promise.race([browser.close().catch(() => {}), new Promise((r) => setTimeout(r, CLOSE_TIMEOUT_MS))]);
 }
 

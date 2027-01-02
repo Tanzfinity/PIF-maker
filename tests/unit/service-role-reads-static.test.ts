@@ -79,7 +79,7 @@ describe('direct table reads by the server', () => {
   const { tables, access } = stated();
 
   it('the scan sees the tables and the code', () => {
-    expect(tables.size).toBe(44);
+    expect(tables.size).toBe(45);
     expect(new Set(reads.map((r) => r.table)).size).toBeGreaterThan(20);
     expect(reads.filter((r) => r.table === EXPORTS).map((r) => r.file)).toEqual([
       'lib/pdf/package.ts',

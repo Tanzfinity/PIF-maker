@@ -162,6 +162,7 @@
   "Percent",
   "Please correct it before generating the final PIF.",
   "Please wait…",
+  "Preview of {name}",
   "Pricing",
   "Product category",
   "Product claims",
@@ -246,6 +247,8 @@
   "The product",
   "The selected formulation has no ingredients.",
   "The stored CPSR no longer matches the file you uploaded, so it is withheld and kept unchanged. Upload the original CPSR file again. It is checked like any other upload and needs a new declaration.",
+  "The text does not fit. Make the label larger or shorten the text.",
+  "The text is very small. Print one label and check that it is easy to read.",
   "The upload did not finish.",
   "The upload did not finish. Please try again.",
   "This changes the language of the app. Your own text and your PIF documents are not translated.",
@@ -324,5 +327,6 @@
   "{count} of {total}",
   "{count} rows added from the CSV. Check them, then save.",
   "{field}: contains a character that cannot be printed in a PIF: {characters}.",
-  "{field}: contains characters that cannot be printed in a PIF: {characters}."
+  "{field}: contains characters that cannot be printed in a PIF: {characters}.",
+  "{width} × {height} mm. The preview can be larger or smaller than the real label."
 ]

@@ -91,6 +91,11 @@
     "client": false
   },
   {
+    "key": "A few words in English, for example “Face moisturiser”.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "A final PIF is generated only when all required information and documents are present, a professional CPSR is uploaded and its declaration confirmed, and every printed field can be printed as typed. You can keep working on the draft and use the draft preview at any time. Nothing is charged.",
     "plural": false,
     "client": false
@@ -277,6 +282,11 @@
   },
   {
     "key": "Add the GMP statement",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Add the amount of these ingredients, so that the order is right: {names}",
     "plural": false,
     "client": false
   },
@@ -606,7 +616,17 @@
     "client": false
   },
   {
+    "key": "Batch number",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Being prepared",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Best before the end of",
     "plural": false,
     "client": false
   },
@@ -837,6 +857,11 @@
     "client": false
   },
   {
+    "key": "Check the allergens with your fragrance or essential oil supplier, then tick the box.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Check the documents, then review the PIF again.",
     "plural": false,
     "client": false
@@ -888,6 +913,21 @@
     "client": false
   },
   {
+    "key": "Choose",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Choose a Responsible Person that has an address.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Choose a Responsible Person with an address in the UK.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Choose a different plan instead",
     "plural": false,
     "client": false
@@ -896,6 +936,11 @@
     "key": "Choose a file first.",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "Choose a formula version that has ingredients.",
+    "plural": false,
+    "client": false
   },
   {
     "key": "Choose a formulation that has at least one ingredient with its INCI name.",
@@ -929,6 +974,11 @@
   },
   {
     "key": "Choose an organisation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Choose one and fill in the months or the date.",
     "plural": false,
     "client": false
   },
@@ -1039,6 +1089,11 @@
   },
   {
     "key": "Company number",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Compare the warnings and directions with your CPSR, then tick the box.",
     "plural": false,
     "client": false
   },
@@ -1183,6 +1238,16 @@
     "client": true
   },
   {
+    "key": "Contents",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Contents by weight or volume",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Continue",
     "plural": false,
     "client": false
@@ -1271,6 +1336,16 @@
     "key": "Country and language",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "Country of origin, if imported",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Country, in English",
+    "plural": false,
+    "client": false
   },
   {
     "key": "Create PIF",
@@ -1448,6 +1523,21 @@
     "client": true
   },
   {
+    "key": "Delete label",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Delete the amount, or choose its unit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Delete this label. This cannot be undone.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Deletion request",
     "plural": false,
     "client": false
@@ -1488,6 +1578,11 @@
     "client": false
   },
   {
+    "key": "Describe it in a few words, or tick that the name makes it clear.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Describe the intended purpose",
     "plural": false,
     "client": false
@@ -1514,6 +1609,11 @@
   },
   {
     "key": "Details changed for {file}",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Directions",
     "plural": false,
     "client": false
   },
@@ -1759,6 +1859,11 @@
     "client": false
   },
   {
+    "key": "Enter a batch number, or leave a space for it.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Enter a concentration for every ingredient.",
     "plural": false,
     "client": true
@@ -1777,6 +1882,11 @@
     "key": "Enter each ingredient as it appears on your formula sheet. Values are kept as typed.",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "Enter the amount and the unit.",
+    "plural": false,
+    "client": false
   },
   {
     "key": "Enter the animal testing information",
@@ -1994,6 +2104,11 @@
     "client": false
   },
   {
+    "key": "Filled in",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Filter changes",
     "plural": false,
     "client": false
@@ -2034,6 +2149,16 @@
     "client": false
   },
   {
+    "key": "For a nanomaterial, write “(nano)” after its name in the formula.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "For example: 50 ml jar",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "For example: batch trial 2",
     "plural": false,
     "client": false
@@ -2070,6 +2195,11 @@
   },
   {
     "key": "Formula status",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Formula version",
     "plural": false,
     "client": false
   },
@@ -2130,6 +2260,16 @@
   },
   {
     "key": "Four roles",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Fragrance allergens",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Fragrance allergens to list",
     "plural": false,
     "client": false
   },
@@ -2294,6 +2434,11 @@
     "client": false
   },
   {
+    "key": "Height (mm)",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Held credit returned",
     "plural": false,
     "client": false
@@ -2334,6 +2479,11 @@
     "client": false
   },
   {
+    "key": "How long it lasts",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "How much of your Product Information File do you already have?",
     "plural": false,
     "client": false
@@ -2362,6 +2512,16 @@
     "key": "I declare that this file is a complete Cosmetic Product Safety Report (Parts A and B) for this product, completed and signed by a suitably qualified safety assessor. I understand that PIF Studio does not review or validate its content.",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "I have checked the allergens, and this list is complete",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "I have compared the warnings and directions with my CPSR",
+    "plural": false,
+    "client": false
   },
   {
     "key": "I understand that my current plan is no longer offered: after this change I cannot switch back to it.",
@@ -2419,6 +2579,16 @@
     "client": true
   },
   {
+    "key": "In English.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "In English. Copy the exact wording from Part B of your CPSR. Leave empty if it lists none.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "In Great Britain, cosmetic products are governed by the UK Cosmetics Regulation.",
     "plural": false,
     "client": false
@@ -2429,7 +2599,17 @@
     "client": false
   },
   {
+    "key": "In another country",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "In the European Union, cosmetic products are governed by Regulation (EC) No 1223/2009.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "In the UK: nothing is added to the label",
     "plural": false,
     "client": false
   },
@@ -2490,6 +2670,11 @@
   },
   {
     "key": "Ingredient concentrations",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Ingredient list",
     "plural": false,
     "client": false
   },
@@ -2694,6 +2879,31 @@
     "client": false
   },
   {
+    "key": "Label and size",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Label checklist",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Label for Great Britain. The text on the label is in English.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Label name",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Labels",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Laboratory",
     "plural": false,
     "client": true
@@ -2719,6 +2929,26 @@
     "client": false
   },
   {
+    "key": "Lasts 30 months or less: show a best before date",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Lasts more than 30 months: show months after opening",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Leave a space to write or stamp it",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Leave the ingredient list off this label, because it is on the outer box",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Legal",
     "plural": false,
     "client": false
@@ -2732,6 +2962,11 @@
     "key": "Link copied.",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "List each ingredient of a mixture separately: {names}",
+    "plural": false,
+    "client": false
   },
   {
     "key": "List the claims, the evidence for them and the animal testing information.",
@@ -2767,6 +3002,11 @@
     "key": "Main (small screens)",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "Make a label",
+    "plural": false,
+    "client": false
   },
   {
     "key": "Make a new copy of this version (free)",
@@ -2940,6 +3180,11 @@
   },
   {
     "key": "Monthly plans",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Months after opening",
     "plural": false,
     "client": false
   },
@@ -3159,6 +3404,11 @@
     "client": true
   },
   {
+    "key": "No label yet. Make a label for Great Britain from this product’s details and formula.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "No market chosen",
     "plural": false,
     "client": false
@@ -3294,6 +3544,16 @@
     "client": false
   },
   {
+    "key": "Not needed: single use, or it cannot be opened or spoil",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Not needed: under 5 g or 5 ml, a free sample or single use",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Not selected",
     "plural": false,
     "client": true
@@ -3325,6 +3585,11 @@
   },
   {
     "key": "Nothing has been recorded yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Nothing is missing from this checklist.",
     "plural": false,
     "client": false
   },
@@ -3364,12 +3629,22 @@
     "client": false
   },
   {
+    "key": "Number",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Official languages of this country",
     "plural": false,
     "client": true
   },
   {
     "key": "Older entries",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "On the label",
     "plural": false,
     "client": false
   },
@@ -3465,6 +3740,11 @@
   },
   {
     "key": "Only the professional CPSR is missing",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Only you see this, for example “50 ml jar”.",
     "plural": false,
     "client": false
   },
@@ -3909,6 +4189,16 @@
     "client": false
   },
   {
+    "key": "Preview",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Preview of {name}",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "Preview your PIF as a draft at any time. Generate the final PDF when your documentation is ready.",
     "plural": false,
     "client": false
@@ -3937,6 +4227,11 @@
     "key": "Pricing",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "Print this number",
+    "plural": false,
+    "client": false
   },
   {
     "key": "Privacy",
@@ -4190,6 +4485,11 @@
   },
   {
     "key": "Recorded: awaiting the retention policy decision",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Rectangle",
     "plural": false,
     "client": false
   },
@@ -4474,6 +4774,11 @@
     "client": true
   },
   {
+    "key": "Responsible Person, with a UK address",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Responsible Persons",
     "plural": false,
     "client": false
@@ -4534,6 +4839,16 @@
     "client": false
   },
   {
+    "key": "Round",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Round, {width} mm",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Row actions",
     "plural": false,
     "client": true
@@ -4589,9 +4904,19 @@
     "client": false
   },
   {
+    "key": "Safety information",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Save",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "Save and update preview",
+    "plural": false,
+    "client": false
   },
   {
     "key": "Save business details",
@@ -4640,6 +4965,11 @@
   },
   {
     "key": "Say what the product is for and how it is used. You can save and come back.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Say where the product is made. For an imported product, name the country, not “EU”.",
     "plural": false,
     "client": false
   },
@@ -4704,6 +5034,11 @@
     "client": false
   },
   {
+    "key": "Separate them with commas, for example: Limonene, Linalool. List each one above 0.001% in a product that stays on the skin, or above 0.01% in one that is rinsed off. Your fragrance supplier’s allergen sheet shows the amounts.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Set up a PIF Studio workspace for your business. We will send you an email to confirm your address.",
     "plural": false,
     "client": false
@@ -4725,6 +5060,11 @@
   },
   {
     "key": "Seven steps from product to PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Shape",
     "plural": false,
     "client": false
   },
@@ -5099,6 +5439,21 @@
     "client": false
   },
   {
+    "key": "The PDF could not be made. Please try again.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The PDF shows the saved label. It is marked DRAFT until everything below is filled in.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The PDF shows the saved label. Print it at 100%, not “fit to page”.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "The PIF as it is now has the same content as that version, so there is nothing new to generate.",
     "plural": false,
     "client": false
@@ -5205,6 +5560,16 @@
     "client": false
   },
   {
+    "key": "The formula has changed since you ticked this box. Check it again, then tick the box.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The formula has volume percentages (v/v). The order on a label is by weight, so enter weight percentages.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "The formula was changed after this CPSR was declared. Check that the CPSR covers the current formula, then confirm again. If it does not, upload the right CPSR.",
     "plural": false,
     "client": true
@@ -5216,6 +5581,11 @@
   },
   {
     "key": "The job was taken over by another worker.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The labels could not be loaded. Please try again.",
     "plural": false,
     "client": false
   },
@@ -5253,6 +5623,11 @@
     "key": "The link is selected. Copy it with your keyboard or menu.",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "The list is put in order from the amounts in this formula.",
+    "plural": false,
+    "client": false
   },
   {
     "key": "The list of missing items could not be updated. It is checked again on the review step.",
@@ -5293,6 +5668,11 @@
     "key": "The product",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "The product name already makes this clear, so leave it out",
+    "plural": false,
+    "client": false
   },
   {
     "key": "The professional CPSR comes from your safety assessor.",
@@ -5382,6 +5762,21 @@
     "client": false
   },
   {
+    "key": "The text does not fit, so no PDF was made. Make the label larger or shorten the text.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "The text does not fit. Make the label larger or shorten the text.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "The text is very small. Print one label and check that it is easy to read.",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "The two passwords do not match.",
     "plural": false,
     "client": false
@@ -5467,12 +5862,22 @@
     "client": false
   },
   {
+    "key": "This Responsible Person is archived. Choose another one.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "This account is already a member of that organisation.",
     "plural": false,
     "client": false
   },
   {
     "key": "This action is not possible in the document’s current state.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This address is outside the UK. Until 31 December 2027 a Responsible Person in the EU is accepted if the label meets the EU rules. Check this with your adviser.",
     "plural": false,
     "client": false
   },
@@ -5485,6 +5890,11 @@
     "key": "This check is not available yet.",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "This checklist looks at what is filled in. It does not decide whether the label meets the law. Your Responsible Person and safety assessor should check the final label.",
+    "plural": false,
+    "client": false
   },
   {
     "key": "This content was already generated as version {label}. No credit is used.",
@@ -5550,6 +5960,11 @@
     "key": "This form is closed. Reload the page to continue editing.",
     "plural": false,
     "client": true
+  },
+  {
+    "key": "This formula contains a fragrance or an oil, so it may contain allergens that must be listed.",
+    "plural": false,
+    "client": false
   },
   {
     "key": "This formulation is locked. Create a new formulation version to change its ingredients.",
@@ -5633,6 +6048,11 @@
   },
   {
     "key": "This means only that the required items are present. PIF Studio does not check their content and does not decide whether a product is safe or meets the law.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This month has passed. Enter a later one.",
     "plural": false,
     "client": false
   },
@@ -5782,12 +6202,27 @@
     "client": true
   },
   {
+    "key": "Time after opening, or best before date",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Time limit",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "To be confirmed",
     "plural": false,
     "client": false
   },
   {
     "key": "To be confirmed by an accountant",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "To do",
     "plural": false,
     "client": false
   },
@@ -5878,6 +6313,11 @@
   },
   {
     "key": "UK cosmetics PIF",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Unit",
     "plural": false,
     "client": false
   },
@@ -6172,6 +6612,16 @@
     "client": true
   },
   {
+    "key": "Warnings",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Warnings and directions",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "We cannot confirm here what happened to the credit for this attempt. Your credit balance shows what is available now.",
     "plural": false,
     "client": true
@@ -6367,6 +6817,11 @@
     "client": false
   },
   {
+    "key": "What the product is for",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "What to do next",
     "plural": false,
     "client": false
@@ -6387,6 +6842,11 @@
     "client": false
   },
   {
+    "key": "Where the product is made",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Which markets are supported?",
     "plural": false,
     "client": false
@@ -6402,7 +6862,17 @@
     "client": false
   },
   {
+    "key": "Who is responsible, and where it is made",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Who it is for",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Width or diameter (mm)",
     "plural": false,
     "client": false
   },
@@ -6448,6 +6918,11 @@
   },
   {
     "key": "Working organisation",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Year and month, for example 2028-11.",
     "plural": false,
     "client": false
   },
@@ -6523,6 +6998,11 @@
   },
   {
     "key": "You belong to several organisations. Everything you do acts for the organisation you choose here.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You can add people and addresses on the Organisation page.",
     "plural": false,
     "client": false
   },
@@ -6603,6 +7083,11 @@
   },
   {
     "key": "You see an itemised review and confirm before any credit is used. Corrections of spelling and data-entry mistakes are free.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your CPSR or stability test shows which one applies.",
     "plural": false,
     "client": false
   },
@@ -6990,6 +7475,12 @@
     "one": "{count} ingredient removed from the formula of {product}"
   },
   {
+    "key": "{count} items still to do",
+    "plural": true,
+    "client": false,
+    "one": "{count} item still to do"
+  },
+  {
     "key": "{count} more PIFs",
     "plural": true,
     "client": false,
@@ -7206,6 +7697,16 @@
     "key": "{used} used of {quota} included storage.",
     "plural": false,
     "client": false
+  },
+  {
+    "key": "{width} × {height} mm",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{width} × {height} mm. The preview can be larger or smaller than the real label.",
+    "plural": false,
+    "client": true
   },
   {
     "key": "“Supplied” means the required items are present. PIF Studio checks presence only: it does not check whether their content is correct, and it does not decide whether a product is safe or meets the law.",

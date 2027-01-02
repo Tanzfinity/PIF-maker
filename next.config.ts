@@ -30,6 +30,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     '/api/jobs/run': ['./templates/pif/fonts/**', BROWSERS, CHROMIUM],
     '/api/cron/tick': ['./templates/pif/fonts/**', BROWSERS, CHROMIUM],
+    '/dashboard/products/*/labels/*/pdf': ['./templates/pif/fonts/**', BROWSERS, CHROMIUM],
     '/api/pdf-test': ['./templates/pif/**', BROWSERS, CHROMIUM],
   },
   serverExternalPackages: ['@sparticuz/chromium'],

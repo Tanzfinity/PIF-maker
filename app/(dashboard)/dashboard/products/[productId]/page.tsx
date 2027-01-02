@@ -9,6 +9,7 @@ import { getT } from '@/lib/i18n/server';
 import { currentOrg } from '@/lib/pif/context';
 import { MARKET_LABEL, type Market } from '@/lib/pif/next-step';
 import { createFormulation, setProductArchived, updateProduct } from '../../_actions/products';
+import { createLabel } from '../../_actions/labels';
 import { createPifRecord } from '../../_actions/pif';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -22,21 +23,28 @@ export default async function ProductPage({ params }: PageProps<'/dashboard/prod
   if (!/^[0-9a-f-]{36}$/.test(productId)) notFound();
   const t = await getT();
   const db = await userClient();
-  const [{ data: p }, { data: formulations }, { data: records }] = await Promise.all([
-    db.from('products').select('*').eq('id', productId).eq('organisation_id', org.organisationId).maybeSingle(),
-    db
-      .from('product_formulations')
-      .select('id, version_no, version_label, status, updated_at, ingredients(count)')
-      .eq('product_id', productId)
-      .eq('organisation_id', org.organisationId)
-      .order('version_no', { ascending: false }),
-    db
-      .from('pif_records')
-      .select('id, market, lifecycle_status, documentation_status, cpsr_status, updated_at')
-      .eq('product_id', productId)
-      .eq('organisation_id', org.organisationId)
-      .order('created_at'),
-  ]);
+  const [{ data: p }, { data: formulations }, { data: records }, { data: labels, error: labelsError }] =
+    await Promise.all([
+      db.from('products').select('*').eq('id', productId).eq('organisation_id', org.organisationId).maybeSingle(),
+      db
+        .from('product_formulations')
+        .select('id, version_no, version_label, status, updated_at, ingredients(count)')
+        .eq('product_id', productId)
+        .eq('organisation_id', org.organisationId)
+        .order('version_no', { ascending: false }),
+      db
+        .from('pif_records')
+        .select('id, market, lifecycle_status, documentation_status, cpsr_status, updated_at')
+        .eq('product_id', productId)
+        .eq('organisation_id', org.organisationId)
+        .order('created_at'),
+      db
+        .from('product_labels')
+        .select('id, name, shape, width_mm, height_mm')
+        .eq('product_id', productId)
+        .eq('organisation_id', org.organisationId)
+        .order('created_at'),
+    ]);
   if (!p) notFound();
   const fl = (formulations ?? []) as unknown as {
     id: string;
@@ -202,6 +210,47 @@ export default async function ProductPage({ params }: PageProps<'/dashboard/prod
                   </Field>
                 )}
                 <Button variant="secondary">{t('New formulation version')}</Button>
+              </ActionForm>
+            )}
+          </section>
+
+          <section id="labels" aria-labelledby="labels-title" className="flex scroll-mt-6 flex-col gap-3">
+            <h2 id="labels-title" className="text-xl">
+              {t('Labels')}
+            </h2>
+            {labelsError && (
+              <p role="alert" className="text-red-700">
+                {t('The labels could not be loaded. Please try again.')}
+              </p>
+            )}
+            {labels?.length === 0 && (
+              <p className="text-muted">
+                {t('No label yet. Make a label for Great Britain from this product’s details and formula.')}
+              </p>
+            )}
+            {!!labels?.length && (
+              <ul className="border-t border-line-strong" data-testid="product-labels">
+                {labels.map((l) => (
+                  <li key={l.id} className={rowClass}>
+                    <Link href={`/dashboard/products/${p.id}/labels/${l.id}`} className={linkClass}>
+                      {l.name}
+                    </Link>
+                    <span className="text-muted">
+                      {l.shape === 'round'
+                        ? t('Round, {width} mm', { width: l.width_mm })
+                        : t('{width} × {height} mm', { width: l.width_mm, height: l.height_mm })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {canEdit && (
+              <ActionForm action={createLabel} className="mt-2 flex flex-wrap items-end gap-3" testId="new-label">
+                <input type="hidden" name="product_id" value={p.id} />
+                <Field label={t('Label name')}>
+                  <Input name="name" required maxLength={80} placeholder={t('For example: 50 ml jar')} />
+                </Field>
+                <Button variant="secondary">{t('Make a label')}</Button>
               </ActionForm>
             )}
           </section>

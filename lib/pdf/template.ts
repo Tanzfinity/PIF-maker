@@ -219,7 +219,7 @@ const ALL_FACES: [string, number, string?][] = [
   ['Inter-Bold.woff2', 700],
 ];
 
-function fontFace(faces: [string, number, string?][] = ALL_FACES): string {
+export function fontFace(faces: [string, number, string?][] = ALL_FACES): string {
   const dir = join(process.cwd(), 'templates', 'pif', 'fonts');
   const face = (file: string, weight: number, style = 'normal') =>
     `@font-face{font-family:'Inter PIF';font-style:${style};font-weight:${weight};font-display:block;` +
