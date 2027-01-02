@@ -101,12 +101,12 @@
     "client": false
   },
   {
-    "key": "A final PIF is generated only when all required information and documents are present, a professional CPSR is uploaded and its declaration confirmed, and every printed field can be printed as typed. You can keep working on the draft and use the draft preview at any time. Nothing is charged.",
+    "key": "A field for your {system} reference",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
-    "key": "A free account lets you create product drafts and come back to saved work. It has no monthly credits: you would buy a credit pack when you need a final PDF.",
+    "key": "A final PIF is generated only when all required information and documents are present, a professional CPSR is uploaded and its declaration confirmed, and every printed field can be printed as typed. You can keep working on the draft and use the draft preview at any time. Nothing is charged.",
     "plural": false,
     "client": false
   },
@@ -126,7 +126,7 @@
     "client": true
   },
   {
-    "key": "A new major version is needed when the product or its regulatory identity actually changes, for example its ingredients and concentrations, its manufacturer, its Responsible Person or its claims.",
+    "key": "A product counts when you finish its first PIF or its first label. After that, its other document, new versions, later changes and downloads do not count again. Preparing and saving drafts never counts.",
     "plural": false,
     "client": false
   },
@@ -226,6 +226,11 @@
     "client": true
   },
   {
+    "key": "Account",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "Account closure cancelled",
     "plural": false,
     "client": false
@@ -248,7 +253,7 @@
   {
     "key": "Actions",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Active",
@@ -381,12 +386,22 @@
     "client": false
   },
   {
+    "key": "All",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "All changes",
     "plural": false,
     "client": false
   },
   {
     "key": "All changes saved at {time}",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "All features",
     "plural": false,
     "client": true
   },
@@ -406,6 +421,11 @@
     "client": false
   },
   {
+    "key": "All plans have the same features. Only the number of products is different. A year costs the same as 10 months.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "All products",
     "plural": false,
     "client": false
@@ -418,7 +438,7 @@
   {
     "key": "All required documentation supplied",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "All required documentation supplied — not a compliance or safety determination",
@@ -429,6 +449,11 @@
     "key": "All statuses",
     "plural": false,
     "client": false
+  },
+  {
+    "key": "All supplied",
+    "plural": false,
+    "client": true
   },
   {
     "key": "All ten ticked. This does not mean that the product is safe or meets the law.",
@@ -459,11 +484,6 @@
     "key": "Also requests account closure and manages owners.",
     "plural": false,
     "client": true
-  },
-  {
-    "key": "Always free",
-    "plural": false,
-    "client": false
   },
   {
     "key": "Amount",
@@ -517,11 +537,6 @@
   },
   {
     "key": "Annual (legacy)",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "Annual plan",
     "plural": false,
     "client": false
   },
@@ -661,11 +676,6 @@
     "client": true
   },
   {
-    "key": "Billing and credits",
-    "plural": false,
-    "client": false
-  },
-  {
     "key": "Billing country",
     "plural": false,
     "client": false
@@ -777,6 +787,11 @@
     "client": false
   },
   {
+    "key": "CPSR missing",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "CPSR status",
     "plural": false,
     "client": false
@@ -792,12 +807,12 @@
     "client": false
   },
   {
-    "key": "Can I upload my documents now?",
+    "key": "Can I pay for a whole year?",
     "plural": false,
     "client": false
   },
   {
-    "key": "Can I use PIF Studio without a subscription?",
+    "key": "Can I upload my documents now?",
     "plural": false,
     "client": false
   },
@@ -939,6 +954,11 @@
   },
   {
     "key": "Checking what this generation involves…",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Checklists, formulas and labels",
     "plural": false,
     "client": false
   },
@@ -1295,7 +1315,7 @@
   {
     "key": "Continue",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Continue to choose a new password for the account this link was sent to.",
@@ -1353,6 +1373,11 @@
     "client": false
   },
   {
+    "key": "Correction",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Correction (free)",
     "plural": false,
     "client": false
@@ -1370,7 +1395,7 @@
   {
     "key": "Could not be checked",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Country",
@@ -1458,27 +1483,12 @@
     "client": false
   },
   {
-    "key": "Credit pack prices",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "Credit packs",
-    "plural": false,
-    "client": false
-  },
-  {
     "key": "Credit used for a PIF",
     "plural": false,
     "client": false
   },
   {
     "key": "Credits",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "Credits and plans",
     "plural": false,
     "client": false
   },
@@ -1773,6 +1783,11 @@
     "client": false
   },
   {
+    "key": "Does each scent count as a product?",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Don’t have an account?",
     "plural": false,
     "client": false
@@ -1889,6 +1904,11 @@
     "client": false
   },
   {
+    "key": "Each scent has its own formula, PIF and label. All scents of a product count as one product in your plan.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Earlier AI consent",
     "plural": false,
     "client": false
@@ -1909,7 +1929,7 @@
     "client": false
   },
   {
-    "key": "Editing and minor revisions",
+    "key": "Editing, and new versions of a product that already counts",
     "plural": false,
     "client": false
   },
@@ -2046,7 +2066,7 @@
   {
     "key": "European Union",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "European Union (Regulation (EC) No 1223/2009)",
@@ -2065,11 +2085,6 @@
   },
   {
     "key": "Every plan has the same features. Plans differ only in the number of PIF credits added each month. Unused monthly credits expire at the end of each month. Plans renew monthly until you cancel, and then end with the paid period. Annual billing is not offered.",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "Every plan has the same features. Plans differ only in the number of PIF credits included each month. Prices are in pounds sterling.",
     "plural": false,
     "client": false
   },
@@ -2376,7 +2391,7 @@
   {
     "key": "Free",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Free account",
@@ -2417,6 +2432,11 @@
     "key": "Frequently asked questions",
     "plural": false,
     "client": false
+  },
+  {
+    "key": "From your safety assessor",
+    "plural": false,
+    "client": true
   },
   {
     "key": "Full name with the scent",
@@ -2495,6 +2515,11 @@
   },
   {
     "key": "Generation of version {label} was cancelled before a PDF was produced. Your PIF and documents are unchanged.",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Get started free",
     "plural": false,
     "client": true
   },
@@ -2589,7 +2614,7 @@
     "client": false
   },
   {
-    "key": "How much of your Product Information File do you already have?",
+    "key": "How much of your <b>Product Information File</b> do you already have?",
     "plural": false,
     "client": false
   },
@@ -2701,12 +2726,12 @@
   {
     "key": "In Great Britain, cosmetic products are governed by the UK Cosmetics Regulation.",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "In Northern Ireland, Regulation (EC) No 1223/2009 applies under the Windsor Framework.",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "In another country",
@@ -2716,7 +2741,7 @@
   {
     "key": "In the European Union, cosmetic products are governed by Regulation (EC) No 1223/2009.",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "In the UK: nothing is added to the label",
@@ -2741,12 +2766,12 @@
   {
     "key": "Incomplete",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Incomplete PIF",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Incomplete PIF — required documentation missing",
@@ -2939,6 +2964,16 @@
     "client": false
   },
   {
+    "key": "Its own PIF for each product",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "Its own list of required items",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "Joining does not change the organisation you are currently working for.",
     "plural": false,
     "client": false
@@ -3044,6 +3079,11 @@
     "client": false
   },
   {
+    "key": "Labels for Great Britain",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Laboratory",
     "plural": false,
     "client": true
@@ -3077,6 +3117,11 @@
     "key": "Lasts more than 30 months: show months after opening",
     "plural": false,
     "client": false
+  },
+  {
+    "key": "Later changes and downloads do not count again",
+    "plural": false,
+    "client": true
   },
   {
     "key": "Leave a space to write or stamp it",
@@ -3154,12 +3199,22 @@
     "client": false
   },
   {
+    "key": "Make a product label from the same details and formula. A checklist shows what is still to do. It does not decide whether the label meets the law.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Make it a separate product",
     "plural": false,
     "client": false
   },
   {
     "key": "Maker plan",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Makes product labels for Great Britain from the same details",
     "plural": false,
     "client": false
   },
@@ -3211,7 +3266,7 @@
   {
     "key": "Market",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Market not known",
@@ -3284,12 +3339,22 @@
     "client": false
   },
   {
+    "key": "Minor revision",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Minor revision (free)",
     "plural": false,
     "client": false
   },
   {
     "key": "Minor revision: only document or descriptive details changed. No credit is used.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Missing",
     "plural": false,
     "client": false
   },
@@ -3311,7 +3376,7 @@
   {
     "key": "Monthly",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Monthly (legacy)",
@@ -3319,22 +3384,7 @@
     "client": false
   },
   {
-    "key": "Monthly billing only. Annual plans are not offered.",
-    "plural": false,
-    "client": false
-  },
-  {
     "key": "Monthly credits added",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "Monthly plan",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "Monthly plans",
     "plural": false,
     "client": false
   },
@@ -3399,17 +3449,17 @@
     "client": false
   },
   {
-    "key": "Never writes or changes a safety report",
-    "plural": false,
-    "client": false
-  },
-  {
     "key": "New PDFs and new copies cannot be generated at the moment. PDFs that are available can be downloaded.",
     "plural": false,
     "client": false
   },
   {
     "key": "New formulation version",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "New major version",
     "plural": false,
     "client": false
   },
@@ -3439,12 +3489,12 @@
     "client": false
   },
   {
-    "key": "Next billing date: {date}",
+    "key": "Next page",
     "plural": false,
     "client": false
   },
   {
-    "key": "Next page",
+    "key": "Next step",
     "plural": false,
     "client": false
   },
@@ -3476,7 +3526,7 @@
   {
     "key": "No PIF matches your search.",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "No PIF version has been generated yet.",
@@ -3619,6 +3669,11 @@
     "client": false
   },
   {
+    "key": "No. One product includes all its scents, up to {count}. Each scent can have its own PIF and its own label. The scents must belong to the same product: a cream cannot be a scent of a soap.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "No. PIF Studio has no AI features at present. Your documents and formulation information are not sent to any AI service.",
     "plural": false,
     "client": false
@@ -3640,11 +3695,6 @@
   },
   {
     "key": "None",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "None each month",
     "plural": false,
     "client": false
   },
@@ -3824,11 +3874,6 @@
     "client": false
   },
   {
-    "key": "One-time purchases, with or without a subscription. Purchased credits are kept separately from included monthly credits and remain available if a subscription ends.",
-    "plural": false,
-    "client": false
-  },
-  {
     "key": "Only an owner can change an owner.",
     "plural": false,
     "client": false
@@ -3850,21 +3895,6 @@
   },
   {
     "key": "Only continue if you asked for this email yourself. If you did not, close this page: nothing has changed.",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "Only generating the final PDF of a new major version of a PIF uses one credit.",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "Only generating the final PDF of a new major version of a PIF. Drafts, saving incomplete records, editing, uploads, completeness checks, draft previews, downloads and corrections of mistakes are free. Final PDF generation is not yet switched on.",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "Only generating the final PDF of a new major version uses one credit. Every plan has the same features.",
     "plural": false,
     "client": false
   },
@@ -3899,6 +3929,11 @@
     "client": true
   },
   {
+    "key": "Only the number of products. All plans have the same features. {maker} has {makerCount} products, {studio} has {studioCount} and {brand} has {brandCount}, all at one time. If you archive a product on one of these plans, its place is free again after 30 days.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Only the professional CPSR is missing",
     "plural": false,
     "client": false
@@ -3909,14 +3944,9 @@
     "client": false
   },
   {
-    "key": "Open",
-    "plural": false,
-    "client": false
-  },
-  {
     "key": "Open PIF",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Open a PIF",
@@ -3935,11 +3965,6 @@
   },
   {
     "key": "Open the step to see what is missing.",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "Open {product}, {market}",
     "plural": false,
     "client": false
   },
@@ -4054,6 +4079,11 @@
     "client": false
   },
   {
+    "key": "PIF Studio keeps the file in order. People stay responsible for what is in it.",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "PIF Studio never writes, changes or approves a CPSR; your uploaded file is stored exactly as received.",
     "plural": false,
     "client": false
@@ -4085,11 +4115,6 @@
   },
   {
     "key": "PIF content and status",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "PIF credits included",
     "plural": false,
     "client": false
   },
@@ -4134,9 +4159,9 @@
     "client": true
   },
   {
-    "key": "Pack",
+    "key": "PIFs and labels for each product",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Packaging compatibility",
@@ -4180,6 +4205,11 @@
   },
   {
     "key": "Paused",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Pay for the products you keep",
     "plural": false,
     "client": false
   },
@@ -4269,7 +4299,27 @@
     "client": false
   },
   {
+    "key": "Plan usage",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Plans",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Plans and billing",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Plans and products",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Plans that grow with your products",
     "plural": false,
     "client": false
   },
@@ -4344,11 +4394,6 @@
     "client": false
   },
   {
-    "key": "Preparing a PIF needs no credits.",
-    "plural": false,
-    "client": false
-  },
-  {
     "key": "Present",
     "plural": false,
     "client": false
@@ -4379,14 +4424,9 @@
     "client": false
   },
   {
-    "key": "Price",
+    "key": "Prices are in pounds sterling. They are test prices for the preview and are not final. You cannot buy a plan yet, and final PDF generation is not yet switched on. Every account starts as a free account.",
     "plural": false,
-    "client": false
-  },
-  {
-    "key": "Price each month",
-    "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Pricing",
@@ -4426,17 +4466,17 @@
   {
     "key": "Product Information Files in the EU",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Product Information Files in the UK",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Product and market",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Product archived.",
@@ -4621,7 +4661,7 @@
   {
     "key": "Recommended",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Recommended items not present",
@@ -4679,16 +4719,6 @@
     "client": false
   },
   {
-    "key": "Register",
-    "plural": false,
-    "client": true
-  },
-  {
-    "key": "Register for free",
-    "plural": false,
-    "client": false
-  },
-  {
     "key": "Register to start your first PIF",
     "plural": false,
     "client": false
@@ -4696,12 +4726,7 @@
   {
     "key": "Regulation (EC) No 1223/2009",
     "plural": false,
-    "client": false
-  },
-  {
-    "key": "Regulation (EC) No 1223/2009, which applies under the Windsor Framework",
-    "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Regulatory disclaimer",
@@ -4856,7 +4881,7 @@
   {
     "key": "Required items",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Required:",
@@ -5034,11 +5059,6 @@
     "client": true
   },
   {
-    "key": "Rules",
-    "plural": false,
-    "client": false
-  },
-  {
     "key": "SCPN notification reference (if notified)",
     "plural": false,
     "client": false
@@ -5169,6 +5189,16 @@
     "client": false
   },
   {
+    "key": "Search PIFs",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Search by product name",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "Search by product or brand",
     "plural": false,
     "client": false
@@ -5184,12 +5214,12 @@
     "client": false
   },
   {
-    "key": "Secure document storage",
+    "key": "Search products",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
-    "key": "See credit packs and what is free",
+    "key": "Secure document storage",
     "plural": false,
     "client": false
   },
@@ -5259,6 +5289,11 @@
     "client": false
   },
   {
+    "key": "Show",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "Show all documents",
     "plural": false,
     "client": false
@@ -5310,11 +5345,6 @@
   },
   {
     "key": "Signs it",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "Simple pricing, monthly",
     "plural": false,
     "client": false
   },
@@ -5461,7 +5491,7 @@
   {
     "key": "Status",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Status changed for {file}",
@@ -5525,11 +5555,6 @@
   },
   {
     "key": "Subscription ends",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "Subscription ends on {date}",
     "plural": false,
     "client": false
   },
@@ -5906,6 +5931,11 @@
     "client": false
   },
   {
+    "key": "The safety report",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "The scents could not be loaded. Please try again.",
     "plural": false,
     "client": false
@@ -6032,14 +6062,14 @@
     "client": false
   },
   {
-    "key": "These are test prices for the preview and are not final. Paid plans, credit packs and final PDF generation are not yet available.",
+    "key": "These limits are not switched on yet.",
     "plural": false,
     "client": false
   },
   {
     "key": "These market profiles are drafts awaiting professional review. PIF Studio does not submit notifications for you.",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "These policies are proposals pending legal review. Nothing is deleted automatically.",
@@ -6183,6 +6213,11 @@
   },
   {
     "key": "This formulation is locked. Create a new formulation version to change its ingredients.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "This happens outside PIF Studio. PIF Studio never writes or changes a safety report.",
     "plural": false,
     "client": false
   },
@@ -6487,6 +6522,11 @@
     "client": false
   },
   {
+    "key": "To try PIF Studio",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "Too many attempts. Please wait a few minutes and try again.",
     "plural": false,
     "client": false
@@ -6559,7 +6599,7 @@
   {
     "key": "UK Cosmetics Regulation",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "UK PIF",
@@ -6567,7 +6607,7 @@
     "client": true
   },
   {
-    "key": "UK and EU cosmetics rules ask for a Product Information File (PIF) for each cosmetic product. Tick what you already have. You will see what is missing and who it comes from.",
+    "key": "UK and EU cosmetics rules ask for a Product Information File (PIF) for each cosmetic product. Tick what you already have, and see what is missing.",
     "plural": false,
     "client": false
   },
@@ -6615,6 +6655,11 @@
     "key": "Unused signup credits expired",
     "plural": false,
     "client": false
+  },
+  {
+    "key": "Up to {count} scents in one product",
+    "plural": false,
+    "client": true
   },
   {
     "key": "Updated {date}",
@@ -6737,17 +6782,7 @@
     "client": false
   },
   {
-    "key": "Usually from:",
-    "plural": false,
-    "client": true
-  },
-  {
     "key": "VAT number",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "Version",
     "plural": false,
     "client": false
   },
@@ -7052,6 +7087,16 @@
     "client": false
   },
   {
+    "key": "What can I do with a free account?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "What counts as a product?",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "What each role can do",
     "plural": false,
     "client": false
@@ -7063,6 +7108,16 @@
   },
   {
     "key": "What happens to my documents if I cancel?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "What is different between the plans?",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "What never counts",
     "plural": false,
     "client": false
   },
@@ -7087,17 +7142,7 @@
     "client": false
   },
   {
-    "key": "What uses a credit?",
-    "plural": false,
-    "client": false
-  },
-  {
     "key": "What was changed, when and by whom. The newest changes come first, and times are UK time. This record cannot be edited.",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "When a credit is used",
     "plural": false,
     "client": false
   },
@@ -7187,9 +7232,19 @@
     "client": false
   },
   {
+    "key": "Workspace",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "Year and month, for example 2028-11.",
     "plural": false,
     "client": false
+  },
+  {
+    "key": "Yearly",
+    "plural": false,
+    "client": true
   },
   {
     "key": "Yes",
@@ -7197,14 +7252,9 @@
     "client": false
   },
   {
-    "key": "Yes. A free account can create product drafts and come back to saved work. When credit packs open, a free account can buy them to generate PIFs without subscribing.",
+    "key": "Yes, when payments open. A year costs the same as 10 months. Nobody can buy a plan yet: this is a test preview.",
     "plural": false,
     "client": false
-  },
-  {
-    "key": "You",
-    "plural": false,
-    "client": true
   },
   {
     "key": "You add documents inside a PIF, in the steps Formulation, Manufacturing, Safety documentation, and Claims and declarations.",
@@ -7215,11 +7265,6 @@
     "key": "You and your business",
     "plural": false,
     "client": false
-  },
-  {
-    "key": "You and your suppliers",
-    "plural": false,
-    "client": true
   },
   {
     "key": "You are already a member of this organisation.",
@@ -7283,6 +7328,11 @@
   },
   {
     "key": "You can request a new copy of this version. It does not use a credit.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "You can use all features and finish {count} PIFs and {count} labels in total. Final PDF generation is not yet switched on.",
     "plural": false,
     "client": false
   },
@@ -7352,21 +7402,6 @@
     "client": true
   },
   {
-    "key": "You or your manufacturer",
-    "plural": false,
-    "client": true
-  },
-  {
-    "key": "You or your supplier",
-    "plural": false,
-    "client": true
-  },
-  {
-    "key": "You see an itemised review and confirm before any credit is used. Corrections of spelling and data-entry mistakes are free.",
-    "plural": false,
-    "client": false
-  },
-  {
     "key": "Your CPSR or stability test shows which one applies.",
     "plural": false,
     "client": false
@@ -7384,7 +7419,7 @@
   {
     "key": "Your PIFs",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "Your account",
@@ -7402,17 +7437,17 @@
     "client": false
   },
   {
+    "key": "Your business",
+    "plural": false,
+    "client": false
+  },
+  {
     "key": "Your business details and the Responsible Persons named in your PIFs.",
     "plural": false,
     "client": false
   },
   {
     "key": "Your cosmetic products, with their formulations and PIFs.",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "Your credits could not be loaded.",
     "plural": false,
     "client": false
   },
@@ -7427,12 +7462,17 @@
     "client": false
   },
   {
-    "key": "Your documents stay accessible after a subscription ends, and previously generated documents can be downloaded without charge. Purchased credits remain available. The customer terms will give the details before paid plans open.",
+    "key": "Your documents stay accessible after a subscription ends, and previously generated documents can be downloaded without charge. The customer terms will give the details before paid plans open.",
     "plural": false,
     "client": false
   },
   {
     "key": "Your e-mail address is not confirmed yet.",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "Your information and your team",
     "plural": false,
     "client": false
   },
@@ -7554,7 +7594,7 @@
   {
     "key": "Your safety assessor",
     "plural": false,
-    "client": true
+    "client": false
   },
   {
     "key": "Your sign-in address. Changing it is not available in the app yet.",
@@ -7577,9 +7617,19 @@
     "client": false
   },
   {
+    "key": "a month",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "a product that is no longer listed",
     "plural": false,
     "client": false
+  },
+  {
+    "key": "a year",
+    "plural": false,
+    "client": true
   },
   {
     "key": "address",
@@ -7676,20 +7726,8 @@
   {
     "key": "{count} PIFs",
     "plural": true,
-    "client": false,
+    "client": true,
     "one": "{count} PIF"
-  },
-  {
-    "key": "{count} credits",
-    "plural": true,
-    "client": false,
-    "one": "{count} credit"
-  },
-  {
-    "key": "{count} credits a month",
-    "plural": true,
-    "client": false,
-    "one": "{count} credit a month"
   },
   {
     "key": "{count} credits are on hold while a payment dispute is reviewed. They become available again if the dispute is resolved in your favour.",
@@ -7716,6 +7754,16 @@
     "one": "{count} field changed in {product}, {market}"
   },
   {
+    "key": "{count} finished PIFs in total",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "{count} finished labels in total",
+    "plural": false,
+    "client": true
+  },
+  {
     "key": "{count} for you to gather, and 1 that only a qualified safety assessor can complete.",
     "plural": true,
     "client": true,
@@ -7732,12 +7780,6 @@
     "plural": true,
     "client": false,
     "one": "{count} formulation"
-  },
-  {
-    "key": "{count} free signup credits",
-    "plural": true,
-    "client": false,
-    "one": "{count} free signup credit"
   },
   {
     "key": "{count} included credits expire on {date}",
@@ -7782,7 +7824,12 @@
     "one": "{count} more PIF"
   },
   {
-    "key": "{count} of {total}",
+    "key": "{count} of {total} items ticked",
+    "plural": false,
+    "client": true
+  },
+  {
+    "key": "{count} products at one time",
     "plural": false,
     "client": true
   },
@@ -7878,11 +7925,6 @@
     "client": false
   },
   {
-    "key": "{included} included, {purchased} purchased",
-    "plural": false,
-    "client": false
-  },
-  {
     "key": "{ingredient} added to the formula of {product}",
     "plural": false,
     "client": false
@@ -7961,7 +8003,7 @@
   {
     "key": "{present} of {total} present",
     "plural": false,
-    "client": false
+    "client": true
   },
   {
     "key": "{price} a month",
@@ -7989,7 +8031,12 @@
     "client": false
   },
   {
-    "key": "{product}, {market}",
+    "key": "{used} of {limit} free PIFs used",
+    "plural": false,
+    "client": false
+  },
+  {
+    "key": "{used} of {limit} free labels used",
     "plural": false,
     "client": false
   },
