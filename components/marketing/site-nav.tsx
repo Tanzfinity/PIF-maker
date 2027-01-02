@@ -9,8 +9,8 @@ import { useT } from '@/lib/i18n/client';
 
 // prettier-ignore
 const NAV = [ /* i18n */
-  { label: 'How it works', href: '/how-it-works' },
   { label: 'Features', href: '/features' },
+  { label: 'How it works', href: '/how-it-works' },
   { label: 'Pricing', href: '/pricing' },
   { label: 'UK PIF', href: '/uk-cosmetics-pif' },
   { label: 'EU PIF', href: '/eu-cosmetics-pif' },
@@ -19,7 +19,7 @@ const NAV = [ /* i18n */
 // prettier-ignore
 const ACCOUNT = [ /* i18n */
   { label: 'Sign in', href: '/sign-in' },
-  { label: 'Register', href: '/register' },
+  { label: 'Get started free', href: '/register' },
 ];
 
 /** Wide screens: one row of links, the current page marked. */
@@ -28,13 +28,13 @@ export function MainNav() {
   const path = usePathname();
   return (
     <nav aria-label={t('Main')} className="hidden xl:block">
-      <ul className="flex items-center gap-1">
+      <ul className="flex flex-wrap items-center justify-center gap-x-0.5">
         {NAV.map((n) => (
           <li key={n.href}>
             <Link
               href={n.href}
               aria-current={path === n.href ? 'page' : undefined}
-              className="block rounded-lg px-3 py-2 whitespace-nowrap hover:bg-plum-50 aria-[current=page]:bg-lavender-100 aria-[current=page]:font-semibold aria-[current=page]:text-plum-900"
+              className="block rounded-lg px-3 py-2 text-[0.9375rem] font-medium whitespace-nowrap text-plum-900 hover:bg-plum-50 aria-[current=page]:bg-lavender-100 aria-[current=page]:text-plum-800"
             >
               {t(n.label)}
             </Link>
@@ -72,7 +72,7 @@ export function MobileMenu() {
       </summary>
       <nav
         aria-label={t('Main (small screens)')}
-        className="absolute inset-x-0 top-full z-20 border-b border-line bg-surface px-5 pt-2 pb-5 sm:px-8"
+        className="absolute inset-x-3 top-full z-20 mt-2 rounded-xl border border-line bg-surface px-5 pt-2 pb-5 shadow-float sm:inset-x-6"
       >
         <ul className="flex flex-col">
           {[...NAV, ...ACCOUNT].map((n) => (

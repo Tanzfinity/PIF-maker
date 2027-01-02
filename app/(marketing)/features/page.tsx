@@ -26,6 +26,14 @@ const GROUPS: { title: string; features: { title: string; text: string; note?: s
         title: 'Completeness checks',
         text: 'Missing required documents are listed clearly, with separate statuses for draft, incomplete and documentation supplied.',
       },
+      {
+        title: 'Labels for Great Britain',
+        text: 'Make a product label from the same details and formula. A checklist shows what is still to do. It does not decide whether the label meets the law.',
+      },
+      {
+        title: 'Scents',
+        text: 'Each scent has its own formula, PIF and label. All scents of a product count as one product in your plan.',
+      },
     ],
   },
   {

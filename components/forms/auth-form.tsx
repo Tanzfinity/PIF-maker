@@ -11,7 +11,7 @@ type Field = { name: string; label: string; type: string; autoComplete: string }
 export function AuthHeading({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <header className="flex flex-col gap-2">
-      <h1 className="text-[1.75rem] leading-tight sm:text-[2.125rem]">{title}</h1>
+      <h1 className="text-[1.625rem] leading-tight sm:text-[1.875rem]">{title}</h1>
       {children && <p className="text-muted">{children}</p>}
     </header>
   );
@@ -69,7 +69,9 @@ export function AuthForm({
           {state.message}
         </p>
       )}
-      <Button disabled={pending}>{pending ? t('Please wait…') : submitLabel}</Button>
+      <Button disabled={pending} className="py-2.5!">
+        {pending ? t('Please wait…') : submitLabel}
+      </Button>
     </form>
   );
 }

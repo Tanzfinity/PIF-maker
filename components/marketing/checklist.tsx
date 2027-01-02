@@ -1,12 +1,15 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { CheckIcon } from '@/components/ui/icons';
+import { useRef, useState, type ReactElement } from 'react';
+import { BoxIcon, BuildingIcon, CheckIcon, FlaskIcon, ShieldIcon } from '@/components/ui/icons';
+import { ProgressBar, ProgressRing } from '@/components/ui/progress';
 import { useT } from '@/lib/i18n/client';
 import type { Translate } from '@/lib/i18n/translate';
 import { CHECKLIST, type ChecklistItem } from '@/lib/marketing/checklist';
 
 const ITEMS = CHECKLIST.flatMap((g) => g.items);
+/** In the order of CHECKLIST: the product, the business, how it is made, safety and testing. */
+const ICONS: ((p: { className?: string }) => ReactElement)[] = [BoxIcon, BuildingIcon, FlaskIcon, ShieldIcon];
 
 /** The home page tick list. Ticks live only in this component: nothing is stored or sent. */
 export function Checklist() {
@@ -24,59 +27,80 @@ export function Checklist() {
     setTicked(new Set());
     list.current?.querySelector('input')?.focus(); // the button that had the focus disappears
   };
+  const groups = CHECKLIST.map((group, i) => {
+    const Icon = ICONS[i];
+    return (
+      <div
+        key={group.title}
+        role="group"
+        aria-labelledby={`checklist-group-${i}`}
+        className="rounded-xl border border-line bg-surface px-3 py-4 shadow-card sm:px-4"
+      >
+        <h3 id={`checklist-group-${i}`} className="mb-1.5 flex items-center gap-2.5 px-1.5 text-base tracking-normal">
+          <Icon className="h-5.5 w-5.5 shrink-0 text-plum-700" />
+          {t(group.title)}
+        </h3>
+        {group.items.map((item) => (
+          <Item key={item.code} item={item} checked={ticked.has(item.code)} onChange={() => toggle(item.code)} />
+        ))}
+      </div>
+    );
+  });
 
   return (
     <section
       aria-labelledby="checklist-title"
-      className="rounded-2xl border border-line bg-surface p-5 sm:p-8 xl:px-10"
+      className="overflow-hidden rounded-2xl border border-line bg-surface shadow-float"
     >
-      <h2 id="checklist-title" className="text-xl sm:text-2xl">
-        {t('Ten items PIF Studio looks for')}
-      </h2>
-      <p className="mt-1.5 text-muted">{t('Nothing you tick here is saved or sent.')}</p>
+      <div className="border-b border-line px-5 py-5 sm:px-7">
+        <h2 id="checklist-title" className="text-xl">
+          {t('Ten items PIF Studio looks for')}
+        </h2>
+        <p className="mt-1 text-[0.9375rem] text-muted">{t('Nothing you tick here is saved or sent.')}</p>
+      </div>
 
-      <div ref={list} className="mt-5">
-        {CHECKLIST.map((group, i) => (
-          <div
-            key={group.title}
-            role="group"
-            aria-labelledby={`checklist-group-${i}`}
-            className="grid border-t border-line py-2.5 md:grid-cols-[9.5rem_minmax(0,1fr)] md:gap-x-4"
-          >
-            <h3 id={`checklist-group-${i}`} className="pt-2.5 text-[0.9375rem] tracking-normal">
-              {t(group.title)}
-            </h3>
-            <div className="@container">
-              {group.items.map((item) => (
-                <Item key={item.code} item={item} checked={ticked.has(item.code)} onChange={() => toggle(item.code)} />
-              ))}
-            </div>
+      <div className="flex flex-col gap-4 bg-canvas p-4 sm:p-6">
+        <div ref={list} className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col items-center justify-center gap-4 rounded-xl border border-line bg-surface p-5 shadow-card sm:row-span-2">
+            <ProgressRing
+              value={ticked.size}
+              max={ITEMS.length}
+              stroke={7}
+              className="h-40 w-40 sm:h-48 sm:w-48"
+              label={
+                <span className="text-[2.5rem] font-semibold tracking-tight text-plum-900 tabular-nums">
+                  {ticked.size}/{ITEMS.length}
+                </span>
+              }
+            />
+            <p className="text-center font-medium text-plum-900" aria-hidden="true">
+              {t('Required items')}
+            </p>
           </div>
-        ))}
-      </div>
+          {groups}
+        </div>
 
-      {/* Stays in view while the list is on screen. */}
-      <div
-        role="status"
-        className="sticky bottom-3 mt-3 flex min-h-24 items-center gap-x-5 gap-y-1 rounded-[1.25rem] bg-plum-700 px-5 py-4 text-white sm:gap-x-7 sm:px-7"
-      >
-        <p className="shrink-0 text-2xl font-semibold tracking-tight whitespace-nowrap sm:text-4xl">
-          {t('{count} of {total}', { count: ticked.size, total: ITEMS.length })}
-        </p>
-        <p className="leading-snug">{resultText(t, ticked)}</p>
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <p className="text-sm text-muted">{t('This is a guide to what PIF Studio looks for, not legal advice.')}</p>
-        {ticked.size > 0 && (
-          <button
-            type="button"
-            onClick={clear}
-            className="py-1.5 font-medium text-plum-700 underline decoration-plum-600/40 underline-offset-4 hover:decoration-plum-700"
-          >
-            {t('Clear all ticks')}
-          </button>
-        )}
+        <div className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface px-5 py-4 shadow-card">
+          <div role="status" className="flex flex-col gap-2.5">
+            <p className="font-semibold text-plum-900">
+              {t('{count} of {total} items ticked', { count: ticked.size, total: ITEMS.length })}
+            </p>
+            <ProgressBar value={ticked.size} max={ITEMS.length} />
+            <p className="text-[0.9375rem]">{resultText(t, ticked)}</p>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+            <p className="text-sm text-muted">{t('This is a guide to what PIF Studio looks for, not legal advice.')}</p>
+            {ticked.size > 0 && (
+              <button
+                type="button"
+                onClick={clear}
+                className="py-1 text-sm font-medium text-plum-700 underline-offset-4 hover:underline"
+              >
+                {t('Clear all ticks')}
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -85,27 +109,26 @@ export function Checklist() {
 function Item({ item, checked, onChange }: { item: ChecklistItem; checked: boolean; onChange: () => void }) {
   const t = useT();
   return (
-    <label className="grid min-h-11 cursor-pointer grid-cols-[1.5rem_minmax(0,1fr)] items-center gap-x-3 rounded-lg px-2 py-1.5 hover:bg-plum-50 @md:grid-cols-[1.5rem_minmax(0,1fr)_auto]">
-      <span className="relative row-span-2 flex h-6 w-6 @md:row-span-1">
+    <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-1.5 py-1.5 text-[0.9375rem] leading-snug hover:bg-plum-50">
+      <span className="relative flex h-5 w-5 shrink-0">
         <input
           type="checkbox"
           checked={checked}
           onChange={onChange}
           autoComplete="off"
-          className="h-6 w-6 scroll-mb-36 cursor-pointer appearance-none rounded-md border-[1.5px] border-line-strong bg-surface checked:border-sage-800 checked:bg-sage-100"
+          className="h-5 w-5 cursor-pointer appearance-none rounded-[0.3125rem] border border-line-strong bg-surface checked:border-plum-700 checked:bg-plum-700"
         />
-        {checked && <CheckIcon className="pointer-events-none absolute inset-0 m-auto h-5 w-5 text-sage-800" />}
+        {checked && (
+          <CheckIcon className="pointer-events-none absolute inset-0 m-auto h-4 w-4 stroke-[2.5] text-white" />
+        )}
       </span>
-      <span>{t(item.label)}</span>
-      <span
-        className={`text-sm @max-md:col-start-2 @md:max-w-52 @md:text-right ${
-          item.assessor
-            ? 'justify-self-start rounded-md bg-lavender-100 px-2 py-0.5 font-semibold text-plum-800'
-            : 'text-muted'
-        }`}
-      >
-        <span className="sr-only">{t('Usually from:')} </span>
-        {t(item.from)}
+      <span className="min-w-0">
+        {t(item.label)}
+        {item.assessor && (
+          <span className="mt-1 block w-fit rounded-md bg-amber-100 px-2 py-0.5 text-[0.8125rem] font-medium text-amber-900">
+            {t('From your safety assessor')}
+          </span>
+        )}
       </span>
     </label>
   );
