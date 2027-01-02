@@ -180,7 +180,7 @@ export function IngredientEditor({
   const iconButton = 'rounded-md px-1.5 py-1.5 text-muted hover:bg-plum-50 hover:text-plum-900';
 
   return (
-    <section className="@container flex flex-col gap-4" aria-label={t('Ingredients')}>
+    <section className="card @container flex flex-col gap-4" aria-label={t('Ingredients')}>
       <div className="flex flex-col gap-1">
         <h2 className="text-xl">{t('Ingredients')}</h2>
         <p className="text-muted">

@@ -79,7 +79,7 @@ export default async function SettingsPage() {
   const closure = reqs.find((r) => r.kind === 'account_closure' && r.status === 'awaiting_legal_review');
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <PageTitle
         description={t('Storage, data export and account closure for {organisation}.', {
           organisation: org.organisationName,
@@ -104,7 +104,6 @@ export default async function SettingsPage() {
           'The storage allowance is provisional and may change before launch. Generated PIFs do not count towards it.',
         )}
         split
-        className="border-t-0 pt-0!"
       >
         <p className="text-lg font-semibold text-plum-900" data-testid="storage-usage">
           {t('{used} used of {quota} included storage.', { used: mb(used), quota: mb(quota) })}
@@ -128,7 +127,7 @@ export default async function SettingsPage() {
               </div>
             </ActionForm>
             {exports.length > 0 && (
-              <ul className="border-t border-line-strong" data-testid="exports">
+              <ul className="border-t border-line" data-testid="exports">
                 {exports.map((r) => (
                   <li
                     key={r.id}

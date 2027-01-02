@@ -115,7 +115,7 @@ export default async function HistoryPage({ searchParams }: PageProps<'/dashboar
   const here = activity ? ({ view: 'activity' } as const) : { product: filters.product, kind: filters.kind };
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <PageTitle
         description={t(
           'What was changed, when and by whom. The newest changes come first, and times are UK time. This record cannot be edited.',
@@ -191,8 +191,8 @@ export default async function HistoryPage({ searchParams }: PageProps<'/dashboar
             </p>
           )}
           {byDay(history.entries, t).map(([day, entries]) => (
-            <section key={day} aria-label={day}>
-              <h2 className="border-b border-line-strong pb-2 text-xl">{day}</h2>
+            <section key={day} aria-label={day} className="card pb-1!">
+              <h2 className="border-b border-line pb-3 text-lg">{day}</h2>
               <ol>
                 {entries.map((e, i) => (
                   <Item key={i} e={e} t={t} />

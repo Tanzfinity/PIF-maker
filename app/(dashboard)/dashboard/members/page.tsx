@@ -53,7 +53,7 @@ export default async function MembersPage() {
   const names = new Map((profileRows ?? []).map((p) => [p.id as string, (p.full_name as string | null)?.trim()]));
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <PageTitle
         description={t('People who can work in {organisation}, and their roles.', {
           organisation: org.organisationName,
@@ -61,10 +61,10 @@ export default async function MembersPage() {
       >
         {t('Users')}
       </PageTitle>
-      <div className="grid items-start gap-10 xl:grid-cols-[minmax(0,1fr)_21rem]">
-        <div className="flex min-w-0 flex-col gap-10">
-          <div className="flex flex-col gap-4">
-            <ul data-testid="members" aria-label={t('Members')} className="border-t border-line-strong">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <div className="card flex flex-col gap-4 pt-2!">
+            <ul data-testid="members" aria-label={t('Members')}>
               {members.map((m) => (
                 <MemberRow
                   key={m.id}
@@ -85,7 +85,7 @@ export default async function MembersPage() {
           {/* Admins and owners only, as in RLS; the token hash is never selected (column grant, migration 2100). */}
           {isAdmin && <InvitationsSection org={org} invitations={(invitationRows ?? []) as Invitation[]} />}
         </div>
-        <Section title={t('What each role can do')} className="rounded-2xl bg-lavender-100 p-6">
+        <Section title={t('What each role can do')} className="border-lavender bg-plum-50">
           <dl className="flex flex-col gap-4">
             {(['viewer', 'editor', 'admin', 'owner'] as Role[]).map((r) => (
               <div key={r}>

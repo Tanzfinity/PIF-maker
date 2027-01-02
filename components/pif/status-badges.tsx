@@ -1,14 +1,8 @@
-import { Badge } from '@/components/ui/form';
 import { getT } from '@/lib/i18n/server';
+import { StatusTag } from './status-tag';
 import type { CpsrStatus, DocumentationStatus, LifecycleStatus } from '@/lib/regulatory/status';
 
-/* prettier-ignore */
-const LABEL = { /* i18n */
-  incomplete: 'Incomplete PIF',
-  documentation_supplied: 'All required documentation supplied',
-} as const;
-
-/** The one status tag of a PIF: its documentation state. Presence only, never a determination. */
+/** The status tag on server pages. */
 export async function StatusBadges({
   documentation_status: status,
 }: {
@@ -17,14 +11,7 @@ export async function StatusBadges({
   cpsr_status?: CpsrStatus;
 }) {
   const t = await getT();
-  return (
-    <span
-      data-testid="record-status"
-      className={status === 'incomplete' ? 'whitespace-nowrap' : 'min-[1400px]:whitespace-nowrap'}
-    >
-      <Badge tone={status === 'documentation_supplied' ? 'info' : 'warning'}>{t(LABEL[status])}</Badge>
-    </span>
-  );
+  return <StatusTag t={t} status={status} />;
 }
 
 /* prettier-ignore */

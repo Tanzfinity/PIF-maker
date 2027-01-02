@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function OrganisationPage() {
   const [{ selected, memberships }, t] = await Promise.all([selectedOrganisation(), getT()]);
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <PageTitle description={t('Everything you do in the dashboard acts for the organisation you choose here.')}>
         {t('Choose organisation')}
       </PageTitle>
@@ -26,7 +26,7 @@ export default async function OrganisationPage() {
           {t('Your account does not belong to any organisation. Ask an organisation administrator to invite you.')}
         </p>
       ) : (
-        <ul className="max-w-4xl border-t border-line-strong" data-testid="organisation-list">
+        <ul className="card max-w-4xl py-0! [&>li:last-child]:border-b-0" data-testid="organisation-list">
           {memberships.map((m) => (
             <li
               key={m.organisationId}

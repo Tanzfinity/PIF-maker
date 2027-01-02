@@ -16,11 +16,10 @@ describe('dashboard navigation', () => {
     });
   });
 
-  it('keeps three groups in the approved order', () => {
+  it('keeps two groups in the order of the approved picture', () => {
     expect(NAV_SECTIONS.map((s) => s.map((i) => i.label))).toEqual([
       ['Dashboard', 'PIFs', 'Products', 'Documents', 'Change history'],
-      ['Organisation', 'Users', 'Billing & Credits'],
-      ['Settings'],
+      ['Organisation', 'Users', 'Billing & Credits', 'Settings'],
     ]);
   });
 

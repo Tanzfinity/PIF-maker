@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { Table, Td, Th } from '@/components/ui/table';
+import type { ReactNode } from 'react';
+import { AlertIcon, CalendarIcon, CheckRingIcon, UploadIcon } from '@/components/ui/icons';
 import { intlLocale } from '@/lib/i18n/locales';
 import { getT } from '@/lib/i18n/server';
 import { MARKET_LABEL, type Market } from '@/lib/pif/next-step';
@@ -34,12 +35,11 @@ const ACTIVITY: Record<string, string> = { /* i18n */
   'member.role_changed': 'Member role changed',
 };
 
-// Same wording as the versions page (ADR 0003 charging rules).
 /* prettier-ignore */
-const CHARGE: Record<string, string> = { /* i18n */
-  credit: 'New major version (1 credit)',
-  free_minor_revision: 'Minor revision (free)',
-  free_correction: 'Correction (free)',
+const KIND: Record<string, string> = { /* i18n */
+  credit: 'New major version',
+  free_minor_revision: 'Minor revision',
+  free_correction: 'Correction',
 };
 
 export type VersionRow = {
@@ -55,49 +55,43 @@ export type VersionPif = { market: Market; products: { name: string } | null };
 export async function GenerationHistory({ versions, pifs }: { versions: VersionRow[]; pifs: Map<string, VersionPif> }) {
   const t = await getT();
   const day = new Intl.DateTimeFormat(intlLocale(t.locale), { dateStyle: 'medium', timeZone: 'Europe/London' });
-  const name = (id: string) => {
-    const p = pifs.get(id);
-    return p
-      ? t('{product}, {market}', { product: p.products?.name ?? 'PIF', market: t(MARKET_LABEL[p.market]) })
-      : 'PIF';
-  };
   return (
-    <section aria-labelledby="generation-history-title" className="flex min-w-0 flex-col gap-3">
-      <h2 id="generation-history-title" className="text-xl">
+    <section aria-labelledby="generation-history-title" className="card flex min-w-0 flex-col gap-4">
+      <h2 id="generation-history-title" className="text-lg">
         {t('Generation history')}
       </h2>
       {versions.length > 0 ? (
-        <Table data-testid="generation-history" label={t('Generation history')}>
-          <thead>
-            <tr>
-              <Th>PIF</Th>
-              <Th>{t('Version')}</Th>
-              <Th>{t('Type')}</Th>
-              <Th>{t('Generated')}</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {versions.map((v) => (
-              <tr key={v.id}>
-                <Td>
+        <ul data-testid="generation-history" className="flex flex-col gap-5">
+          {versions.map((v) => {
+            const p = pifs.get(v.pif_record_id);
+            return (
+              <li key={v.id} className="relative flex flex-col gap-2">
+                <span aria-hidden="true" className="absolute top-4 bottom-4 left-2 w-px bg-plum-100" />
+                <Row mark={<span className="h-3.5 w-3.5 rounded-full border-2 border-plum-700 bg-surface" />}>
                   <Link
                     href={`/dashboard/pifs/${v.pif_record_id}/versions`}
-                    className="font-medium text-plum-900 underline-offset-4 hover:underline"
+                    className="font-medium wrap-anywhere text-plum-900 underline-offset-4 hover:underline"
                   >
-                    {name(v.pif_record_id)}
+                    {p?.products?.name ?? 'PIF'}
+                    {p && (
+                      <>
+                        {' '}
+                        <span aria-hidden="true">•</span> {t(MARKET_LABEL[p.market])}
+                      </>
+                    )}
                   </Link>
-                </Td>
-                <Td className="whitespace-nowrap">
-                  {v.major_no}.{v.minor_no}
-                </Td>
-                <Td>{CHARGE[v.charge_type] ? t(CHARGE[v.charge_type]) : v.charge_type}</Td>
-                <Td className="whitespace-nowrap text-muted">
+                </Row>
+                <Row mark={<span className="h-2 w-2 rounded-full bg-lavender ring-4 ring-surface" />}>
+                  {t('Version {number}', { number: `${v.major_no}.${v.minor_no}` })}
+                  {KIND[v.charge_type] && ` (${t(KIND[v.charge_type])})`}
+                </Row>
+                <Row mark={<CalendarIcon className="h-4.5 w-4.5 bg-surface" />}>
                   {v.generated_at ? day.format(new Date(v.generated_at)) : t('Not generated')}
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+                </Row>
+              </li>
+            );
+          })}
+        </ul>
       ) : (
         <p data-testid="generation-history-empty" className="text-muted">
           {t('No PIF version has been generated yet.')}
@@ -107,24 +101,59 @@ export async function GenerationHistory({ versions, pifs }: { versions: VersionR
   );
 }
 
+/** One line of the timeline: its mark, then the text. */
+const Row = ({ mark, children }: { mark: ReactNode; children: ReactNode }) => (
+  <span className="relative flex gap-3 text-sm text-muted">
+    <span aria-hidden="true" className="flex h-5 w-4 shrink-0 items-center justify-center">
+      {mark}
+    </span>
+    <span className="min-w-0">{children}</span>
+  </span>
+);
+
+/** The mark of an activity repeats what its text says: done, a problem, an upload, or anything else. */
+function ActivityIcon({ action }: { action: string }) {
+  const size = 'h-4.5 w-4.5 shrink-0';
+  if (/rejected|failed/.test(action)) return <AlertIcon className={`${size} text-red-700`} />;
+  if (/promoted|generated|completed|accepted|declared/.test(action))
+    return <CheckRingIcon className={`${size} text-sage-800`} />;
+  if (/uploaded|downloaded/.test(action))
+    return <UploadIcon className={`${size} text-muted ${/down/.test(action) ? 'rotate-180' : ''}`} />;
+  return (
+    <span aria-hidden="true" className={`${size} flex items-center justify-center`}>
+      <span className="h-2 w-2 rounded-full bg-blue-600" />
+    </span>
+  );
+}
+
 export async function RecentActivity({ rows }: { rows: { id: string; action: string; created_at: string }[] }) {
   const t = await getT();
   if (!rows.length) return null;
   const time = new Intl.DateTimeFormat(intlLocale(t.locale), {
-    dateStyle: 'medium',
-    timeStyle: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
     timeZone: 'Europe/London',
   });
   return (
-    <section aria-labelledby="recent-activity-title" className="flex min-w-0 flex-col gap-3">
-      <h2 id="recent-activity-title" className="text-xl">
+    <section aria-labelledby="recent-activity-title" className="card flex min-w-0 flex-col gap-2">
+      <h2 id="recent-activity-title" className="text-lg">
         {t('Recent activity')}
       </h2>
-      <ul className="border-t border-line-strong" data-testid="recent-activity">
+      <ul className="divide-y divide-line" data-testid="recent-activity">
         {rows.map((a) => (
-          <li key={a.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b border-line py-2.5">
-            <span>{ACTIVITY[a.action] ? t(ACTIVITY[a.action]) : a.action.replace(/[._]/g, ' ')}</span>
-            <span className="text-muted">{time.format(new Date(a.created_at))}</span>
+          <li key={a.id} className="flex items-center gap-3 py-2.5 last:pb-0">
+            <ActivityIcon action={a.action} />
+            <span className="min-w-0 flex-1">
+              {ACTIVITY[a.action] ? t(ACTIVITY[a.action]) : a.action.replace(/[._]/g, ' ')}
+            </span>
+            <time
+              dateTime={a.created_at}
+              className="shrink-0 rounded-full border border-line bg-canvas px-2.5 py-0.5 text-[0.8125rem] text-muted"
+            >
+              {time.format(new Date(a.created_at))}
+            </time>
           </li>
         ))}
       </ul>

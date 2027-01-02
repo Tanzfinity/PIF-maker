@@ -78,11 +78,12 @@ export default async function ProductPage({ params }: PageProps<'/dashboard/prod
     status: string;
     ingredients: { count: number }[];
   }[];
-  const rowClass = 'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line py-3.5';
+  const rowClass =
+    'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line py-3.5 last:border-b-0';
   const linkClass = 'font-semibold wrap-anywhere text-plum-900 underline-offset-4 hover:underline';
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <PageTitle
         breadcrumbs={[{ label: t('Products'), href: '/dashboard/products' }, { label: p.name }]}
         description={[p.category, p.brand].filter(Boolean).join(', ') || undefined}
@@ -91,9 +92,9 @@ export default async function ProductPage({ params }: PageProps<'/dashboard/prod
         {p.name}
       </PageTitle>
       {!canEdit && <ReadOnlyNotice />}
-      <div className="grid gap-x-14 gap-y-12 xl:grid-cols-2">
-        <section aria-labelledby="details-title" className="flex min-w-0 flex-col gap-4">
-          <h2 id="details-title" className="text-xl">
+      <div className="grid items-start gap-6 xl:grid-cols-2">
+        <section aria-labelledby="details-title" className="card flex min-w-0 flex-col gap-4">
+          <h2 id="details-title" className="text-lg">
             {t('Product details')}
           </h2>
           <ActionForm action={updateProduct} className="grid gap-x-5 gap-y-4 sm:grid-cols-2" testId="product-form">
@@ -151,9 +152,9 @@ export default async function ProductPage({ params }: PageProps<'/dashboard/prod
           )}
         </section>
 
-        <div className="flex min-w-0 flex-col gap-12">
-          <section id="scents" aria-labelledby="scents-title" className="flex scroll-mt-6 flex-col gap-3">
-            <h2 id="scents-title" className="text-xl">
+        <div className="flex min-w-0 flex-col gap-6">
+          <section id="scents" aria-labelledby="scents-title" className="card flex scroll-mt-6 flex-col gap-3">
+            <h2 id="scents-title" className="text-lg">
               {t('Scents')}
             </h2>
             {p.scent_of ? (
@@ -196,7 +197,7 @@ export default async function ProductPage({ params }: PageProps<'/dashboard/prod
                   </p>
                 )}
                 {!!family.data?.length && (
-                  <ul className="border-t border-line-strong" data-testid="product-scents">
+                  <ul className="border-t border-line" data-testid="product-scents">
                     {family.data.map((s) => (
                       <li key={s.id} className={rowClass}>
                         <Link href={`/dashboard/products/${s.id}`} className={linkClass}>
@@ -222,13 +223,13 @@ export default async function ProductPage({ params }: PageProps<'/dashboard/prod
             )}
           </section>
 
-          <section id="pifs" aria-labelledby="pifs-title" className="flex scroll-mt-6 flex-col gap-3">
-            <h2 id="pifs-title" className="text-xl">
+          <section id="pifs" aria-labelledby="pifs-title" className="card flex scroll-mt-6 flex-col gap-3">
+            <h2 id="pifs-title" className="text-lg">
               PIFs
             </h2>
             {(records ?? []).length === 0 && <p className="text-muted">{t('No PIF has been started yet.')}</p>}
             {(records ?? []).length > 0 && (
-              <ul className="border-t border-line-strong" data-testid="product-pifs">
+              <ul className="border-t border-line" data-testid="product-pifs">
                 {(records ?? []).map((r) => (
                   <li key={r.id} className={rowClass}>
                     <Link href={`/dashboard/pifs/${r.id}/1`} className={linkClass}>
@@ -259,13 +260,17 @@ export default async function ProductPage({ params }: PageProps<'/dashboard/prod
             )}
           </section>
 
-          <section id="formulations" aria-labelledby="formulations-title" className="flex scroll-mt-6 flex-col gap-3">
-            <h2 id="formulations-title" className="text-xl">
+          <section
+            id="formulations"
+            aria-labelledby="formulations-title"
+            className="card flex scroll-mt-6 flex-col gap-3"
+          >
+            <h2 id="formulations-title" className="text-lg">
               {t('Formulations')}
             </h2>
             {fl.length === 0 && <p className="text-muted">{t('No formulation yet.')}</p>}
             {fl.length > 0 && (
-              <ul className="border-t border-line-strong" data-testid="formulations">
+              <ul className="border-t border-line" data-testid="formulations">
                 {fl.map((f) => (
                   <li key={f.id} className={rowClass}>
                     <span className="flex min-w-0 flex-col">
@@ -309,8 +314,8 @@ export default async function ProductPage({ params }: PageProps<'/dashboard/prod
             )}
           </section>
 
-          <section id="labels" aria-labelledby="labels-title" className="flex scroll-mt-6 flex-col gap-3">
-            <h2 id="labels-title" className="text-xl">
+          <section id="labels" aria-labelledby="labels-title" className="card flex scroll-mt-6 flex-col gap-3">
+            <h2 id="labels-title" className="text-lg">
               {t('Labels')}
             </h2>
             {labelsError && (
@@ -324,7 +329,7 @@ export default async function ProductPage({ params }: PageProps<'/dashboard/prod
               </p>
             )}
             {!!labels?.length && (
-              <ul className="border-t border-line-strong" data-testid="product-labels">
+              <ul className="border-t border-line" data-testid="product-labels">
                 {labels.map((l) => (
                   <li key={l.id} className={rowClass}>
                     <Link href={`/dashboard/products/${p.id}/labels/${l.id}`} className={linkClass}>

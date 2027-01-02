@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ButtonLink } from '@/components/ui/button-link';
-import { ItemTicks } from '@/components/ui/progress';
+import { ArrowRightIcon, ClockIcon } from '@/components/ui/icons';
+import { ItemTicks, ProgressRing } from '@/components/ui/progress';
 import { getT } from '@/lib/i18n/server';
 import { MARKET_LABEL, type DashboardPif, type NextStep } from '@/lib/pif/next-step';
 import { NEXT_ITEM_TEXT, OTHER_ITEM_TEXT } from './next-step-text';
@@ -73,8 +74,9 @@ export async function NextStepPanel({ step, canEdit }: { step: NextStep; canEdit
 }
 
 const PanelLink = ({ href, children }: { href: string; children: ReactNode }) => (
-  <ButtonLink href={href} variant="secondary" className="focus-visible:outline-white">
+  <ButtonLink href={href} variant="secondary" className="border-white! px-4.5">
     {children}
+    <ArrowRightIcon className="h-4.5 w-4.5" />
   </ButtonLink>
 );
 
@@ -96,34 +98,50 @@ async function Panel({
     <section
       aria-labelledby="next-step-title"
       data-testid="next-step"
-      className="grid items-center gap-8 rounded-[1.25rem] bg-plum-700 p-6 text-white sm:p-9 xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] xl:gap-12"
+      className="on-dark night-glow grid items-center gap-7 rounded-xl p-5 text-white shadow-card sm:p-7 xl:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] xl:gap-8"
     >
-      <div className={`flex flex-col items-start gap-2 ${check ? '' : 'xl:col-span-2'}`}>
+      <div className={`flex flex-col items-start gap-2.5 ${check ? '' : 'xl:col-span-2'}`}>
+        <p className="flex items-center gap-2 font-medium">
+          <ClockIcon className="h-5 w-5 shrink-0 text-honey" />
+          {t('Next step')}
+        </p>
         {pif && (
-          <p className="text-lavender-100">
-            {t('{product}, {market}', { product: pif.productName, market: t(MARKET_LABEL[pif.market]) })}
+          <p className="mt-1 rounded-[0.875rem] border border-white/20 bg-white/10 px-3 py-0.5 text-[0.8125rem] wrap-anywhere">
+            {pif.productName} <span aria-hidden="true">•</span> {t(MARKET_LABEL[pif.market])}
           </p>
         )}
-        <h2 id="next-step-title" className="text-[1.625rem] leading-tight text-white sm:text-[1.875rem]">
+        <h2 id="next-step-title" className="text-[1.5rem] leading-tight text-white sm:text-[1.75rem]">
           {title}
         </h2>
-        <p className="max-w-[60ch] text-lavender-100">{body}</p>
-        {action && <div className="mt-4">{action}</div>}
+        <p className="max-w-[60ch] text-night-text">{body}</p>
+        {action && <div className="mt-3">{action}</div>}
       </div>
       {check && (
-        <div className="flex flex-col gap-3">
-          <p className="font-semibold">
-            {t.n(
-              check.items.length,
-              '{present} of {count} required item present',
-              '{present} of {count} required items present',
-              { present: check.present },
+        <div className="flex flex-col gap-5 max-xl:border-t max-xl:border-white/15 max-xl:pt-6 sm:flex-row sm:items-center sm:gap-6 xl:border-l xl:border-white/15 xl:py-6 xl:pl-8">
+          <ProgressRing
+            value={check.present}
+            max={check.items.length}
+            tone="dark"
+            label={
+              <span className="text-xl font-semibold tabular-nums">
+                {check.present}/{check.items.length}
+              </span>
+            }
+          />
+          <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+            <p className="font-medium">
+              {t.n(
+                check.items.length,
+                '{present} of {count} required item present',
+                '{present} of {count} required items present',
+                { present: check.present },
+              )}
+            </p>
+            <ItemTicks items={check.items.map((i) => i.present)} />
+            {cpsrMissing && (
+              <p className="text-sm text-night-text">{t('The professional CPSR comes from your safety assessor.')}</p>
             )}
-          </p>
-          <ItemTicks items={check.items.map((i) => i.present)} />
-          {cpsrMissing && (
-            <p className="text-lavender-100">{t('The professional CPSR comes from your safety assessor.')}</p>
-          )}
+          </div>
         </div>
       )}
     </section>

@@ -53,7 +53,7 @@ export async function InvitationsSection({ org, invitations }: { org: Membership
           {t('No open invitations.')}
         </p>
       ) : (
-        <ul data-testid="invitations" className="border-t border-line-strong">
+        <ul data-testid="invitations" className="border-t border-line">
           {waiting.map((i) => (
             <li
               key={i.id}

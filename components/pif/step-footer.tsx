@@ -14,7 +14,7 @@ export function StepFooter({
   return (
     <div
       className={`mt-4 flex flex-col gap-4 border-t border-line pt-6 pb-2 sm:flex-row sm:items-center ${
-        problem ? 'sticky bottom-0 z-10 bg-canvas' : ''
+        problem ? 'sticky bottom-0 z-10 bg-surface' : ''
       }`}
     >
       <div className="min-w-0 sm:order-2 sm:flex-1 sm:text-right">{children}</div>

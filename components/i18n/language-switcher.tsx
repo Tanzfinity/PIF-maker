@@ -3,16 +3,23 @@
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from 'react';
 import { saveLanguage } from '@/app/_actions/language';
 import { buttonClass, controlClass } from '@/components/ui/form';
+import { ChevronDownIcon, GlobeIcon } from '@/components/ui/icons';
 import { useLanguageChoice, useT, type LanguageChoice } from '@/lib/i18n/client';
 import type { Locale } from '@/lib/i18n/locales';
+
+const LOOK = {
+  header: 'rounded-lg px-2.5 py-2 text-sm text-plum-900 hover:bg-plum-50',
+  sidebar: 'w-full rounded-lg px-2.5 py-2 text-sm text-night-text hover:bg-night-raised hover:text-white',
+  footer: 'rounded-lg border border-white/25 bg-white/10 px-3 py-2 text-sm text-white hover:bg-white/15',
+};
 
 /**
  * Country and interface language. The panel is a native popover and the form a server action, so it
  * also works without JavaScript (the languages are then not reordered for a new country). With
- * JavaScript the form is only in the page while the panel is open. `compact` shows a smaller button
- * for headers. Do not place it inside another form.
+ * JavaScript the form is only in the page while the panel is open. `look` fits the button to its place:
+ * a light header, the dark sidebar or the dark footer. Do not place it inside another form.
  */
-export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
+export function LanguageSwitcher({ look = 'header' }: { look?: keyof typeof LOOK }) {
   const t = useT();
   const choice = useLanguageChoice();
   const id = useId();
@@ -28,17 +35,11 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
   const form = <LanguageForm id={id} choice={choice} onSaved={() => panel.current?.hidePopover()} />;
   return (
     <>
-      <button
-        type="button"
-        popoverTarget={id}
-        className={
-          compact
-            ? 'rounded-md px-2 py-1.5 text-sm text-plum-800 underline-offset-2 hover:bg-plum-50 hover:underline'
-            : buttonClass('secondary')
-        }
-      >
+      <button type="button" popoverTarget={id} className={`inline-flex items-center gap-2.5 text-left ${LOOK[look]}`}>
+        <GlobeIcon className="h-4.5 w-4.5 shrink-0 opacity-75" />
         <span className="sr-only">{t('Language:')} </span>
         <span lang={t.locale}>{choice.languages.find((l) => l.code === t.locale)?.name}</span>
+        <ChevronDownIcon className={`h-4 w-4 shrink-0 opacity-75 ${look === 'sidebar' ? 'ml-auto' : ''}`} />
       </button>
       <div
         ref={panel}

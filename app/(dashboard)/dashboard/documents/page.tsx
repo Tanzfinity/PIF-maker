@@ -3,7 +3,7 @@ import { ActionForm } from '@/components/forms/action-form';
 import { formatDate } from '@/components/dashboard/format';
 import { Badge, Button, Field, Input, PageTitle, Select, type BadgeTone } from '@/components/ui/form';
 import { ButtonLink } from '@/components/ui/button-link';
-import { Table, Td, Th } from '@/components/ui/table';
+import { DataTableCard, Table, Td, Th } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
 import { serverEnv } from '@/lib/config';
 import { readAll } from '@/lib/database/read-all';
@@ -113,7 +113,7 @@ export default async function DocumentsPage({ searchParams }: PageProps<'/dashbo
   const pages = list ? Math.max(1, Math.ceil(list.total / PAGE_SIZE)) : 1;
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <PageTitle
         description={t(
           'Every file this organisation holds, across all PIFs. Files are added and managed inside each PIF.',
@@ -173,15 +173,15 @@ export default async function DocumentsPage({ searchParams }: PageProps<'/dashbo
           {t('We could not load the documents. This does not mean that any are missing. Please try again.')}
         </p>
       ) : list.total === 0 ? (
-        <div className="flex max-w-[70ch] flex-col items-start gap-3" data-testid="no-documents">
+        <div className="card flex max-w-3xl flex-col items-start gap-3" data-testid="no-documents">
           {filtered ? (
             <>
-              <h2 className="text-xl">{t('No documents match these filters')}</h2>
+              <h2 className="text-lg">{t('No documents match these filters')}</h2>
               <TextLink href="/dashboard/documents">{t('Show all documents')}</TextLink>
             </>
           ) : (
             <>
-              <h2 className="text-xl">{t('No documents yet')}</h2>
+              <h2 className="text-lg">{t('No documents yet')}</h2>
               <p>
                 {t(
                   'You add documents inside a PIF, in the steps Formulation, Manufacturing, Safety documentation, and Claims and declarations.',
@@ -201,8 +201,8 @@ export default async function DocumentsPage({ searchParams }: PageProps<'/dashbo
           <p className="text-muted" data-testid="document-count">
             {t.n(list.total, '{count} document', '{count} documents')}
           </p>
-          <div className="hidden xl:block">
-            <Table flush label={t('Documents')} className="[&_td:first-child]:pl-0! [&_th:first-child]:pl-0!">
+          <DataTableCard className="hidden xl:block">
+            <Table flush label={t('Documents')}>
               <thead>
                 <tr>
                   <Th>{t('File name')}</Th>
@@ -229,15 +229,15 @@ export default async function DocumentsPage({ searchParams }: PageProps<'/dashbo
                     </Td>
                     <Td className="whitespace-nowrap text-muted">{formatDate(t.locale, d.uploaded_at)}</Td>
                     <Td className="whitespace-nowrap text-muted">{fileSize(d.size_bytes, t)}</Td>
-                    <Td className="w-px pr-0">
+                    <Td className="w-px pr-5! sm:pr-6!">
                       <Download d={d} t={t} />
                     </Td>
                   </tr>
                 ))}
               </tbody>
             </Table>
-          </div>
-          <ul className="flex flex-col border-t border-line-strong xl:hidden" aria-label={t('Documents')}>
+          </DataTableCard>
+          <ul className="card flex flex-col py-0! [&>li:last-child]:border-b-0 xl:hidden" aria-label={t('Documents')}>
             {list.rows.map((d) => (
               <li
                 key={d.id}

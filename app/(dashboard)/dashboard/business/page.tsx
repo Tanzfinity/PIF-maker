@@ -37,7 +37,7 @@ export default async function BusinessPage() {
   ]);
   const list = (rps ?? []) as Rp[];
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <PageTitle description={t('Your business details and the Responsible Persons named in your PIFs.')}>
         {t('Organisation')}
       </PageTitle>
@@ -51,7 +51,6 @@ export default async function BusinessPage() {
             : t('The business name is printed on your PIFs. Only owners and admins can change these details.')
         }
         split
-        className="border-t-0 pt-0!"
       >
         <ActionForm
           action={updateOrganisation}

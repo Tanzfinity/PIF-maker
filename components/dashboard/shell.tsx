@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useT } from '@/lib/i18n/client';
 import { DashboardNav } from './nav';
+import { ProductSearch } from './product-search';
 import { CloseIcon, MenuIcon } from '@/components/ui/icons';
 import { Emblem, Logo } from '@/components/ui/logo';
 
@@ -11,15 +12,23 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]):not([type="hidden"]), summary, [tabindex]:not([tabindex="-1"])';
 
 /**
- * Responsive dashboard frame: from the lg breakpoint the 232 px white sidebar is always visible and
- * there is no top bar. Below it, a slim header opens the same sidebar as a modal drawer: focus moves
+ * Responsive dashboard frame: from the lg breakpoint the 248 px dark sidebar is always visible; the white
+ * bar at the top belongs to each page (PageTitle). Below it, a slim header opens the same sidebar as a modal drawer: focus moves
  * into it, Tab is kept inside, Escape or the close button closes it and focus returns to the menu button.
  *
  * There is one sidebar in the DOM at any time, and the closed drawer is hidden with `visibility`, not
- * removed: the account block stays mounted (it tells autosave who is signed in), and its "unsaved
+ * removed: the account blocks stay mounted (it tells autosave who is signed in), and its "unsaved
  * changes" question can still open after the drawer was closed.
  */
-export function DashboardShell({ account, children }: { account: ReactNode; children: ReactNode }) {
+export function DashboardShell({
+  organisation,
+  account,
+  children,
+}: {
+  organisation: ReactNode;
+  account: ReactNode;
+  children: ReactNode;
+}) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -69,9 +78,7 @@ export function DashboardShell({ account, children }: { account: ReactNode; chil
 
   return (
     <div className="flex min-h-full flex-1">
-      {open && (
-        <div aria-hidden="true" className="fixed inset-0 z-30 bg-plum-900/50 lg:hidden" onClick={() => close()} />
-      )}
+      {open && <div aria-hidden="true" className="fixed inset-0 z-30 bg-night/60 lg:hidden" onClick={() => close()} />}
       <aside
         id="dashboard-sidebar"
         ref={drawer}
@@ -80,27 +87,29 @@ export function DashboardShell({ account, children }: { account: ReactNode; chil
         {...(open ? { role: 'dialog', 'aria-modal': true, 'aria-label': t('Navigation') } : {})}
         className={`${
           open ? 'shadow-xl' : 'invisible'
-        } fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] shrink-0 flex-col gap-6 overflow-y-auto border-r border-line bg-surface px-3.5 py-6 lg:visible lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-58 lg:shadow-none [&_dialog]:visible`}
+        } on-dark fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] shrink-0 flex-col gap-4 overflow-y-auto bg-night px-3.5 pt-5 pb-4 lg:visible lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-62 lg:shadow-none [&_dialog]:visible`}
       >
-        <div className="flex items-center justify-between px-2">
+        <div className="flex items-center justify-between px-1.5">
           <Link href="/dashboard" className="rounded-sm">
-            <Logo variant="compact" className="h-10 w-auto" priority />
+            <Logo tone="reverse" variant="compact" className="h-10 w-auto" priority />
           </Link>
           {open && (
             <button
               type="button"
               onClick={() => close()}
-              className="rounded-md p-1.5 text-muted hover:bg-lavender-100 hover:text-plum-900 lg:hidden"
+              className="rounded-md p-1.5 text-night-text hover:bg-night-raised hover:text-white lg:hidden"
               aria-label={t('Close navigation')}
             >
               <CloseIcon />
             </button>
           )}
         </div>
+        {organisation}
+        <ProductSearch />
         <DashboardNav />
-        <div className="mt-auto border-t border-line px-3 pt-4">{account}</div>
+        <div className="-mx-3.5 mt-auto border-t border-night-line px-3.5 pt-3">{account}</div>
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
         <header className="flex items-center gap-3 border-b border-line bg-surface px-4 py-2 sm:px-6 lg:hidden">
           <button
             ref={menuButton}
@@ -120,7 +129,7 @@ export function DashboardShell({ account, children }: { account: ReactNode; chil
         <main
           id="main-content"
           tabIndex={-1}
-          className="w-full max-w-[1720px] flex-1 px-4 pt-6 pb-12 outline-none sm:px-6 lg:px-11 lg:pt-8"
+          className="w-full max-w-[1720px] flex-1 px-4 pb-12 outline-none sm:px-6 lg:px-8"
         >
           {children}
         </main>

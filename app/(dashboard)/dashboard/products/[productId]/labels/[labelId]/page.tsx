@@ -42,8 +42,8 @@ const PROBLEM: Record<string, string> = {
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <fieldset className="flex min-w-0 flex-col gap-4 border-t border-line-strong pt-5">
-      <legend className="float-left mb-4 w-full text-lg font-semibold text-plum-900">{title}</legend>
+    <fieldset className="card flex min-w-0 flex-col gap-4">
+      <legend className="float-left w-full text-lg font-semibold text-plum-900">{title}</legend>
       {children}
     </fieldset>
   );
@@ -108,7 +108,7 @@ export default async function LabelPage({
   const people = label.people.filter((p) => !p.archived_at || p.id === row.responsible_person_id);
 
   return (
-    <div className={`flex flex-col gap-8 ${labelFont.variable}`}>
+    <div className={`flex flex-col gap-6 ${labelFont.variable}`}>
       <PageTitle
         breadcrumbs={[
           { label: t('Products'), href: '/dashboard/products' },
@@ -125,8 +125,8 @@ export default async function LabelPage({
           {t(PROBLEM[problem])}
         </p>
       )}
-      <div className="grid gap-x-14 gap-y-12 xl:grid-cols-2">
-        <ActionForm action={saveLabel} className="flex min-w-0 flex-col gap-8" testId="label-form">
+      <div className="grid items-start gap-6 xl:grid-cols-2">
+        <ActionForm action={saveLabel} className="flex min-w-0 flex-col gap-6" testId="label-form">
           <input type="hidden" name="id" value={row.id} />
           <input type="hidden" name="product_id" value={productId} />
           <input type="hidden" name="revision" value={row.revision} />
@@ -350,9 +350,9 @@ export default async function LabelPage({
           )}
         </ActionForm>
 
-        <div className="flex min-w-0 flex-col gap-10">
-          <section aria-labelledby="preview-title" className="flex flex-col gap-4">
-            <h2 id="preview-title" className="text-xl">
+        <div className="flex min-w-0 flex-col gap-6">
+          <section aria-labelledby="preview-title" className="card flex min-w-0 flex-col gap-4">
+            <h2 id="preview-title" className="text-lg">
               {t('Preview')}
             </h2>
             <LabelPreview
@@ -376,8 +376,8 @@ export default async function LabelPage({
             </p>
           </section>
 
-          <section aria-labelledby="checks-title" className="flex flex-col gap-4" data-testid="label-checks">
-            <h2 id="checks-title" className="text-xl">
+          <section aria-labelledby="checks-title" className="card flex flex-col gap-4" data-testid="label-checks">
+            <h2 id="checks-title" className="text-lg">
               {t('Label checklist')}
             </h2>
             <p>
@@ -385,9 +385,9 @@ export default async function LabelPage({
                 ? t.n(open, '{count} item still to do', '{count} items still to do')
                 : t('Nothing is missing from this checklist.')}
             </p>
-            <ul className="border-t border-line-strong">
+            <ul className="border-t border-line">
               {checks.map((c) => (
-                <li key={c.key} className="flex flex-col gap-1 border-b border-line py-3">
+                <li key={c.key} className="flex flex-col gap-1 border-b border-line py-3 last:border-b-0">
                   <span className="flex flex-wrap items-baseline justify-between gap-x-4">
                     <span className="font-semibold">{t(CHECK_TEXT[c.key])}</span>
                     <span className={c.done ? 'text-sm text-sage-800' : 'text-sm font-semibold text-amber-900'}>
@@ -409,8 +409,8 @@ export default async function LabelPage({
             </p>
           </section>
 
-          <section aria-labelledby="finish-title" className="flex flex-col gap-3" data-testid="label-finish">
-            <h2 id="finish-title" className="text-xl">
+          <section aria-labelledby="finish-title" className="card flex flex-col gap-3" data-testid="label-finish">
+            <h2 id="finish-title" className="text-lg">
               {t('Finish the label')}
             </h2>
             {state === 'finished' ? (
@@ -447,7 +447,7 @@ export default async function LabelPage({
           </section>
 
           {canEdit && (
-            <ActionForm action={deleteLabel} className="flex flex-col items-start gap-3 border-t border-line pt-5">
+            <ActionForm action={deleteLabel} className="card flex flex-col items-start gap-3">
               <input type="hidden" name="id" value={row.id} />
               <input type="hidden" name="product_id" value={productId} />
               <label className="flex items-start gap-3 text-[0.9375rem]">

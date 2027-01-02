@@ -5,7 +5,7 @@ import { ActionForm } from '@/components/forms/action-form';
 import { ButtonLink } from '@/components/ui/button-link';
 import { Badge, Button, Field, Input, PageTitle, ReadOnlyNotice } from '@/components/ui/form';
 import { PlusIcon } from '@/components/ui/icons';
-import { Table, Td, Th } from '@/components/ui/table';
+import { DataTableCard, Table, Td, Th } from '@/components/ui/table';
 import { userClient } from '@/lib/database/server';
 import { getT } from '@/lib/i18n/server';
 import { currentOrg } from '@/lib/pif/context';
@@ -79,7 +79,7 @@ export default async function ProductsPage({ searchParams }: PageProps<'/dashboa
   );
 
   return (
-    <div className="flex flex-col gap-7">
+    <div className="flex flex-col gap-6">
       <PageTitle
         description={t('Your cosmetic products, with their formulations and PIFs.')}
         actions={
@@ -97,11 +97,8 @@ export default async function ProductsPage({ searchParams }: PageProps<'/dashboa
       {!canEdit && <ReadOnlyNotice />}
       <PlacesNote organisationId={org.organisationId} userId={user.id} />
       {adding && (
-        <section
-          aria-labelledby="add-product-title"
-          className="flex flex-col gap-4 rounded-2xl bg-lavender-100 p-5 sm:p-6"
-        >
-          <h2 id="add-product-title" className="text-xl">
+        <section aria-labelledby="add-product-title" className="card flex flex-col gap-4 border-lavender bg-plum-50">
+          <h2 id="add-product-title" className="text-lg">
             {t('Add a product')}
           </h2>
           <ActionForm
@@ -148,15 +145,15 @@ export default async function ProductsPage({ searchParams }: PageProps<'/dashboa
         <p className="text-muted">{q ? t('No product matches your search.') : t('No products yet.')}</p>
       ) : (
         <>
-          <div className="hidden md:block">
-            <Table data-testid="products-table" label={t('Products')}>
+          <DataTableCard className="hidden md:block">
+            <Table flush data-testid="products-table" label={t('Products')}>
               <thead>
                 <tr>
                   <Th>{t('Product')}</Th>
                   <Th>{t('Brand')}</Th>
                   <Th>{t('Category')}</Th>
                   <Th className="text-right">{t('Formulations')}</Th>
-                  <Th className="pr-0! text-right">PIFs</Th>
+                  <Th className="pr-5! text-right sm:pr-6!">PIFs</Th>
                 </tr>
               </thead>
               <tbody>
@@ -166,13 +163,13 @@ export default async function ProductsPage({ searchParams }: PageProps<'/dashboa
                     <Td>{p.brand}</Td>
                     <Td>{p.category}</Td>
                     <Td className="text-right tabular-nums">{p.product_formulations[0]?.count ?? 0}</Td>
-                    <Td className="pr-0! text-right tabular-nums">{p.pif_records[0]?.count ?? 0}</Td>
+                    <Td className="pr-5! text-right tabular-nums sm:pr-6!">{p.pif_records[0]?.count ?? 0}</Td>
                   </tr>
                 ))}
               </tbody>
             </Table>
-          </div>
-          <ul className="border-t border-line-strong md:hidden" aria-label={t('Products')}>
+          </DataTableCard>
+          <ul className="card py-0! [&>li:last-child]:border-b-0 md:hidden" aria-label={t('Products')}>
             {products.map((p) => (
               <li key={p.id} className="flex flex-col gap-1 border-b border-line py-4">
                 {name(p)}
