@@ -501,12 +501,12 @@
     "client": false
   },
   {
-    "key": "Also buys credits, manages billing, the business profile and members.",
+    "key": "Also edits products and the PIF wizard, adds documents and generates PIFs.",
     "plural": false,
     "client": true
   },
   {
-    "key": "Also edits products and the PIF wizard, adds documents and generates PIFs.",
+    "key": "Also manages the plan, billing, the business profile and members.",
     "plural": false,
     "client": true
   },

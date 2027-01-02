@@ -13,6 +13,6 @@ export const ROLE_HELP: Record<Role, string> = {
   /* i18n */
   viewer: 'Reads products, PIFs, documents, balances and history.',
   editor: 'Also edits products and the PIF wizard, adds documents and generates PIFs.',
-  admin: 'Also buys credits, manages billing, the business profile and members.',
+  admin: 'Also manages the plan, billing, the business profile and members.',
   owner: 'Also requests account closure and manages owners.',
 };
