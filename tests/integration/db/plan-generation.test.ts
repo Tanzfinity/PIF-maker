@@ -21,7 +21,6 @@ import {
   runGeneration,
   setClock,
   setGenerationEnabled,
-  sql,
   subscribe,
   svc,
   type ChangeItem,
