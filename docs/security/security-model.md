@@ -243,7 +243,7 @@ before launch.
 | AI provider | **None. No customer data** | — | Not a sub-processor: customer documents and formulation information are never sent (ADR 0003, Amendment 1 to §3). |
 | Resend | Recipient email, email content | Choose an EU sending region if offered | US company. DPA, SCCs. Keep email content minimal (no document data). |
 | Sentry | Error events | Choose the **EU data region** | PII scrubbing; no document contents |
-| Malware scanning provider | Uploaded files | EU region required as a selection criterion | To be chosen (open decision) |
+| Malware scanning (D4) | Uploaded files | ClamAV in Vercel Sandbox, **`fra1` (Frankfurt)**; a temporary machine per file, no network | Same company as Vercel above; no separate provider. **Preview with invented files only**; production use needs the owner's approval |
 | CAPTCHA provider | IP, browser signals | Provider-dependent | Consent and cookie analysis |
 | GitHub | Source code only | US | No customer data permitted in the repo or issues |
 
@@ -360,11 +360,19 @@ The table in §3 is the target design. This section records what exists after Mi
   limit), configurable quota with a per-organisation advisory lock, 60 uploads/hour per
   organisation (`consume_rate_limit`).
 - **Scanning (D4):** a `document_scan` job checks size, detects the type from magic bytes, requires
-  it to match the declared type, scans with ClamAV (development and CI only), records PDF signature
+  it to match the declared type, scans with ClamAV, records PDF signature
   presence (**detection only**: a signed file gets `signature_integrity = 'unknown'`, never
   `intact`), copies to `documents/{org}/{id}/{sha256}`, re-reads and re-hashes, and only then marks
-  the document `available`. Without a scanner (`MALWARE_SCANNER=none`, the only value allowed on
-  Vercel), files stay quarantined and are never marked clean. Rejected files stay in the private
+  the document `available`. Without a scanner (`MALWARE_SCANNER=none`) files stay quarantined and
+  are never marked clean. `clamav` (a local clamd) is for development and CI only. `vercel_sandbox`
+  is accepted on the Vercel preview only (`lib/storage/sandbox-scanner.ts`):
+  - **Image:** a machine that can reach only the Ubuntu package servers and the ClamAV database
+    installs ClamAV and current signatures, and is saved. It never holds an uploaded file. It is
+    rebuilt when older than 24 hours; if that fails, one up to 7 days old is still used, then none.
+  - **Scan:** each file gets a new machine from that image, with no network; it is never saved and is
+    deleted afterwards. The EICAR test virus is scanned with every file, and a result counts only
+    when ClamAV finds it. An error, a timeout, or a file that cannot be read in full (encrypted, or
+    over ClamAV's limits) leaves the upload in quarantine; an unreadable file is not retried daily. Rejected files stay in the private
   quarantine bucket and are never served.
 - **Originals immutable:** ESLint bans `upsert: true` and any `.storage` access outside
   `lib/storage`. The D20 trigger blocks overwrite, move and referenced delete, even with the
@@ -395,7 +403,7 @@ The table in §3 is the target design. This section records what exists after Mi
 - An enforced nonce Content Security Policy. The nonce policy is report-only (§7); the enforced
   CSP sets `frame-ancestors`, `base-uri`, `form-action` and `object-src` only.
 - A PDF page cap. (The periodic integrity sweep exists since Milestone 6 Stage 2, §11.)
-- A hosted malware scanner (D4), an active CAPTCHA provider (D12; the hook exists, switched off),
+- A malware scanner approved for production and real documents (D4, D87), an active CAPTCHA provider (D12; the hook exists, switched off),
   the admin console (admin MFA is enforced in `requirePlatformAdmin`), Sentry.
 - Verification against hosted Supabase (D16, D20).
 

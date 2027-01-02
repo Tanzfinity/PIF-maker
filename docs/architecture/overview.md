@@ -8,7 +8,7 @@ Stage 4. Items marked *planned* do not exist yet. The job queue's operating proc
 
 One Next.js 16 application on **Vercel (commercial/Pro plan)** and one **Supabase project in
 Frankfurt (`eu-central-1`)**: Postgres, Auth and Storage. The staging project is in London (§4). The external services are Stripe,
-Resend, Sentry and a malware-scanning provider (to be chosen). No AI provider is connected (§6). *Planned:* Resend and Sentry
+Resend and Sentry. Malware scanning runs ClamAV in Vercel Sandbox (preview only, D4). No AI provider is connected (§6). *Planned:* Resend and Sentry
 are not integrated yet (e-mail goes only to a local test mailbox; errors go to the function log;
 paid alerting is open, D47). Long-running work runs
 through a **Postgres job queue** (§4), so there is no separate queue vendor.

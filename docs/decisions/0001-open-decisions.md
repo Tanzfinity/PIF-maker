@@ -80,7 +80,7 @@ This is a status review only (`docs/reviews/milestone-6-assessment.md`). **No de
 
 | # | Topic | Category | Status | Blocks |
 |---|---|---|---|---|
-| D4 | Hosted malware-scanning provider | Tech, Com, Priv, Owner | Open. ClamAV in dev and CI only; hosted uploads stay quarantined | Launch |
+| D4 | Hosted malware-scanning provider | Tech, Com, Priv, Owner | Open for production. The owner approved building and testing ClamAV in Vercel Sandbox (Frankfurt) on the preview with invented files (2 Jan 2027, "Yes go ahead"; `docs/security/security-model.md` §9). Production and real documents need a separate approval, after D87 | Launch |
 | D9 | PDF worker location | Tech, Owner | Open; decided by D36 | D37 |
 | D10 | Storage for dormant free accounts | Com, Priv, Legal, Owner | Open | Launch |
 | D12 | CAPTCHA provider | Tech, Priv, Owner | Open. Needed for SEC-M2 | Public sign-up |
