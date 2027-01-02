@@ -148,7 +148,7 @@ function ChargeBlocked({ t, code }: { t: Translate; code: keyof typeof CREDIT_ER
         <>
           {' '}
           <Link className="underline" href="/dashboard/credits">
-            {t('Billing & Credits')}
+            {t('Plan and billing')}
           </Link>
         </>
       )}

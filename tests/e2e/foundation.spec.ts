@@ -18,12 +18,15 @@ test('register, see an empty free account, sign out and sign back in', async ({ 
 
   await expect(page.getByTestId('organisation-name')).toHaveText('E2E Botanicals');
   await expect(page.getByTestId('plan')).toHaveText('Free account');
-  await expect(page.getByTestId('credits-note')).toContainText('0 credits');
+  // The dashboard shows the plan and its use, and no credits.
+  await expect(page.getByTestId('places-note')).toContainText('0 of 5 free PIFs used');
+  await expect(page.getByTestId('places-note')).toContainText('0 of 5 free labels used');
+  await expect(page.locator('main').getByText(/credits/i)).toHaveCount(0);
   await expect(page.getByTestId('next-step')).toContainText('Add a product');
 
   await page
     .getByRole('navigation', { name: 'Dashboard' })
-    .getByRole('link', { name: 'Billing & Credits', exact: true })
+    .getByRole('link', { name: 'Plan and billing', exact: true })
     .click();
   await expect(page.getByText('£6.45')).toBeVisible();
   await expect(page.getByTestId('allowance')).toHaveText('0');

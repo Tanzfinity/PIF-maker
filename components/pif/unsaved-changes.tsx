@@ -6,6 +6,7 @@
  */
 import Link from 'next/link';
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { SignOutIcon } from '@/components/ui/icons';
 import { buttonClass } from '@/components/ui/form';
 import { useT } from '@/lib/i18n/client';
 import type { Translate } from '@/lib/i18n/translate';
@@ -49,7 +50,7 @@ export function UnsavedChangesNotice({ titles }: { titles: Record<number, string
       {steps.length > 0 && (
         <ul
           data-testid="unsaved-notice"
-          className="mb-6 flex flex-col gap-3 rounded-lg border border-red-700/30 bg-red-50 p-4 text-red-900"
+          className="mt-6 flex flex-col gap-3 rounded-lg border border-red-700/30 bg-red-50 p-4 text-red-900"
         >
           {steps.map((s) => (
             <li key={s.key} className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -72,7 +73,7 @@ export function UnsavedChangesNotice({ titles }: { titles: Record<number, string
       {removed && (
         <p
           data-testid="unsaved-removed"
-          className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-amber-50 p-4 text-amber-900"
+          className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-amber-50 p-4 text-amber-900"
         >
           {t(AUTOSAVE_TEXT.removed)}
           <button type="button" className="underline" onClick={() => tabRegistry().dismissRemoved()}>
@@ -164,15 +165,17 @@ export function useLeaveGuard() {
   return { onSubmit, question };
 }
 
+/** The sign-out button of the dark sidebar. */
 export function SignOutForm({ action }: { action: () => Promise<void> }) {
   const t = useT();
   const guard = useLeaveGuard();
   return (
-    <form action={action} onSubmit={guard.onSubmit} className="flex items-center gap-2">
+    <form action={action} onSubmit={guard.onSubmit}>
       <button
         type="submit"
-        className="rounded-md px-2 py-1.5 text-plum-800 underline-offset-2 hover:bg-plum-50 hover:underline"
+        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-night-text hover:bg-night-raised hover:text-white"
       >
+        <SignOutIcon className="h-4.5 w-4.5 shrink-0 text-night-muted" />
         {t('Sign out')}
       </button>
       {guard.question}

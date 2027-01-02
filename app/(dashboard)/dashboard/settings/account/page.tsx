@@ -31,13 +31,13 @@ export default async function AccountPage() {
     inRecoverySession(db),
   ]);
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <PageTitle description={t('Your own sign-in details. They apply to every organisation you belong to.')}>
         {t('Your account')}
       </PageTitle>
       <SettingsTabs current="account" />
 
-      <Section title={t('Profile')} split className="border-t-0 pt-0!">
+      <Section title={t('Profile')} split>
         <ActionForm action={updateProfile} testId="profile-form" className="flex max-w-xl flex-col gap-4">
           <Field
             label={t('E-mail address')}

@@ -63,7 +63,7 @@ export default async function AcceptInvitationPage({ searchParams }: PageProps<'
   return (
     <div className="flex flex-col gap-6">
       <PageTitle>{t('Accept invitation')}</PageTitle>
-      <section className="max-w-3xl">
+      <section className="card max-w-3xl">
         <AcceptForm token={value ?? ''} open={invitation.state === 'open'}>
           {invitation.state === 'open' ? (
             <>

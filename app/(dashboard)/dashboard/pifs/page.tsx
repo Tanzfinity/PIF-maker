@@ -5,7 +5,7 @@ import { CpsrNote, StatusBadges } from '@/components/pif/status-badges';
 import { ButtonLink } from '@/components/ui/button-link';
 import { Field, PageTitle, Select } from '@/components/ui/form';
 import { PlusIcon } from '@/components/ui/icons';
-import { Table, Td, Th } from '@/components/ui/table';
+import { DataTableCard, Table, Td, Th } from '@/components/ui/table';
 import { userClient } from '@/lib/database/server';
 import { intlLocale } from '@/lib/i18n/locales';
 import { getT } from '@/lib/i18n/server';
@@ -79,7 +79,7 @@ export default async function LibraryPage({ searchParams }: PageProps<'/dashboar
     );
 
   return (
-    <div className="flex flex-col gap-7">
+    <div className="flex flex-col gap-6">
       <PageTitle
         description={t('One PIF for each product and market.')}
         actions={
@@ -115,8 +115,8 @@ export default async function LibraryPage({ searchParams }: PageProps<'/dashboar
         <p className="text-muted">{filtered ? t('No PIF matches your search.') : t('No PIF has been started yet.')}</p>
       ) : (
         <>
-          <div className="hidden md:block">
-            <Table data-testid="pif-library" label="PIFs">
+          <DataTableCard className="hidden md:block">
+            <Table flush data-testid="pif-library" label="PIFs">
               <thead>
                 <tr>
                   <Th>{t('Product and market')}</Th>
@@ -136,8 +136,8 @@ export default async function LibraryPage({ searchParams }: PageProps<'/dashboar
                 ))}
               </tbody>
             </Table>
-          </div>
-          <ul className="border-t border-line-strong md:hidden" aria-label="PIFs">
+          </DataTableCard>
+          <ul className="card py-0! [&>li:last-child]:border-b-0 md:hidden" aria-label="PIFs">
             {rows.map((r) => (
               <li key={r.id} className="flex flex-col gap-3 border-b border-line py-4">
                 {product(r)}

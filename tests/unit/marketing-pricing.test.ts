@@ -1,62 +1,59 @@
 /**
- * The public pricing page (Batch 2) must show exactly the D64-A tiers and D64-C packs, monthly
- * only, and never the legacy D61 plans. The values come from lib/payments/pricing.ts; this test
- * ties them to the catalogue rows seeded by the migrations.
+ * The public price cards show the plans by number of products (owner approval of 2 January 2027), monthly
+ * and yearly, and no credit plan or credit pack. Every amount comes from lib/plans/catalogue.ts.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { advertisedPricing } from '@/lib/marketing/pricing';
+import { PlanCards } from '@/components/marketing/prices';
+import { formatPrice } from '@/lib/marketing/pricing';
+import { planAmount, PLANS } from '@/lib/plans/catalogue';
 
 const root = path.resolve(import.meta.dirname, '../..');
-const sql = (rel: string) => readFileSync(path.join(root, rel), 'utf8');
 
-/** Rows of the form ('key', 'kind', credits, amount, 'GBP', 'month'|null ...) */
-function seeded(rel: string) {
-  const rows = new Map<string, { credits: number; amountMinor: number; interval: string | null }>();
-  for (const m of sql(rel).matchAll(/\('([a-z0-9_]+)',\s*'[a-z_]+',\s*(\d+),\s*(\d+),\s*'GBP',\s*(null|'[a-z]+')/g)) {
-    rows.set(m[1], {
-      credits: Number(m[2]),
-      amountMinor: Number(m[3]),
-      interval: m[4] === 'null' ? null : m[4].slice(1, -1),
-    });
-  }
-  return rows;
-}
+/** Every source file of the public pages. */
+const publicSources = ['app/(marketing)', 'components/marketing', 'lib/marketing'].flatMap((dir) =>
+  (readdirSync(path.join(root, dir), { recursive: true }) as string[])
+    .filter((f) => /\.tsx?$/.test(f))
+    .map((f) => [`${dir}/${f}`, readFileSync(path.join(root, dir, f), 'utf8')] as const),
+);
 
-describe('advertised pricing', () => {
-  const { plans, packs } = advertisedPricing({});
-  const tiers = seeded('supabase/migrations/20261217003500_catalogue_tiers.sql');
-  const base = seeded('supabase/migrations/20261215001700_billing_stripe.sql');
-
-  it('shows the four D64-A monthly tiers with the values seeded by migration 3500', () => {
-    expect(plans.map((p) => [p.name, p.amountMinor, p.credits, p.interval])).toEqual([
-      ['Starter', 500, 5, 'month'],
-      ['Basic', 700, 10, 'month'],
-      ['Professional', 1000, 20, 'month'],
-      ['Business', 1400, 40, 'month'],
+describe('advertised plans', () => {
+  it('are the four approved plans, and a year costs ten months', () => {
+    expect(PLANS.map((p) => [p.name, p.products, planAmount(p, 'month'), planAmount(p, 'year')])).toEqual([
+      ['Free', 5, 0, 0],
+      ['Maker', 30, 700, 7000],
+      ['Studio', 70, 1500, 15000],
+      ['Brand', 300, 2900, 29000],
     ]);
-    for (const p of plans) {
-      expect(tiers.get(p.key), p.key).toEqual({ credits: p.credits, amountMinor: p.amountMinor, interval: p.interval });
+    for (const p of PLANS) expect(planAmount(p, 'year')).toBe(10 * planAmount(p, 'month'));
+  });
+
+  it('are all on the price cards, with the monthly price first', () => {
+    const html = renderToStaticMarkup(createElement(PlanCards, { title: null, lead: null }));
+    for (const p of PLANS) {
+      const card = html.split(`data-testid="plan-card-${p.key}"`)[1]?.split('data-testid=')[0] ?? '';
+      expect(card, p.key).toContain(`>${p.name}</h3>`);
+      expect(card, p.key).toContain(`>${formatPrice(p.monthMinor, 'en')}</span>`);
+      expect(card, p.key).toContain(
+        p.key === 'free' ? '5 finished PIFs in total' : `${p.products} products at one time`,
+      );
     }
   });
 
-  it('shows the four packs with the values seeded by migration 1700', () => {
-    expect(packs.map((p) => [p.credits, p.amountMinor])).toEqual([
-      [1, 129],
-      [5, 645],
-      [10, 1290],
-      [25, 3225],
-    ]);
-    for (const p of packs) {
-      expect(base.get(p.key), p.key).toEqual({ credits: p.credits, amountMinor: p.amountMinor, interval: null });
-    }
+  it('write whole pounds without pence, and keep pence where there are some', () => {
+    expect(formatPrice(700, 'en')).toBe('£7');
+    expect(formatPrice(29000, 'en')).toBe('£290');
+    expect(formatPrice(645, 'en')).toBe('£6.45');
   });
 
-  it('never advertises the legacy plans or an annual price', () => {
-    const keys = [...plans, ...packs].map((p) => p.key as string);
-    expect(keys).not.toContain('plan_monthly');
-    expect(keys).not.toContain('plan_annual');
-    expect([...plans, ...packs].some((p) => p.interval === 'year')).toBe(false);
+  it('are the only offer: no public page mentions credits or the earlier price list', () => {
+    expect(publicSources.length).toBeGreaterThan(10);
+    for (const [file, text] of publicSources) {
+      expect(text, file).not.toMatch(/\bcredits?\b/i);
+      expect(text, file).not.toContain('lib/payments');
+    }
   });
 });

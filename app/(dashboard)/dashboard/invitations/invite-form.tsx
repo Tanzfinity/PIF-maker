@@ -63,7 +63,7 @@ function NewLink({ link, email }: { link: string; email: string }) {
   }
 
   return (
-    <div data-testid="invitation-link" className="flex flex-col gap-3 rounded-2xl bg-lavender-100 p-5">
+    <div data-testid="invitation-link" className="flex flex-col gap-3 rounded-xl border border-lavender bg-plum-50 p-5">
       <p className="font-semibold break-words text-plum-900">{t('Invitation link for {email}', { email })}</p>
       <p className="max-w-[70ch] text-sm">
         {t(

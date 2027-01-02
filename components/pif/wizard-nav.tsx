@@ -48,14 +48,14 @@ export function WizardNav(props: Props) {
   const { t, current } = props;
   return (
     <nav aria-label={t('PIF steps')}>
-      <ol className="hidden gap-2 md:flex">
+      <ol className="card hidden gap-2 md:flex">
         {STEPS.map((s) => (
           <li key={s.step} className="min-w-0 flex-auto xl:flex-1">
             <StepItem {...props} step={s} />
           </li>
         ))}
       </ol>
-      <details key={current} className="group rounded-lg border border-line-strong bg-surface md:hidden">
+      <details key={current} className="group rounded-xl border border-line bg-surface shadow-card md:hidden">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-semibold text-plum-900 [&::-webkit-details-marker]:hidden">
           {t('Step {step} of {total}: {title}', {
             step: current,

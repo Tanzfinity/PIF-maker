@@ -300,7 +300,7 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
   const result = started && !active.length ? versions.find((v) => v.id === attempts?.latest?.id) : undefined;
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <PageTitle
         breadcrumbs={[
           { label: t('PIFs'), href: '/dashboard/pifs' },
@@ -328,7 +328,10 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
       {problems.length > 0 && <Unreadable t={t} recordId={recordId} texts={problems} />}
 
       {(active.length > 0 || result) && (
-        <div data-testid="generation-in-progress" className="flex flex-col gap-1 rounded-lg bg-plum-50 p-4">
+        <div
+          data-testid="generation-in-progress"
+          className="flex flex-col gap-1 rounded-lg border border-lavender bg-plum-50 p-4"
+        >
           {active.map((v) => (
             <p key={v.id}>{message(t, v.copy === 'running' ? copyText({ ...v, copy: v.copy }) : stateText(v))}</p>
           ))}
@@ -352,7 +355,6 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
         return (
           <Section
             key={v.id}
-            className="border-t border-line pt-6"
             title={t('Version {number}', { number: `${v.major_no}.${v.minor_no}` })}
             actions={<Badge tone={BADGE[v.state].tone}>{t(BADGE[v.state].text)}</Badge>}
           >
@@ -411,7 +413,7 @@ export default async function VersionsPage({ params, searchParams }: PageProps<'
         </Section>
       )}
 
-      <Section title={t('About the export package')} className="border-t border-line pt-6">
+      <Section title={t('About the export package')}>
         <div className="flex max-w-[85ch] flex-col gap-3 text-sm text-muted">
           <p>
             {t(

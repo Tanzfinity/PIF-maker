@@ -1,100 +1,29 @@
 import Link from 'next/link';
-import { StatusBadges } from '@/components/pif/status-badges';
-import { ItemSquares } from '@/components/ui/progress';
-import { Table, Td, Th } from '@/components/ui/table';
+import { AlertIcon, FlaskIcon } from '@/components/ui/icons';
 import { getT } from '@/lib/i18n/server';
 import { MARKET_LABEL, type DashboardPif } from '@/lib/pif/next-step';
+import { PifTable, Product } from './pif-table';
 
-const href = (p: DashboardPif) => `/dashboard/pifs/${p.id}/${p.check?.next?.step ?? p.currentStep}`;
-
-/** The checked PIFs: a table from `md` up, stacked rows below it. */
-export async function PifOverview({ pifs }: { pifs: DashboardPif[] }) {
-  const t = await getT();
-  const open = (p: DashboardPif) => (
-    <Link
-      href={href(p)}
-      aria-label={t('Open {product}, {market}', { product: p.productName, market: t(MARKET_LABEL[p.market]) })}
-      className="font-semibold text-plum-700 underline underline-offset-4 hover:text-plum-900"
-    >
-      {t('Open')}
-    </Link>
-  );
+/** The checked PIFs, with only the values the table in the browser needs. */
+export function PifOverview({ pifs, canEdit }: { pifs: DashboardPif[]; canEdit: boolean }) {
   return (
-    <div data-testid="recent-pifs">
-      <div className="hidden md:block">
-        <Table label={t('Your PIFs')}>
-          <thead>
-            <tr>
-              <Th>{t('Product and market')}</Th>
-              <Th>{t('Required items')}</Th>
-              <Th>{t('Status')}</Th>
-              <Th>
-                <span className="sr-only">{t('Actions')}</span>
-              </Th>
-            </tr>
-          </thead>
-          <tbody>
-            {pifs.map((p) => (
-              <tr key={p.id}>
-                <Td>
-                  <Product pif={p} />
-                </Td>
-                <Td className="whitespace-nowrap">
-                  <Items pif={p} />
-                </Td>
-                <Td>
-                  <Status pif={p} />
-                </Td>
-                <Td className="pr-0! text-right whitespace-nowrap">{open(p)}</Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      </div>
-      <ul className="border-t border-line-strong md:hidden" aria-label={t('Your PIFs')}>
-        {pifs.map((p) => (
-          <li key={p.id} className="flex flex-col gap-3 border-b border-line py-4">
-            <div className="flex items-start justify-between gap-4">
-              <Product pif={p} />
-              {open(p)}
-            </div>
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <Items pif={p} />
-              <Status pif={p} />
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <PifTable
+      canEdit={canEdit}
+      pifs={pifs.map((p) => ({
+        id: p.id,
+        name: p.productName,
+        market: p.market,
+        href: `/dashboard/pifs/${p.id}/${p.check?.next?.step ?? p.currentStep}`,
+        check: p.check && {
+          items: p.check.items.map((i) => i.present),
+          present: p.check.present,
+          supplied: p.check.supplied,
+        },
+        cpsrMissing: p.cpsrStatus === 'missing',
+      }))}
+    />
   );
 }
-
-async function Product({ pif }: { pif: DashboardPif }) {
-  const t = await getT();
-  return (
-    <span className="flex min-w-0 flex-col">
-      <span className="font-semibold wrap-anywhere text-plum-900">{pif.productName}</span>
-      <span className="text-muted">{t(MARKET_LABEL[pif.market])}</span>
-    </span>
-  );
-}
-
-async function Items({ pif: { check } }: { pif: DashboardPif }) {
-  const t = await getT();
-  if (!check) return <span className="text-sm text-muted">{t('Could not be checked')}</span>;
-  return (
-    <span className="flex min-w-44 flex-col gap-1">
-      <ItemSquares items={check.items.map((i) => i.present)} />
-      <span className="text-sm text-muted">
-        {t('{present} of {total} present', { present: check.present, total: check.items.length })}
-      </span>
-    </span>
-  );
-}
-
-/** From the same check as the count beside it, so the two cannot disagree. */
-const Status = ({ pif: { check } }: { pif: DashboardPif }) =>
-  check && <StatusBadges documentation_status={check.supplied ? 'documentation_supplied' : 'incomplete'} />;
 
 const SHOWN = 6;
 
@@ -108,23 +37,35 @@ export async function AssessorPanel({ pifs }: { pifs: DashboardPif[] }) {
     <section
       aria-labelledby="assessor-title"
       data-testid="needs-assessor"
-      className="rounded-2xl bg-lavender-100 p-5 sm:p-6"
+      className="card border-lavender bg-linear-to-b from-[#fbf4ff] to-[#f5f1fe]"
     >
-      <h2 id="assessor-title" className="text-lg">
-        {t('Needs your safety assessor')}
-      </h2>
-      <p className="text-muted">{t('Professional CPSR missing')}</p>
-      <ul className="mt-3">
+      <div className="flex gap-2.5">
+        <AlertIcon className="mt-0.5 h-5 w-5 shrink-0 text-red-700" />
+        <div>
+          <h2 id="assessor-title" className="text-lg leading-snug">
+            {t('Needs your safety assessor')}
+          </h2>
+          <p className="text-sm text-muted">{t('Professional CPSR missing')}</p>
+        </div>
+      </div>
+      <ul className="mt-3 divide-y divide-plum-900/8">
         {missing.slice(0, SHOWN).map((p) => (
-          <li key={p.id} className="border-t border-lavender/70 py-3 last:pb-0">
-            <Product pif={p} />
+          <li key={p.id} className="flex items-center gap-3 py-3 last:pb-0">
+            <span
+              aria-hidden="true"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-plum-100 text-plum-700"
+            >
+              <FlaskIcon className="h-4.5 w-4.5" />
+            </span>
+            <Link href={`/dashboard/pifs/${p.id}/5`} className="min-w-0 flex-1 underline-offset-4 hover:underline">
+              <Product name={p.productName} market={t(MARKET_LABEL[p.market])} />
+            </Link>
+            <span className="shrink-0 rounded-full bg-red-100 px-2.5 py-0.5 text-[0.8125rem] font-medium text-red-800">
+              {t('Missing')}
+            </span>
           </li>
         ))}
-        {more > 0 && (
-          <li className="border-t border-lavender/70 pt-3 text-muted">
-            {t.n(more, '{count} more PIF', '{count} more PIFs')}
-          </li>
-        )}
+        {more > 0 && <li className="pt-3 text-muted">{t.n(more, '{count} more PIF', '{count} more PIFs')}</li>}
       </ul>
     </section>
   );

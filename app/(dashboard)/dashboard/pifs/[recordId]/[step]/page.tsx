@@ -197,7 +197,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
   };
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <PageTitle
         breadcrumbs={[{ label: t('PIFs'), href: '/dashboard/pifs' }, { label: product.name }]}
         actions={
@@ -365,7 +365,7 @@ export default async function WizardStepPage({ params }: PageProps<'/dashboard/p
 
       {step === 7 && (
         <>
-          <Section title={t('Generate PIF')} className="border-t border-line pt-8">
+          <Section title={t('Generate PIF')}>
             <Suspense fallback={null}>
               <GenerateCredits />
             </Suspense>

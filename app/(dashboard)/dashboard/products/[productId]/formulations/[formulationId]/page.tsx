@@ -45,7 +45,7 @@ export default async function FormulationPage({
   const productName = (f.products as unknown as { name: string } | null)?.name ?? '';
   const title = t('Formulation version {number}', { number: f.version_no });
   return (
-    <div className="flex flex-col gap-9">
+    <div className="flex flex-col gap-6">
       <PageTitle
         breadcrumbs={[
           { label: t('Products'), href: '/dashboard/products' },
@@ -73,11 +73,8 @@ export default async function FormulationPage({
         initial={(ingredients ?? []) as IngredientRow[]}
         editable={editable}
       />
-      <section
-        aria-labelledby="version-details-title"
-        className="flex max-w-3xl flex-col gap-4 border-t border-line pt-8"
-      >
-        <h2 id="version-details-title" className="text-xl">
+      <section aria-labelledby="version-details-title" className="card flex max-w-4xl flex-col gap-4">
+        <h2 id="version-details-title" className="text-lg">
           {t('Version details')}
         </h2>
         <ActionForm action={updateFormulationDetails} className="grid gap-x-5 gap-y-4 sm:grid-cols-2">

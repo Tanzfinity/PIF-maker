@@ -24,7 +24,7 @@ export default async function CreatePifPage() {
     .order('name');
   const products = data ?? [];
   return (
-    <div className="flex flex-col gap-7">
+    <div className="flex flex-col gap-6">
       <PageTitle
         breadcrumbs={[{ label: 'PIFs', href: '/dashboard/pifs' }, { label: t('Create PIF') }]}
         description={t('A PIF is prepared for one product and one market. Each market has its own rules.')}
@@ -38,12 +38,12 @@ export default async function CreatePifPage() {
           {t('We could not load your products. Please try again.')}
         </p>
       ) : products.length === 0 ? (
-        <div className="flex flex-col items-start gap-4">
+        <div className="card flex max-w-2xl flex-col items-start gap-4">
           <p>{t('Add a product first. Then you can create its PIF.')}</p>
           <ButtonLink href="/dashboard/products?add=1">{t('Add a product')}</ButtonLink>
         </div>
       ) : (
-        <ActionForm action={createPifRecord} testId="create-pif" className="flex max-w-xl flex-col gap-5">
+        <ActionForm action={createPifRecord} testId="create-pif" className="card flex max-w-2xl flex-col gap-5">
           <Field label={t('Product')}>
             <Select name="product_id" required>
               {products.map((p) => (

@@ -26,7 +26,7 @@ import { PlanChangeSection } from './plan-section';
 import { ProductPlans } from './product-plans';
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getT())('Billing & Credits') };
+  return { title: (await getT())('Plan and billing') };
 }
 
 const LEDGER_LABELS: Record<string, string> = {
@@ -136,7 +136,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
         <PageTitle
           description={t('You belong to more than one organisation. Choose the one you are working for first.')}
         >
-          {t('Billing & Credits')}
+          {t('Plan and billing')}
         </PageTitle>
         <ButtonLink href="/dashboard/organisation">{t('Choose organisation')}</ButtonLink>
       </div>
@@ -229,14 +229,14 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
   const buyable = (o: Offer) => configured && canBuy && Boolean(o.entry.stripePriceId);
 
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-5">
         <PageTitle
           description={t(
             'Included monthly credits are used first, then purchased credits. Preparing a PIF and downloading existing PIFs never cost a credit.',
           )}
         >
-          {t('Billing & Credits')}
+          {t('Plan and billing')}
         </PageTitle>
 
         {configured ? (
@@ -267,7 +267,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
         )}
       </div>
 
-      <Section title={t('Your balance')} className="rounded-2xl bg-lavender-100 p-6">
+      <Section title={t('Your balance')}>
         <Suspense fallback={<div className="h-16" />}>
           <CreditSummaryCard organisationId={orgId} bare />
         </Suspense>
@@ -342,7 +342,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
             </div>
           ) : (
             <>
-              <ul className="border-t border-line-strong">
+              <ul>
                 <OfferRow
                   testId="plan-free"
                   name={t('Free account')}
@@ -388,7 +388,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
               {t('No credit packs are available to buy at the moment.')}
             </p>
           ) : (
-            <ul className="border-t border-line-strong" data-testid="credit-packs">
+            <ul data-testid="credit-packs">
               {packs.map((p) => (
                 <OfferRow
                   key={p.key}

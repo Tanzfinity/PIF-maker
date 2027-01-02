@@ -4,7 +4,7 @@
  */
 export type NavItem = { label: string; href: string; exact?: boolean };
 
-/** Flat navigation in three groups, separated by space in the sidebar. */
+/** Two groups, as in the owner's picture: the work, then the account. */
 export const NAV_SECTIONS: NavItem[][] = [
   /* i18n */
   [
@@ -17,9 +17,9 @@ export const NAV_SECTIONS: NavItem[][] = [
   [
     { label: 'Organisation', href: '/dashboard/business' },
     { label: 'Users', href: '/dashboard/members' },
-    { label: 'Billing & Credits', href: '/dashboard/credits' },
+    { label: 'Plan and billing', href: '/dashboard/credits' },
+    { label: 'Settings', href: '/dashboard/settings' },
   ],
-  [{ label: 'Settings', href: '/dashboard/settings' }],
 ];
 
 export const NAV_ITEMS: NavItem[] = NAV_SECTIONS.flat();

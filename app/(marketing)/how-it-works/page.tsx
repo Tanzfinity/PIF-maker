@@ -41,13 +41,16 @@ export default async function HowItWorksPage() {
         'Start a PIF for a product and one market. Save at any point and come back later; your work is kept as a draft.',
       )}
     >
-      <ol className="border-t border-line">
+      <ol>
         {STEPS.map((s, i) => (
           <li
             key={s.title}
-            className="grid grid-cols-[2.5rem_1fr] gap-x-4 gap-y-1 border-b border-line py-6 lg:grid-cols-[4rem_minmax(14rem,3fr)_8fr] lg:items-baseline"
+            className="grid grid-cols-[2.5rem_1fr] gap-x-4 gap-y-1 border-b border-line py-6 lg:grid-cols-[4rem_minmax(14rem,3fr)_8fr] lg:items-center"
           >
-            <span className="text-2xl font-semibold text-plum-700" aria-hidden="true">
+            <span
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-lavender-100 font-semibold text-plum-800"
+              aria-hidden="true"
+            >
               {i + 1}
             </span>
             <h2 className="text-xl">{t(s.title)}</h2>
@@ -55,7 +58,7 @@ export default async function HowItWorksPage() {
           </li>
         ))}
       </ol>
-      <div className="mt-12 grid gap-x-16 gap-y-4 rounded-2xl bg-lavender-100 p-6 sm:p-10 lg:grid-cols-[4fr_8fr]">
+      <div className="mt-10 mb-4 grid gap-x-16 gap-y-4 rounded-xl border border-lavender bg-plum-50 p-6 sm:p-10 lg:grid-cols-[4fr_8fr]">
         <h2 className="text-xl sm:text-2xl">{t('Your professional CPSR stays yours')}</h2>
         <div className="flex max-w-[70ch] flex-col items-start gap-3">
           <p>
