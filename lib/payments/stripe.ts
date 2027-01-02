@@ -70,11 +70,10 @@ export interface StripeApi {
 const LIST_LIMIT = 100;
 const LIST_MAX_PAGES = 10;
 
-export function createStripeApi(
-  secretKey: string,
-  options: { host?: string; port?: number; protocol?: 'http' | 'https' } = {},
-): StripeApi {
-  const client = new Stripe(secretKey, {
+type ClientOptions = { host?: string; port?: number; protocol?: 'http' | 'https' };
+
+export function createStripeClient(secretKey: string, options: ClientOptions = {}): Stripe {
+  return new Stripe(secretKey, {
     apiVersion: STRIPE_API_VERSION,
     maxNetworkRetries: 2,
     timeout: 20_000,
@@ -84,6 +83,10 @@ export function createStripeApi(
     httpClient: Stripe.createFetchHttpClient(),
     ...options,
   });
+}
+
+export function createStripeApi(secretKey: string, options: ClientOptions = {}): StripeApi {
+  const client = createStripeClient(secretKey, options);
   return {
     constructEvent: (raw, sig, secret) => client.webhooks.constructEvent(raw, sig, secret, WEBHOOK_TOLERANCE_SECONDS),
     retrieveCheckoutSession: (id) => client.checkout.sessions.retrieve(id, { expand: ['line_items'] }),

@@ -19,6 +19,8 @@ import {
 } from '@/lib/payments/plan-changes';
 import { BILLING_ERROR_MESSAGES, BillingError } from '@/lib/payments/errors';
 import { PRODUCT_KEYS, type ProductKey } from '@/lib/payments/pricing';
+import { PLANS, type PaidPlanKey, type PlanInterval } from '@/lib/plans/catalogue';
+import { changePlan, keepPlan, startPlan } from '@/lib/plans/billing';
 import { getT } from '@/lib/i18n/server';
 import { str } from '@/lib/pif/action';
 import { aiActor } from '@/lib/pif/context';
@@ -32,6 +34,7 @@ async function billing(fn: () => Promise<string>): Promise<ActionState> {
     const t = await getT();
     if (e instanceof BillingError) return { error: t(BILLING_ERROR_MESSAGES[e.code]) };
     if (e instanceof Error && e.message === 'FORBIDDEN') return { error: t(BILLING_ERROR_MESSAGES.FORBIDDEN) };
+    if ((e as { type?: string }).type === 'StripeCardError') return { error: t(BILLING_ERROR_MESSAGES.CARD_REFUSED) };
     console.error('billing action failed', e instanceof Error ? e.name : 'unknown');
     return { error: t(userMessage(e)) };
   }
@@ -61,6 +64,53 @@ export async function openBillingPortal(_: ActionState, form: FormData): Promise
   return billing(async () => {
     const { organisationId } = await aiActor(str(form, 'organisation_id'), 'admin');
     return createPortal(organisationId);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Plans by number of products (docs/billing/product-plans.md).
+// ---------------------------------------------------------------------------
+function planTarget(form: FormData): { plan: PaidPlanKey; interval: PlanInterval; nonce: string } {
+  const plan = PLANS.find((p) => p.key === str(form, 'plan') && p.key !== 'free');
+  const interval = str(form, 'period');
+  const nonce = str(form, 'nonce');
+  if (!plan || (interval !== 'month' && interval !== 'year') || !nonce || !/^[0-9a-f-]{36}$/.test(nonce)) {
+    throw new BillingError('PRODUCT_UNAVAILABLE');
+  }
+  return { plan: plan.key as PaidPlanKey, interval, nonce };
+}
+
+export async function buyPlan(_: ActionState, form: FormData): Promise<ActionState> {
+  return billing(async () => {
+    const target = planTarget(form);
+    const { user, organisationId } = await aiActor(str(form, 'organisation_id'), 'admin');
+    const ipCountry = (await headers()).get('x-vercel-ip-country');
+    return startPlan({ ...target, organisationId, actorId: user.id, ipCountry });
+  });
+}
+
+export async function confirmPlan(_: ActionState, form: FormData): Promise<ActionState> {
+  return billing(async () => {
+    const target = planTarget(form);
+    const { user, organisationId } = await aiActor(str(form, 'organisation_id'), 'admin');
+    const r = await changePlan({
+      ...target,
+      organisationId,
+      actorId: user.id,
+      at: Number(str(form, 'at')),
+      total: Number(str(form, 'total')),
+    });
+    return r.payUrl ?? `/dashboard/credits?changed=${r.timing}`;
+  });
+}
+
+export async function keepCurrentPlan(_: ActionState, form: FormData): Promise<ActionState> {
+  return billing(async () => {
+    const nonce = str(form, 'nonce');
+    if (!nonce || !/^[0-9a-f-]{36}$/.test(nonce)) throw new BillingError('UNEXPECTED');
+    const { user, organisationId } = await aiActor(str(form, 'organisation_id'), 'admin');
+    await keepPlan({ organisationId, actorId: user.id, nonce });
+    return '/dashboard/credits?changed=kept';
   });
 }
 

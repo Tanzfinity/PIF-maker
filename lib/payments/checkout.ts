@@ -103,7 +103,11 @@ export async function confirmStripePrice(entry: PriceEntry, deps: Pick<CheckoutD
 // ---------------------------------------------------------------------------
 // Customer
 // ---------------------------------------------------------------------------
-async function customerFor(organisationId: string, actorId: string, deps: CheckoutDeps): Promise<string> {
+export async function customerFor(
+  organisationId: string,
+  actorId: string,
+  deps: Pick<CheckoutDeps, 'api' | 'db'>,
+): Promise<string> {
   const db = deps.db;
   const { data: org, error } = await db
     .from('organisations')
@@ -151,6 +155,10 @@ export async function createCheckout(r: CheckoutRequest, deps: CheckoutDeps = de
   if (!entry) throw new BillingError('PRODUCT_UNAVAILABLE');
   // Stage 7.3a: only an active and sellable product may start a new checkout. Checked before any
   // Stripe call; record_checkout_session checks again authoritatively.
+  // The plans by number of products replace the credit plans and packs wherever they are on sale.
+  const { data: replaced, error: replacedError } = await db.rpc('product_plans_on');
+  if (replacedError) throw new BillingError('UNEXPECTED');
+  if (replaced === true) throw new BillingError('PRODUCT_UNAVAILABLE');
   const { data: offered, error: offeredError } = await db.rpc('product_offered', { p_key: entry.key });
   if (offeredError) throw new BillingError('UNEXPECTED');
   if (offered !== true) throw new BillingError('PRODUCT_UNAVAILABLE');

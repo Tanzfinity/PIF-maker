@@ -20,6 +20,8 @@ export const BILLING_ERROR_CODES = [
   'SAME_PLAN',
   'LEGACY_CONFIRMATION_REQUIRED',
   'PROCESSING',
+  'QUOTE_CHANGED',
+  'CARD_REFUSED',
   'UNEXPECTED',
 ] as const;
 export type BillingErrorCode = (typeof BILLING_ERROR_CODES)[number];
@@ -62,5 +64,9 @@ export const BILLING_ERROR_MESSAGES: Record<BillingErrorCode, string> = /* i18n 
   LEGACY_CONFIRMATION_REQUIRED:
     'Please confirm that you understand you cannot return to your current plan before requesting the change.',
   PROCESSING: 'An earlier plan change is still being processed. Please try again in a few minutes.',
+  QUOTE_CHANGED:
+    'The price changed since you opened this page. Look at it again, then confirm. Nothing has been charged.',
+  CARD_REFUSED:
+    'Your card was not accepted, so your plan is unchanged. Check your card under “Manage subscription”, then try again.',
   UNEXPECTED: 'Something went wrong. Nothing has been charged. Please try again.',
 };

@@ -83,17 +83,29 @@ export async function billingDailyHandler(job?: ClaimedJob): Promise<Record<stri
  * the same day enqueues nothing twice: one check per subscription per day.
  */
 async function planSubscriptionChecks(db: ReturnType<typeof serviceClient>, day: string): Promise<number> {
+  // Credit plans, then the plans by number of products. The check tells them apart by what Stripe returns.
+  return (
+    (await planChecksFrom(db, day, 'subscriptions_for_stripe_check')) +
+    (await planChecksFrom(db, day, 'product_plan_subscriptions'))
+  );
+}
+
+async function planChecksFrom(
+  db: ReturnType<typeof serviceClient>,
+  day: string,
+  source: 'subscriptions_for_stripe_check' | 'product_plan_subscriptions',
+): Promise<number> {
   let after: string | null = null;
   let batches = 0;
   for (;;) {
-    const page: { data: unknown; error: { message: string } | null } = await db.rpc('subscriptions_for_stripe_check', {
+    const page: { data: unknown; error: { message: string } | null } = await db.rpc(source, {
       p_after: after,
       p_limit: BILLING_BATCH_SIZE,
     });
-    if (page.error) throw new Error(`subscriptions_for_stripe_check: ${page.error.message}`);
-    const rows = (page.data as { stripe_subscription_id: string }[] | null) ?? [];
+    if (page.error) throw new Error(`${source}: ${page.error.message}`);
+    const rows = (page.data as (string | { stripe_subscription_id: string })[] | null) ?? [];
     if (rows.length === 0) return batches;
-    const subscriptions: string[] = rows.map((r) => r.stripe_subscription_id);
+    const subscriptions: string[] = rows.map((r) => (typeof r === 'string' ? r : r.stripe_subscription_id));
     const { error } = await db.rpc('enqueue_job', {
       p_kind: 'billing_subscription_check',
       p_org: null,

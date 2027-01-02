@@ -21,7 +21,9 @@ import { selectedOrganisation } from '@/lib/pif/context';
 import { planChangesEnabled } from '@/lib/payments/plan-changes';
 import type { PlanRequestRow } from '@/lib/payments/plan-change-view';
 import { openBillingPortal, requestPlanChange, startCheckout, withdrawPlanChange } from '../_actions/billing';
+import { productPlansOn } from '@/lib/plans/billing';
 import { PlanChangeSection } from './plan-section';
+import { ProductPlans } from './product-plans';
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT())('Billing & Credits') };
@@ -122,7 +124,8 @@ function BuyButton({ entry, organisationId, label }: { entry: PriceEntry; organi
 }
 
 export default async function CreditsPage({ searchParams }: PageProps<'/dashboard/credits'>) {
-  const { checkout } = await searchParams;
+  const query = await searchParams;
+  const { checkout } = query;
   const [{ selected }, t] = await Promise.all([selectedOrganisation(), getT()]);
   const money = (amountMinor: number) => formatMoney(t.locale, amountMinor);
   const prices = loadPricing();
@@ -139,6 +142,9 @@ export default async function CreditsPage({ searchParams }: PageProps<'/dashboar
       </div>
     );
   }
+
+  // Where the plans by number of products are on sale, they replace the credit plans and packs.
+  if (await productPlansOn()) return <ProductPlans organisation={selected} query={query} />;
 
   const orgId = selected.organisationId;
   const canBuy = hasRole(selected.role, 'admin');
