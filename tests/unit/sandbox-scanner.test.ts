@@ -17,6 +17,7 @@ type Cfg = {
   build?: number;
   images?: Row[];
   snapshotFails?: boolean;
+  snapshotHangs?: boolean;
 };
 
 /** An in-memory stand-in for Vercel Sandbox that records every call. */
@@ -45,6 +46,7 @@ function fake(cfg: Cfg = {}) {
     async snapshot() {
       calls.push('snapshot');
       if (cfg.snapshotFails) throw new Error('quota');
+      if (cfg.snapshotHangs) return new Promise<never>(() => undefined);
       rows.push({ name, createdAt: NOW, status: 'stopped', currentSnapshotId: 'snap_new' });
       return { snapshotId: 'snap_new' };
     },
@@ -143,7 +145,7 @@ describe('one scan in an isolated machine', () => {
 describe('the scanner image', () => {
   it('is built when there is none, without the file; the retry then scans', async () => {
     const f = fake();
-    await expect(run(f)).rejects.toThrow('SCANNER_IMAGE_READY');
+    await expect(run(f)).rejects.toThrow('SCANNER_IMAGE_BUILT');
     expect(f.files).toEqual([]);
     expect((await run(f)).verdict).toBe('clean');
     expect(f.calls).toEqual(['build', 'snapshot', 'scan']);
@@ -155,7 +157,7 @@ describe('the scanner image', () => {
   });
   it('is rebuilt after a day, and older ones are removed', async () => {
     const f = fake({ images: [image(25), image(49)] });
-    await expect(run(f)).rejects.toThrow('SCANNER_IMAGE_READY');
+    await expect(run(f)).rejects.toThrow('SCANNER_IMAGE_BUILT');
     await run(f);
     expect(f.calls).toEqual(['build', 'snapshot', 'scan']);
     expect(f.deleted).toContainEqual({
@@ -168,6 +170,22 @@ describe('the scanner image', () => {
     const f = fake({ snapshotFails: true });
     await expect(run(f)).rejects.toThrow('SCANNER_IMAGE_BUILD');
     expect(f.deleted.map((d) => d.name)).toEqual([f.created[0].name]);
+  });
+  it('is left to finish when saving outlasts the job, and is not built twice meanwhile', async () => {
+    const f = fake({ snapshotHangs: true });
+    const job = new AbortController();
+    const first = sandboxScanner({ api: f.api as never, now: () => NOW }).scan(new Uint8Array([1]), job.signal);
+    await vi.waitFor(() => expect(f.calls).toContain('snapshot'));
+    job.abort();
+    await expect(first).rejects.toThrow('SCANNER_IMAGE_BUILT');
+    expect(f.deleted).toEqual([]);
+
+    const unsaved = image(0, { currentSnapshotId: undefined, status: 'snapshotting' });
+    const busy = fake({ images: [unsaved] });
+    await expect(run(busy)).rejects.toThrow('SCANNER_IMAGE_BUSY');
+    const both = fake({ images: [unsaved, image(30)] });
+    expect((await run(both)).verdict).toBe('clean');
+    expect(both.calls).toEqual(['scan']);
   });
   it('falls back to a recent image when the update fails, but never past 7 days', async () => {
     const recent = fake({ images: [image(50)], build: 100 });
@@ -186,7 +204,7 @@ describe('the scanner image', () => {
         image(2, { status: 'failed', currentSnapshotId: undefined }),
       ],
     });
-    await expect(run(f)).rejects.toThrow('SCANNER_IMAGE_READY');
+    await expect(run(f)).rejects.toThrow('SCANNER_IMAGE_BUILT');
     expect(f.calls[0]).toBe('build');
   });
   it('clears stopped scan machines left behind by an interrupted run', async () => {

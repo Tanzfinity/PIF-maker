@@ -5,7 +5,8 @@
  *  - Image: a machine that can reach only the Ubuntu package servers and the ClamAV database installs
  *    ClamAV and the current signatures, and is saved as a snapshot. No customer file is ever in it.
  *    It is rebuilt when older than a day; if that fails, one up to 7 days old is still accepted.
- *    Building and scanning do not fit in one job run, so a build ends the attempt and the retry scans.
+ *    Installing takes about 20 s and saving about 15 s, so a build ends the job attempt and the retry
+ *    scans. Vercel finishes a save that has started even if this function stops waiting for it.
  *  - Scan: a new machine from that snapshot with no network. It is never saved and is deleted after
  *    the scan (or stops by itself within a minute if this function dies first).
  *  - Proof: the EICAR test virus is scanned together with every file. Unless ClamAV finds it, the
@@ -19,6 +20,8 @@ const ENGINE = 'clamav-sandbox';
 const HOUR = 3_600_000;
 const REFRESH_AFTER_MS = 24 * HOUR;
 const MAX_IMAGE_AGE_MS = 7 * 24 * HOUR;
+/** A builder stops by itself after this long, so an unsaved image older than this is abandoned. */
+const BUILD_TIMEOUT_MS = 120_000;
 /** Ends before the job's own deadline (40 s), so that the step that was too slow can be reported. */
 const BUDGET_MS = 36_000;
 
@@ -91,7 +94,7 @@ export function sandboxScanner(deps: Deps = {}): MalwareScanner {
     }
   };
 
-  const images = async (api: Api, signal?: AbortSignal): Promise<Image[]> => {
+  const images = async (api: Api, signal?: AbortSignal): Promise<{ newest?: Image; building: boolean }> => {
     const { sandboxes } = await api.list({
       namePrefix: IMAGE_PREFIX,
       sortBy: 'name',
@@ -99,10 +102,12 @@ export function sandboxScanner(deps: Deps = {}): MalwareScanner {
       limit: 20,
       signal,
     });
-    return sandboxes
+    const [newest] = sandboxes
       .flatMap((s) => (s.currentSnapshotId ? [{ ...s, snapshotId: s.currentSnapshotId }] : []))
       .filter((s) => now() - s.createdAt <= MAX_IMAGE_AGE_MS)
       .sort((a, b) => b.createdAt - a.createdAt);
+    const building = sandboxes.some((s) => !s.currentSnapshotId && now() - s.createdAt < BUILD_TIMEOUT_MS);
+    return { newest, building };
   };
 
   const build = async (api: Api, at: Progress, signal?: AbortSignal) => {
@@ -112,16 +117,19 @@ export function sandboxScanner(deps: Deps = {}): MalwareScanner {
       const machine = await api.create({
         ...MACHINE,
         name,
-        image: 'vercel/sandbox/universal',
+        image: 'vercel/sandbox/ubuntu',
         networkPolicy: { allow: BUILD_HOSTS },
-        timeout: 120_000,
+        timeout: BUILD_TIMEOUT_MS,
         signal,
       });
       at.step = 'image-install';
       const r = await machine.runCommand({ cmd: 'bash', args: ['-c', BUILD_SCRIPT], sudo: true, signal });
       if (r.exitCode !== 0) throw new Error(`exit ${r.exitCode}`);
       at.step = 'image-save';
-      await machine.snapshot({ expiration: MAX_IMAGE_AGE_MS, signal });
+      const saved = machine.snapshot({ expiration: MAX_IMAGE_AGE_MS }).then(() => undefined);
+      const waited = new Promise<void>((done) => signal?.addEventListener('abort', () => done(), { once: true }));
+      await Promise.race([saved, waited]);
+      saved.catch(() => undefined);
     } catch {
       await remove(api, name, true);
       throw new Error('SCANNER_IMAGE_BUILD');
@@ -151,15 +159,16 @@ export function sandboxScanner(deps: Deps = {}): MalwareScanner {
   };
 
   const currentImage = async (api: Api, at: Progress, signal?: AbortSignal) => {
-    const [newest] = await images(api, signal);
-    if (newest && now() - newest.createdAt < REFRESH_AFTER_MS) return newest;
+    const { newest, building } = await images(api, signal);
+    if (newest && (building || now() - newest.createdAt < REFRESH_AFTER_MS)) return newest;
+    if (building) throw new Error('SCANNER_IMAGE_BUSY');
     try {
       await build(api, at, signal);
     } catch (e) {
       if (newest && !signal?.aborted) return newest;
       throw e;
     }
-    throw new Error('SCANNER_IMAGE_READY');
+    throw new Error('SCANNER_IMAGE_BUILT');
   };
 
   return {
