@@ -58,11 +58,11 @@ export function ProgressRing({
 export function ItemDots({ items }: { items: boolean[] }) {
   const all = items.every(Boolean);
   return (
-    <span aria-hidden="true" className="flex flex-wrap gap-[3px]">
+    <span aria-hidden="true" className="grid auto-cols-[minmax(0,0.625rem)] grid-flow-col gap-[3px]">
       {items.map((present, i) => (
         <span
           key={i}
-          className={`h-2.5 w-2.5 rounded-full ${present ? (all ? 'bg-sage' : 'bg-honey') : 'bg-line-mid/70'}`}
+          className={`aspect-square w-full rounded-full ${present ? (all ? 'bg-sage' : 'bg-honey') : 'bg-line-mid/70'}`}
         />
       ))}
     </span>
