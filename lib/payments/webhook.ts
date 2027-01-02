@@ -16,8 +16,6 @@
  */
 import { queueBillingEmail } from './emails';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { applyPlanInvoice, refreshPlanSubscription, syncPlanSubscription } from '@/lib/plans/events';
-import { isPlanFamily } from '@/lib/plans/stripe';
 import { idOf, isoFromUnix, type CheckoutSession, type Invoice, type StripeApi, type StripeEvent } from './stripe';
 
 export type WebhookDeps = {
@@ -224,14 +222,6 @@ async function applyCheckoutSession(
   }
   const org = customerOrg;
 
-  // Plans by number of products: nothing is stored for the checkout, the subscription says everything.
-  if (isPlanFamily(s.metadata)) {
-    const sub = idOf(s.subscription as string | { id: string } | null);
-    return s.status === 'complete' && sub
-      ? refreshPlanSubscription(sub, deps)
-      : processed(org, 'plan checkout not completed');
-  }
-
   if (s.status === 'expired') {
     await rpc(deps.db, 'close_checkout_session', { p_session: s.id, p_status: 'expired' });
     return processed(org, 'checkout expired');
@@ -359,8 +349,6 @@ export type Observation = {
    * not advanced. Nothing was written; an invoice defers, a subscription event is acknowledged.
    */
   inTransition?: boolean;
-  /** The subscription is for a plan by number of products and was handled there (lib/plans/events.ts). */
-  productPlan?: boolean;
 };
 
 /** Stage 7.4b (§8.3, L-4): the note of a subscription event acknowledged during a transition. */
@@ -438,11 +426,7 @@ export async function observeSubscription(
   ctx: EventContext = NO_EVENT,
 ): Promise<Observation> {
   const none = (outcome: Outcome): Observation => ({ outcome, held: false, terms: null });
-  const readAt = new Date();
   const sub = await deps.api.retrieveSubscription(id);
-  if (isPlanFamily(sub.metadata)) {
-    return { ...none(await syncPlanSubscription(sub, deps, readAt)), productPlan: true };
-  }
   const org = await orgForCustomer(deps.db, idOf(sub.customer as string | { id: string }));
   if (!org || (metadataOrg(sub.metadata) && metadataOrg(sub.metadata) !== org)) {
     return none(review('subscription cannot be attributed to an organisation', org));
@@ -758,9 +742,6 @@ async function applyInvoicePaid(id: string, deps: WebhookDeps, ctx: EventContext
   const subId = invoiceSubscriptionId(inv);
   if (!subId) return processed(null, 'not a subscription invoice');
   if (inv.status !== 'paid') return processed(null, `invoice status ${inv.status}`);
-  if (isPlanFamily(inv.parent?.subscription_details?.metadata)) {
-    return applyPlanInvoice(inv, subId, paymentJsonFromInvoice(inv, deps.taxMode), deps);
-  }
 
   // Make sure the subscription is observed first: events may arrive in any order.
   const o = await observeSubscription(subId, deps, { ...ctx, source: 'invoice' });
@@ -826,7 +807,6 @@ async function applyInvoiceFailed(id: string, deps: WebhookDeps, ctx: EventConte
   const subId = invoiceSubscriptionId(inv);
   if (!subId) return processed(null, 'not a subscription invoice');
   if (inv.status === 'paid') return processed(null, 'invoice already paid');
-  if (isPlanFamily(inv.parent?.subscription_details?.metadata)) return refreshPlanSubscription(subId, deps);
   const o = await observeSubscription(subId, deps, { ...ctx, source: 'invoice' });
   if (o.inTransition) throw new Error('PLAN_CHANGE_IN_TRANSITION: invoice deferred until the plan change is accepted');
   if (!o.terms) return o.outcome;
@@ -874,8 +854,6 @@ async function applyChargeRefund(id: string, deps: WebhookDeps): Promise<Outcome
     },
   );
   if (res.status === 'unknown_payment') {
-    const planOrg = await planPaymentEvent(deps, ch.payment_intent, { refunded: ch.amount_refunded });
-    if (planOrg) return processed(planOrg, 'refund of a plan payment recorded');
     await notRecordedYet(ch, deps);
     return review('refund for a payment this application did not record');
   }
@@ -888,17 +866,6 @@ async function applyChargeRefund(id: string, deps: WebhookDeps): Promise<Outcome
     });
   }
   return processed(res.organisation_id ?? null);
-}
-
-/** A refund or dispute of a payment for a plan by number of products. Null: not such a payment. */
-async function planPaymentEvent(deps: WebhookDeps, intent: unknown, e: { refunded?: number; disputed?: boolean }) {
-  const id = idOf((intent ?? null) as string | { id: string } | null);
-  if (!id) return null;
-  return rpc<string | null>(deps.db, 'record_plan_payment_event', {
-    p_payment_intent: id,
-    p_refunded: e.refunded ?? null,
-    p_disputed: e.disputed ?? null,
-  });
 }
 
 /**
@@ -924,10 +891,6 @@ async function applyDispute(id: string, deps: WebhookDeps): Promise<Outcome> {
     p_stripe_status: d.status,
   });
   if (res.status === 'unknown_payment') {
-    const planOrg = await planPaymentEvent(deps, d.payment_intent, {
-      disputed: !['won', 'warning_closed'].includes(d.status),
-    });
-    if (planOrg) return review(`payment dispute ${d.status} (plan)`, planOrg);
     await notRecordedYet(await deps.api.retrieveCharge(idOf(d.charge as string | { id: string })!), deps);
     return review('dispute for a payment this application did not record');
   }
@@ -1085,12 +1048,6 @@ const WITHDRAW_REASON: Record<string, string> = {
 async function applySchedule(id: string, type: string, deps: WebhookDeps, ctx: EventContext): Promise<Outcome> {
   const sched = await deps.api.retrieveSubscriptionSchedule(id);
   if (sched.livemode && !deps.allowLive) return review('live schedule at a test-mode endpoint');
-  if (isPlanFamily(sched.metadata)) {
-    const planSub =
-      idOf(sched.subscription as string | { id: string } | null) ??
-      idOf(sched.released_subscription as string | { id: string } | null);
-    return planSub ? refreshPlanSubscription(planSub, deps) : processed(null, 'schedule without a subscription');
-  }
   const customer = idOf(sched.customer as string | { id: string });
   const org = await orgForCustomer(deps.db, customer);
   const subId =
@@ -1100,8 +1057,6 @@ async function applySchedule(id: string, type: string, deps: WebhookDeps, ctx: E
   // Observe the subscription first (acceptance before any request decision).
   if (org && subId) {
     const o = await observeSubscription(subId, deps, ctx);
-    // Our mark is put on a schedule just after Stripe creates it: this event may come in between.
-    if (o.productPlan) return o.outcome;
     if (o.outcome.status === 'needs_review') await alertReview(deps, o.outcome, subId);
   }
 

@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import type Stripe from 'stripe';
 import { createStripeApi, createStripeClient, type Subscription } from '../lib/payments/stripe';
-import { handleStripeWebhook } from '../lib/payments/webhook';
+import { handleBillingWebhook } from '../lib/plans/webhook';
 import { changePlan, keepPlan, planOverview, quoteChange, startPlan, type PlanDeps } from '../lib/plans/billing';
 import type { PaidPlanKey, PlanInterval } from '../lib/plans/catalogue';
 import { createPlanApi, lookupKey, PLAN_FAMILY } from '../lib/plans/stripe';
@@ -115,7 +115,7 @@ async function deliver(c: C) {
     for (const e of mine) {
       const payload = JSON.stringify(round === 1 ? e : { ...e, id: `${e.id}r` });
       const signature = stripe.webhooks.generateTestHeaderString({ payload, secret: WEBHOOK });
-      const r = await handleStripeWebhook(payload, signature, {
+      const r = await handleBillingWebhook(payload, signature, {
         api: deps.api,
         db,
         webhookSecret: WEBHOOK,
@@ -225,7 +225,7 @@ const scenarios: Record<string, () => Promise<void>> = {
   },
   async refused() {
     const c = await customer('Plans check: refused card');
-    const s = await subscribe(c, 'maker', 'month');
+    await subscribe(c, 'maker', 'month');
     await deliver(c);
     const bad = await stripe.paymentMethods.attach('pm_card_chargeCustomerFail', { customer: c.customer });
     await stripe.customers.update(c.customer, { invoice_settings: { default_payment_method: bad.id } });
@@ -246,8 +246,34 @@ const scenarios: Record<string, () => Promise<void>> = {
       () => 'changed',
       (e: Error) => e.message,
     );
-    console.log(`     a second try while the first is unpaid: ${again}`);
+    expect('refused card: a second try is possible', again, 'changed');
+    const open = await stripe.invoices.list({ customer: c.customer, status: 'open' });
+    expect('refused card: only the last try can be paid', open.data.length, 1);
+    await change(c, 'maker', 'year');
+    const waiting = (await planOverview(c.organisationId, c.actorId, db)).subscription?.pay_url;
+    expect(
+      'refused card: the page links to the payment',
+      Boolean(waiting?.startsWith('https://invoice.stripe.com/')),
+      true,
+    );
     expect('still unchanged', (await state(c)).plan, 'maker');
+    const fixed = await stripe.paymentMethods.attach('pm_card_visa', { customer: c.customer });
+    const [last] = (await stripe.invoices.list({ customer: c.customer, status: 'open' })).data;
+    await stripe.invoices.pay(last.id!, { payment_method: fixed.id });
+    await deliver(c);
+    expect('paid on that page: the change happens', await state(c), {
+      plan: 'maker',
+      sub: 'maker/year/active',
+      next: null,
+      paid: [700, 6300],
+    });
+  },
+  async renewal() {
+    const c = await customer('Plans check: unpaid renewal');
+    const s = await subscribe(c, 'maker', 'month');
+    await deliver(c);
+    const bad = await stripe.paymentMethods.attach('pm_card_chargeCustomerFail', { customer: c.customer });
+    await stripe.customers.update(c.customer, { invoice_settings: { default_payment_method: bad.id } });
     await advance(c, end(s) + 7200);
     await deliver(c);
     expect('unpaid renewal: the plan stays while Stripe tries again', await state(c), {
@@ -284,6 +310,11 @@ const scenarios: Record<string, () => Promise<void>> = {
   },
 };
 
+// The local database may hold the made-up prices of the automated tests.
+const clean = () =>
+  pool.query(`delete from app.plan_payments; delete from app.plan_subscriptions;
+    delete from app.organisation_plans where source = 'subscription'; update app.plan_prices set stripe_price_id = null`);
+await clean();
 const before = await one<{ enabled: boolean }>(`select enabled from app.feature_flags where key = 'product_limits'`);
 await pool.query(`update app.feature_flags set enabled = true where key = 'product_limits'`);
 try {
@@ -296,6 +327,7 @@ try {
     }
   }
 } finally {
+  await clean();
   await pool.query(`update app.feature_flags set enabled = $1 where key = 'product_limits'`, [before.enabled]);
   for (const id of clocks)
     await stripe.testHelpers.testClocks.del(id).catch((e) => console.log('not deleted:', id, e.message));

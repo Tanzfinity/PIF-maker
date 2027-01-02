@@ -22,6 +22,7 @@ export const BILLING_ERROR_CODES = [
   'PROCESSING',
   'QUOTE_CHANGED',
   'CARD_REFUSED',
+  'CHANGE_UNPAID',
   'UNEXPECTED',
 ] as const;
 export type BillingErrorCode = (typeof BILLING_ERROR_CODES)[number];
@@ -68,5 +69,7 @@ export const BILLING_ERROR_MESSAGES: Record<BillingErrorCode, string> = /* i18n 
     'The price changed since you opened this page. Look at it again, then confirm. Nothing has been charged.',
   CARD_REFUSED:
     'Your card was not accepted, so your plan is unchanged. Check your card under “Manage subscription”, then try again.',
+  CHANGE_UNPAID:
+    'An earlier change is still waiting for its payment. Finish that payment first, or wait a day: then the change is dropped.',
   UNEXPECTED: 'Something went wrong. Nothing has been charged. Please try again.',
 };

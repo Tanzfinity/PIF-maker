@@ -35,6 +35,7 @@ create table app.plan_subscriptions (
   next_plan text,
   next_period text,
   next_at timestamptz,
+  pay_url text, -- a change that waits for its payment: Stripe's page for it
   livemode boolean not null,
   read_at timestamptz not null,
   created_at timestamptz not null default now(),
@@ -53,8 +54,8 @@ create table app.plan_payments (
   stripe_invoice_id text primary key,
   organisation_id uuid not null references public.organisations (id) on delete restrict,
   stripe_subscription_id text not null,
-  plan text not null,
-  period text not null,
+  plan text, -- what the invoice was for, from its price; null when the price is not one of ours
+  period text,
   amount_minor integer not null,
   refunded_minor integer not null default 0 check (refunded_minor >= 0),
   disputed boolean not null default false,
@@ -68,7 +69,14 @@ create table app.plan_payments (
 create index plan_payments_org_idx on app.plan_payments (organisation_id, paid_at desc);
 create index plan_payments_intent_idx on app.plan_payments (payment_intent);
 
-revoke all on app.plan_prices, app.plan_subscriptions, app.plan_payments from public, anon, authenticated, service_role;
+-- One purchase or change at a time in an organisation: two open tabs must not give two subscriptions.
+create table app.plan_locks (
+  organisation_id uuid primary key references public.organisations (id) on delete cascade,
+  token uuid not null,
+  until timestamptz not null
+);
+
+revoke all on app.plan_prices, app.plan_subscriptions, app.plan_payments, app.plan_locks from public, anon, authenticated, service_role;
 
 alter table app.organisation_plans
   add column source text not null default 'staff' check (source in ('staff', 'subscription'));
@@ -76,6 +84,21 @@ alter table app.organisation_plans
 /** Are these plans on sale? */
 create function public.product_plans_on() returns boolean
 language sql stable security definer set search_path = '' as $$ select app.feature_enabled('product_limits'); $$;
+
+/** Takes the lock for two minutes (longer than a request may run). False: somebody else has it. */
+create function public.lock_product_plan(p_org uuid, p_token uuid) returns boolean
+language sql volatile security definer set search_path = ''
+as $$
+  with taken as (
+    insert into app.plan_locks (organisation_id, token, until) values (p_org, p_token, now() + interval '2 minutes')
+    on conflict (organisation_id) do update set token = excluded.token, until = excluded.until
+      where app.plan_locks.until < now()
+    returning 1)
+  select exists (select 1 from taken);
+$$;
+create function public.unlock_product_plan(p_org uuid, p_token uuid) returns void
+language sql volatile security definer set search_path = ''
+as $$ delete from app.plan_locks where organisation_id = p_org and token = p_token; $$;
 
 /** Connects the Stripe prices. An amount that is not the approved one is refused, and so is replacing a used price. */
 create function public.link_plan_price(p_plan text, p_period text, p_price text, p_amount integer) returns void
@@ -107,7 +130,7 @@ $$;
  */
 create function public.sync_plan_subscription(
   p_org uuid, p_subscription text, p_price text, p_status text, p_period_end timestamptz, p_cancels_at timestamptz,
-  p_next_price text, p_next_at timestamptz, p_livemode boolean, p_read_at timestamptz) returns text
+  p_next_price text, p_next_at timestamptz, p_pay_url text, p_livemode boolean, p_read_at timestamptz) returns text
 language plpgsql security definer set search_path = ''
 as $$
 declare
@@ -137,12 +160,13 @@ begin
   end if;
   begin
     insert into app.plan_subscriptions (stripe_subscription_id, organisation_id, plan, period, status, current_period_end,
-      cancels_at, next_plan, next_period, next_at, livemode, read_at)
+      cancels_at, next_plan, next_period, next_at, pay_url, livemode, read_at)
     values (p_subscription, p_org, v_price.plan, v_price.period, p_status, p_period_end, p_cancels_at, v_next.plan,
-      v_next.period, case when v_next.plan is not null then p_next_at end, p_livemode, p_read_at)
+      v_next.period, case when v_next.plan is not null then p_next_at end, p_pay_url, p_livemode, p_read_at)
     on conflict (stripe_subscription_id) do update set plan = excluded.plan, period = excluded.period,
       status = excluded.status, current_period_end = excluded.current_period_end, cancels_at = excluded.cancels_at,
       next_plan = excluded.next_plan, next_period = excluded.next_period, next_at = excluded.next_at,
+      pay_url = excluded.pay_url,
       read_at = excluded.read_at;
   exception when unique_violation then
     return 'second:' || (select stripe_subscription_id from app.plan_subscriptions where organisation_id = p_org
@@ -167,21 +191,28 @@ begin
 end;
 $$;
 
-/** One paid invoice. The same invoice again changes nothing. False: the subscription is not one of ours. */
+/** One paid invoice, also of a subscription that needs a person: the money was taken. Again: changes nothing. */
 create function public.record_plan_payment(
-  p_org uuid, p_invoice text, p_subscription text, p_amount integer, p_currency text, p_payment_intent text, p_tax jsonb,
-  p_livemode boolean, p_paid_at timestamptz) returns boolean
+  p_org uuid, p_invoice text, p_subscription text, p_price text, p_amount integer, p_currency text, p_payment_intent text, p_tax jsonb,
+  p_livemode boolean, p_paid_at timestamptz) returns void
 language plpgsql security definer set search_path = ''
 as $$
 begin
   insert into app.plan_payments (stripe_invoice_id, organisation_id, stripe_subscription_id, plan, period, amount_minor,
     currency, payment_intent, tax, livemode, paid_at)
-  select p_invoice, p_org, s.stripe_subscription_id, s.plan, s.period, p_amount, p_currency, p_payment_intent,
-         coalesce(p_tax, '{}'), p_livemode, p_paid_at
-    from app.plan_subscriptions s where s.stripe_subscription_id = p_subscription and s.organisation_id = p_org
+  values (p_invoice, p_org, p_subscription, (select plan from app.plan_prices where stripe_price_id = p_price),
+    (select period from app.plan_prices where stripe_price_id = p_price), p_amount, p_currency, p_payment_intent,
+    coalesce(p_tax, '{}'), p_livemode, p_paid_at)
   on conflict (stripe_invoice_id) do nothing;
-  return exists (select 1 from app.plan_payments where stripe_invoice_id = p_invoice and organisation_id = p_org);
 end;
+$$;
+
+/** Does this subscription or payment belong to these plans? Sends a Stripe event to the right code. */
+create function public.is_product_plan_object(p_subscription text, p_payment_intent text) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (select 1 from app.plan_subscriptions where stripe_subscription_id = p_subscription)
+      or exists (select 1 from app.plan_payments where payment_intent = p_payment_intent);
 $$;
 
 /** A refund or dispute of such a payment: recorded only. The plan follows the subscription. Null: not one of ours. */
@@ -203,7 +234,7 @@ begin
   return jsonb_build_object(
     'subscription', (select jsonb_build_object('id', stripe_subscription_id, 'plan', plan, 'period', period,
          'status', status, 'period_end', current_period_end, 'cancels_at', cancels_at, 'next_plan', next_plan,
-         'next_period', next_period, 'next_at', next_at)
+         'next_period', next_period, 'next_at', next_at, 'pay_url', pay_url)
        from app.plan_subscriptions
       where organisation_id = p_org and status not in ('canceled', 'incomplete', 'incomplete_expired')),
     'prices', (select coalesce(jsonb_object_agg(plan || '_' || period, stripe_price_id), '{}') from app.plan_prices
@@ -226,15 +257,19 @@ $$;
 
 revoke all on function
   public.product_plans_on(), public.link_plan_price(text, text, text, integer),
-  public.sync_plan_subscription(uuid, text, text, text, timestamptz, timestamptz, text, timestamptz, boolean, timestamptz),
-  public.record_plan_payment(uuid, text, text, integer, text, text, jsonb, boolean, timestamptz),
-  public.record_plan_payment_event(text, integer, boolean), public.product_plan_overview(uuid, uuid),
+  public.lock_product_plan(uuid, uuid), public.unlock_product_plan(uuid, uuid),
+  public.sync_plan_subscription(uuid, text, text, text, timestamptz, timestamptz, text, timestamptz, text, boolean, timestamptz),
+  public.record_plan_payment(uuid, text, text, text, integer, text, text, jsonb, boolean, timestamptz),
+  public.is_product_plan_object(text, text), public.record_plan_payment_event(text, integer, boolean),
+  public.product_plan_overview(uuid, uuid),
   public.product_plan_subscriptions(text, integer)
   from public, anon, authenticated, service_role;
 grant execute on function
   public.product_plans_on(), public.link_plan_price(text, text, text, integer),
-  public.sync_plan_subscription(uuid, text, text, text, timestamptz, timestamptz, text, timestamptz, boolean, timestamptz),
-  public.record_plan_payment(uuid, text, text, integer, text, text, jsonb, boolean, timestamptz),
-  public.record_plan_payment_event(text, integer, boolean), public.product_plan_overview(uuid, uuid),
+  public.lock_product_plan(uuid, uuid), public.unlock_product_plan(uuid, uuid),
+  public.sync_plan_subscription(uuid, text, text, text, timestamptz, timestamptz, text, timestamptz, text, boolean, timestamptz),
+  public.record_plan_payment(uuid, text, text, text, integer, text, text, jsonb, boolean, timestamptz),
+  public.is_product_plan_object(text, text), public.record_plan_payment_event(text, integer, boolean),
+  public.product_plan_overview(uuid, uuid),
   public.product_plan_subscriptions(text, integer)
   to service_role;

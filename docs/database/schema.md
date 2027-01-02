@@ -209,6 +209,11 @@ use 60-second signed URLs issued after a SHA-256 re-check.
   `product_labels.finished_at`/`finished_mark`, all written by functions only; `app.label_finishes` and
   `app.organisation_plans`, readable by nobody but the functions; flag `product_limits`, off in a new database.
   Service role only: `add_scent`, `detach_scent`, `finish_label`, `product_allowance`.
+- Migration 4010 (`docs/billing/product-plans.md`): `app.plan_prices`, `app.plan_subscriptions`, `app.plan_payments` and
+  `app.plan_locks`, readable by nobody but the functions; `app.organisation_plans.source` ('staff' or 'subscription').
+  Service role only: `product_plans_on`, `link_plan_price`, `lock_product_plan`, `unlock_product_plan`,
+  `sync_plan_subscription`, `record_plan_payment`, `record_plan_payment_event`, `is_product_plan_object`,
+  `product_plan_overview`, `product_plan_subscriptions`.
 - Migration 3985 (D87): the feature flag `uploads`, off in a new database; `create_upload_intent` refuses with
   `UPLOADS_UNAVAILABLE` while it is off; `uploads_switched_on` (service role only) tells the pages.
 - Uploads (migration 2100, service role only): `reject_upload` (declared size differs from the

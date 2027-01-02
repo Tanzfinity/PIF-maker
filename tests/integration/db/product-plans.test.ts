@@ -5,7 +5,7 @@ import { createClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createCheckout } from '@/lib/payments/checkout';
 import { loadPricing } from '@/lib/payments/pricing';
-import { handleStripeWebhook } from '@/lib/payments/webhook';
+import { handleBillingWebhook, reconcilePayments } from '@/lib/plans/webhook';
 import {
   changePlan,
   changeTiming,
@@ -95,7 +95,7 @@ const deps: PlanDeps = {
 };
 const send = (type: string, object: Record<string, unknown>) => {
   const d = stripe.delivery(type, object);
-  return handleStripeWebhook(d.payload, d.signature, {
+  return handleBillingWebhook(d.payload, d.signature, {
     api: stripe,
     db,
     webhookSecret: stripe.webhookSecret,
@@ -157,7 +157,12 @@ const code = (p: Promise<unknown>) =>
     (e: Error) => e.message,
   );
 
+const clean = () =>
+  pool.query(`delete from app.plan_payments; delete from app.plan_subscriptions;
+    delete from app.organisation_plans where source = 'subscription'; update app.plan_prices set stripe_price_id = null`);
+
 beforeAll(async () => {
+  await clean();
   await limits(true);
   for (const p of PLANS.filter((x) => x.key !== 'free'))
     for (const i of ['month', 'year'] as const) {
@@ -168,6 +173,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await limits(false);
+  await clean();
   await pool.end();
 });
 
@@ -214,7 +220,7 @@ describe('who may do what', () => {
         `select * from app.plan_subscriptions`,
         `select public.product_plans_on()`,
         `select public.product_plan_overview('${s.orgId}', '${s.userId}')`,
-        `select public.sync_plan_subscription('${s.orgId}', 'sub_x', 'price_x', 'active', now(), null, null, null, false, now())`,
+        `select public.sync_plan_subscription('${s.orgId}', 'sub_x', 'price_x', 'active', now(), null, null, null, null, false, now())`,
       ])
         expect(await errorOf(as(((c: { query: (q: string) => Promise<unknown> }) => c.query(q)) as never))).toMatch(
           /permission denied/,
@@ -311,7 +317,7 @@ describe('what Stripe reports', () => {
     const s = await shop();
     const sync = (plan: PaidPlanKey, at: string) =>
       one<{ r: string }>(
-        `select public.sync_plan_subscription($1, $2, $3, 'active', now(), null, null, null, false, $4) r`,
+        `select public.sync_plan_subscription($1, $2, $3, 'active', now(), null, null, null, null, false, $4) r`,
         [s.orgId, `sub_${s.orgId}`, priceId(plan, 'month'), at],
       );
     expect((await sync('studio', '2027-01-02T12:00:00Z')).r).toBe('synced');
@@ -380,7 +386,122 @@ describe('what Stripe reports', () => {
   });
 });
 
+describe('beside the credit billing', () => {
+  const both = { api: stripe, db, webhookSecret: stripe.webhookSecret, taxMode: 'off' as const, allowLive: false };
+  it('a missed payment is found by the daily check, once', async () => {
+    const s = await shop();
+    const inv = invoice(s, subscription(s, 'maker'), 700);
+    for (let i = 0; i < 2; i++)
+      expect(await reconcilePayments(both, [], [inv.id as string])).toEqual({
+        checked: 1,
+        applied: 1,
+        review: 0,
+        failed: 0,
+      });
+    expect((await overview(s)).payments).toHaveLength(1);
+    expect((await planNow(s.orgId))?.plan).toBe('maker');
+  });
+  it('a schedule event without our mark is still recognised, and no other event is', async () => {
+    const s = await shop();
+    const sub = subscription(s, 'maker');
+    await send('customer.subscription.created', sub);
+    sub.status = 'past_due';
+    const schedule = { id: rid('sub_sched'), subscription: sub.id, metadata: {} };
+    await send('subscription_schedule.created', schedule);
+    expect((await overview(s)).subscription?.status).toBe('past_due');
+    const other = stripe.charge({ paymentIntent: rid('pi'), amountRefunded: 1, customer: rid('cus') });
+    const r = await send('charge.refunded', other);
+    expect(r.body.outcome).toBe('needs_review');
+  });
+  it('a refund that arrives before its payment is tried again by Stripe', async () => {
+    const s = await shop();
+    const inv = invoice(s, subscription(s, 'maker'), 700);
+    const intent = (inv.payments as { data: { payment: { payment_intent: string } }[] }).data[0].payment.payment_intent;
+    const d = stripe.delivery(
+      'charge.refunded',
+      stripe.charge({ paymentIntent: intent, amountRefunded: 700, customer: s.customer }),
+    );
+    expect((await handleBillingWebhook(d.payload, d.signature, both)).status).toBe(500);
+    await send('invoice.paid', inv);
+    expect((await handleBillingWebhook(d.payload, d.signature, both)).status).toBe(200);
+    expect((await overview(s)).payments).toMatchObject([{ refunded: 700 }]);
+  });
+  it('a wrong signature and a live event are refused', async () => {
+    const d = stripe.delivery('invoice.paid', { id: 'in_x', metadata: { family: 'products' } }, { livemode: true });
+    expect((await handleBillingWebhook(d.payload, d.signature, both)).status).toBe(400);
+    expect((await handleBillingWebhook(d.payload, 'nonsense', both)).status).toBe(400);
+    expect((await handleBillingWebhook(d.payload, null, both)).status).toBe(400);
+  });
+});
+
+describe('two at once', () => {
+  it('two tabs give one checkout; the lock is released afterwards and runs out by itself', async () => {
+    const s = await shop();
+    const r = await Promise.all([code(startPlan(target(s, 'maker'), deps)), code(startPlan(target(s, 'brand'), deps))]);
+    expect(r.sort()).toEqual(['PROCESSING', 'no error']);
+    expect(await planApi.openCheckouts(s.customer)).toHaveLength(1);
+    expect(await code(startPlan(target(s, 'brand'), deps))).toBe('no error');
+    expect(await planApi.openCheckouts(s.customer)).toHaveLength(1);
+    await pool.query(`insert into app.plan_locks values ($1, gen_random_uuid(), now() + interval '1 minute')`, [
+      s.orgId,
+    ]);
+    expect(await code(startPlan(target(s, 'maker'), deps))).toBe('PROCESSING');
+    await pool.query(`update app.plan_locks set until = now() - interval '1 second' where organisation_id = $1`, [
+      s.orgId,
+    ]);
+    expect(await code(startPlan(target(s, 'maker'), deps))).toBe('no error');
+  });
+  it('a second paid subscription: the payment is recorded, and its plan counts once the first one ends', async () => {
+    const s = await shop();
+    const a = subscription(s, 'maker');
+    await send('invoice.paid', invoice(s, a, 700));
+    const b = subscription(s, 'studio');
+    expect((await send('invoice.paid', invoice(s, b, 1500))).body.outcome).toBe('needs_review');
+    expect((await overview(s)).payments?.map((p) => [p.plan, p.amount]).sort()).toEqual([
+      ['maker', 700],
+      ['studio', 1500],
+    ]);
+    expect((await planNow(s.orgId))?.plan).toBe('maker');
+    a.status = 'canceled';
+    await send('customer.subscription.deleted', a);
+    expect((await overview(s)).subscription).toMatchObject({ id: b.id, plan: 'studio' });
+    expect((await planNow(s.orgId))?.plan).toBe('studio');
+  });
+});
+
 describe('changing', () => {
+  it('a payment is stored with the plan it was for, also when the plan changed since', async () => {
+    const s = await shop();
+    const sub = subscription(s, 'maker');
+    const inv = invoice(s, sub, 700);
+    sub.items.data[0].price.id = priceId('studio', 'month');
+    await send('invoice.paid', inv);
+    expect((await overview(s)).payments).toMatchObject([{ plan: 'maker', amount: 700 }]);
+    expect((await planNow(s.orgId))?.plan).toBe('studio');
+  });
+  it('a change that waits for its payment is shown, changes nothing, and blocks a planned change', async () => {
+    const s = await shop();
+    const sub = subscription(s, 'studio');
+    const inv = stripe.invoice({
+      subscription: sub.id,
+      priceId: priceId('brand', 'month'),
+      start: new Date().toISOString(),
+      end: new Date().toISOString(),
+      amount: 1400,
+      status: 'open',
+    });
+    Object.assign(inv, { hosted_invoice_url: 'https://invoice.stripe.test/x' });
+    Object.assign(sub, { pending_update: { expires_at: 1 }, latest_invoice: inv.id });
+    await send('customer.subscription.updated', sub);
+    expect((await overview(s)).subscription).toMatchObject({
+      plan: 'studio',
+      pay_url: 'https://invoice.stripe.test/x',
+    });
+    expect(await code(quoteChange(target(s, 'maker'), deps))).toBe('CHANGE_UNPAID');
+    Object.assign(sub, { pending_update: null });
+    await send('customer.subscription.updated', sub);
+    expect((await overview(s)).subscription?.pay_url).toBeNull();
+  });
   it('shows the price first and changes only for that price', async () => {
     const s = await shop();
     await send('customer.subscription.created', subscription(s, 'maker'));

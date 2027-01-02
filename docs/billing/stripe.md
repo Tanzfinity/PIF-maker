@@ -1,5 +1,8 @@
 # Stripe integration (Milestone 4)
 
+> The plans by number of products (Maker, Studio, Brand) are described in `docs/billing/product-plans.md`. Where the switch
+> `product_limits` is on they replace everything sold below.
+
 The rules for balances, allowances and charging live in `credit-engine.md`. This document covers
 how Stripe is connected: the catalogue, Checkout, webhooks, refunds and disputes, reconciliation,
 the tests, and what remains before live payments.

@@ -115,6 +115,16 @@ async function Review({
             </p>
           </>
         )}
+        {q.timing === 'now' && q.total > 0 && q.total < 30 && (
+          <p>{t('Stripe adds amounts this small to your next payment.')}</p>
+        )}
+        {q.timing === 'now' && current.next_plan && current.next_period && (
+          <p className="text-amber-900">
+            {t('This takes back your planned change to {plan}, even if the payment does not go through.', {
+              plan: planLabel(t, current.next_plan, current.next_period),
+            })}
+          </p>
+        )}
         {used > limit && (
           <p className="text-amber-900">
             {t(
@@ -183,6 +193,9 @@ export async function ProductPlans({
     kept: ['plan-changed', t('You keep your present plan.')],
   };
   const note = notes[first(query.checkout) ?? first(query.changed) ?? ''];
+  // Customers of the credit plans keep them until they cancel.
+  const oldPlan = credits.subscription_status !== null;
+  const staffPlan = !sub && allowance.plan !== 'free';
   const oldCredits = credits.allowance_available + credits.purchased_available > 0;
 
   return (
@@ -215,7 +228,9 @@ export async function ProductPlans({
       <Section
         title={t('Your plan')}
         className="rounded-2xl bg-lavender-100 p-6"
-        actions={sub && sub.status !== 'active' && <Badge tone="alert">{t('Payment failed')}</Badge>}
+        actions={
+          sub && ['past_due', 'unpaid'].includes(sub.status) && <Badge tone="alert">{t('Payment failed')}</Badge>
+        }
       >
         <div className="flex flex-col gap-5">
           <PlacesNote organisationId={org} userId={user.id} />
@@ -234,7 +249,7 @@ export async function ProductPlans({
                       })
                     : t('Renews on {date}, until you cancel.', { date: date(sub.period_end) })}
               </p>
-              {sub.status !== 'active' && (
+              {['past_due', 'unpaid'].includes(sub.status) && (
                 <p className="text-red-800">
                   {t(
                     'The last payment did not go through. Update your card under “Manage subscription” to keep the plan.',
@@ -243,13 +258,35 @@ export async function ProductPlans({
               )}
             </div>
           )}
-          {configured && canBuy && sub && (
+          {sub?.pay_url && (
+            <p className="max-w-[70ch] text-amber-900" data-testid="unpaid-change">
+              {t('A change to your plan is waiting for its payment. Until then you keep your present plan.')}{' '}
+              {canBuy && (
+                <a className="font-semibold underline underline-offset-4" href={sub.pay_url}>
+                  {t('Finish the payment')}
+                </a>
+              )}
+            </p>
+          )}
+          {oldPlan && (
+            <p className="max-w-[70ch] text-amber-900" data-testid="old-plan">
+              {t(
+                'You still have an earlier plan with monthly credits, which is no longer sold. To choose a new plan, first cancel it under “Manage subscription”.',
+              )}
+            </p>
+          )}
+          {staffPlan && (
+            <p className="max-w-[70ch] text-muted">
+              {t('PIF Studio set up this plan for you without payment. A plan you buy takes its place, for good.')}
+            </p>
+          )}
+          {configured && canBuy && (sub || oldPlan) && (
             <div className="flex flex-wrap items-start gap-3">
               <ActionForm action={openBillingPortal} className="flex flex-col items-start gap-2" testId="portal">
                 <Hidden values={{ organisation_id: org }} />
                 <Button variant="secondary">{t('Manage subscription')}</Button>
               </ActionForm>
-              {sub.next_plan && (
+              {sub?.next_plan && (
                 <ActionForm action={keepCurrentPlan} className="flex flex-col items-start gap-2" testId="keep-plan">
                   <Hidden values={{ organisation_id: org, nonce: randomUUID() }} />
                   <Button variant="secondary">{t('Keep my present plan')}</Button>
@@ -257,7 +294,7 @@ export async function ProductPlans({
               )}
             </div>
           )}
-          {configured && canBuy && sub && (
+          {configured && canBuy && (sub || oldPlan) && (
             <p className="max-w-[70ch] text-muted">
               {t(
                 '“Manage subscription” opens Stripe: change your card, see invoices or cancel. A cancelled plan runs to the end of the time you paid for.',
@@ -291,14 +328,10 @@ export async function ProductPlans({
           </nav>
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {PLANS.map((p) => {
-              const isCurrent = sub
-                ? sub.plan === p.key && sub.period === period
-                : p.key === 'free'
-                  ? allowance.plan === 'free'
-                  : false;
+              const isCurrent = sub ? sub.plan === p.key && sub.period === period : allowance.plan === p.key;
               let action: ReactNode = null;
               if (isCurrent) action = <Badge tone="info">{t('Your plan')}</Badge>;
-              else if (p.key !== 'free' && configured && canBuy) {
+              else if (p.key !== 'free' && configured && canBuy && !oldPlan) {
                 action = sub ? (
                   <form action="/dashboard/credits" method="get" data-testid={`change-${p.key}`}>
                     <Hidden values={{ plan: p.key, period }} />
@@ -333,7 +366,7 @@ export async function ProductPlans({
           </ul>
           <p className="max-w-[70ch] text-muted">
             {t(
-              'Plans renew until you cancel. Moving up starts at once and you pay the difference. Moving down starts when the time you paid for ends. Finished files can always be downloaded, with or without a plan.',
+              'Plans renew until you cancel. More products start at once and you pay the difference. Fewer products, or changing from yearly to monthly, start when the time you paid for ends. Finished files can always be downloaded, with or without a plan.',
             )}
           </p>
         </div>
@@ -363,7 +396,7 @@ export async function ProductPlans({
                 {payments.map((p) => (
                   <tr key={p.id}>
                     <Td>{date(p.paid_at)}</Td>
-                    <Td>{planLabel(t, p.plan, p.period)}</Td>
+                    <Td>{p.plan && p.period ? planLabel(t, p.plan, p.period) : t('Other')}</Td>
                     <Td>{formatMoney(t.locale, p.amount)}</Td>
                     <Td>
                       {p.disputed

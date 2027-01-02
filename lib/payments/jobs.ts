@@ -18,7 +18,8 @@
 import 'server-only';
 import { serviceClient } from '@/lib/database/service';
 import { billingConfigured, webhookDeps } from './checkout';
-import { applyReconcileBatch, checkSubscriptions, findUnreconciledPayments, reconcileRecentPayments } from './webhook';
+import { checkPlanSubscriptions, reconcilePayments } from '@/lib/plans/webhook';
+import { checkSubscriptions, findUnreconciledPayments } from './webhook';
 import { sendBillingEmail } from './emails';
 import { isStripeTestKey, serverEnv } from '@/lib/config';
 import { JobError, type ClaimedJob } from '@/lib/jobs/errors';
@@ -83,7 +84,7 @@ export async function billingDailyHandler(job?: ClaimedJob): Promise<Record<stri
  * the same day enqueues nothing twice: one check per subscription per day.
  */
 async function planSubscriptionChecks(db: ReturnType<typeof serviceClient>, day: string): Promise<number> {
-  // Credit plans, then the plans by number of products. The check tells them apart by what Stripe returns.
+  // Credit plans, then the plans by number of products.
   return (
     (await planChecksFrom(db, day, 'subscriptions_for_stripe_check')) +
     (await planChecksFrom(db, day, 'product_plan_subscriptions'))
@@ -109,7 +110,7 @@ async function planChecksFrom(
     const { error } = await db.rpc('enqueue_job', {
       p_kind: 'billing_subscription_check',
       p_org: null,
-      p_payload: { day, subscriptions },
+      p_payload: { day, subscriptions, ...(source === 'product_plan_subscriptions' ? { products: true } : {}) },
       p_key: `billing_subscription_check:${day}:${subscriptions[0]}`,
       p_timeout_seconds: 45,
     });
@@ -123,9 +124,7 @@ async function planChecksFrom(
 /** The pre-Stage-4.6 behaviour, used when `billing_fanout` is off. */
 async function billingDailySingle(): Promise<Record<string, unknown>> {
   const db = serviceClient();
-  const stripe = billingConfigured()
-    ? await reconcileRecentPayments(webhookDeps())
-    : { skipped: 'billing not configured' };
+  const stripe = billingConfigured() ? await reconcileRecent() : { skipped: 'billing not configured' };
 
   const { data: orgs, error } = await db.rpc('subscribed_organisations');
   if (error) throw new Error(`subscribed_organisations: ${error.message}`);
@@ -138,6 +137,12 @@ async function billingDailySingle(): Promise<Record<string, unknown>> {
   const drift = await db.rpc('record_reconciliation');
   if (drift.error) throw new Error(`record_reconciliation: ${drift.error.message}`);
   return { stripe, allowances_checked: topped, ledger_drift: drift.data as number };
+}
+
+async function reconcileRecent() {
+  const deps = webhookDeps();
+  const found = await findUnreconciledPayments(deps);
+  return { ...(await reconcilePayments(deps, found.sessions, found.invoices)), checked: found.checked };
 }
 
 const ids = (v: unknown, max: number) => {
@@ -167,7 +172,7 @@ export async function billingReconcileBatchHandler(job: ClaimedJob, ctx?: JobCon
   const sessions = ids(job.payload.sessions ?? [], 500);
   const invoices = ids(job.payload.invoices ?? [], 500);
   checkDeadline(ctx?.signal);
-  return applyReconcileBatch(webhookDeps(), sessions, invoices);
+  return reconcilePayments(webhookDeps(), sessions, invoices);
 }
 
 /**
@@ -179,7 +184,8 @@ export async function billingReconcileBatchHandler(job: ClaimedJob, ctx?: JobCon
 export async function billingSubscriptionCheckHandler(job: ClaimedJob, ctx?: JobContext) {
   if (!billingConfigured()) return { skipped: 'billing not configured' };
   const subscriptions = ids(job.payload.subscriptions ?? [], 500);
-  const r = await checkSubscriptions(webhookDeps(), subscriptions, {
+  const check = job.payload.products === true ? checkPlanSubscriptions : checkSubscriptions;
+  const r = await check(webhookDeps(), subscriptions, {
     beforeEach: () => checkDeadline(ctx?.signal),
     pauseMs: SUBSCRIPTION_CHECK_PAUSE_MS,
   });

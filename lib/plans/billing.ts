@@ -4,6 +4,7 @@
  * Stripe holds the truth about a subscription. Here the customer is sent to Stripe or Stripe is told to change something,
  * and then the subscription is read again and stored (lib/plans/events.ts). Nothing is given before Stripe has the money.
  */
+import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { livePaymentsAllowed, serverEnv, type ServerEnv } from '@/lib/config';
 import { serviceClient } from '@/lib/database/service';
@@ -26,13 +27,15 @@ export type PlanOverview = {
     next_plan: PaidPlanKey | null;
     next_period: PlanInterval | null;
     next_at: string | null;
+    /** Set while a change waits for its payment. */
+    pay_url: string | null;
   } | null;
   /** Null for members who may not see payments. */
   payments:
     | {
         id: string;
-        plan: PaidPlanKey;
-        period: PlanInterval;
+        plan: PaidPlanKey | null;
+        period: PlanInterval | null;
         amount: number;
         refunded: number;
         disputed: boolean;
@@ -119,18 +122,42 @@ async function begin(t: Target, deps: PlanDeps, use: 'checkout' | 'plan-quote'):
   return price.id;
 }
 
+/** One purchase or change at a time in an organisation. */
+async function alone<T>(org: string, deps: PlanDeps, fn: () => Promise<T>): Promise<T> {
+  const args = { p_org: org, p_token: randomUUID() };
+  const { data, error } = await deps.db.rpc('lock_product_plan', args);
+  if (error) throw new BillingError('UNEXPECTED');
+  if (data !== true) throw new BillingError('PROCESSING');
+  try {
+    return await fn();
+  } finally {
+    await deps.db.rpc('unlock_product_plan', args);
+  }
+}
+
+type Start = Target & { nonce: string; ipCountry: string | null };
 /** Opens a Stripe checkout for a first plan. Returns its address. */
-export async function startPlan(t: Target & { nonce: string; ipCountry: string | null }, deps = planDeps()) {
+export const startPlan = (t: Start, deps = planDeps()) => alone(t.organisationId, deps, () => openCheckout(t, deps));
+
+async function openCheckout(t: Start, deps: PlanDeps): Promise<string> {
   const price = await begin(t, deps, 'checkout');
   const customer = await customerFor(t.organisationId, t.actorId, deps);
-  if ((await deps.api.listLiveSubscriptions(customer)).some((s) => s.status !== 'incomplete'))
-    throw new BillingError('SUBSCRIPTION_EXISTS');
   const metadata = { family: PLAN_FAMILY, organisation_id: t.organisationId };
-  // Only one checkout can be completed: the same one is opened again, another choice closes the earlier one.
+  // Only one checkout can be completed: the same one is opened again, another choice closes the earlier one. One that was
+  // completed just now cannot be closed; its subscription is then found below.
+  let same: string | null = null;
   for (const open of await deps.api.openCheckouts(customer)) {
-    if (open.metadata.family === PLAN_FAMILY && open.metadata.price === price && open.url) return open.url;
-    await deps.api.expireCheckoutSession(open.id);
+    if (!same && open.metadata.family === PLAN_FAMILY && open.metadata.price === price) same = open.url;
+    else {
+      await deps.api.expireCheckoutSession(open.id).catch(async (e) => {
+        if ((await deps.api.retrieveCheckoutSession(open.id)).status === 'open') throw e;
+      });
+    }
   }
+  if ((await deps.api.listLiveSubscriptions(customer)).some((s) => s.status !== 'incomplete')) {
+    throw new BillingError('SUBSCRIPTION_EXISTS');
+  }
+  if (same) return same;
   const { data: org } = await deps.db.from('organisations').select('customer_type').eq('id', t.organisationId).single();
   const base = deps.env.APP_URL.replace(/\/$/, '');
   const session = await deps.api.createCheckoutSession(
@@ -180,7 +207,8 @@ async function readAndStore(id: string, deps: PlanDeps): Promise<Subscription> {
   const sub = await deps.api.retrieveSubscription(id);
   const o = await syncPlanSubscription(sub, deps, readAt);
   if (o.status !== 'processed') throw new BillingError('UNEXPECTED');
-  return sub;
+  // Storing may have ended a schedule that had done its work.
+  return sub.schedule ? deps.api.retrieveSubscription(id) : sub;
 }
 
 export type Quote = { timing: 'now' | 'renewal'; total: number; at: number; periodEnd: string };
@@ -194,6 +222,7 @@ async function quote(
   const { sub, current } = await changeable(t, deps);
   const timing = changeTiming(current, { plan: t.plan, period: t.interval });
   if (timing === 'none') throw new BillingError('SAME_PLAN');
+  if (timing === 'renewal' && sub.pending_update) throw new BillingError('CHANGE_UNPAID');
   const item = sub.items.data[0];
   const total = timing === 'now' ? (await deps.api.previewChange(sub.id, item.id, price, at)).total : 0;
   return { sub, quote: { timing, total, at, periodEnd: new Date(item.current_period_end * 1000).toISOString() } };
@@ -208,11 +237,14 @@ export async function quoteChange(t: Target, deps = planDeps()): Promise<Quote> 
 /** Quotes are honoured for this long. */
 export const QUOTE_SECONDS = 1800;
 
-/** Does what the customer saw in the quote. Returns an address when the payment needs the customer. */
-export async function changePlan(
-  t: Target & { nonce: string; at: number; total: number },
-  deps = planDeps(),
-): Promise<{ timing: 'now' | 'renewal'; payUrl: string | null }> {
+type Confirmed = Target & { nonce: string; at: number; total: number };
+/** `payUrl`: the change waits until the customer has paid on that page. */
+type Changed = { timing: 'now' | 'renewal'; payUrl: string | null };
+/** Does what the customer saw in the quote. */
+export const changePlan = (t: Confirmed, deps = planDeps()) =>
+  alone(t.organisationId, deps, () => applyChange(t, deps));
+
+async function applyChange(t: Confirmed, deps: PlanDeps): Promise<Changed> {
   const now = Math.floor(Date.now() / 1000);
   if (!Number.isInteger(t.at) || t.at > now + 5 || t.at < now - QUOTE_SECONDS) throw new BillingError('QUOTE_CHANGED');
   const price = await begin(t, deps, 'checkout');
@@ -227,7 +259,8 @@ export async function changePlan(
   } else {
     await deps.api.changeAtRenewal(sub, price, t.interval, t.organisationId, key);
   }
-  await readAndStore(sub.id, deps);
+  // Done at Stripe: trouble with our copy must not look like a failed change. The webhook stores it as well.
+  await readAndStore(sub.id, deps).catch(() => console.error('plan change not stored yet'));
   return { timing: q.timing, payUrl };
 }
 
@@ -237,7 +270,10 @@ async function dropPlanned(sub: Subscription, deps: PlanDeps, key: string) {
 }
 
 /** Keeps the present plan: a change planned for the renewal is taken back. */
-export async function keepPlan(t: Pick<Target, 'organisationId' | 'actorId'> & { nonce: string }, deps = planDeps()) {
+type Keep = Pick<Target, 'organisationId' | 'actorId'> & { nonce: string };
+export const keepPlan = (t: Keep, deps = planDeps()) => alone(t.organisationId, deps, () => takeBack(t, deps));
+
+async function takeBack(t: Keep, deps: PlanDeps) {
   const stored = (await planOverview(t.organisationId, t.actorId, deps.db)).subscription;
   if (!stored) throw new BillingError('NOT_ACTIVE');
   await dropPlanned(await readAndStore(stored.id, deps), deps, `plan-keep:${t.organisationId}:${t.nonce}`);

@@ -1,6 +1,7 @@
 /** The Stripe calls of the plans by number of products that lib/payments/stripe.ts does not have. */
 import type Stripe from 'stripe';
-import { createStripeClient, type Price, type StripeApi, type Subscription } from '@/lib/payments/stripe';
+import { BillingError } from '@/lib/payments/errors';
+import { createStripeClient, idOf, type Price, type StripeApi, type Subscription } from '@/lib/payments/stripe';
 import type { PaidPlanKey, PlanInterval } from './catalogue';
 
 /** Written on our checkouts, subscriptions and schedules: says which code handles them, never who they belong to. */
@@ -12,7 +13,7 @@ export interface PlanApi {
   findPrice(lookupKey: string): Promise<Price | null>;
   /** Checkouts for a subscription that the customer could still complete. */
   openCheckouts(customer: string): Promise<{ id: string; url: string | null; metadata: Record<string, string> }[]>;
-  /** What a change now would cost, without doing it. */
+  /** What would be charged for a change now, without doing it. */
   previewChange(subscription: string, item: string, price: string, at: number): Promise<{ total: number }>;
   /** Changes the plan now. It takes effect only when the difference is paid (pending_if_incomplete). */
   changeNow(
@@ -45,7 +46,7 @@ export function createPlanApi(secretKey: string, options?: Parameters<typeof cre
           proration_date: at,
         },
       });
-      return { total: inv.total };
+      return { total: inv.amount_due };
     },
     changeNow: async (subscription, item, price, at, key) => {
       const sub = await client.subscriptions.update(
@@ -69,6 +70,10 @@ export function createPlanApi(secretKey: string, options?: Parameters<typeof cre
         ? await client.subscriptionSchedules.retrieve(existing)
         : await client.subscriptionSchedules.create({ from_subscription: sub.id }, { idempotencyKey: `${key}:create` });
       const item = sub.items.data[0];
+      // The first phase is what the customer has now. Never write another price there.
+      if (idOf(schedule.phases[0].items[0]?.price as string | { id: string }) !== item.price.id) {
+        throw new BillingError('PROCESSING');
+      }
       try {
         await client.subscriptionSchedules.update(
           schedule.id,

@@ -1,8 +1,8 @@
 # Scents, finished labels and the product counter
 
 Built on 2 January 2027 after the owner approved the pricing rules below ("Yes go ahead and start building on
-the preview"). Preview only, invented products, **not accepted**. Nothing is sold with these rules yet: no
-Stripe product, price, subscription or credit rule changed.
+the preview"). Preview only, invented products, **not accepted**. The plans are sold in Stripe test mode
+only: `docs/billing/product-plans.md`.
 
 ## Rules approved by the owner (2 January 2027)
 
@@ -19,9 +19,8 @@ Stripe product, price, subscription or credit rule changed.
 - Free account: each finished PIF and each finished label counts once, for good.
 - Archiving frees a place after 30 days on a paid plan. Finished PIFs can always be downloaded; a label PDF is made from the saved label each
   time, so it shows DRAFT again if something changed or its best before month passed.
-- Later stages, each needing its own go-ahead: selling the plans, yearly payment, upgrades at once with the
-  difference paid, and the end of credit packs. Until then the credit rules of `docs/billing/credit-engine.md`
-  stay as they are, and a final PIF still needs a credit as well.
+- The credit rules of `docs/billing/credit-engine.md` stay as they are: a final PIF still needs a credit as well. Changing
+  that needs its own go-ahead.
 
 ## How it works
 
