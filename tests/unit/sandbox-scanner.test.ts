@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 const { sandboxScanner, readReport, CANARY_PATH, UPLOAD_PATH, IMAGE_PREFIX, SCAN_PREFIX } =
@@ -14,7 +14,8 @@ const ok = [canary, upload('OK')].join('\n');
 type Row = { name: string; createdAt: number; status: string; currentSnapshotId?: string };
 type Cfg = {
   scan?: { exitCode: number; out: string } | Error;
-  build?: number;
+  /** Exit code of the installation; undefined while it is still running. */
+  build?: number | 'running';
   images?: Row[];
   snapshotFails?: boolean;
   snapshotHangs?: boolean;
@@ -29,10 +30,18 @@ function fake(cfg: Cfg = {}) {
   const rows = [...(cfg.images ?? [])];
   const handle = (name: string) => ({
     name,
-    async runCommand(p: { cmd: string; args: string[] }) {
+    async runCommand(p: { cmd: string; args: string[]; detached?: boolean }) {
       const building = name.startsWith(IMAGE_PREFIX);
-      calls.push(building ? 'build' : 'scan');
-      if (building) return { exitCode: cfg.build ?? 0, output: async () => '' };
+      if (building && p.cmd === 'bash') {
+        calls.push('build');
+        expect(p.detached).toBe(true);
+        return {};
+      }
+      if (building) {
+        const done = cfg.build !== 'running';
+        return { exitCode: done ? 0 : 1, output: async () => (done ? `${cfg.build ?? 0}\n` : '') };
+      }
+      calls.push('scan');
       const r = cfg.scan ?? { exitCode: 1, out: ok };
       if (r instanceof Error) throw r;
       expect(p.cmd).toBe('clamscan');
@@ -75,8 +84,14 @@ const image = (ageHours: number, over: Partial<Row> = {}): Row => ({
   currentSnapshotId: `snap_${ageHours}`,
   ...over,
 });
+/** Passes the waiting time at once. */
+const wait = async (ms: number) => {
+  vi.setSystemTime(Date.now() + ms);
+};
+beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }));
+afterEach(() => void vi.useRealTimers());
 const run = (f: ReturnType<typeof fake>, bytes = new Uint8Array([1, 2, 3])) =>
-  sandboxScanner({ api: f.api as never, now: () => NOW }).scan(bytes);
+  sandboxScanner({ api: f.api as never, now: () => NOW, wait }).scan(bytes);
 
 describe('reading the scanner report', () => {
   it('is clean only when the test virus was found and the file was checked', () => {
@@ -133,17 +148,23 @@ describe('one scan in an isolated machine', () => {
   it('deletes the machine when the scan fails, and never says clean', async () => {
     const f = fake({ images: [image(2)], scan: new Error('boom') });
     await expect(run(f)).rejects.toThrow('SCANNER_UNREACHABLE');
-    expect(f.deleted.map((d) => d.name)).toEqual([f.created[0].name]);
+    expect(f.deleted.map((d) => d.name)).toContain(f.created[0].name);
   });
-  it('drops an image whose scanner does not work, so the next try builds a new one', async () => {
-    const f = fake({ images: [image(2)], scan: { exitCode: 2, out: 'ERROR: bad database' } });
-    await expect(run(f)).rejects.toThrow('SCANNER_ERROR');
+  it.each([
+    ['a broken database', { exitCode: 2, out: 'ERROR: bad database' }],
+    ['no scanner installed', { exitCode: 127, out: '' }],
+    ['a scanner that cannot start', new Error('boom')],
+  ])('drops an image with %s, so the next try builds a new one', async (_n, scan) => {
+    const f = fake({ images: [image(2)], scan });
+    await expect(run(f)).rejects.toThrow(/^SCANNER_/);
     expect(f.deleted.map((d) => d.name)).toContain(image(2).name);
   });
 });
 
 describe('the scanner image', () => {
-  it('is built when there is none, without the file; the retry then scans', async () => {
+  const unsaved = (over: Partial<Row> = {}) => image(0, { currentSnapshotId: undefined, status: 'running', ...over });
+
+  it('is built in the background when there is none, without the file; the retry then scans', async () => {
     const f = fake();
     await expect(run(f)).rejects.toThrow('SCANNER_IMAGE_BUILT');
     expect(f.files).toEqual([]);
@@ -152,58 +173,64 @@ describe('the scanner image', () => {
     expect(f.created[0]).toMatchObject({
       region: 'fra1',
       networkPolicy: { allow: ['archive.ubuntu.com', 'security.ubuntu.com', 'database.clamav.net'] },
+      // It saves itself if no scan comes back for it.
+      persistent: true,
+      timeout: 300_000,
     });
-    expect(f.created[1]).toMatchObject({ source: { snapshotId: 'snap_new' } });
+    expect(f.created[1]).toMatchObject({ persistent: false, source: { snapshotId: 'snap_new' } });
   });
-  it('is rebuilt after a day, and older ones are removed', async () => {
+  it('is left running when installing outlasts the job; the retry continues it', async () => {
+    const slow = fake({ build: 'running' });
+    await expect(run(slow)).rejects.toThrow('SCANNER_IMAGE_BUILDING');
+    expect(slow.deleted).toEqual([]);
+
+    const later = fake({ images: [unsaved()] });
+    await expect(run(later)).rejects.toThrow('SCANNER_IMAGE_BUILT');
+    expect(later.calls).toEqual(['snapshot']);
+  });
+  it('is left to finish when saving outlasts the job', async () => {
+    const f = fake({ snapshotHangs: true });
+    const job = new AbortController();
+    const first = sandboxScanner({ api: f.api as never, now: () => NOW, wait }).scan(new Uint8Array([1]), job.signal);
+    await vi.waitFor(() => expect(f.calls).toContain('snapshot'));
+    job.abort();
+    await expect(first).rejects.toThrow('SCANNER_IMAGE_BUILDING');
+    expect(f.deleted).toEqual([]);
+  });
+  it('is thrown away when installing failed', async () => {
+    const f = fake({ build: 100 });
+    await expect(run(f)).rejects.toThrow('SCANNER_IMAGE_BUILD ');
+    expect(f.deleted.map((d) => d.name)).toEqual([f.created[0].name]);
+    expect(f.calls).not.toContain('snapshot');
+  });
+  it('is renewed after a day while the file is scanned with the old one, and older ones are removed', async () => {
     const f = fake({ images: [image(25), image(49)] });
-    await expect(run(f)).rejects.toThrow('SCANNER_IMAGE_BUILT');
-    await run(f);
-    expect(f.calls).toEqual(['build', 'snapshot', 'scan']);
+    expect((await run(f)).verdict).toBe('clean');
+    expect(f.calls).toEqual(['build', 'scan', 'snapshot']);
+    expect(f.created[1]).toMatchObject({ source: { snapshotId: 'snap_25' } });
     expect(f.deleted).toContainEqual({
       name: image(49).name,
       opts: expect.objectContaining({ deleteOrphanSnapshots: true }),
     });
     expect(f.deleted.map((d) => d.name)).not.toContain(image(25).name);
+    f.files.length = 0;
+    await run(f);
+    expect(f.created[2]).toMatchObject({ source: { snapshotId: 'snap_new' } });
   });
-  it('is not kept when it could not be saved', async () => {
-    const f = fake({ snapshotFails: true });
-    await expect(run(f)).rejects.toThrow('SCANNER_IMAGE_BUILD');
-    expect(f.deleted.map((d) => d.name)).toEqual([f.created[0].name]);
+  it('is not built twice at the same time', async () => {
+    const f = fake({ images: [unsaved(), image(30)], build: 'running' });
+    expect((await run(f)).verdict).toBe('clean');
+    expect(f.calls).toEqual(['scan']);
   });
-  it('is left to finish when saving outlasts the job, and is not built twice meanwhile', async () => {
-    const f = fake({ snapshotHangs: true });
-    const job = new AbortController();
-    const first = sandboxScanner({ api: f.api as never, now: () => NOW }).scan(new Uint8Array([1]), job.signal);
-    await vi.waitFor(() => expect(f.calls).toContain('snapshot'));
-    job.abort();
-    await expect(first).rejects.toThrow('SCANNER_IMAGE_BUILT');
-    expect(f.deleted).toEqual([]);
-
-    const unsaved = image(0, { currentSnapshotId: undefined, status: 'snapshotting' });
-    const busy = fake({ images: [unsaved] });
-    await expect(run(busy)).rejects.toThrow('SCANNER_IMAGE_BUSY');
-    const both = fake({ images: [unsaved, image(30)] });
-    expect((await run(both)).verdict).toBe('clean');
-    expect(both.calls).toEqual(['scan']);
-  });
-  it('falls back to a recent image when the update fails, but never past 7 days', async () => {
+  it('may be up to 7 days old when renewing fails, never older', async () => {
     const recent = fake({ images: [image(50)], build: 100 });
     expect((await run(recent)).verdict).toBe('clean');
-    expect(recent.created.at(-1)).toMatchObject({ source: { snapshotId: 'snap_50' } });
-    expect(recent.deleted.map((d) => d.name)).toContain(recent.created[0].name);
-
     const old = fake({ images: [image(24 * 7 + 1)], build: 100 });
     await expect(run(old)).rejects.toThrow('SCANNER_IMAGE_BUILD');
     expect(old.calls).not.toContain('scan');
   });
   it('ignores a build that never finished', async () => {
-    const f = fake({
-      images: [
-        image(1, { currentSnapshotId: undefined }),
-        image(2, { status: 'failed', currentSnapshotId: undefined }),
-      ],
-    });
+    const f = fake({ images: [image(1, { currentSnapshotId: undefined })] });
     await expect(run(f)).rejects.toThrow('SCANNER_IMAGE_BUILT');
     expect(f.calls[0]).toBe('build');
   });

@@ -368,13 +368,15 @@ The table in §3 is the target design. This section records what exists after Mi
   is accepted on the Vercel preview only (`lib/storage/sandbox-scanner.ts`):
   - **Image:** a machine that can reach only the Ubuntu package servers and the ClamAV database
     installs ClamAV and current signatures, and is saved. It never holds an uploaded file. It is
-    rebuilt when older than 24 hours; if that fails, one up to 7 days old is still used, then none.
-    A build ends the job attempt; the automatic retry scans.
+    installed in the background, outside the job. After 24 hours a new one is prepared while the old
+    one is still used, up to 7 days; without an image, files wait on hold and the job retries.
   - **Scan:** each file gets a new machine from that image, with no network; it is never saved and is
     deleted afterwards. The EICAR test virus is scanned with every file, and a result counts only
     when ClamAV finds it. An error, a timeout, or a file that cannot be read in full (encrypted, or
-    over ClamAV's limits) leaves the upload in quarantine; an unreadable file is not retried daily. Rejected files stay in the private
-  quarantine bucket and are never served.
+    over ClamAV's limits) leaves the upload in quarantine; an unreadable file is not
+    retried daily.
+
+  Rejected files stay in the private quarantine bucket and are never served.
 - **Originals immutable:** ESLint bans `upsert: true` and any `.storage` access outside
   `lib/storage`. The D20 trigger blocks overwrite, move and referenced delete, even with the
   service key. Customers have no Storage policies at all.

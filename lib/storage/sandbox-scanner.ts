@@ -4,9 +4,10 @@
  *
  *  - Image: a machine that can reach only the Ubuntu package servers and the ClamAV database installs
  *    ClamAV and the current signatures, and is saved as a snapshot. No customer file is ever in it.
- *    It is rebuilt when older than a day; if that fails, one up to 7 days old is still accepted.
- *    Installing takes about 20 s and saving about 15 s, so a build ends the job attempt and the retry
- *    scans. Vercel finishes a save that has started even if this function stops waiting for it.
+ *    Installing and saving can outlast a job run, so it happens in the background: each scan checks on
+ *    it, and the machine saves itself at its own time limit if none does. A new one is started when the
+ *    image is older than a day; the old one is used meanwhile, but never past 7 days. With no image, the
+ *    job fails as retryable until one is ready.
  *  - Scan: a new machine from that snapshot with no network. It is never saved and is deleted after
  *    the scan (or stops by itself within a minute if this function dies first).
  *  - Proof: the EICAR test virus is scanned together with every file. Unless ClamAV finds it, the
@@ -20,8 +21,9 @@ const ENGINE = 'clamav-sandbox';
 const HOUR = 3_600_000;
 const REFRESH_AFTER_MS = 24 * HOUR;
 const MAX_IMAGE_AGE_MS = 7 * 24 * HOUR;
-/** A builder stops by itself after this long, so an unsaved image older than this is abandoned. */
-const BUILD_TIMEOUT_MS = 120_000;
+const BUILD_TIMEOUT_MS = 5 * 60_000;
+/** Saving takes about 15 s. */
+const SAVE_RESERVE_MS = 16_000;
 /** Ends before the job's own deadline (40 s), so that the step that was too slow can be reported. */
 const BUDGET_MS = 36_000;
 
@@ -36,6 +38,7 @@ const CANARY = ['X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR', '-STANDARD-ANTIVIRUS-TEST-
 const MACHINE = { region: 'fra1', persistent: false, resources: { vcpus: 2 } } as const;
 const BUILD_HOSTS = ['archive.ubuntu.com', 'security.ubuntu.com', 'database.clamav.net'];
 const BUILD_SCRIPT = `set -e
+trap 'echo $? > /var/tmp/pif-build-exit' EXIT
 grep -rlI 'http://.*ubuntu.com' /etc/apt/ | xargs -r sed -i 's#http://#https://#g'
 apt-get update -qq
 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends clamav clamav-freshclam
@@ -54,7 +57,7 @@ const SCAN_ARGS = [
 
 type Api = Pick<typeof Sandbox, 'create' | 'list' | 'get'>;
 type Image = { name: string; snapshotId: string; createdAt: number };
-type Deps = { api?: Api; now?: () => number };
+type Deps = { api?: Api; now?: () => number; wait?: (ms: number) => Promise<void> };
 /** The step the scan is at, for the error detail (never anything about the file). */
 type Progress = { step: string };
 
@@ -80,6 +83,7 @@ export function readReport(exitCode: number, output: string): ScanVerdict {
 
 export function sandboxScanner(deps: Deps = {}): MalwareScanner {
   const now = deps.now ?? Date.now;
+  const wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   // Loaded on use, so that nothing else depends on the package.
   const load = async (): Promise<Api> => deps.api ?? (await import('@vercel/sandbox')).Sandbox;
 
@@ -94,7 +98,7 @@ export function sandboxScanner(deps: Deps = {}): MalwareScanner {
     }
   };
 
-  const images = async (api: Api, signal?: AbortSignal): Promise<{ newest?: Image; building: boolean }> => {
+  const images = async (api: Api, signal?: AbortSignal): Promise<{ newest?: Image; builder?: string }> => {
     const { sandboxes } = await api.list({
       namePrefix: IMAGE_PREFIX,
       sortBy: 'name',
@@ -106,34 +110,60 @@ export function sandboxScanner(deps: Deps = {}): MalwareScanner {
       .flatMap((s) => (s.currentSnapshotId ? [{ ...s, snapshotId: s.currentSnapshotId }] : []))
       .filter((s) => now() - s.createdAt <= MAX_IMAGE_AGE_MS)
       .sort((a, b) => b.createdAt - a.createdAt);
-    const building = sandboxes.some((s) => !s.currentSnapshotId && now() - s.createdAt < BUILD_TIMEOUT_MS);
-    return { newest, building };
+    const builder = sandboxes.find((s) => !s.currentSnapshotId && now() - s.createdAt < BUILD_TIMEOUT_MS);
+    return { newest, builder: builder?.name };
   };
 
-  const build = async (api: Api, at: Progress, signal?: AbortSignal) => {
+  /** Starts the installation and does not wait for it. */
+  const startBuild = async (api: Api, signal: AbortSignal) => {
     const name = `${IMAGE_PREFIX}${now()}`;
     try {
-      at.step = 'image-start';
       const machine = await api.create({
         ...MACHINE,
         name,
         image: 'vercel/sandbox/ubuntu',
+        // Saves itself when it stops. An incomplete one cannot pass the test virus check.
+        persistent: true,
+        snapshotExpiration: MAX_IMAGE_AGE_MS,
         networkPolicy: { allow: BUILD_HOSTS },
         timeout: BUILD_TIMEOUT_MS,
         signal,
       });
-      at.step = 'image-install';
-      const r = await machine.runCommand({ cmd: 'bash', args: ['-c', BUILD_SCRIPT], sudo: true, signal });
-      if (r.exitCode !== 0) throw new Error(`exit ${r.exitCode}`);
-      at.step = 'image-save';
-      const saved = machine.snapshot({ expiration: MAX_IMAGE_AGE_MS }).then(() => undefined);
-      const waited = new Promise<void>((done) => signal?.addEventListener('abort', () => done(), { once: true }));
-      await Promise.race([saved, waited]);
-      saved.catch(() => undefined);
+      await machine.runCommand({ cmd: 'bash', args: ['-c', BUILD_SCRIPT], sudo: true, detached: true, signal });
+      return name;
     } catch {
       await remove(api, name, true);
       throw new Error('SCANNER_IMAGE_BUILD');
     }
+  };
+
+  /** Waits for the installation while there is time to save it. Returns false if it is not ready yet. */
+  const finishBuild = async (api: Api, name: string, until: number, signal: AbortSignal): Promise<boolean> => {
+    let exit: string;
+    let machine: Awaited<ReturnType<Api['get']>>;
+    try {
+      machine = await api.get({ name, resume: false, signal });
+      for (;;) {
+        const r = await machine.runCommand({ cmd: 'cat', args: ['/var/tmp/pif-build-exit'], signal });
+        exit = r.exitCode === 0 ? (await r.output('stdout', { signal })).trim() : '';
+        if (exit) break;
+        if (Date.now() + 2_000 > until) return false;
+        await wait(2_000);
+      }
+    } catch {
+      return false; // Already being saved, or out of time.
+    }
+    if (exit !== '0') {
+      await remove(api, name, true);
+      throw new Error('SCANNER_IMAGE_BUILD');
+    }
+    // Vercel finishes a save that has started, even when nobody waits for it.
+    const saved = machine.snapshot({ expiration: MAX_IMAGE_AGE_MS }).then(
+      () => true,
+      () => false,
+    );
+    const stop = new Promise<boolean>((done) => signal.addEventListener('abort', () => done(false), { once: true }));
+    return Promise.race([saved, stop]);
   };
 
   /** Removes images older than the newest known one, and scan machines an interrupted run left. */
@@ -158,19 +188,6 @@ export function sandboxScanner(deps: Deps = {}): MalwareScanner {
     }
   };
 
-  const currentImage = async (api: Api, at: Progress, signal?: AbortSignal) => {
-    const { newest, building } = await images(api, signal);
-    if (newest && (building || now() - newest.createdAt < REFRESH_AFTER_MS)) return newest;
-    if (building) throw new Error('SCANNER_IMAGE_BUSY');
-    try {
-      await build(api, at, signal);
-    } catch (e) {
-      if (newest && !signal?.aborted) return newest;
-      throw e;
-    }
-    throw new Error('SCANNER_IMAGE_BUILT');
-  };
-
   return {
     engine: ENGINE,
     async scan(bytes, jobSignal) {
@@ -178,11 +195,27 @@ export function sandboxScanner(deps: Deps = {}): MalwareScanner {
       const at: Progress = { step: 'image-find' };
       const failed = (code: string) => new Error(`${code} ${at.step} ${Math.round((Date.now() - started) / 1000)}s`);
       const signal = AbortSignal.any([AbortSignal.timeout(BUDGET_MS), ...(jobSignal ? [jobSignal] : [])]);
+      const saveBy = started + BUDGET_MS - SAVE_RESERVE_MS;
       const api = await load();
-      const image = await currentImage(api, at, signal).catch((e: unknown) => {
-        throw failed(e instanceof Error && e.message.startsWith('SCANNER_') ? e.message : 'SCANNER_UNREACHABLE');
+      const state = await images(api, signal).catch(() => {
+        throw failed('SCANNER_UNREACHABLE');
       });
+      const image = state.newest;
+      let builder = state.builder;
+      if (!image) {
+        at.step = 'image-build';
+        const ready = await (async () =>
+          finishBuild(api, (builder ??= await startBuild(api, signal)), saveBy, signal))().catch(() => {
+          throw failed('SCANNER_IMAGE_BUILD');
+        });
+        throw failed(ready ? 'SCANNER_IMAGE_BUILT' : 'SCANNER_IMAGE_BUILDING');
+      }
+      // Too old: a new one is prepared while this file is scanned with the old one.
+      if (!builder && now() - image.createdAt >= REFRESH_AFTER_MS)
+        builder = await startBuild(api, signal).catch(() => undefined);
       const name = `${SCAN_PREFIX}${crypto.randomUUID()}`;
+      // The scanner itself does not work: the image goes, and the next attempt builds a new one.
+      const dropImage = () => remove(api, image.name, true);
       let report: { exitCode: number; output: string };
       try {
         at.step = 'scan-start';
@@ -210,16 +243,18 @@ export function sandboxScanner(deps: Deps = {}): MalwareScanner {
         });
         report = { exitCode: r.exitCode, output: await r.output('stdout', { signal }) };
       } catch {
+        if (at.step === 'scan-run' && !signal.aborted) await dropImage();
         throw failed('SCANNER_UNREACHABLE');
       } finally {
         // Never with its snapshots: the snapshot is the shared image.
         await Promise.all([remove(api, name, false), tidy(api)]);
       }
+      if (builder) await finishBuild(api, builder, saveBy, signal).catch(() => false);
       try {
         return readReport(report.exitCode, report.output);
       } catch (e) {
-        // The scanner itself does not work: drop the image, so the next attempt builds a new one.
-        if (e instanceof Error && e.message === 'SCANNER_ERROR') await remove(api, image.name, true);
+        const missing = report.exitCode === 126 || report.exitCode === 127;
+        if (missing || (e instanceof Error && e.message === 'SCANNER_ERROR')) await dropImage();
         throw e;
       }
     },
