@@ -52,11 +52,11 @@ export async function OrganisationBlock() {
     <Link
       data-testid="switch-organisation"
       href="/dashboard/organisation"
-      aria-label={t('{name}, switch organisation', { name })}
       title={t('Switch organisation')}
       className={`${box} hover:border-night-muted`}
     >
       {content}
+      <span className="sr-only">{t('Switch organisation')}</span>
       <ChevronsIcon className="h-4.5 w-4.5 shrink-0 text-night-muted" />
     </Link>
   ) : (
@@ -80,8 +80,6 @@ export async function AccountBlock() {
     <div className="flex flex-col gap-0.5 text-sm">
       <Link
         href="/dashboard/settings/account"
-        aria-label={t('{name}, account settings', { name: person })}
-        title={t('Account settings')}
         className="flex items-center gap-2.5 rounded-lg px-1.5 py-2 hover:bg-night-raised"
       >
         <Initials name={person} className="rounded-full bg-plum-700 text-white" />

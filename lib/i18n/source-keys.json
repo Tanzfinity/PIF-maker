@@ -7960,16 +7960,6 @@
     "client": false
   },
   {
-    "key": "{name}, account settings",
-    "plural": false,
-    "client": false
-  },
-  {
-    "key": "{name}, switch organisation",
-    "plural": false,
-    "client": false
-  },
-  {
     "key": "{organisation} invited you to join.",
     "plural": false,
     "client": false
