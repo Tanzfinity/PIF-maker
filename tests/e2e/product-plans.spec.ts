@@ -39,13 +39,13 @@ test('plan page: prices, period, present plan, planned change and payments', asy
 
   await page.goto('/dashboard/credits');
   await expect(page.getByTestId('billing-unavailable')).toBeVisible();
-  await expect(page.getByTestId('plan-maker')).toContainText('£7.00 a month');
-  await expect(page.getByTestId('plan-maker')).toContainText('Up to 30 products');
+  await expect(page.getByTestId('plan-maker')).toContainText('£7 a month');
+  await expect(page.getByTestId('plan-maker')).toContainText('30 products at one time');
   await expect(page.getByTestId('plan-free')).toContainText('Your plan');
   await expect(page.getByText('credit', { exact: false }).and(page.locator('main *'))).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^(Choose|Change to)/ })).toHaveCount(0);
-  await page.getByRole('link', { name: /Pay yearly/ }).click();
-  await expect(page.getByTestId('plan-brand')).toContainText('£290.00 a year');
+  await page.getByRole('link', { name: 'Yearly' }).click();
+  await expect(page.getByTestId('plan-brand')).toContainText('£290 a year');
 
   // The address alone changes nothing.
   await page.goto('/dashboard/credits?checkout=success&changed=now&plan=brand&period=year');

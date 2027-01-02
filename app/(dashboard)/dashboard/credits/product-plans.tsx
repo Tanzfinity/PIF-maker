@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { RefreshWhilePending } from '@/components/billing/refresh-while-pending';
 import { CreditSummaryCard } from '@/components/dashboard/credit-summary';
@@ -14,6 +15,7 @@ import { getCreditSummary } from '@/lib/credits';
 import { getT } from '@/lib/i18n/server';
 import { billingConfigured } from '@/lib/payments/checkout';
 import { BILLING_ERROR_MESSAGES, BillingError } from '@/lib/payments/errors';
+import { formatPrice } from '@/lib/marketing/pricing';
 import type { selectedOrganisation } from '@/lib/pif/context';
 import { productAllowance } from '@/lib/plans/allowance';
 import { planOverview, quoteChange, type PlanOverview } from '@/lib/plans/billing';
@@ -175,7 +177,7 @@ export async function ProductPlans({
 
   if (wanted && sub && canBuy && configured) {
     return (
-      <div className="flex flex-col gap-10">
+      <div className="flex flex-col gap-6">
         <PageTitle>{title}</PageTitle>
         <Review t={t} organisationId={org} userId={user.id} current={sub} plan={wanted} period={period} />
       </div>
@@ -199,7 +201,7 @@ export async function ProductPlans({
   const oldCredits = credits.allowance_available + credits.purchased_available > 0;
 
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-5">
         <PageTitle description={t('You choose by the number of products. Every plan has the same features.')}>
           {title}
@@ -227,7 +229,6 @@ export async function ProductPlans({
 
       <Section
         title={t('Your plan')}
-        className="rounded-2xl bg-lavender-100 p-6"
         actions={
           sub && ['past_due', 'unpaid'].includes(sub.status) && <Badge tone="alert">{t('Payment failed')}</Badge>
         }
@@ -314,24 +315,26 @@ export async function ProductPlans({
         )}
       >
         <div className="flex flex-col gap-6">
-          <nav aria-label={t('Payment period')} className="flex flex-wrap gap-2">
-            {(['month', 'year'] as const).map((p) => (
-              <ButtonLink
-                key={p}
-                href={`/dashboard/credits?period=${p}#plans`}
-                variant={p === period ? 'primary' : 'secondary'}
-                aria-current={p === period ? 'true' : undefined}
-              >
-                {p === 'month' ? t('Pay monthly') : t('Pay yearly: 12 months for the price of 10')}
-              </ButtonLink>
-            ))}
-          </nav>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <nav aria-label={t('Payment period')} className="flex rounded-[0.625rem] bg-[#e6e6eb] p-1 text-[0.9375rem]">
+              {(['month', 'year'] as const).map((p) => (
+                <Link
+                  key={p}
+                  href={`/dashboard/credits?period=${p}#plans`}
+                  aria-current={p === period ? 'true' : undefined}
+                  className="rounded-md px-4 py-1.5 font-medium text-muted aria-[current=true]:bg-surface aria-[current=true]:text-plum-900 aria-[current=true]:shadow-card"
+                >
+                  {p === 'month' ? t('Monthly') : t('Yearly')}
+                </Link>
+              ))}
+            </nav>
+            <p className="text-sm text-muted">{t('A year costs the same as 10 months.')}</p>
+          </div>
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {PLANS.map((p) => {
               const isCurrent = sub ? sub.plan === p.key && sub.period === period : allowance.plan === p.key;
               let action: ReactNode = null;
-              if (isCurrent) action = <Badge tone="info">{t('Your plan')}</Badge>;
-              else if (p.key !== 'free' && configured && canBuy && !oldPlan) {
+              if (!isCurrent && p.key !== 'free' && configured && canBuy && !oldPlan) {
                 action = sub ? (
                   <form action="/dashboard/credits" method="get" data-testid={`change-${p.key}`}>
                     <Hidden values={{ plan: p.key, period }} />
@@ -348,18 +351,28 @@ export async function ProductPlans({
                 <li
                   key={p.key}
                   data-testid={`plan-${p.key}`}
-                  className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-5"
+                  className={`card flex flex-col ${isCurrent ? 'border-2 border-plum-700 bg-linear-to-b from-[#fbf8ff] to-[#f6f2fe]' : ''}`}
                 >
-                  <h3 className="text-lg">{p.key === 'free' ? t('Free') : p.name}</h3>
-                  <p className="text-xl font-semibold tabular-nums">
-                    {p.key === 'free' ? formatMoney(t.locale, 0) : priceText(t, p.key, period)}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-lg">{p.key === 'free' ? t('Free') : p.name}</h3>
+                    {isCurrent && (
+                      <span className="rounded-full bg-plum-700 px-2.5 py-0.5 text-[0.8125rem] font-medium text-white">
+                        {t('Your plan')}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
+                    <span className="text-[2.25rem] leading-tight font-semibold tracking-tight text-plum-900">
+                      {formatPrice(planAmount(p, period), t.locale)}
+                    </span>{' '}
+                    <span className="text-muted">{period === 'year' ? t('a year') : t('a month')}</span>
                   </p>
-                  <p className="grow">
+                  <p className="mb-5 text-muted">
                     {p.key === 'free'
                       ? t('{count} PIFs and {count} labels in total', { count: p.products })
-                      : t('Up to {count} products', { count: p.products })}
+                      : t('{count} products at one time', { count: p.products })}
                   </p>
-                  {action}
+                  {action && <div className="mt-auto">{action}</div>}
                 </li>
               );
             })}
